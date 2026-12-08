@@ -12,6 +12,8 @@ Canonical requirements and tests live in `spec/contract.json` and `spec/tests/ac
 | Concurrent SQLite first-open | `paos-core/tests/pilot.rs` | REQ-038 | Race two connections on a fresh database and exercise grant, invocation and persisted quota; CTS-038 partial | Windows Rust passed |
 | Local capability discovery | `paos-core/tests/pilot.rs`, `paos-cli/tests/cli.rs` | REQ-009, REQ-013, REQ-038 | Fixed demo capability filters and invocation denial without a grant; system CTS pending | Windows Rust passed |
 | Local audit inspection | `paos-core`, `paos-cli/tests/cli.rs` | REQ-034, REQ-038 | Cross-process pagination over committed local events; CTS-034 partial | Windows Rust passed |
+| Local revoke/replay ordering | `paos-core/tests/pilot.rs` | REQ-012, REQ-014, REQ-034 | Controlled orders and contention, audit sequence, quota and reopen; CTS-012/014/034 partial | Windows Rust passed |
+| Status read snapshot | `paos-core/tests/pilot.rs`, `paos-cli/tests/cli.rs` | REQ-018, REQ-038 | Counter consistency while invocations commit; rejects an uninitialized file without writing | Windows Rust passed |
 | Contract and layout | `spec/validate.py`, `tools/verify_layout.py` | REQ-039, REQ-040, REQ-041, REQ-063, REQ-078 | both localized doc IDs, 65 fixtures, 89 planned CTS, manifest/include consistency | static only |
 
 The pilot does not implement identity enrollment, full grant delegation, secure sandbox, device/network, durable distributed journal, component lifecycle, storage governance or production security. A successful mock does not prove full requirements. Before expanding work, extract exact per-method IDL, full DTO conversion rules, authorization matrix and failure/recovery tests; link new cases to canonical CTS without changing statuses prematurely.
@@ -41,6 +43,8 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 | SQLite 并发首次打开 | paos-core/tests/pilot.rs | 038 | 两连接竞争新库，验证授权、调用及持久配额；CTS-038 部分 | Windows Rust 通过 |
 | 本地能力发现 | paos-core/tests/pilot.rs、paos-cli/tests/cli.rs | 009、013、038 | 模拟能力状态过滤及无授权调用拒绝；系统 CTS 待执行 | Windows Rust 通过 |
 | 本地审计查阅 | paos-core、paos-cli/tests/cli.rs | 034、038 | 跨进程分页查阅已提交记录；CTS-034 部分 | Windows Rust 通过 |
+| 本地撤权与重放顺序 | paos-core/tests/pilot.rs | 012、014、034 | 两种提交顺序与并发、审计序号、配额和重开；CTS-012/014/034 部分 | Windows Rust 通过 |
+| 状态快照 | paos-core/tests/pilot.rs、paos-cli/tests/cli.rs | 018、038 | 调用提交期间检查计数一致性，拒绝未初始化文件且不写入 | Windows Rust 通过 |
 | 契约/布局 | validate.py/verify_layout.py | 039–041,063,078 | 双语 ID、65 样例、89 CTS、manifest/include | 静态 |
 
 原型没有真实身份、完整授权委托、沙箱、设备/网络、分布式日志、组件生命周期、存储治理或生产安全。扩大范围前提取逐方法 IDL、DTO 转换、权限矩阵、失败恢复测试并关联 CTS，不提前改状态。

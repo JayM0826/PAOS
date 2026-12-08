@@ -372,19 +372,36 @@ impl Core {
         Ok(json!({"mode": "LOCAL_SIMULATION_ONLY", "events": events}))
     }
 
-    /// Local operator inspection only. Do not expose counts as a multi-tenant API.
-    pub fn status(&self) -> Result<Value> {
-        let count = |query: &str| db(self.conn.query_row(query, [], |r| r.get::<_, i64>(0)));
-        Ok(json!({
-            "mode": "LOCAL_SIMULATION_ONLY",
-            "grants": count("SELECT count(*) FROM grants")?,
-            "revoked_grants": count("SELECT count(*) FROM grants WHERE revoked=1")?,
-            "consumed_calls": count("SELECT coalesce(sum(calls),0) FROM grants")?,
-            "runs": count("SELECT count(*) FROM runs")?,
-            "completed_invocations": count("SELECT count(*) FROM invocations WHERE status='succeeded'")?,
-            "audit_records": count("SELECT count(*) FROM audit")?,
-        }))
+    /// Read one snapshot from an existing pilot database as the local operator.
+    pub fn read_status(path: impl AsRef<Path>) -> Result<Value> {
+        summarize_status(&open_pilot_read_only(path)?)
     }
+
+    /// Local operator inspection of the currently open pilot database.
+    pub fn status(&self) -> Result<Value> {
+        summarize_status(&self.conn)
+    }
+}
+
+fn summarize_status(conn: &Connection) -> Result<Value> {
+    // A writer may commit between the individual queries. Keep them in one
+    // deferred transaction so all counters represent a single read snapshot.
+    let tx = db(Transaction::new_unchecked(
+        conn,
+        TransactionBehavior::Deferred,
+    ))?;
+    let count = |query: &str| db(tx.query_row(query, [], |row| row.get::<_, i64>(0)));
+    let status = json!({
+        "mode": "LOCAL_SIMULATION_ONLY",
+        "grants": count("SELECT count(*) FROM grants")?,
+        "revoked_grants": count("SELECT count(*) FROM grants WHERE revoked=1")?,
+        "consumed_calls": count("SELECT coalesce(sum(calls),0) FROM grants")?,
+        "runs": count("SELECT count(*) FROM runs")?,
+        "completed_invocations": count("SELECT count(*) FROM invocations WHERE status='succeeded'")?,
+        "audit_records": count("SELECT count(*) FROM audit")?,
+    });
+    db(tx.commit())?;
+    Ok(status)
 }
 
 fn load_context(tx: &Transaction<'_>, now: i64) -> Result<Context> {

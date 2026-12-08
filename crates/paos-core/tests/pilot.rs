@@ -242,6 +242,150 @@ fn concurrent_duplicates_use_one_quota() {
 }
 
 #[test]
+fn replay_and_revocation_follow_committed_audit_order() {
+    enum Schedule {
+        ReplayFirst,
+        RevokeFirst,
+        Contended,
+    }
+
+    for schedule in [
+        Schedule::ReplayFirst,
+        Schedule::RevokeFirst,
+        Schedule::Contended,
+    ] {
+        let scratch = Scratch::new();
+        let path = scratch.db();
+        let request = Request::demo("req:replay", "grant:replay");
+        let mut replayer = Core::open(&path).unwrap();
+        replayer.bootstrap_demo().unwrap();
+        replayer
+            .issue_demo_grant(&request.grant_id, 100, 60, 1)
+            .unwrap();
+        let mut original = replayer.invoke_demo(&request, 101).unwrap();
+        assert!(!original.replayed);
+        original.replayed = true;
+
+        let before = Core::read_audit_page(&path, 0, 10).unwrap();
+        let cursor = before["events"].as_array().unwrap().last().unwrap()["seq"]
+            .as_i64()
+            .unwrap();
+        let mut revoker = Core::open(&path).unwrap();
+
+        // Use the same timestamp so the committed sequence establishes the order.
+        let result = match schedule {
+            Schedule::ReplayFirst => {
+                let result = replayer.invoke_demo(&request, 102);
+                revoker.revoke_demo_grant(&request.grant_id, 102).unwrap();
+                assert!(result.is_ok());
+                result
+            }
+            Schedule::RevokeFirst => {
+                revoker.revoke_demo_grant(&request.grant_id, 102).unwrap();
+                let result = replayer.invoke_demo(&request, 102);
+                assert_eq!(result, Err(Code::Revoked));
+                result
+            }
+            Schedule::Contended => {
+                let ready = std::sync::Barrier::new(2);
+                std::thread::scope(|scope| {
+                    let replay = scope.spawn(|| {
+                        ready.wait();
+                        replayer.invoke_demo(&request, 102)
+                    });
+                    let revoke = scope.spawn(|| {
+                        ready.wait();
+                        revoker.revoke_demo_grant(&request.grant_id, 102)
+                    });
+                    revoke.join().unwrap().unwrap();
+                    replay.join().unwrap()
+                })
+            }
+        };
+
+        drop(replayer);
+        drop(revoker);
+        let report = Core::read_audit_page(&path, cursor, 10).unwrap();
+        let events = report["events"].as_array().unwrap();
+        let observed = events
+            .iter()
+            .map(|event| {
+                (
+                    event["request_id"].as_str().unwrap(),
+                    event["action"].as_str().unwrap(),
+                    event["outcome"].as_str().unwrap(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let revocation = (request.grant_id.as_str(), "grant.revoke", "ALLOW");
+        let expected = match result {
+            Ok(receipt) => {
+                assert_eq!(receipt, original);
+                [
+                    (request.id.as_str(), "invocation.replay", "ALLOW"),
+                    revocation,
+                ]
+            }
+            Err(Code::Revoked) => [
+                revocation,
+                (request.id.as_str(), "invocation.deny", "REVOKED"),
+            ],
+            Err(code) => panic!("unexpected replay result: {code:?}"),
+        };
+        assert_eq!(observed, expected);
+        let first = events[0]["seq"].as_i64().unwrap();
+        let second = events[1]["seq"].as_i64().unwrap();
+        assert!(cursor < first && first < second);
+
+        let mut reopened = Core::open(&path).unwrap();
+        let status = reopened.status().unwrap();
+        assert_eq!(status["consumed_calls"], 1);
+        assert_eq!(status["runs"], 1);
+        assert_eq!(status["completed_invocations"], 1);
+        assert_eq!(status["revoked_grants"], 1);
+        assert_eq!(reopened.invoke_demo(&request, 103), Err(Code::Revoked));
+        let new_request = Request::demo("req:after-revoke", &request.grant_id);
+        assert_eq!(reopened.invoke_demo(&new_request, 103), Err(Code::Revoked));
+    }
+}
+
+#[test]
+fn read_status_keeps_counters_consistent_across_invocation_commits() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut writer = Core::open(&path).unwrap();
+    writer.bootstrap_demo().unwrap();
+    let calls = 32;
+    writer
+        .issue_demo_grant("grant:snapshot", 100, 60, calls)
+        .unwrap();
+    let ready = std::sync::Barrier::new(2);
+
+    std::thread::scope(|scope| {
+        let commits = scope.spawn(|| {
+            ready.wait();
+            for id in 0..calls {
+                let request = Request::demo(&format!("req:snapshot-{id}"), "grant:snapshot");
+                writer.invoke_demo(&request, 101).unwrap();
+            }
+        });
+        ready.wait();
+        for _ in 0..64 {
+            let status = Core::read_status(&path).unwrap();
+            let consumed = status["consumed_calls"].as_i64().unwrap();
+            assert_eq!(status["runs"], consumed);
+            assert_eq!(status["completed_invocations"], consumed);
+        }
+        commits.join().unwrap();
+    });
+
+    let final_status = Core::read_status(&path).unwrap();
+    assert_eq!(final_status["consumed_calls"], calls);
+    assert_eq!(final_status["runs"], calls);
+    assert_eq!(final_status["completed_invocations"], calls);
+}
+
+#[test]
 fn failed_receipt_write_rolls_back_and_allows_retry() {
     let scratch = Scratch::new();
     let mut core = Core::open(scratch.db()).unwrap();

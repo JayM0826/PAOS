@@ -41,6 +41,9 @@ fn run(args: &[String]) -> Result<Value> {
     if command != "init" && !Path::new(path).is_file() {
         return Err(Code::NotFound);
     }
+    if command == "status" {
+        return Core::read_status(path);
+    }
     if command == "discover" {
         return Core::discover(path);
     }
@@ -57,7 +60,6 @@ fn run(args: &[String]) -> Result<Value> {
             core.bootstrap_demo()?;
             core.status()
         }
-        ("status", []) => core.status(),
         ("grant", [id, ttl, max]) => {
             let ttl = ttl.parse::<i64>().map_err(|_| Code::InvalidArgument)?;
             let max = max.parse::<i64>().map_err(|_| Code::InvalidArgument)?;
