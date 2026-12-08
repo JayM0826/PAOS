@@ -19,7 +19,7 @@ PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。�
 - **嵌入式系统** — 为后续 FreeRTOS 或 Zephyr Micro 移植设计可复现的测试与资源预算。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
 
-选一项你感兴趣的任务，在 [GitHub Issues](https://github.com/JayM0826/PAOS/issues) 简单介绍自己和想做的事。已有工作包或 REQ 编号也可以一并附上。[双语招募公告](docs/CALL-FOR-CONTRIBUTORS.md) · [贡献指南](CONTRIBUTING.md)
+选一项你感兴趣的任务，在 [GitHub Issues](https://github.com/JayM0826/PAOS/issues) 简单介绍自己和想做的事。已有工作包或 REQ 编号也可以一并附上。[置顶双语招募帖](https://github.com/JayM0826/PAOS/issues/1) · [贡献指南](CONTRIBUTING.md)
 
 ## 原则
 

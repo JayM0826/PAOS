@@ -19,7 +19,7 @@ We’re looking for contributors who want to help shape the foundations. A repro
 - **Embedded systems** — Help design a reproducible test and resource budget for a future FreeRTOS or Zephyr Micro port.
 - **Documentation and localization** — Compare English and Chinese requirements by ID, and report wording that changes behavior.
 
-Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/issues) to introduce yourself and say what you want to tackle. Include a work package or REQ ID if you have one. [Call for contributors](docs/CALL-FOR-CONTRIBUTORS.md) · [Contribution guide](CONTRIBUTING.md)
+Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/issues) to introduce yourself and say what you want to tackle. Include a work package or REQ ID if you have one. [Pinned contributor call](https://github.com/JayM0826/PAOS/issues/1) · [Contribution guide](CONTRIBUTING.md)
 
 ## Principles
 
