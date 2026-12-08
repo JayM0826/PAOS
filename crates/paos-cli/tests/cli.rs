@@ -1,4 +1,5 @@
 use serde_json::Value;
+use std::path::Path;
 use std::process::Command;
 
 #[test]
@@ -13,14 +14,31 @@ fn cli_separate_process_smoke() {
     }
     let _cleanup = Cleanup(dir.clone());
     let db = dir.join("pilot.db");
-    let run = |args: &[&str]| {
+    let run_on = |path: &Path, args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_paos"))
-            .arg(&db)
+            .arg(path)
             .args(args)
             .output()
             .unwrap()
     };
+    let run = |args: &[&str]| run_on(&db, args);
     assert!(!run(&["status"]).status.success());
+    let missing_audit_db = run(&["audit", "0", "1"]);
+    assert!(!missing_audit_db.status.success());
+    let error: Value = serde_json::from_slice(&missing_audit_db.stderr).unwrap();
+    assert_eq!(error["error"], "NOT_FOUND");
+    assert!(!db.exists());
+    let empty_db = dir.join("empty.db");
+    std::fs::File::create(&empty_db).unwrap();
+    let invalid = run_on(&empty_db, &["audit", "bad-cursor", "1"]);
+    assert!(!invalid.status.success());
+    let error: Value = serde_json::from_slice(&invalid.stderr).unwrap();
+    assert_eq!(error["error"], "INVALID_ARGUMENT");
+    let uninitialized = run_on(&empty_db, &["audit", "0", "1"]);
+    assert!(!uninitialized.status.success());
+    let error: Value = serde_json::from_slice(&uninitialized.stderr).unwrap();
+    assert_eq!(error["error"], "VERSION_MISMATCH");
+    assert_eq!(std::fs::metadata(&empty_db).unwrap().len(), 0);
     assert!(run(&["init"]).status.success());
     assert!(run(&["grant", "grant:cli", "120", "1"]).status.success());
     let first = run(&["invoke", "grant:cli", "req:cli"]);
@@ -43,4 +61,51 @@ fn cli_separate_process_smoke() {
     let stat = run(&["status"]);
     let val: Value = serde_json::from_slice(&stat.stdout).unwrap();
     assert_eq!(val["completed_invocations"].as_i64(), Some(1));
+
+    let audit_page = |after_seq: &str, limit: &str| {
+        let page = run(&["audit", after_seq, limit]);
+        assert!(
+            page.status.success(),
+            "{}",
+            String::from_utf8_lossy(&page.stderr)
+        );
+        let val: Value = serde_json::from_slice(&page.stdout).unwrap();
+        assert_eq!(val["mode"], "LOCAL_SIMULATION_ONLY");
+        val["events"].as_array().unwrap().clone()
+    };
+    let first_page = audit_page("0", "2");
+    assert_eq!(first_page.len(), 2);
+    assert_eq!(first_page[0]["action"], "grant.issue");
+    assert_eq!(first_page[0]["actor_id"], "principal:demo-operator");
+    assert_eq!(first_page[0]["domain_id"], "domain:demo");
+    assert_eq!(first_page[0]["request_id"], "grant:cli");
+    assert_eq!(first_page[0]["outcome"], "ALLOW");
+    assert!(first_page[0]["timestamp"].as_i64().unwrap() >= 0);
+    assert_eq!(first_page[1]["action"], "invocation.authorize");
+    let cursor = first_page[1]["seq"].as_i64().unwrap();
+    assert!(first_page[0]["seq"].as_i64().unwrap() < cursor);
+
+    let next_page = audit_page(&cursor.to_string(), "100");
+    assert_eq!(next_page.len(), 4);
+    assert!(next_page[0]["seq"].as_i64().unwrap() > cursor);
+    assert_eq!(next_page[0]["action"], "invocation.complete");
+    assert_eq!(next_page[1]["action"], "invocation.replay");
+    assert_eq!(next_page[2]["action"], "grant.revoke");
+    assert_eq!(next_page[3]["action"], "invocation.deny");
+    assert_eq!(next_page[3]["outcome"], "REVOKED");
+    let end = next_page[3]["seq"].as_i64().unwrap();
+    assert!(audit_page(&end.to_string(), "2").is_empty());
+
+    let assert_invalid_audit = |args: &[&str]| {
+        let page = run(args);
+        assert!(!page.status.success());
+        let error: Value = serde_json::from_slice(&page.stderr).unwrap();
+        assert_eq!(error["error"], "INVALID_ARGUMENT");
+    };
+    assert_invalid_audit(&["audit", "0"]);
+    assert_invalid_audit(&["audit", "unknown", "1"]);
+    assert_invalid_audit(&["audit", "-1", "1"]);
+    assert_invalid_audit(&["audit", "0", "-1"]);
+    assert_invalid_audit(&["audit", "0", "0"]);
+    assert_invalid_audit(&["audit", "0", "101"]);
 }
