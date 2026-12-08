@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id>\n\
+Usage: paos <database-path> init | status | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -29,7 +29,10 @@ fn run(args: &[String]) -> Result<Value> {
     };
     let valid = matches!(
         (command, args.len()),
-        ("init" | "status", 2) | ("grant", 5) | ("audit" | "invoke", 4) | ("revoke", 3)
+        ("init" | "status" | "discover", 2)
+            | ("grant", 5)
+            | ("audit" | "invoke", 4)
+            | ("revoke", 3)
     );
     if !valid || path == ":memory:" {
         return Err(Code::InvalidArgument);
@@ -37,6 +40,9 @@ fn run(args: &[String]) -> Result<Value> {
     // Never silently create a DB for commands other than explicit init.
     if command != "init" && !Path::new(path).is_file() {
         return Err(Code::NotFound);
+    }
+    if command == "discover" {
+        return Core::discover(path);
     }
     if let ("audit", [after_seq, limit]) = (command, &args[2..]) {
         let after_seq = after_seq

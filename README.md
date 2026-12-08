@@ -81,6 +81,7 @@ mkdir -p .paos
 chmod 700 .paos
 umask 077
 ./target/debug/paos .paos/demo.db init
+./target/debug/paos .paos/demo.db discover
 ./target/debug/paos .paos/demo.db grant grant:demo 300 1
 ./target/debug/paos .paos/demo.db invoke grant:demo req:one
 ./target/debug/paos .paos/demo.db invoke grant:demo req:one
@@ -88,6 +89,8 @@ umask 077
 ./target/debug/paos .paos/demo.db revoke grant:demo
 ./target/debug/paos .paos/demo.db invoke grant:demo req:one
 ```
+
+The `discover` step lists the active simulated sensor and its version before any grant exists. Issue a grant explicitly before invoking it.
 
 Expected output from the pilot: first invocation returns `simulated: true`, temperature `25.3`, `replayed: false`; duplicate returns the same stored result with `replayed: true`; completed invocation count remains 1; after revocation the replay and new calls are rejected with `REVOKED`. Use a fresh DB for each run, because IDs and revoked grants cannot be reused. Never point the CLI at an existing application database.
 
