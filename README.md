@@ -94,6 +94,8 @@ The `discover` step lists the active simulated sensor and its version before any
 
 Expected output from the pilot: first invocation returns `simulated: true`, temperature `25.3`, `replayed: false`; duplicate returns the same stored result with `replayed: true`; completed invocation count remains 1; after revocation the replay and new calls are rejected with `REVOKED`. Use a fresh DB for each run, because IDs and revoked grants cannot be reused. Never point the CLI at an existing application database.
 
+If stdout fails during a simulated invocation, the CLI reports `UNAVAILABLE` on stderr when available. The invocation may already be committed. With the same still-valid grant, use the same request ID to recover its stored receipt.
+
 Read the committed local audit trail after the demo:
 
 ```sh
