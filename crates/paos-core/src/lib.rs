@@ -25,12 +25,40 @@ fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
     value.map_err(|_| Code::Internal)
 }
 
+fn has_pilot_version(conn: &Connection) -> Result<bool> {
+    let (objects, metadata): (i64, i64) = db(conn.query_row(
+        "SELECT count(*), count(CASE WHEN type='table' AND name='metadata' THEN 1 END)
+         FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    ))?;
+    if objects == 0 {
+        return Ok(false);
+    }
+    if metadata == 0 {
+        return Err(Code::VersionMismatch);
+    }
+    let version: Option<String> = db(conn
+        .query_row(
+            "SELECT value FROM metadata WHERE key='version'",
+            [],
+            |row| row.get(0),
+        )
+        .optional())?;
+    if version.as_deref() != Some(DB_VERSION) {
+        return Err(Code::VersionMismatch);
+    }
+    Ok(true)
+}
+
 impl Core {
     /// Open only a user-owned, trusted development database. No secret material.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let mut conn = db(Connection::open(path))?;
         db(conn.busy_timeout(Duration::from_secs(5)))?;
         db(conn.pragma_update(None, "foreign_keys", "ON"))?;
+        // Check the format before persisting WAL mode in the file.
+        has_pilot_version(&conn)?;
         let mode: String = db(conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0)))?;
         // A memory-only test DB may report "memory"; never treat it as durable.
         if mode != "wal" && mode != "memory" {
@@ -38,31 +66,11 @@ impl Core {
         }
         db(conn.pragma_update(None, "synchronous", "FULL"))?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
-        let user_tables: i64 = db(tx.query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
-            [],
-            |r| r.get(0),
-        ))?;
-        let has_metadata: i64 = db(tx.query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='metadata'",
-            [],
-            |r| r.get(0),
-        ))?;
-        if user_tables != 0 && has_metadata == 0 {
-            return Err(Code::VersionMismatch);
-        }
+        // Another pilot process could have initialized the database in the meantime.
+        let initialized = has_pilot_version(&tx)?;
         db(tx.execute_batch(SCHEMA))?;
-        let version: Option<String> = db(tx
-            .query_row("SELECT value FROM metadata WHERE key='version'", [], |r| {
-                r.get(0)
-            })
-            .optional())?;
-        match version.as_deref() {
-            Some(DB_VERSION) => {}
-            None if user_tables == 0 => {
-                db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
-            }
-            _ => return Err(Code::VersionMismatch),
+        if !initialized {
+            db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
         }
         db(tx.commit())?;
         Ok(Self { conn })
