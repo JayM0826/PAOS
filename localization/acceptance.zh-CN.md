@@ -875,4 +875,3 @@ REQ: REQ-078, REQ-063 · Status / 状态: `not_run`
 | Setup / 前提 | Bilingual docs, matrix, evaluation plan, CI, progress and existing gate IDs. | 双语规范、矩阵、评估、CI、进展及现有 Gate ID。 |
 | Action / 操作 | Check IDs, references and not-run status; compare actual evidence and planned tests. | 检查 ID、引用、not_run 状态；比较实际证据与计划。 |
 | Expected / 预期 | No renumbered legacy requirements/gates, bilingual drift or fabricated passes. | 无旧 REQ/Gate 重编号、双语漂移或伪造通过。 |
-

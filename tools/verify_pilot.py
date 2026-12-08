@@ -51,8 +51,8 @@ def decision(case):
 
 
 def verify_vectors():
-    suite = json.loads((PILOT / "policy-vectors.json").read_text())
-    errors = set(json.loads((SPEC / "contract.json").read_text())["error_codes"])
+    suite = json.loads((PILOT / "policy-vectors.json").read_text(encoding="utf-8"))
+    errors = set(json.loads((SPEC / "contract.json").read_text(encoding="utf-8"))["error_codes"])
     for case in suite["cases"]:
         require(case["expected"] in errors | {"ALLOW"}, "unknown error")
         actual = decision(case)
@@ -82,8 +82,8 @@ def verify_sql(base):
     with tempfile.TemporaryDirectory(prefix="paos-pilot-") as temp:
         path = Path(temp) / "pilot.db"
         db = connect(path)
-        db.executescript("BEGIN IMMEDIATE;\n" + (PILOT / "schema.sql").read_text() + "\nCOMMIT;")
-        db.executescript("BEGIN IMMEDIATE;\n" + (PILOT / "seed.sql").read_text() + "\nCOMMIT;")
+        db.executescript("BEGIN IMMEDIATE;\n" + (PILOT / "schema.sql").read_text(encoding="utf-8") + "\nCOMMIT;")
+        db.executescript("BEGIN IMMEDIATE;\n" + (PILOT / "seed.sql").read_text(encoding="utf-8") + "\nCOMMIT;")
         g, r = base["grant"], base["request"]
         db.execute("INSERT INTO metadata VALUES ('version','pilot-1')")
         keys = ("id", "domain_id", "issuer_id", "subject_id", "audience_id", "capability_id", "capability_version", "task_id", "epoch", "term", "not_before", "expires_at", "max_calls")
@@ -129,11 +129,11 @@ def verify_sql(base):
 
 def verify_rust_sql_literals():
     # Parse and prepare the embedded SQL independently of the Rust toolchain.
-    source = (ROOT / "crates/paos-core/src/lib.rs").read_text()
+    source = (ROOT / "crates/paos-core/src/lib.rs").read_text(encoding="utf-8")
     db = sqlite3.connect(":memory:")
     db.execute("PRAGMA foreign_keys=ON")
-    db.executescript((PILOT / "schema.sql").read_text())
-    db.executescript((PILOT / "seed.sql").read_text())
+    db.executescript((PILOT / "schema.sql").read_text(encoding="utf-8"))
+    db.executescript((PILOT / "seed.sql").read_text(encoding="utf-8"))
     queries = []
     for raw in re.findall(r'"((?:[^"\\]|\\.)*)"', source, re.S):
         query = re.sub(r'\\\n\s*', '', raw)
