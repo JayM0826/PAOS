@@ -46,6 +46,10 @@ fn cli_separate_process_smoke() {
     assert!(!empty_discover_db.status.success());
     let error: Value = serde_json::from_slice(&empty_discover_db.stderr).unwrap();
     assert_eq!(error["error"], "VERSION_MISMATCH");
+    let empty_status_db = run_on(&empty_db, &["status"]);
+    assert!(!empty_status_db.status.success());
+    let error: Value = serde_json::from_slice(&empty_status_db.stderr).unwrap();
+    assert_eq!(error["error"], "VERSION_MISMATCH");
     assert_eq!(std::fs::metadata(&empty_db).unwrap().len(), 0);
     assert!(run(&["init"]).status.success());
     let discover = run(&["discover"]);
