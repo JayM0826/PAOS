@@ -15,7 +15,10 @@ The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
 fn now() -> Result<i64> {
-    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| Code::Internal)?.as_secs();
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Code::Internal)?
+        .as_secs();
     i64::try_from(seconds).map_err(|_| Code::Internal)
 }
 
@@ -24,7 +27,10 @@ fn run(args: &[String]) -> Result<Value> {
         [path, command, ..] => (path, command.as_str()),
         _ => return Err(Code::InvalidArgument),
     };
-    let valid = matches!((command,args.len()), ("init"|"status",2)|("grant",5)|("invoke",4)|("revoke",3));
+    let valid = matches!(
+        (command, args.len()),
+        ("init" | "status", 2) | ("grant", 5) | ("invoke", 4) | ("revoke", 3)
+    );
     if !valid || path == ":memory:" {
         return Err(Code::InvalidArgument);
     }
@@ -34,7 +40,10 @@ fn run(args: &[String]) -> Result<Value> {
     }
     let mut core = Core::open(path)?;
     match (command, &args[2..]) {
-        ("init", []) => { core.bootstrap_demo()?; core.status() }
+        ("init", []) => {
+            core.bootstrap_demo()?;
+            core.status()
+        }
         ("status", []) => core.status(),
         ("grant", [id, ttl, max]) => {
             let ttl = ttl.parse::<i64>().map_err(|_| Code::InvalidArgument)?;
@@ -61,7 +70,19 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match run(&args) {
-        Ok(value) => { println!("{}", serde_json::to_string_pretty(&value).expect("JSON value")); ExitCode::SUCCESS }
-        Err(code) => { eprintln!("{}", json!({"error":code.as_str(),"mode":"LOCAL_SIMULATION_ONLY"})); ExitCode::from(1) }
+        Ok(value) => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&value).expect("JSON value")
+            );
+            ExitCode::SUCCESS
+        }
+        Err(code) => {
+            eprintln!(
+                "{}",
+                json!({"error":code.as_str(),"mode":"LOCAL_SIMULATION_ONLY"})
+            );
+            ExitCode::from(1)
+        }
     }
 }

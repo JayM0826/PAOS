@@ -16,7 +16,7 @@ publish = false
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 paos-types = { path = "crates/paos-types" }
 paos-policy = { path = "crates/paos-policy" }
 paos-core = { path = "crates/paos-core" }

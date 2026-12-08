@@ -39,15 +39,23 @@ impl Core {
         db(conn.pragma_update(None, "synchronous", "FULL"))?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
         let user_tables: i64 = db(tx.query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", [], |r| r.get(0)))?;
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+            [],
+            |r| r.get(0),
+        ))?;
         let has_metadata: i64 = db(tx.query_row(
-            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='metadata'", [], |r| r.get(0)))?;
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='metadata'",
+            [],
+            |r| r.get(0),
+        ))?;
         if user_tables != 0 && has_metadata == 0 {
             return Err(Code::VersionMismatch);
         }
         db(tx.execute_batch(SCHEMA))?;
         let version: Option<String> = db(tx
-            .query_row("SELECT value FROM metadata WHERE key='version'", [], |r| r.get(0))
+            .query_row("SELECT value FROM metadata WHERE key='version'", [], |r| {
+                r.get(0)
+            })
             .optional())?;
         match version.as_deref() {
             Some(DB_VERSION) => {}
@@ -61,7 +69,9 @@ impl Core {
     }
 
     pub fn bootstrap_demo(&mut self) -> Result<()> {
-        let tx = db(self.conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate))?;
         // INSERT OR IGNORE never reactivates revoked fixtures on restart.
         db(tx.execute_batch(SEED))?;
         db(tx.commit())
@@ -74,9 +84,15 @@ impl Core {
             return Err(Code::InvalidArgument);
         }
         let expires = now.checked_add(ttl).ok_or(Code::InvalidArgument)?;
-        let tx = db(self.conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate))?;
         let context = load_context(&tx, now)?;
-        if !context.all_active || context.issuer_id != ISSUER || context.provider_id != PROVIDER || context.capability_version != VERSION {
+        if !context.all_active
+            || context.issuer_id != ISSUER
+            || context.provider_id != PROVIDER
+            || context.capability_version != VERSION
+        {
             return Err(Code::PermissionDenied);
         }
         let changed = db(tx.execute(
@@ -97,12 +113,17 @@ impl Core {
         if !valid_id(id) || now < 0 {
             return Err(Code::InvalidArgument);
         }
-        let tx = db(self.conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate))?;
         let issuer_active: i64 = db(tx.query_row(
             "SELECT count(*) FROM domains d JOIN memberships m ON m.domain_id=d.id \
              JOIN principals p ON p.id=m.principal_id \
              WHERE d.id=?1 AND d.active=1 AND d.issuer_id=?2 \
-             AND m.principal_id=?2 AND m.active=1 AND p.active=1", params![DOMAIN, ISSUER], |r| r.get(0)))?;
+             AND m.principal_id=?2 AND m.active=1 AND p.active=1",
+            params![DOMAIN, ISSUER],
+            |r| r.get(0),
+        ))?;
         if issuer_active != 1 {
             return Err(Code::PermissionDenied);
         }
@@ -125,10 +146,15 @@ impl Core {
         }
         // Validate first: arbitrary request strings never become stored audit IDs.
         req.validate()?;
-        let tx = db(self.conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate))?;
         let ctx = load_context(&tx, now)?;
         let grant = load_grant(&tx, &req.grant_id)?;
-        let outcome = grant.as_ref().ok_or(Code::PermissionDenied).and_then(|g| authorize(req, &ctx, g));
+        let outcome = grant
+            .as_ref()
+            .ok_or(Code::PermissionDenied)
+            .and_then(|g| authorize(req, &ctx, g));
         if let Err(code) = outcome {
             return deny(tx, now, req, code);
         }
@@ -143,17 +169,38 @@ impl Core {
                 r.get::<_, String>(3)?,r.get::<_, String>(4)?,r.get::<_, String>(5)?,
                 r.get::<_, String>(6)?,r.get::<_, String>(7)?,r.get::<_, String>(8)?,r.get::<_, Option<String>>(9)?)),
         ).optional())?;
-        if let Some((domain, actor, grant_id, cap, version, task, unit, run_id, status, value)) = existing {
-            if domain != req.domain_id || actor != req.actor_id || grant_id != req.grant_id
-                || cap != req.capability_id || version != req.capability_version
-                || task != req.task_id || unit != req.unit || status != "succeeded" {
+        if let Some((domain, actor, grant_id, cap, version, task, unit, run_id, status, value)) =
+            existing
+        {
+            if domain != req.domain_id
+                || actor != req.actor_id
+                || grant_id != req.grant_id
+                || cap != req.capability_id
+                || version != req.capability_version
+                || task != req.task_id
+                || unit != req.unit
+                || status != "succeeded"
+            {
                 return deny(tx, now, req, Code::Conflict);
             }
-            let result: Reading = serde_json::from_str(&value.ok_or(Code::Internal)?)
-                .map_err(|_| Code::Internal)?;
-            audit(&tx, now, ACTOR, DOMAIN, &req.id, "invocation.replay", "ALLOW")?;
+            let result: Reading =
+                serde_json::from_str(&value.ok_or(Code::Internal)?).map_err(|_| Code::Internal)?;
+            audit(
+                &tx,
+                now,
+                ACTOR,
+                DOMAIN,
+                &req.id,
+                "invocation.replay",
+                "ALLOW",
+            )?;
             db(tx.commit())?;
-            return Ok(Receipt { invocation_id: req.id.clone(), run_id, result, replayed: true });
+            return Ok(Receipt {
+                invocation_id: req.id.clone(),
+                run_id,
+                result,
+                replayed: true,
+            });
         }
         if let Err(code) = require_new_call(&grant) {
             return deny(tx, now, req, code);
@@ -170,23 +217,61 @@ impl Core {
             return Err(Code::Internal);
         }
         let run_id = format!("run:{}", req.id);
-        db(tx.execute("INSERT INTO runs VALUES (?1,?2,?3,'queued')", params![run_id,req.task_id,req.domain_id]))?;
+        db(tx.execute(
+            "INSERT INTO runs VALUES (?1,?2,?3,'queued')",
+            params![run_id, req.task_id, req.domain_id],
+        ))?;
         advance_run(&tx, &run_id, "queued", "running")?;
         db(tx.execute(
             "INSERT INTO invocations VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'pending',NULL)",
-            params![req.id,req.domain_id,run_id,req.task_id,req.actor_id,req.grant_id,req.capability_id,req.capability_version,req.unit],
+            params![
+                req.id,
+                req.domain_id,
+                run_id,
+                req.task_id,
+                req.actor_id,
+                req.grant_id,
+                req.capability_id,
+                req.capability_version,
+                req.unit
+            ],
         ))?;
         advance_invocation(&tx, &req.id, "pending", "authorized", None)?;
-        audit(&tx, now, ACTOR, DOMAIN, &req.id, "invocation.authorize", "ALLOW")?;
+        audit(
+            &tx,
+            now,
+            ACTOR,
+            DOMAIN,
+            &req.id,
+            "invocation.authorize",
+            "ALLOW",
+        )?;
         advance_invocation(&tx, &req.id, "authorized", "dispatching", None)?;
         // A deterministic pure mock result; no GPIO, network, real order or script.
-        let result = Reading { temperature: 25.3, unit: "celsius".into(), simulated: true };
+        let result = Reading {
+            temperature: 25.3,
+            unit: "celsius".into(),
+            simulated: true,
+        };
         let payload = serde_json::to_string(&result).map_err(|_| Code::Internal)?;
         advance_invocation(&tx, &req.id, "dispatching", "succeeded", Some(&payload))?;
         advance_run(&tx, &run_id, "running", "succeeded")?;
-        audit(&tx, now, ACTOR, DOMAIN, &req.id, "invocation.complete", "SIMULATED")?;
+        audit(
+            &tx,
+            now,
+            ACTOR,
+            DOMAIN,
+            &req.id,
+            "invocation.complete",
+            "SIMULATED",
+        )?;
         db(tx.commit())?;
-        Ok(Receipt { invocation_id: req.id.clone(), run_id, result, replayed: false })
+        Ok(Receipt {
+            invocation_id: req.id.clone(),
+            run_id,
+            result,
+            replayed: false,
+        })
     }
 
     /// Local operator inspection only. Do not expose counts as a multi-tenant API.
@@ -205,20 +290,34 @@ impl Core {
 }
 
 fn load_context(tx: &Transaction<'_>, now: i64) -> Result<Context> {
-    db(tx.query_row(
-        "SELECT d.issuer_id,d.epoch,d.term,c.provider_id,c.version,\
+    db(tx
+        .query_row(
+            "SELECT d.issuer_id,d.epoch,d.term,c.provider_id,c.version,\
          (d.active=1 AND c.enabled=1 AND t.owner_id=d.issuer_id AND \
          (SELECT count(*) FROM memberships m JOIN principals p ON p.id=m.principal_id \
           WHERE m.domain_id=d.id AND m.active=1 AND p.active=1 \
           AND m.principal_id IN (?4,d.issuer_id,c.provider_id))=3) \
          FROM domains d JOIN capabilities c ON c.domain_id=d.id \
          JOIN tasks t ON t.domain_id=d.id WHERE d.id=?1 AND c.id=?2 AND t.id=?3",
-        params![DOMAIN,CAPABILITY,TASK,ACTOR],
-        |r| Ok(Context { authenticated_actor:ACTOR.into(),domain_id:DOMAIN.into(),
-            issuer_id:r.get(0)?,epoch:r.get(1)?,term:r.get(2)?,provider_id:r.get(3)?,
-            capability_version:r.get(4)?,capability_id:CAPABILITY.into(),task_id:TASK.into(),
-            now,all_active:r.get(5)? }),
-    ).optional())?.ok_or(Code::PermissionDenied)
+            params![DOMAIN, CAPABILITY, TASK, ACTOR],
+            |r| {
+                Ok(Context {
+                    authenticated_actor: ACTOR.into(),
+                    domain_id: DOMAIN.into(),
+                    issuer_id: r.get(0)?,
+                    epoch: r.get(1)?,
+                    term: r.get(2)?,
+                    provider_id: r.get(3)?,
+                    capability_version: r.get(4)?,
+                    capability_id: CAPABILITY.into(),
+                    task_id: TASK.into(),
+                    now,
+                    all_active: r.get(5)?,
+                })
+            },
+        )
+        .optional())?
+    .ok_or(Code::PermissionDenied)
 }
 
 fn load_grant(tx: &Transaction<'_>, id: &str) -> Result<Option<Grant>> {
@@ -233,7 +332,15 @@ fn load_grant(tx: &Transaction<'_>, id: &str) -> Result<Option<Grant>> {
     ).optional())
 }
 
-fn audit(tx: &Transaction<'_>, now: i64, actor: &str, domain: &str, request: &str, action: &str, outcome: &str) -> Result<()> {
+fn audit(
+    tx: &Transaction<'_>,
+    now: i64,
+    actor: &str,
+    domain: &str,
+    request: &str,
+    action: &str,
+    outcome: &str,
+) -> Result<()> {
     db(tx.execute("INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome) VALUES (?1,?2,?3,?4,?5,?6)",
         params![now,actor,domain,request,action,outcome]))?;
     Ok(())
@@ -241,19 +348,47 @@ fn audit(tx: &Transaction<'_>, now: i64, actor: &str, domain: &str, request: &st
 
 fn deny(tx: Transaction<'_>, now: i64, req: &Request, code: Code) -> Result<Receipt> {
     // Log authenticated local actor, not the claimed actor or another domain.
-    audit(&tx, now, ACTOR, DOMAIN, &req.id, "invocation.deny", code.as_str())?;
+    audit(
+        &tx,
+        now,
+        ACTOR,
+        DOMAIN,
+        &req.id,
+        "invocation.deny",
+        code.as_str(),
+    )?;
     db(tx.commit())?;
     Err(code)
 }
 
 fn advance_run(tx: &Transaction<'_>, id: &str, from: &str, to: &str) -> Result<()> {
     transition("run", from, to)?;
-    let n = db(tx.execute("UPDATE runs SET status=?1 WHERE id=?2 AND status=?3", params![to,id,from]))?;
-    if n == 1 { Ok(()) } else { Err(Code::Conflict) }
+    let n = db(tx.execute(
+        "UPDATE runs SET status=?1 WHERE id=?2 AND status=?3",
+        params![to, id, from],
+    ))?;
+    if n == 1 {
+        Ok(())
+    } else {
+        Err(Code::Conflict)
+    }
 }
 
-fn advance_invocation(tx: &Transaction<'_>, id: &str, from: &str, to: &str, result: Option<&str>) -> Result<()> {
+fn advance_invocation(
+    tx: &Transaction<'_>,
+    id: &str,
+    from: &str,
+    to: &str,
+    result: Option<&str>,
+) -> Result<()> {
     transition("invocation", from, to)?;
-    let n = db(tx.execute("UPDATE invocations SET status=?1,result_json=?2 WHERE id=?3 AND status=?4", params![to,result,id,from]))?;
-    if n == 1 { Ok(()) } else { Err(Code::Conflict) }
+    let n = db(tx.execute(
+        "UPDATE invocations SET status=?1,result_json=?2 WHERE id=?3 AND status=?4",
+        params![to, result, id, from],
+    ))?;
+    if n == 1 {
+        Ok(())
+    } else {
+        Err(Code::Conflict)
+    }
 }

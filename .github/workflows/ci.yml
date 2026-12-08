@@ -28,15 +28,12 @@ jobs:
           persist-credentials: false
       - name: Toolchain / 工具链
         run: |
-          rustup toolchain install stable --profile minimal --component clippy --component rustfmt
+          channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$channel" --profile minimal --component clippy --component rustfmt
+          rustup show
           rustc --version
           cargo --version
-      - name: Resolve initial lockfile only if missing / 缺失锁文件时初次解析
-        run: |
-          if [ ! -f Cargo.lock ]; then
-            echo 'Draft dependency resolution; maintainers must review and commit Cargo.lock before release.'
-            cargo generate-lockfile
-          fi
+      - run: cargo fmt --all -- --check
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
-      - run: cargo clippy --workspace --all-targets --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings

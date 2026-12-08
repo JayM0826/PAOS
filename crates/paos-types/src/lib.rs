@@ -169,8 +169,7 @@ pub fn valid_id(value: &str) -> bool {
 
 /// Check the authoritative v0.2 transition table, not a second copy of it.
 pub fn transition(machine: &str, from: &str, to: &str) -> Result<()> {
-    let contract: serde_json::Value =
-        serde_json::from_str(CONTRACT).map_err(|_| Code::Internal)?;
+    let contract: serde_json::Value = serde_json::from_str(CONTRACT).map_err(|_| Code::Internal)?;
     let allowed = contract["state_machines"][machine][from]
         .as_array()
         .ok_or(Code::InvalidArgument)?;

@@ -57,10 +57,8 @@ mod tests {
 
     #[test]
     fn shared_policy_vectors() {
-        let suite: Value = serde_json::from_str(include_str!(
-            "../../../pilot/policy-vectors.json"
-        ))
-        .unwrap();
+        let suite: Value =
+            serde_json::from_str(include_str!("../../../pilot/policy-vectors.json")).unwrap();
         for case in suite["cases"].as_array().unwrap() {
             let req: Request = serde_json::from_value(case["request"].clone()).unwrap();
             let ctx: Context = serde_json::from_value(case["context"].clone()).unwrap();
