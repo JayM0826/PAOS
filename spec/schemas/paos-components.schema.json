@@ -1,0 +1,779 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paos.example.invalid/schema/0.2/components.json",
+  "title": "PAOS 0.2 draft component and workload records",
+  "description": "Supplemental DTO examples, not cryptography or complete runtime enforcement. Deployment/job/removal/communication records are fixture-only in this draft.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/component_manifest"
+    },
+    {
+      "$ref": "#/$defs/deployment"
+    },
+    {
+      "$ref": "#/$defs/removal_plan"
+    },
+    {
+      "$ref": "#/$defs/compute_job"
+    },
+    {
+      "$ref": "#/$defs/communication_policy"
+    }
+  ],
+  "$defs": {
+    "component_manifest": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "component_manifest"
+        },
+        "schema_version": {
+          "const": "0.2"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "component_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?$"
+        },
+        "publisher_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "component_type": {
+          "enum": [
+            "core_provider",
+            "runtime",
+            "harness",
+            "model_adapter",
+            "skill",
+            "capability",
+            "service_adapter",
+            "experience",
+            "communication",
+            "device_adapter",
+            "firmware",
+            "store",
+            "index",
+            "storage_provider"
+          ]
+        },
+        "artifact_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "signature_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "sbom_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "license_expression": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "supported_profiles": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "full",
+              "edge",
+              "micro"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "architectures": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "abi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "provides": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "requires_features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "minimum_security": {
+          "enum": [
+            "S0",
+            "S1",
+            "S2",
+            "S3"
+          ]
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "component_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "version_constraint": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            },
+            "required": [
+              "component_id",
+              "version_constraint"
+            ],
+            "additionalProperties": false
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "requested_permissions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "resource_minimum": {
+          "type": "object",
+          "properties": {
+            "ram_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "storage_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cpu_quota_millis": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "ram_bytes",
+            "storage_bytes",
+            "cpu_quota_millis"
+          ],
+          "additionalProperties": false
+        },
+        "data_format_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(?:-[A-Za-z0-9.-]+)?$"
+        },
+        "install_hook": {
+          "type": "boolean"
+        },
+        "remove_hook": {
+          "type": "boolean"
+        },
+        "removable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "component_id",
+        "version",
+        "publisher_id",
+        "component_type",
+        "artifact_digest",
+        "signature_ref",
+        "sbom_ref",
+        "license_expression",
+        "supported_profiles",
+        "architectures",
+        "abi",
+        "provides",
+        "requires_features",
+        "minimum_security",
+        "dependencies",
+        "requested_permissions",
+        "resource_minimum",
+        "data_format_version",
+        "install_hook",
+        "remove_hook",
+        "removable"
+      ],
+      "additionalProperties": false
+    },
+    "deployment": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "deployment"
+        },
+        "schema_version": {
+          "const": "0.2"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "manifest_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "node_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "principal_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "artifact_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "status": {
+          "enum": [
+            "staged",
+            "installed_disabled",
+            "active",
+            "draining",
+            "disabled",
+            "removing",
+            "blocked",
+            "quarantined",
+            "removed"
+          ]
+        },
+        "locked_dependency_deployments": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "active_grant_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "journal_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fixture_only": {
+          "const": true
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "manifest_id",
+        "domain_id",
+        "node_id",
+        "principal_id",
+        "artifact_digest",
+        "status",
+        "locked_dependency_deployments",
+        "active_grant_ids",
+        "journal_ref",
+        "policy_epoch",
+        "fixture_only"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "removed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "active_grant_ids": {
+                "maxItems": 0
+              },
+              "locked_dependency_deployments": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "removal_plan": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "removal_plan"
+        },
+        "schema_version": {
+          "const": "0.2"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "deployment_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "requested_by": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "mode": {
+          "enum": [
+            "disable",
+            "uninstall",
+            "uninstall_and_gc"
+          ]
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "blocked",
+            "approved",
+            "completed"
+          ]
+        },
+        "required_provider_blocked": {
+          "type": "boolean"
+        },
+        "dependent_deployment_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "affected_run_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "unresolved_invocation_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "resolution": {
+          "enum": [
+            "drain",
+            "substitute",
+            "migrate",
+            "safe_cancel",
+            "block"
+          ]
+        },
+        "preserve_user_assets": {
+          "const": true
+        },
+        "delete_user_assets_separate_request": {
+          "const": true
+        },
+        "estimated_reclaim_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fixture_only": {
+          "const": true
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "deployment_id",
+        "domain_id",
+        "requested_by",
+        "mode",
+        "status",
+        "required_provider_blocked",
+        "dependent_deployment_ids",
+        "affected_run_ids",
+        "unresolved_invocation_ids",
+        "resolution",
+        "preserve_user_assets",
+        "delete_user_assets_separate_request",
+        "estimated_reclaim_bytes",
+        "fixture_only"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "required_provider_blocked": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "const": "blocked"
+              },
+              "resolution": {
+                "const": "block"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "compute_job": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "compute_job"
+        },
+        "schema_version": {
+          "const": "0.2"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "runtime_deployment_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "executor_node_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "requested_by": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "script_resource_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "input_resource_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "planned_output_resource_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "budget": {
+          "type": "object",
+          "properties": {
+            "cpu_quota_millis": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "cpu_time_ms": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "memory_bytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "wall_ms": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "scratch_bytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_processes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_network_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "network_allowed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "cpu_quota_millis",
+            "cpu_time_ms",
+            "memory_bytes",
+            "wall_ms",
+            "scratch_bytes",
+            "max_processes",
+            "max_network_bytes",
+            "network_allowed"
+          ],
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "network_allowed": {
+                    "const": false
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "max_network_bytes": {
+                    "const": 0
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "waiting_approval",
+            "queued",
+            "running",
+            "succeeded",
+            "failed",
+            "canceled",
+            "outcome_unknown"
+          ]
+        },
+        "grant_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "fixture_only": {
+          "const": true
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "run_id",
+        "runtime_deployment_id",
+        "executor_node_id",
+        "requested_by",
+        "script_resource_id",
+        "input_resource_ids",
+        "planned_output_resource_ids",
+        "budget",
+        "status",
+        "grant_ids",
+        "fixture_only"
+      ],
+      "additionalProperties": false
+    },
+    "communication_policy": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "communication_policy"
+        },
+        "schema_version": {
+          "const": "0.2"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "owner_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "account_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "provider_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "allowed_actions": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "read",
+              "draft",
+              "send",
+              "call",
+              "attach",
+              "summarize_local"
+            ]
+          },
+          "uniqueItems": true,
+          "maxItems": 4096
+        },
+        "remote_model_plaintext_allowed": {
+          "type": "boolean"
+        },
+        "new_recipient_confirmation": {
+          "type": "boolean"
+        },
+        "show_agent_origin": {
+          "type": "boolean"
+        },
+        "otp_access_allowed": {
+          "type": "boolean"
+        },
+        "e2ee_mode": {
+          "enum": [
+            "required",
+            "opportunistic",
+            "not_supported"
+          ]
+        },
+        "max_sends_per_day": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fixture_only": {
+          "const": true
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "owner_id",
+        "account_ref",
+        "provider_ref",
+        "allowed_actions",
+        "remote_model_plaintext_allowed",
+        "new_recipient_confirmation",
+        "show_agent_origin",
+        "otp_access_allowed",
+        "e2ee_mode",
+        "max_sends_per_day",
+        "fixture_only"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

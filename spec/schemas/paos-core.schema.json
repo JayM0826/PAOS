@@ -1,0 +1,2064 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paos.example.invalid/schema/0.1/core.json",
+  "title": "PAOS v0.1 draft canonical record shapes",
+  "description": "Structural DTO schema only. Does not validate signatures, authority, risk, live state or protocol interoperability. Reserved .invalid namespace.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/principal"
+    },
+    {
+      "$ref": "#/$defs/domain"
+    },
+    {
+      "$ref": "#/$defs/membership"
+    },
+    {
+      "$ref": "#/$defs/device"
+    },
+    {
+      "$ref": "#/$defs/capability"
+    },
+    {
+      "$ref": "#/$defs/grant"
+    },
+    {
+      "$ref": "#/$defs/resource"
+    },
+    {
+      "$ref": "#/$defs/memory"
+    },
+    {
+      "$ref": "#/$defs/task"
+    },
+    {
+      "$ref": "#/$defs/run"
+    },
+    {
+      "$ref": "#/$defs/invocation"
+    },
+    {
+      "$ref": "#/$defs/event"
+    },
+    {
+      "$ref": "#/$defs/checkpoint"
+    },
+    {
+      "$ref": "#/$defs/transaction"
+    },
+    {
+      "$ref": "#/$defs/package"
+    },
+    {
+      "$ref": "#/$defs/envelope"
+    }
+  ],
+  "$defs": {
+    "money": {
+      "type": "object",
+      "properties": {
+        "amount_minor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        }
+      },
+      "required": [
+        "amount_minor",
+        "currency"
+      ],
+      "additionalProperties": false
+    },
+    "role_binding": {
+      "type": "object",
+      "properties": {
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "authority",
+              "execution",
+              "storage",
+              "interaction",
+              "capability"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 4096
+        }
+      },
+      "required": [
+        "domain_id",
+        "roles"
+      ],
+      "additionalProperties": false
+    },
+    "constraints": {
+      "type": "object",
+      "properties": {
+        "offline_allowed": {
+          "type": "boolean"
+        },
+        "max_calls": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "egress_destinations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "physical_scope": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        }
+      },
+      "required": [
+        "offline_allowed",
+        "max_calls",
+        "egress_destinations",
+        "budget",
+        "physical_scope"
+      ],
+      "additionalProperties": false
+    },
+    "schedule": {
+      "type": "object",
+      "properties": {
+        "trigger": {
+          "enum": [
+            "manual",
+            "once",
+            "cron",
+            "event"
+          ]
+        },
+        "due_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cron": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "event_type": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "misfire": {
+          "enum": [
+            "skip",
+            "coalesce",
+            "catch_up_bounded"
+          ]
+        },
+        "max_catch_up": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_concurrency": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "dst_policy": {
+          "enum": [
+            "skip_missing_first_repeated",
+            "skip_missing_both_repeated"
+          ]
+        },
+        "deadline_ms": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "trigger",
+        "due_at",
+        "cron",
+        "timezone",
+        "event_type",
+        "misfire",
+        "max_catch_up",
+        "max_concurrency",
+        "dst_policy",
+        "deadline_ms"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "trigger": {
+                "const": "once"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "due_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "trigger": {
+                "const": "cron"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "cron": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "timezone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "trigger": {
+                "const": "event"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            }
+          }
+        }
+      ]
+    },
+    "budget": {
+      "type": "object",
+      "properties": {
+        "max_steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deadline_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "cost": {
+          "$ref": "#/$defs/money"
+        },
+        "max_cpu_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_memory_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_network_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "max_steps",
+        "max_tokens",
+        "deadline_ms",
+        "cost",
+        "max_cpu_ms",
+        "max_memory_bytes",
+        "max_network_bytes"
+      ],
+      "additionalProperties": false
+    },
+    "principal": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "principal"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "principal_type": {
+          "enum": [
+            "user",
+            "agent",
+            "device",
+            "service"
+          ]
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "home_domain_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "status": {
+          "enum": [
+            "active",
+            "suspended",
+            "revoked"
+          ]
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "principal_type",
+        "display_name",
+        "home_domain_id",
+        "key_ref",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "domain": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "domain"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_type": {
+          "enum": [
+            "personal",
+            "family",
+            "team",
+            "temporary"
+          ]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "authority_node_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "authority_term": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "owner_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "status": {
+          "enum": [
+            "active",
+            "suspended",
+            "closed"
+          ]
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_type",
+        "label",
+        "authority_node_id",
+        "authority_term",
+        "policy_epoch",
+        "owner_ids",
+        "status",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "membership": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "membership"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "principal_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "owner",
+              "admin",
+              "adult",
+              "child",
+              "guest",
+              "agent",
+              "device",
+              "service",
+              "member"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "status": {
+          "enum": [
+            "invited",
+            "active",
+            "revoked",
+            "expired"
+          ]
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "principal_id",
+        "roles",
+        "status",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "device": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "device"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "principal_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "profile": {
+          "enum": [
+            "full",
+            "edge",
+            "micro"
+          ]
+        },
+        "role_bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/role_binding"
+          },
+          "uniqueItems": false,
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "security_class": {
+          "enum": [
+            "S0",
+            "S1",
+            "S2",
+            "S3"
+          ]
+        },
+        "firmware_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?$"
+        },
+        "kernel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "architecture": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "capability_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "resource_limits": {
+          "type": "object",
+          "properties": {
+            "ram_bytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_message_bytes": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "cpu_cores": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "ram_bytes",
+            "max_message_bytes",
+            "cpu_cores"
+          ],
+          "additionalProperties": false
+        },
+        "status": {
+          "enum": [
+            "online",
+            "offline",
+            "unknown",
+            "revoked"
+          ]
+        },
+        "status_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "status_ttl_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "principal_id",
+        "profile",
+        "role_bindings",
+        "features",
+        "security_class",
+        "firmware_version",
+        "kernel",
+        "architecture",
+        "capability_ids",
+        "resource_limits",
+        "status",
+        "status_at",
+        "status_ttl_ms"
+      ],
+      "additionalProperties": false
+    },
+    "capability": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "capability"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "provider_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?$"
+        },
+        "input_schema": {
+          "type": "object"
+        },
+        "output_schema": {
+          "type": "object"
+        },
+        "execution_mode": {
+          "enum": [
+            "sync",
+            "async",
+            "stream"
+          ]
+        },
+        "effects": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "read",
+              "write",
+              "physical",
+              "egress",
+              "transaction"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "data_class": {
+          "enum": [
+            "public",
+            "private",
+            "shared",
+            "operational"
+          ]
+        },
+        "declared_risk": {
+          "enum": [
+            "R0",
+            "R1",
+            "R2",
+            "R3"
+          ]
+        },
+        "minimum_security": {
+          "enum": [
+            "S0",
+            "S1",
+            "S2",
+            "S3"
+          ]
+        },
+        "required_features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "required_permissions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "resource_requirements": {
+          "type": "object",
+          "properties": {
+            "ram_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "gpu_vram_bytes": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "ram_bytes",
+            "gpu_vram_bytes"
+          ],
+          "additionalProperties": false
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "idempotency": {
+          "enum": [
+            "read_only",
+            "provider_key",
+            "none"
+          ]
+        },
+        "cancel_supported": {
+          "type": "boolean"
+        },
+        "checkpoint_supported": {
+          "type": "boolean"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "price": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/money"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "provider_id",
+        "name",
+        "version",
+        "input_schema",
+        "output_schema",
+        "execution_mode",
+        "effects",
+        "data_class",
+        "declared_risk",
+        "minimum_security",
+        "required_features",
+        "required_permissions",
+        "resource_requirements",
+        "timeout_ms",
+        "idempotency",
+        "cancel_supported",
+        "checkpoint_supported",
+        "events",
+        "price"
+      ],
+      "additionalProperties": false
+    },
+    "grant": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "grant"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "issuer_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "subject_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "audience_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "capability_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "capability_versions": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?$"
+          },
+          "minProperties": 1
+        },
+        "resource_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "constraints": {
+          "$ref": "#/$defs/constraints"
+        },
+        "not_before": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "policy_epoch": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "authority_term": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "parent_grant_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delegation_depth": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "enum": [
+            "active",
+            "revoked",
+            "expired"
+          ]
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "issuer_id",
+        "subject_id",
+        "audience_id",
+        "capability_ids",
+        "capability_versions",
+        "resource_ids",
+        "constraints",
+        "not_before",
+        "expires_at",
+        "policy_epoch",
+        "authority_term",
+        "parent_grant_id",
+        "delegation_depth",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "resource": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "resource"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "owner_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "resource_type": {
+          "enum": [
+            "file",
+            "calendar",
+            "memory",
+            "document",
+            "checkpoint",
+            "receipt",
+            "record"
+          ]
+        },
+        "data_class": {
+          "enum": [
+            "private",
+            "shared",
+            "derived",
+            "operational",
+            "public"
+          ]
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "content_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "retention_until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deleted": {
+          "type": "boolean"
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "owner_id",
+        "resource_type",
+        "data_class",
+        "version",
+        "content_ref",
+        "digest",
+        "retention_until",
+        "deleted"
+      ],
+      "additionalProperties": false
+    },
+    "memory": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "memory"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "resource_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "author_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "memory_type": {
+          "enum": [
+            "fact",
+            "preference",
+            "summary",
+            "inference"
+          ]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "user_confirmed": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "recorded_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "visibility": {
+          "enum": [
+            "private",
+            "shared"
+          ]
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "resource_id",
+        "author_id",
+        "memory_type",
+        "content",
+        "source_refs",
+        "confidence",
+        "user_confirmed",
+        "version",
+        "recorded_at",
+        "expires_at",
+        "visibility"
+      ],
+      "additionalProperties": false
+    },
+    "task": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "task"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "owner_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "goal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "executor_kind": {
+          "enum": [
+            "workflow",
+            "harness"
+          ]
+        },
+        "schedule": {
+          "$ref": "#/$defs/schedule"
+        },
+        "budget": {
+          "$ref": "#/$defs/budget"
+        },
+        "status": {
+          "enum": [
+            "active",
+            "paused",
+            "archived"
+          ]
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "owner_id",
+        "goal",
+        "executor_kind",
+        "schedule",
+        "budget",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "run"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "task_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "occurrence_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "harness_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "harness_version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "waiting_event",
+            "waiting_approval",
+            "paused",
+            "outcome_unknown",
+            "succeeded",
+            "failed",
+            "canceled"
+          ]
+        },
+        "owner_node_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lease_expires_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fencing_token": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "checkpoint_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "task_id",
+        "occurrence_id",
+        "harness_id",
+        "harness_version",
+        "status",
+        "owner_node_id",
+        "lease_expires_at",
+        "fencing_token",
+        "checkpoint_id",
+        "attempt",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "invocation": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "invocation"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "capability_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "capability_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?$"
+        },
+        "actor_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "grant_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "arguments": {
+          "type": "object"
+        },
+        "arguments_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "authorized",
+            "dispatching",
+            "running",
+            "outcome_unknown",
+            "succeeded",
+            "failed",
+            "canceled"
+          ]
+        },
+        "fencing_token": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "run_id",
+        "capability_id",
+        "capability_version",
+        "actor_id",
+        "grant_id",
+        "arguments",
+        "arguments_digest",
+        "idempotency_key",
+        "status",
+        "fencing_token",
+        "created_at",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "event"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "event_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "correlation_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "payload": {
+          "type": "object"
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "source_id",
+        "event_type",
+        "sequence",
+        "occurred_at",
+        "correlation_id",
+        "payload"
+      ],
+      "additionalProperties": false
+    },
+    "checkpoint": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "checkpoint"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "resource_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "harness_version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "format_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?$"
+        },
+        "last_confirmed_step": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "outstanding_invocation_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "run_id",
+        "resource_id",
+        "harness_version",
+        "format_version",
+        "last_confirmed_step",
+        "digest",
+        "outstanding_invocation_ids",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "transaction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "transaction"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "invocation_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "provider_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "quote_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "quote_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "quote_expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "total": {
+          "$ref": "#/$defs/money"
+        },
+        "status": {
+          "enum": [
+            "quoted",
+            "approved",
+            "submitting",
+            "pending",
+            "outcome_unknown",
+            "settled",
+            "refund_pending",
+            "refunded",
+            "failed",
+            "canceled"
+          ]
+        },
+        "approved_by": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "receipt_resource_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "mock": {
+          "type": "boolean"
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "invocation_id",
+        "provider_id",
+        "quote_id",
+        "quote_digest",
+        "quote_expires_at",
+        "total",
+        "status",
+        "approved_by",
+        "receipt_resource_id",
+        "idempotency_key",
+        "mock"
+      ],
+      "additionalProperties": false
+    },
+    "package": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "package"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "publisher_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?$"
+        },
+        "artifact_type": {
+          "enum": [
+            "native",
+            "wasm",
+            "firmware",
+            "remote_adapter",
+            "workflow"
+          ]
+        },
+        "artifact_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "signature_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "sbom_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "requires_profiles": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "full",
+              "edge",
+              "micro"
+            ]
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "requires_features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "minimum_security": {
+          "enum": [
+            "S0",
+            "S1",
+            "S2",
+            "S3"
+          ]
+        },
+        "capability_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "dependency_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "minItems": 0,
+          "maxItems": 4096
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "publisher_id",
+        "version",
+        "artifact_type",
+        "artifact_digest",
+        "signature_ref",
+        "sbom_ref",
+        "license",
+        "requires_profiles",
+        "requires_features",
+        "minimum_security",
+        "capability_ids",
+        "dependency_ids"
+      ],
+      "additionalProperties": false
+    },
+    "envelope": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "envelope"
+        },
+        "schema_version": {
+          "const": "0.1"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "domain_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "message_type": {
+          "enum": [
+            "request",
+            "response",
+            "event"
+          ]
+        },
+        "protocol_version": {
+          "const": "0.1"
+        },
+        "correlation_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "sender_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "recipient_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+          "maxLength": 128
+        },
+        "sent_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "body": {
+          "type": "object"
+        },
+        "extensions": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "kind",
+        "schema_version",
+        "id",
+        "domain_id",
+        "message_type",
+        "protocol_version",
+        "correlation_id",
+        "sender_id",
+        "recipient_id",
+        "sent_at",
+        "method",
+        "body"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

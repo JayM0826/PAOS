@@ -1,0 +1,42 @@
+# Pilot requirements traceability
+
+Canonical requirements and tests live in `spec/contract.json` and `spec/tests/acceptance.json`. The pilot uses extra local IDs; mappings below indicate **partial relevance**, not completed REQ or CTS. All canonical tests remain `not_run`. A real CTS result must include environment, target, revision, output and reviewer.
+
+| Pilot work | Source | REQ links | Test evidence target | Current status |
+| --- | --- | --- | --- | --- |
+| Domain/actor/issuer/audience/task binding | `paos-policy`, `paos-core` | REQ-004, REQ-009, REQ-010, REQ-011 | shared vectors P01-P09, P16; CTS-004/009/011 only partial, no real auth/delegation | oracle passed; Rust not run |
+| Version/epoch/term/expiry/revocation | `paos-policy`, `paos-core` | REQ-010, REQ-012, REQ-036 | P10-P15, P19; CTS-012 partial; no offline signature | oracle passed; Rust not run |
+| Request validation / quota | `paos-types`, `paos-policy`, SQL | REQ-013, REQ-014, REQ-038 | P17-P21; CTS-013/014 partial | oracle/SQL passed; Rust not run |
+| Run/invocation state / durable read mock | `paos-types`, `paos-core`, `pilot/schema.sql` | REQ-017, REQ-018, REQ-019, REQ-034, REQ-038 | Rust transition, reopen and concurrency tests; CTS-014/017-019 only partial | shared SQL passed; Rust not run |
+| CLI across processes and revoke | `paos-cli/tests/cli.rs` | REQ-010, REQ-034, REQ-038 | Rust CLI process smoke | not run |
+| Contract and layout | `spec/validate.py`, `tools/verify_layout.py` | REQ-039, REQ-040, REQ-041, REQ-063, REQ-078 | both localized doc IDs, 65 fixtures, 89 planned CTS, manifest/include consistency | static only |
+
+The pilot does not implement identity enrollment, full grant delegation, secure sandbox, device/network, durable distributed journal, component lifecycle, storage governance or production security. A successful mock does not prove full requirements. Before expanding work, extract exact per-method IDL, full DTO conversion rules, authorization matrix and failure/recovery tests; link new cases to canonical CTS without changing statuses prematurely.
+
+## v0.3 planned language work
+
+| Work | Requirements | Planned tests | Status |
+|---|---|---|---|
+| ADR-022 + module matrix | REQ-064–069 | CTS-074–078 | Design only |
+| Canonical IDL/SDK, IPC/FFI and wire values | REQ-070–072 | CTS-079–082 | Not implemented |
+| Toolchain and AI engineering checks | REQ-073–075 | CTS-083–085 | Planned; current Rust compilation blocked |
+| Matched evaluation, migration and evidence | REQ-076–078 | CTS-086–089 | Not run; static structure only |
+
+---
+
+# 原型需求追踪（中文）
+
+规范需求及用例位于 contract 和 acceptance。pilot 局部 ID 仅表示部分关联，不等于 REQ/CTS 完成；89 CTS 全 not_run，真实结果须有环境、目标、版本、输出及审查者。
+
+| 原型工作 | 来源 | REQ | 证据目标 | 当前 |
+|---|---|---|---|---|
+| 域/主体/签发/受众/任务绑定 | policy/core | 004,009–011 | P01–09/P16；CTS-004/009/011 部分，无真实认证/委托 | oracle 通过，Rust 未运行 |
+| 版本/epoch/term/过期/撤权 | policy/core | 010,012,036 | P10–15/P19；CTS-012 部分，无离线签名 | oracle 通过，Rust 未运行 |
+| 请求验证/配额 | types/policy/SQL | 013,014,038 | P17–21；CTS-013/014 部分 | oracle/SQL 通过，Rust 未运行 |
+| run/invocation/持久模拟读取 | types/core/schema.sql | 017–019,034,038 | Rust 转换、重开/并发；CTS-014/017–019 部分 | SQL 通过，Rust 未运行 |
+| CLI 跨进程与撤权 | paos-cli/tests/cli.rs | 010,034,038 | CLI 冒烟 | 未运行 |
+| 契约/布局 | validate.py/verify_layout.py | 039–041,063,078 | 双语 ID、65 样例、89 CTS、manifest/include | 静态 |
+
+原型没有真实身份、完整授权委托、沙箱、设备/网络、分布式日志、组件生命周期、存储治理或生产安全。扩大范围前提取逐方法 IDL、DTO 转换、权限矩阵、失败恢复测试并关联 CTS，不提前改状态。
+
+v0.3 语言任务：ADR-022 与矩阵 REQ-064–069/CTS-074–078（设计）；IDL/SDK、IPC/FFI、wire 数值 REQ-070–072/CTS-079–082（未实现）；工具链/AI 质量 REQ-073–075/CTS-083–085（计划、Rust 阻塞）；对照实验/迁移/证据 REQ-076–078/CTS-086–089（未运行，仅静态）。

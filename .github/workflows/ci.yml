@@ -1,0 +1,42 @@
+name: PAOS spec and developer pilot CI / PAOS 规范及开发原型 CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  spec-and-pilot-oracle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r spec/requirements.txt
+      - run: python spec/validate.py
+      - run: python tools/verify_pilot.py
+      - run: python tools/verify_layout.py
+      - run: python tools/verify_bilingual.py
+  rust-local-pilot:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Toolchain / 工具链
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --component rustfmt
+          rustc --version
+          cargo --version
+      - name: Resolve initial lockfile only if missing / 缺失锁文件时初次解析
+        run: |
+          if [ ! -f Cargo.lock ]; then
+            echo 'Draft dependency resolution; maintainers must review and commit Cargo.lock before release.'
+            cargo generate-lockfile
+          fi
+      - run: cargo test --workspace --locked
+      - run: cargo build --workspace --locked
+      - run: cargo clippy --workspace --all-targets --locked

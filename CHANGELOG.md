@@ -1,0 +1,36 @@
+# v0.2.0-docsync (2026-12-08)
+
+- Updated to PAOS Architecture v0.3: 35 chapters, 78 REQs, 89 planned CTS, 48-module matrix, 10 planned evaluations.
+- Added ADR-022; retained ADR-021 local pilot and canonical Gate numbering.
+- Synchronized Codex instructions, roadmap, traceability and static validators; no Rust/SQL pilot source, manifest, API or runtime schema changes. No new build or language benchmark evidence.
+
+---
+
+# Changelog
+
+## Starter Kit 0.1.0-draft
+
+- Imported unchanged bilingual PAOS Architecture v0.2 and shared machine contracts.
+- Added local Rust reference slice PILOT-001, four workspace crates, SQL schema, policy vectors and authored unit/integration tests.
+- Added independent Python oracle and SQL smoke, bilingual monorepo validation, developer instructions, roadmap, traceability, CI and proposed community files.
+- Rust tooling unavailable in the authoring environment; compile, dependency resolution and Rust tests remain unverified. All canonical CTS remain not_run. No real OS, daemon, network, crypto, hardware or production sandbox.
+- Apache-2.0 is a proposed choice, awaiting owner approval; no public repo or finalized license.
+
+Architecture changes v0.1 to v0.2: see `spec/en/CHANGELOG.md` and `spec/zh/CHANGELOG.md`.
+
+---
+
+# 变更日志（中文）
+
+## v0.2.0-docsync（2026-12-08）
+- 架构升级到 v0.3：35 章、78 REQ、89 项计划 CTS、48 模块矩阵、10 项计划评估。
+- 新增 ADR-022，保留 ADR-021 本地原型和原 Gate 编号。
+- 同步 Codex、路线、追踪及校验；Rust/SQL pilot、manifest、API、runtime schema 未改；没有新增编译或语言实测证据。
+
+## Starter Kit 0.1.0-draft
+- 导入 v0.2 双语规范与共享契约；新增 PILOT-001、四个 crate、SQL、策略向量及编写的测试。
+- 新增独立 Python oracle、SQL 冒烟、双语 monorepo 校验、开发说明、路线图、追踪、CI 与社区草案。
+- 交付环境缺少 Rust 工具链，编译/解析依赖/Rust 测试未验证，完整 CTS 仍未运行；无真实 OS、daemon、网络、密码、硬件或生产沙箱。
+- Apache-2.0 为待批准候选，未公开仓库或确定许可。
+
+架构变更见 `spec/en/CHANGELOG.md`、`spec/zh/CHANGELOG.md`。本双语归档新增翻译与阅读映射，不改变实现版本、协议及测试状态。

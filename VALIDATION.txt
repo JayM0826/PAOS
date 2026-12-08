@@ -1,0 +1,45 @@
+PAOS Developer Starter Kit v0.2.0-docsync, 2026-12-08
+3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]
+Rust toolchain available: False
+
+$ python spec/validate.py
+PASS schema: 60 fictional records, 16 record types
+PASS fixture cross-references: domain, membership, capability, grant, invocation, checkpoint, mock transaction, envelope
+PASS 7 negative structural schema cases
+PASS document/contract alignment: 35 section IDs and 78 requirement IDs in packaged document(s)
+PASS CTS traceability: 89 planned acceptance cases cover 78/78 requirements; all NOT RUN
+PASS state machine enum/edge consistency (run, invocation, transaction)
+PASS extension schema: 5 fictional records, 5 supplemental kinds; references to core fixture valid
+PASS 7 negative extension structural cases; deployment state/enum consistency; feature/API catalog checks
+PASS language strategy: 48 modules, 10 planned evaluations, stable Gates and open language policy; no results claimed
+RESULT: all static checks passed. No live OS, crypto, isolation, hardware, installation, communications, compute, language benchmark or CTS behavior was executed.
+
+$ python tools/verify_pilot.py
+PASS independent Python oracle: 21 policy vectors
+PASS shared SQLite schema: foreign keys, quota/time bounds, rollback on close, unique receipt, append-only audit triggers, reopen/revoke persistence and integrity
+PASS SQLite prepared 23 literal queries from Rust source; seeded context lookup checked (not Rust execution)
+RESULT: Python oracle/SQL smoke passed. Rust compile, Rust unit/integration tests, actual CTS and production security NOT verified by this script.
+
+$ python tools/verify_layout.py
+PASS layout: 4 workspace manifests, 4 include paths, bilingual specs, 89 CTS not_run, no private BP/binaries/databases
+
+PASS unchanged pilot and toolchain source files: 16; old schema/fixtures and 63 REQ / 73 CTS entries preserved; shared machine files byte-identical.
+NOT RUN: Rust compile/test; GitHub CI; 89 full CTS; 10 language evaluations; target hardware, sandbox, network, installation and production tests.
+
+=== Bilingual packaging re-verification / 本次双语归档重新验证 ===
+All four checks were executed successfully in this packaging environment:
+本次归档已实际重新执行以下四项检查，退出码均为 0：
+
+- python spec/validate.py: PASS static schema/references/requirements/states; 35 chapters, 78 REQs, 65 fictional records, 21 record kinds, 89 planned CTS (all not_run), 48 modules and 10 planned evaluations.
+  通过静态 Schema、引用、需求和状态检查；35章、78需求、65虚构记录、21类、89项计划CTS（全未运行）、48模块、10计划评估。
+- python tools/verify_pilot.py: PASS independent 21 policy vectors, SQLite rollback/reopen/revocation/constraints and 23 embedded SQL statement preparation checks. Not Rust execution.
+  通过独立21条权限向量、SQLite 回滚/重开/撤权/约束及23条内嵌SQL语句准备检查；非Rust执行。
+- python tools/verify_layout.py: PASS four workspace manifests, four include paths, bilingual spec and no private BP or databases.
+  通过4个workspace manifest、4个include、双语规范及无私人BP/数据库检查。
+- python tools/verify_bilingual.py: PASS five paired document sets, 32 bilingual Markdown documents, all 89 CTS translations matched by ID; all statuses unchanged.
+  通过5组配对文档、32份同文双语Markdown、89条CTS译文ID一致性；测试状态不变。
+- Original archive comparison: all 75 files retained; canonical Rust, SQL, JSON, TOML and Python source, both architecture texts and candidate license remain byte-identical. Eight shared canonical v0.3 machine artifacts match the separate bilingual spec archive byte-for-byte. Only documentation/localization and CI checks are changed/added.
+  原75文件全部保留；原Rust、SQL、JSON、TOML、Python源码、双语架构正文及候选许可原文逐字节不变。8个共享v0.3机器文件与单独双语规范包完全一致。仅补文档/本地化/CI检查。
+
+NOT RUN / 未运行: Rust compilation/test, remote CI, 89 full system CTS, 10 comparative language evaluations, target hardware, production security or isolation. The localized text and legal guide have not undergone professional translation/legal certification.
+Rust编译与测试、远端CI、89项系统CTS、10项语言对照、目标硬件、生产安全或隔离尚未验证。中文译文及许可导读未经过专业翻译或法律认证。

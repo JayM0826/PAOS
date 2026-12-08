@@ -1,0 +1,259 @@
+//! SQLite-backed local reference slice. No network listener, execution sandbox,
+//! crypto identity or real device operations. This is not a security boundary
+//! against the OS account that owns the database.
+#![forbid(unsafe_code)]
+
+use paos_policy::{authorize, require_new_call};
+use paos_types::{
+    transition, valid_id, Code, Context, Grant, Reading, Receipt, Request, Result, ACTOR,
+    CAPABILITY, DOMAIN, ISSUER, PROVIDER, TASK, VERSION,
+};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
+use serde_json::{json, Value};
+use std::path::Path;
+use std::time::Duration;
+
+const SCHEMA: &str = include_str!("../../../pilot/schema.sql");
+const SEED: &str = include_str!("../../../pilot/seed.sql");
+const DB_VERSION: &str = "pilot-1";
+
+pub struct Core {
+    conn: Connection,
+}
+
+fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
+    value.map_err(|_| Code::Internal)
+}
+
+impl Core {
+    /// Open only a user-owned, trusted development database. No secret material.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let mut conn = db(Connection::open(path))?;
+        db(conn.busy_timeout(Duration::from_secs(5)))?;
+        db(conn.pragma_update(None, "foreign_keys", "ON"))?;
+        let mode: String = db(conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0)))?;
+        // A memory-only test DB may report "memory"; never treat it as durable.
+        if mode != "wal" && mode != "memory" {
+            return Err(Code::Unsupported);
+        }
+        db(conn.pragma_update(None, "synchronous", "FULL"))?;
+        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let user_tables: i64 = db(tx.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", [], |r| r.get(0)))?;
+        let has_metadata: i64 = db(tx.query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='metadata'", [], |r| r.get(0)))?;
+        if user_tables != 0 && has_metadata == 0 {
+            return Err(Code::VersionMismatch);
+        }
+        db(tx.execute_batch(SCHEMA))?;
+        let version: Option<String> = db(tx
+            .query_row("SELECT value FROM metadata WHERE key='version'", [], |r| r.get(0))
+            .optional())?;
+        match version.as_deref() {
+            Some(DB_VERSION) => {}
+            None if user_tables == 0 => {
+                db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
+            }
+            _ => return Err(Code::VersionMismatch),
+        }
+        db(tx.commit())?;
+        Ok(Self { conn })
+    }
+
+    pub fn bootstrap_demo(&mut self) -> Result<()> {
+        let tx = db(self.conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        // INSERT OR IGNORE never reactivates revoked fixtures on restart.
+        db(tx.execute_batch(SEED))?;
+        db(tx.commit())
+    }
+
+    /// The explicit local CLI operation represents a trusted operator in the mock.
+    /// It is not proof of human approval, a signed grant, or a production API.
+    pub fn issue_demo_grant(&mut self, id: &str, now: i64, ttl: i64, max: i64) -> Result<()> {
+        if !valid_id(id) || now < 0 || !(1..=3600).contains(&ttl) || !(1..=100).contains(&max) {
+            return Err(Code::InvalidArgument);
+        }
+        let expires = now.checked_add(ttl).ok_or(Code::InvalidArgument)?;
+        let tx = db(self.conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let context = load_context(&tx, now)?;
+        if !context.all_active || context.issuer_id != ISSUER || context.provider_id != PROVIDER || context.capability_version != VERSION {
+            return Err(Code::PermissionDenied);
+        }
+        let changed = db(tx.execute(
+            "INSERT OR IGNORE INTO grants (id,domain_id,issuer_id,subject_id,audience_id,capability_id,\
+             capability_version,task_id,epoch,term,not_before,expires_at,max_calls) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+            params![id, DOMAIN, ISSUER, ACTOR, PROVIDER, CAPABILITY, VERSION, TASK,
+                context.epoch, context.term, now, expires, max],
+        ))?;
+        if changed != 1 {
+            return Err(Code::Conflict);
+        }
+        audit(&tx, now, ISSUER, DOMAIN, id, "grant.issue", "ALLOW")?;
+        db(tx.commit())
+    }
+
+    pub fn revoke_demo_grant(&mut self, id: &str, now: i64) -> Result<()> {
+        if !valid_id(id) || now < 0 {
+            return Err(Code::InvalidArgument);
+        }
+        let tx = db(self.conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let issuer_active: i64 = db(tx.query_row(
+            "SELECT count(*) FROM domains d JOIN memberships m ON m.domain_id=d.id \
+             JOIN principals p ON p.id=m.principal_id \
+             WHERE d.id=?1 AND d.active=1 AND d.issuer_id=?2 \
+             AND m.principal_id=?2 AND m.active=1 AND p.active=1", params![DOMAIN, ISSUER], |r| r.get(0)))?;
+        if issuer_active != 1 {
+            return Err(Code::PermissionDenied);
+        }
+        let changed = db(tx.execute(
+            "UPDATE grants SET revoked=1 WHERE id=?1 AND domain_id=?2 AND issuer_id=?3",
+            params![id, DOMAIN, ISSUER],
+        ))?;
+        if changed != 1 {
+            return Err(Code::NotFound);
+        }
+        audit(&tx, now, ISSUER, DOMAIN, id, "grant.revoke", "ALLOW")?;
+        db(tx.commit())
+    }
+
+    /// Only the fixed local simulated actor can execute. Never expose this method
+    /// over IPC/RPC until actual authentication and trust boundaries are implemented.
+    pub fn invoke_demo(&mut self, req: &Request, now: i64) -> Result<Receipt> {
+        if now < 0 {
+            return Err(Code::InvalidArgument);
+        }
+        // Validate first: arbitrary request strings never become stored audit IDs.
+        req.validate()?;
+        let tx = db(self.conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let ctx = load_context(&tx, now)?;
+        let grant = load_grant(&tx, &req.grant_id)?;
+        let outcome = grant.as_ref().ok_or(Code::PermissionDenied).and_then(|g| authorize(req, &ctx, g));
+        if let Err(code) = outcome {
+            return deny(tx, now, req, code);
+        }
+        let grant = grant.ok_or(Code::Internal)?;
+
+        // Authenticate + recheck current grant before reading the previous receipt.
+        let existing = db(tx.query_row(
+            "SELECT domain_id,actor_id,grant_id,capability_id,capability_version,task_id,unit,run_id,status,result_json \
+             FROM invocations WHERE id=?1",
+            [&req.id],
+            |r| Ok((r.get::<_, String>(0)?,r.get::<_, String>(1)?,r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,r.get::<_, String>(4)?,r.get::<_, String>(5)?,
+                r.get::<_, String>(6)?,r.get::<_, String>(7)?,r.get::<_, String>(8)?,r.get::<_, Option<String>>(9)?)),
+        ).optional())?;
+        if let Some((domain, actor, grant_id, cap, version, task, unit, run_id, status, value)) = existing {
+            if domain != req.domain_id || actor != req.actor_id || grant_id != req.grant_id
+                || cap != req.capability_id || version != req.capability_version
+                || task != req.task_id || unit != req.unit || status != "succeeded" {
+                return deny(tx, now, req, Code::Conflict);
+            }
+            let result: Reading = serde_json::from_str(&value.ok_or(Code::Internal)?)
+                .map_err(|_| Code::Internal)?;
+            audit(&tx, now, ACTOR, DOMAIN, &req.id, "invocation.replay", "ALLOW")?;
+            db(tx.commit())?;
+            return Ok(Receipt { invocation_id: req.id.clone(), run_id, result, replayed: true });
+        }
+        if let Err(code) = require_new_call(&grant) {
+            return deny(tx, now, req, code);
+        }
+        // Fixed built-in capability only. No untrusted program or external effect.
+        if req.capability_id != CAPABILITY || req.capability_version != VERSION {
+            return deny(tx, now, req, Code::Unsupported);
+        }
+        let changed = db(tx.execute(
+            "UPDATE grants SET calls=calls+1 WHERE id=?1 AND calls<max_calls AND revoked=0",
+            [&req.grant_id],
+        ))?;
+        if changed != 1 {
+            return Err(Code::Internal);
+        }
+        let run_id = format!("run:{}", req.id);
+        db(tx.execute("INSERT INTO runs VALUES (?1,?2,?3,'queued')", params![run_id,req.task_id,req.domain_id]))?;
+        advance_run(&tx, &run_id, "queued", "running")?;
+        db(tx.execute(
+            "INSERT INTO invocations VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'pending',NULL)",
+            params![req.id,req.domain_id,run_id,req.task_id,req.actor_id,req.grant_id,req.capability_id,req.capability_version,req.unit],
+        ))?;
+        advance_invocation(&tx, &req.id, "pending", "authorized", None)?;
+        audit(&tx, now, ACTOR, DOMAIN, &req.id, "invocation.authorize", "ALLOW")?;
+        advance_invocation(&tx, &req.id, "authorized", "dispatching", None)?;
+        // A deterministic pure mock result; no GPIO, network, real order or script.
+        let result = Reading { temperature: 25.3, unit: "celsius".into(), simulated: true };
+        let payload = serde_json::to_string(&result).map_err(|_| Code::Internal)?;
+        advance_invocation(&tx, &req.id, "dispatching", "succeeded", Some(&payload))?;
+        advance_run(&tx, &run_id, "running", "succeeded")?;
+        audit(&tx, now, ACTOR, DOMAIN, &req.id, "invocation.complete", "SIMULATED")?;
+        db(tx.commit())?;
+        Ok(Receipt { invocation_id: req.id.clone(), run_id, result, replayed: false })
+    }
+
+    /// Local operator inspection only. Do not expose counts as a multi-tenant API.
+    pub fn status(&self) -> Result<Value> {
+        let count = |query: &str| db(self.conn.query_row(query, [], |r| r.get::<_, i64>(0)));
+        Ok(json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "grants": count("SELECT count(*) FROM grants")?,
+            "revoked_grants": count("SELECT count(*) FROM grants WHERE revoked=1")?,
+            "consumed_calls": count("SELECT coalesce(sum(calls),0) FROM grants")?,
+            "runs": count("SELECT count(*) FROM runs")?,
+            "completed_invocations": count("SELECT count(*) FROM invocations WHERE status='succeeded'")?,
+            "audit_records": count("SELECT count(*) FROM audit")?,
+        }))
+    }
+}
+
+fn load_context(tx: &Transaction<'_>, now: i64) -> Result<Context> {
+    db(tx.query_row(
+        "SELECT d.issuer_id,d.epoch,d.term,c.provider_id,c.version,\
+         (d.active=1 AND c.enabled=1 AND t.owner_id=d.issuer_id AND \
+         (SELECT count(*) FROM memberships m JOIN principals p ON p.id=m.principal_id \
+          WHERE m.domain_id=d.id AND m.active=1 AND p.active=1 \
+          AND m.principal_id IN (?4,d.issuer_id,c.provider_id))=3) \
+         FROM domains d JOIN capabilities c ON c.domain_id=d.id \
+         JOIN tasks t ON t.domain_id=d.id WHERE d.id=?1 AND c.id=?2 AND t.id=?3",
+        params![DOMAIN,CAPABILITY,TASK,ACTOR],
+        |r| Ok(Context { authenticated_actor:ACTOR.into(),domain_id:DOMAIN.into(),
+            issuer_id:r.get(0)?,epoch:r.get(1)?,term:r.get(2)?,provider_id:r.get(3)?,
+            capability_version:r.get(4)?,capability_id:CAPABILITY.into(),task_id:TASK.into(),
+            now,all_active:r.get(5)? }),
+    ).optional())?.ok_or(Code::PermissionDenied)
+}
+
+fn load_grant(tx: &Transaction<'_>, id: &str) -> Result<Option<Grant>> {
+    db(tx.query_row(
+        "SELECT id,domain_id,issuer_id,subject_id,audience_id,capability_id,capability_version,task_id,\
+         epoch,term,not_before,expires_at,max_calls,calls,revoked FROM grants WHERE id=?1 AND domain_id=?2",
+        params![id,DOMAIN],
+        |r| Ok(Grant {id:r.get(0)?,domain_id:r.get(1)?,issuer_id:r.get(2)?,subject_id:r.get(3)?,
+            audience_id:r.get(4)?,capability_id:r.get(5)?,capability_version:r.get(6)?,task_id:r.get(7)?,
+            epoch:r.get(8)?,term:r.get(9)?,not_before:r.get(10)?,expires_at:r.get(11)?,
+            max_calls:r.get(12)?,calls:r.get(13)?,revoked:r.get(14)?}),
+    ).optional())
+}
+
+fn audit(tx: &Transaction<'_>, now: i64, actor: &str, domain: &str, request: &str, action: &str, outcome: &str) -> Result<()> {
+    db(tx.execute("INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome) VALUES (?1,?2,?3,?4,?5,?6)",
+        params![now,actor,domain,request,action,outcome]))?;
+    Ok(())
+}
+
+fn deny(tx: Transaction<'_>, now: i64, req: &Request, code: Code) -> Result<Receipt> {
+    // Log authenticated local actor, not the claimed actor or another domain.
+    audit(&tx, now, ACTOR, DOMAIN, &req.id, "invocation.deny", code.as_str())?;
+    db(tx.commit())?;
+    Err(code)
+}
+
+fn advance_run(tx: &Transaction<'_>, id: &str, from: &str, to: &str) -> Result<()> {
+    transition("run", from, to)?;
+    let n = db(tx.execute("UPDATE runs SET status=?1 WHERE id=?2 AND status=?3", params![to,id,from]))?;
+    if n == 1 { Ok(()) } else { Err(Code::Conflict) }
+}
+
+fn advance_invocation(tx: &Transaction<'_>, id: &str, from: &str, to: &str, result: Option<&str>) -> Result<()> {
+    transition("invocation", from, to)?;
+    let n = db(tx.execute("UPDATE invocations SET status=?1,result_json=?2 WHERE id=?3 AND status=?4", params![to,result,id,from]))?;
+    if n == 1 { Ok(()) } else { Err(Code::Conflict) }
+}

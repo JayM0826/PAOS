@@ -1,0 +1,145 @@
+use paos_core::Core;
+use paos_types::{Code, Request};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT: AtomicU64 = AtomicU64::new(0);
+struct Scratch(PathBuf);
+impl Scratch {
+    fn new() -> Self {
+        let p = std::env::temp_dir().join(format!("paos-test-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        std::fs::create_dir(&p).unwrap();
+        Self(p)
+    }
+    fn db(&self) -> PathBuf { self.0.join("pilot.db") }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+}
+
+fn initialized() -> Core {
+    let mut core = Core::open(":memory:").unwrap();
+    core.bootstrap_demo().unwrap();
+    core
+}
+
+#[test]
+fn durable_replay_revoke_and_reopen() {
+    let scratch = Scratch::new();
+    let req = Request::demo("req:1", "grant:1");
+    {
+        let mut c = Core::open(scratch.db()).unwrap();
+        c.bootstrap_demo().unwrap();
+        c.issue_demo_grant("grant:1", 100, 60, 1).unwrap();
+        let r = c.invoke_demo(&req, 101).unwrap();
+        assert!(r.result.simulated);
+        assert!(!r.replayed);
+    }
+    {
+        let mut c = Core::open(scratch.db()).unwrap();
+        c.bootstrap_demo().unwrap();
+        let r = c.invoke_demo(&req, 102).unwrap();
+        assert!(r.replayed);
+        assert_eq!(c.status().unwrap()["consumed_calls"].as_i64(), Some(1));
+        assert_eq!(c.status().unwrap()["completed_invocations"].as_i64(), Some(1));
+        assert_eq!(c.invoke_demo(&Request::demo("req:2", "grant:1"), 102), Err(Code::ResourceExhausted));
+        c.revoke_demo_grant("grant:1", 103).unwrap();
+    }
+    let mut c = Core::open(scratch.db()).unwrap();
+    c.bootstrap_demo().unwrap();
+    assert_eq!(c.invoke_demo(&req, 104), Err(Code::Revoked));
+    assert_eq!(c.invoke_demo(&Request::demo("req:3", "grant:1"), 104), Err(Code::Revoked));
+    assert_eq!(c.issue_demo_grant("grant:1", 104, 60, 1), Err(Code::Conflict));
+    assert_eq!(c.status().unwrap()["completed_invocations"].as_i64(), Some(1));
+}
+
+#[test]
+fn deny_unknown_actor_domain_wrong_version_expiry_and_bad_input() {
+    let mut c = initialized();
+    c.issue_demo_grant("grant:1", 100, 10, 5).unwrap();
+    assert_eq!(c.invoke_demo(&Request::demo("req:no", "grant:no"), 101), Err(Code::PermissionDenied));
+    let base = Request::demo("req:1", "grant:1");
+    let mut q = base.clone(); q.actor_id = "principal:impostor".into();
+    assert_eq!(c.invoke_demo(&q, 101), Err(Code::Unauthenticated));
+    let mut q = base.clone(); q.domain_id = "domain:other".into();
+    assert_eq!(c.invoke_demo(&q, 101), Err(Code::PermissionDenied));
+    let mut q = base.clone(); q.task_id = "task:other".into();
+    assert_eq!(c.invoke_demo(&q, 101), Err(Code::PermissionDenied));
+    let mut q = base.clone(); q.capability_version = "2.0.0".into();
+    assert_eq!(c.invoke_demo(&q, 101), Err(Code::VersionMismatch));
+    let mut q = base.clone(); q.unit = "fahrenheit".into();
+    assert_eq!(c.invoke_demo(&q, 101), Err(Code::InvalidArgument));
+    assert_eq!(c.invoke_demo(&base, 99), Err(Code::Expired));
+    assert_eq!(c.invoke_demo(&base, 110), Err(Code::Expired));
+    assert_eq!(c.status().unwrap()["consumed_calls"].as_i64(), Some(0));
+    assert_eq!(c.status().unwrap()["completed_invocations"].as_i64(), Some(0));
+    assert_eq!(c.invoke_demo(&base, 109).unwrap().result.temperature, 25.3);
+}
+
+#[test]
+fn same_request_id_different_grant_conflicts() {
+    let mut c = initialized();
+    c.issue_demo_grant("grant:a", 100, 60, 1).unwrap();
+    c.issue_demo_grant("grant:b", 100, 60, 1).unwrap();
+    c.invoke_demo(&Request::demo("req:1", "grant:a"), 101).unwrap();
+    assert_eq!(c.invoke_demo(&Request::demo("req:1", "grant:b"), 102), Err(Code::Conflict));
+    assert_eq!(c.status().unwrap()["consumed_calls"].as_i64(), Some(1));
+}
+
+#[test]
+fn stale_epoch_and_inactive_membership_rejected() {
+    let scratch = Scratch::new();
+    {
+        let mut c = Core::open(scratch.db()).unwrap();
+        c.bootstrap_demo().unwrap();
+        c.issue_demo_grant("grant:1", 100, 60, 2).unwrap();
+    }
+    let sql = rusqlite::Connection::open(scratch.db()).unwrap();
+    sql.execute("UPDATE domains SET epoch=epoch+1", []).unwrap();
+    let mut c = Core::open(scratch.db()).unwrap();
+    assert_eq!(c.invoke_demo(&Request::demo("req:1", "grant:1"), 101), Err(Code::StaleEpoch));
+    c.issue_demo_grant("grant:2", 101, 60, 1).unwrap();
+    sql.execute("UPDATE memberships SET active=0 WHERE principal_id='principal:demo-agent'", []).unwrap();
+    assert_eq!(c.invoke_demo(&Request::demo("req:2", "grant:2"), 102), Err(Code::PermissionDenied));
+}
+
+#[test]
+fn invalid_grant_bounds_and_unbootstrapped_denied() {
+    let mut c = Core::open(":memory:").unwrap();
+    assert_eq!(c.issue_demo_grant("grant:x", 100, 60, 1), Err(Code::PermissionDenied));
+    c.bootstrap_demo().unwrap();
+    for (ttl,max) in [(0,1),(3601,1),(1,0),(1,101)] {
+        assert_eq!(c.issue_demo_grant("grant:x", 100, ttl, max), Err(Code::InvalidArgument));
+    }
+    assert_eq!(c.issue_demo_grant("grant:x", i64::MAX, 60, 1), Err(Code::InvalidArgument));
+}
+
+#[test]
+fn concurrent_duplicates_use_one_quota() {
+    let scratch = Scratch::new();
+    {
+        let mut c = Core::open(scratch.db()).unwrap();
+        c.bootstrap_demo().unwrap();
+        c.issue_demo_grant("grant:concurrent", 100, 60, 1).unwrap();
+    }
+    let handles: Vec<_> = (0..2).map(|_| {
+        let path = scratch.db();
+        std::thread::spawn(move || {
+            let mut c = Core::open(path).unwrap();
+            c.invoke_demo(&Request::demo("req:one", "grant:concurrent"), 101).unwrap().replayed
+        })
+    }).collect();
+    let replays = handles.into_iter().map(|h| h.join().unwrap()).filter(|v| *v).count();
+    assert_eq!(replays, 1);
+    assert_eq!(Core::open(scratch.db()).unwrap().status().unwrap()["consumed_calls"].as_i64(), Some(1));
+}
+
+#[test]
+fn foreign_database_is_not_adopted() {
+    let scratch = Scratch::new();
+    let sql = rusqlite::Connection::open(scratch.db()).unwrap();
+    sql.execute("CREATE TABLE unrelated (x INTEGER)", []).unwrap();
+    assert!(matches!(Core::open(scratch.db()), Err(Code::VersionMismatch)));
+    let count: i64 = sql.query_row("SELECT count(*) FROM sqlite_master WHERE name='domains'", [], |r| r.get(0)).unwrap();
+    assert_eq!(count, 0);
+}

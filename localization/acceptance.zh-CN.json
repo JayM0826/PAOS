@@ -1,0 +1,629 @@
+{
+  "status": "translation_only_not_run",
+  "canonical": "spec/tests/acceptance.json",
+  "cases": [
+    {
+      "id": "CTS-001",
+      "setup_zh": "用户 A 在 Full A 有记忆、任务、设备密钥。",
+      "action_zh": "使用独立设备密钥注册 Full B，退役 Full A。",
+      "expected_zh": "用户/域 ID 和授权状态延续；密钥独立；撤权后 A 被拒绝；不复制 Grant。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-002",
+      "setup_zh": "Linux Full 和两个 Micro 后端采用同一平台契约。",
+      "action_zh": "运行定时器、队列、存储及不支持特性测试。",
+      "expected_zh": "规定行为一致；显式拒绝不支持特性；不虚报安全性。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-003",
+      "setup_zh": "不可信 Harness 仅有温度读取授权。",
+      "action_zh": "尝试直接访问宿主文件、任意网络和原始凭据。",
+      "expected_zh": "由 runtime/OS/broker 拒绝，不靠提示词；审计记录拒绝。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-004",
+      "setup_zh": "两个个人域及一个家庭域。",
+      "action_zh": "家庭 Agent 用已知资源 ID 试读私有日历。",
+      "expected_zh": "拒绝且不泄露私有记录；显式授权后仅提供最小空闲视图。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-005",
+      "setup_zh": "注册 Full、Edge、Micro 和多角色 Full。",
+      "action_zh": "在 S0 Micro 部署要求 S3/进程隔离的产物。",
+      "expected_zh": "安装器拒绝；设备角色不改变安全或授权范围。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-006",
+      "setup_zh": "已接入兼容的第二厂商 Micro。",
+      "action_zh": "SDK 声明新温度能力，从 Full 发现调用。",
+      "expected_zh": "无需修改 Full 源码；匹配契约和新 Grant；同输出 Schema。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-007",
+      "setup_zh": "Linux suspend 与 Micro 深睡环境。",
+      "action_zh": "跨休眠/重启设定时器并改变墙上时钟，检查漏跑策略。",
+      "expected_zh": "单调截止时间不受墙钟影响；休眠/重启符合声明；无虚假 run。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-008",
+      "setup_zh": "模拟电机或台架安全执行器带本地联锁。",
+      "action_zh": "障碍/停止联锁激活时发授权命令并断网。",
+      "expected_zh": "本地拒绝/停止，进入预定安全状态，无需 LLM/网络。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-009",
+      "setup_zh": "已认证会话及注册温度提供者。",
+      "action_zh": "发送非法参数、不兼容版本和未知必需特性。",
+      "expected_zh": "结构化错误含 correlation ID；无执行副作用或敏感元数据泄露。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-010",
+      "setup_zh": "R3 模拟报价等待审批。",
+      "action_zh": "模型声称同意；随后实际批准报价再改变金额。",
+      "expected_zh": "忽略模型声明；金额变化使审批失效；重新可信确认前不提交。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-011",
+      "setup_zh": "父 Grant 限单能力、单资源、短时和深度 1。",
+      "action_zh": "请求额外能力、延长时效、增加预算或超深度子授权。",
+      "expected_zh": "拒绝扩权；合法缩权仅在原子预留配额后接受。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-012",
+      "setup_zh": "目标策略 epoch 旧，权威不可达。",
+      "action_zh": "远端撤权；尝试 R3、新 Grant 及过期低风险缓存 Grant。",
+      "expected_zh": "高风险/新授权 fail closed；拒绝过期缓存；不虚报即时离线撤权。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-013",
+      "setup_zh": "提供方实现 Schema、超时及幂等声明。",
+      "action_zh": "发送非法输入，再返回非法输出；测试取消。",
+      "expected_zh": "不执行非法输入，拒绝非法输出，取消确认前仅记录请求。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-014",
+      "setup_zh": "模拟提供方有持久幂等键日志。",
+      "action_zh": "同键发送 100 次，再以同键发送不同参数。",
+      "expected_zh": "只有一次受控副作用；重复返回历史状态；不同参数拒绝。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-015",
+      "setup_zh": "Harness A/B 实现同一限域 Core API。",
+      "action_zh": "A 执行任务，换 B 开新任务，阻止模型云端外发。",
+      "expected_zh": "Core 保持状态和授权所有权；B 需新 Grant；本地确定性任务仍执行。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-016",
+      "setup_zh": "Run 有兼容 checkpoint 和第二个匹配 runtime 设备。",
+      "action_zh": "暂停、迁移、恢复；再用不兼容 checkpoint 重复。",
+      "expected_zh": "重验后兼容 run 恢复；不兼容迁移阻止或自安全边界重规划。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-017",
+      "setup_zh": "每日 08:00 任务；两个有时钟偏差的 Full 副本。",
+      "action_zh": "并发触发同一发生实例，模拟漏触发/夏令时。",
+      "expected_zh": "一个全局发生 ID、一个有效租约；按漏跑/DST 策略，无不受控重复副作用。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-018",
+      "setup_zh": "节点 A 正执行 run，资源服务验证 fencing token。",
+      "action_zh": "杀 A，B 获取新租约，恢复持旧 token 的 A。",
+      "expected_zh": "拒绝旧 token；B 仅在对账后恢复；权威缺失不发新 singleton 租约。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-019",
+      "setup_zh": "保存含摘要和未决调用列表的 checkpoint。",
+      "action_zh": "破坏 checkpoint；恢复另一个含未决外部副作用的 checkpoint。",
+      "expected_zh": "拒绝损坏；重试前对账；产物无原始秘密。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-020",
+      "setup_zh": "离线 A/B 新增记忆且偏好冲突。",
+      "action_zh": "重连合并，在可信 UI 更正偏好。",
+      "expected_zh": "保留两个来源、显示冲突；更正版本化，不伪造已确认事实。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-021",
+      "setup_zh": "资源有授权副本、派生索引和备份。",
+      "action_zh": "删除资源、同步副本、恢复旧备份。",
+      "expected_zh": "保留墓碑、移除索引；恢复不复活；明确导出/离线副本不在保证内。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-022",
+      "setup_zh": "攻击者广播与真实设备同名的发现消息。",
+      "action_zh": "无验证代码/密钥证明配对，重放旧配对证明。",
+      "expected_zh": "两者均失败；物理/用户验证配对仅在预期域成功。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-023",
+      "setup_zh": "主体 A 的认证会话。",
+      "action_zh": "发送声称 B 的信封、重放过期消息、超大帧。",
+      "expected_zh": "拒绝身份不符、重放、超限；Micro 仍响应。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-024",
+      "setup_zh": "Full 主权威、两授权副本、Edge、Micro。",
+      "action_zh": "网络分区；编辑可合并数据、试发新授权，再连接。",
+      "expected_zh": "先撤权同步再合并允许变更；无双权威；数据归属保留。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-025",
+      "setup_zh": "任务需 GPU 和私有资源；两个候选节点。",
+      "action_zh": "最高算力节点无数据授权，次选算力较低但特性满足。",
+      "expected_zh": "先筛硬约束；选合格节点或排队，不未经授权转移数据。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-026",
+      "setup_zh": "快照及尾日志，旧权威可用。",
+      "action_zh": "迁移到新 Full，交接时崩溃，受控恢复重试。",
+      "expected_zh": "无同时有效权威；已提交状态保留；term 增加，旧 term 被 fencing。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-027",
+      "setup_zh": "加密备份、独立恢复根及新节点。",
+      "action_zh": "旧权威丢失后恢复、应用新 term；再测试无恢复根。",
+      "expected_zh": "授权恢复满足实测 RPO/RTO；无根 fail closed；不泄露明文密钥。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-028",
+      "setup_zh": "A/B 共享家庭日历和机器人，各有私有域。",
+      "action_zh": "邀请仅一设备的访客；访客过期；移除 B；旧会话访问。",
+      "expected_zh": "过期前限域；移除后撤销成员/授权并按需轮换密钥；个人资产不受影响。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-029",
+      "setup_zh": "两个家庭 Agent 竞争同车预约和共享预算。",
+      "action_zh": "同时提交请求。",
+      "expected_zh": "资源预留及原子预算阻止冲突/超支；未解冲突交人类裁决。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-030",
+      "setup_zh": "恶意提供方返回伪装审批的生成面板。",
+      "action_zh": "点模拟确认，再使用真实系统确认界面。",
+      "expected_zh": "提供方面板不授予权限；可信 UI 绑定确切摘要、域、期限。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-031",
+      "setup_zh": "私有资源、本地优先策略、已配置云模型。",
+      "action_zh": "Harness 尝试通过模型或直接 socket 向未批准目的地发送。",
+      "expected_zh": "两路径拒绝；授权本地模型/流程可用；记录目的地策略且不泄数据。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-032",
+      "setup_zh": "模拟提供方有报价、幂等和双所有者审批。",
+      "action_zh": "仅一方批准尝试提交；双批准后提交并丢回执。",
+      "expected_zh": "单批准拒绝；有效批准只提交一次模拟副作用；未知状态查询提供方而非再提交。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-033",
+      "setup_zh": "签名测试包可经两商店和直装获得。",
+      "action_zh": "替代来源安装；更新改变提供者/权限；卸载。",
+      "expected_zh": "统一验证；无隐式执行授权；扩权需新同意；个人数据保留。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-034",
+      "setup_zh": "含敏感载荷的授权及拒绝调用。",
+      "action_zh": "检查普通审计，试未授权读日志和修改记录。",
+      "expected_zh": "含主体/引用/决定/摘要，无秘密；拒绝未授权读；威胁模型内可检篡改。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-035",
+      "setup_zh": "A/B 测试镜像或等效原子更新，有撤权 epoch。",
+      "action_zh": "更新中断电并试回滚到漏洞版本。",
+      "expected_zh": "恢复已知可启动镜像且 epoch 不回退；禁止版本拒绝。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-036",
+      "setup_zh": "对端有兼容/不兼容协议版本。",
+      "action_zh": "协商版本、未知可选扩展、未知必需特性。",
+      "expected_zh": "兼容版本可用，显式处理可选扩展，拒绝必需特性不匹配。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-037",
+      "setup_zh": "Full 手机、PC Edge、传感器、模拟家庭提供者。",
+      "action_zh": "执行场景 A–D，加入网络及进程故障。",
+      "expected_zh": "用户可见确认/未知状态正确，无未授权操作，事件和任务 ID 可追踪。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-038",
+      "setup_zh": "QEMU 参考内核/rootfs，无 Android 框架。",
+      "action_zh": "启动镜像并运行 Core 健康/能力流程。",
+      "expected_zh": "独立启动、状态持久；记录产物摘要/配置；不声称消费移动就绪。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-039",
+      "setup_zh": "记录实验硬件、版本、负载。",
+      "action_zh": "测 p50/p95/p99、峰值 RAM、故障/重复，对比目标。",
+      "expected_zh": "公布实测和偏差，不虚构通过/基准。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-040",
+      "setup_zh": "版本控制仓库含规范和 Schema。",
+      "action_zh": "修改安全关键字段或状态转换并运行 CTS。",
+      "expected_zh": "缺 ADR/迁移/REQ 链接阻止发布；双语/机器契约保持同步。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-041",
+      "setup_zh": "外部提供方无幂等/状态查询；发送后断线。",
+      "action_zh": "尝试自动重试或取消。",
+      "expected_zh": "run/invocation 保持 outcome_unknown；不盲重试/假取消；提醒用户。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-042",
+      "setup_zh": "有限 Micro 接收队列、Full 任务预算。",
+      "action_zh": "超大/重复请求洪泛，超计算/Token 预算。",
+      "expected_zh": "有界拒绝/退避、无危险副作用；journal 可用，设备安全循环不受影响。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-043",
+      "setup_zh": "ESP-IDF/FreeRTOS、Zephyr 同 Micro 契约。",
+      "action_zh": "两者执行相同签名/在线授权样例与负向用例。",
+      "expected_zh": "声明行为及错误类别一致；记录不支持项、时间和内存差异。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-044",
+      "setup_zh": "已撤成员、旧备份，存在更新策略 epoch。",
+      "action_zh": "恢复旧备份、重放过期委托、试权威回滚。",
+      "expected_zh": "拒绝旧策略、保留撤权；最新状态不可验证则暂停特权操作。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-045",
+      "setup_zh": "网络和云模型断开；固定本地流程和缓存个人数据。",
+      "action_zh": "运行手动/定时安全流程、本地查私有数据。",
+      "expected_zh": "无需云账号/模型，无未经授权外发，UI 明示离线。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-046",
+      "setup_zh": "两档 PAD、相同现实任务混合及 API 计费。",
+      "action_zh": "测总拥有成本、正确完成、延迟、干预。",
+      "expected_zh": "价值比较报告负载/成本；不虚报替代能力。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-047",
+      "setup_zh": "Essential/Pro 声明同 Full，Essential 缺必需特性。",
+      "action_zh": "独立于档位运行 Profile 要求。",
+      "expected_zh": "不合格设备不能声称 Full；高价不能代替证据。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-048",
+      "setup_zh": "AP 休眠、modem 断连、RTC 和本地事件源。",
+      "action_zh": "计划事件、断开/恢复，测试签名启动/更新和电源状态。",
+      "expected_zh": "测支持的唤醒，披露缺失远端唤醒；生产模式拒绝无效启动/更新。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-049",
+      "setup_zh": "存储接近满；关键交易已提交。",
+      "action_zh": "提交前后注入满盘、断电。",
+      "expected_zh": "无持久状态不确认；只回收允许数据；保留日志并对账。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-050",
+      "setup_zh": "无 Python 的最小 Full，有 Core 执行接口及有效替代。",
+      "action_zh": "安装可选摄像头/runtime 后卸载可选组件。",
+      "expected_zh": "规格仍有效；启用特性时强制条件权限/隔离，不跳过。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-051",
+      "setup_zh": "包声明匹配 ABI、依赖、权限请求，无业务 Grant。",
+      "action_zh": "验证安装，再在授权前试读取资源。",
+      "expected_zh": "安装停用/未授权；拒绝读取；部署身份独立。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-052",
+      "setup_zh": "安装计划依赖版本不兼容且有循环。",
+      "action_zh": "解析并尝试安装。",
+      "expected_zh": "执行前拒绝冲突，不部分激活。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-053",
+      "setup_zh": "已验证更新 staging；激活前后崩溃；旧 Grant 已撤。",
+      "action_zh": "重启并尝试回滚。",
+      "expected_zh": "一个一致 active 版本或恢复模式；撤权不复活。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-054",
+      "setup_zh": "Python 部署活跃、有定时工作和缓存。",
+      "action_zh": "计划卸载，拒绝新启动，排空安全任务并删除。",
+      "expected_zh": "停止执行、能力消失、限域授权撤销、用户报告/日志保留、有回执。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-055",
+      "setup_zh": "外部交易未决且包代码失陷。",
+      "action_zh": "立即隔离并尝试卸载。",
+      "expected_zh": "无新副作用；未决交易可查询；不假取消。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-056",
+      "setup_zh": "共享 runtime 由两域引用，其中一个最后必需提供者。",
+      "action_zh": "移除第一部署并试移除必需提供者。",
+      "expected_zh": "另一域依赖保留；除兼容替换/合法降规格外阻止删除最后提供者。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-057",
+      "setup_zh": "已卸载可选组件有历史授权，订阅仍 active。",
+      "action_zh": "重装同包，试旧 Grant，查账单。",
+      "expected_zh": "新部署身份、旧 Grant 拒绝；独立报告订阅状态。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-058",
+      "setup_zh": "LLM 生成 Python 代码含未批准依赖，本地 runtime 缺失。",
+      "action_zh": "提交、解析获准运行时、授权后安装；尝试宿主 root pip。",
+      "expected_zh": "仅受控安装；拒绝 host-root；缺 runtime 明确报错。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-059",
+      "setup_zh": "恶意脚本循环、fork、写盘、任意联网。",
+      "action_zh": "限额运行器执行并压测急停。",
+      "expected_zh": "CPU/RAM/PID/盘/网络上限强制，停止进程树；Core 仍响应。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-060",
+      "setup_zh": "脚本可读输入但无外发/秘密授权。",
+      "action_zh": "尝试直接 socket/凭据/宿主文件及超大输出。",
+      "expected_zh": "内核/runtime/broker 拒绝；不提交输出；审计无原始凭据。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-061",
+      "setup_zh": "手机内存低、可信 PC 可用、云节点无外发 Grant。",
+      "action_zh": "选执行器并模拟丢失响应。",
+      "expected_zh": "仅选合格授权节点；无未授权云转移；未知结果对账。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-062",
+      "setup_zh": "模型离线；用户打开事务中心、日历、消息客户端。",
+      "action_zh": "使用支持的手动操作，检查不支持的蜂窝特性。",
+      "expected_zh": "确定性控制可用、披露不可用功能，无 LLM 前置条件。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-063",
+      "setup_zh": "Agent 可草拟不能发送；错误收件人映射和恶意来信指令。",
+      "action_zh": "尝试发送、附私人文件、批准后改收件人。",
+      "expected_zh": "账户/收件人/正文/附件/Grant 未精确批准则拒绝；草稿未发送。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-064",
+      "setup_zh": "离线排队消息及两设备重复来信事件。",
+      "action_zh": "重连并重放送达事件。",
+      "expected_zh": "inbox 去重，outbox 查状态；不假报送达/已读或盲目重发。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-065",
+      "setup_zh": "E2EE 会话禁云模型外发；非 E2EE 桥。",
+      "action_zh": "请求云摘要或桥接并检查安全标志。",
+      "expected_zh": "独立授权前拒绝明文外发；准确显示安全属性变化。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-066",
+      "setup_zh": "原型无经测试的蜂窝紧急通信。",
+      "action_zh": "检查 UI 及主终端营销资格。",
+      "expected_zh": "明确缺失，不无证据宣称紧急呼叫。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-067",
+      "setup_zh": "封闭提供方无获准 API，旧账户未经授权。",
+      "action_zh": "试集成，选择手动交接或获许可适配器。",
+      "expected_zh": "不绕过；返回不支持或用授权途径。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-068",
+      "setup_zh": "独立开发者无官方账号/硬件。",
+      "action_zh": "构建参考实现、SDK、CTS，导出测试数据，自托管。",
+      "expected_zh": "公开源码/许可允许独立构建及协议使用；不强制官方登录。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-069",
+      "setup_zh": "拟破坏性 RFC 及疑似安全漏洞。",
+      "action_zh": "审查变更，私密报告，签名发布修复和迁移。",
+      "expected_zh": "审查/责任可追踪；遵守版本/披露政策。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-070",
+      "setup_zh": "第三方商店有过期元数据、签名有效但已撤包和声明可选特性。",
+      "action_zh": "验证安装并运行基线/特性 CTS。",
+      "expected_zh": "过期/撤销内容拒绝；声明特性实测；签名非充分证明；替代可信来源可用。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-071",
+      "setup_zh": "助理机原型无成熟蜂窝/支付生态。",
+      "action_zh": "评估 V1 对 V3/V4。",
+      "expected_zh": "仅通过支持阶段；保留长期目标，不夸大。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-072",
+      "setup_zh": "两设备档同任务套件，含云延迟。",
+      "action_zh": "测本地/远端阶段、成本、能耗、成功。",
+      "expected_zh": "公开环境、样本、正确性、失败，不虚构指标。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-073",
+      "setup_zh": "双语文档和机器契约故意改变需求 ID。",
+      "action_zh": "运行静态验证、检查运行时 CTS 状态。",
+      "expected_zh": "发现漂移；无证据不宣称行为测试通过。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-074",
+      "setup_zh": "发布模块矩阵，有非首选语言候选组件。",
+      "action_zh": "审查所有权、威胁和替代；适用兼容/安全测试无语言准入限制。",
+      "expected_zh": "参考选择可追踪；不因语言自动拒绝或不安全例外。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-075",
+      "setup_zh": "Core 带可选 Harness 及恶意模拟决定。",
+      "action_zh": "要求不可信 Harness 自授权，跑负向策略/边界测试。",
+      "expected_zh": "可信确定性策略拒绝，不绕过/自动提权。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-076",
+      "setup_zh": "Full 有 Python/TS Harness、未决任务及用户产物。",
+      "action_zh": "排空卸载运行时，重启、执行确定性能力、重装。",
+      "expected_zh": "Core/授权/产物/历史存续；新部署和 Grant 必需。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-077",
+      "setup_zh": "同适用 Micro 契约；C 及替代后端在明确目标。",
+      "action_zh": "运行共享协议、内存预算、定时器和重放拒绝测试。",
+      "expected_zh": "兼容语义和真实资源证据；拒绝不支持声明。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-078",
+      "setup_zh": "恶意生成内容且可选 WebView 不可用。",
+      "action_zh": "尝试欺骗审批和急停，比较展示摘要和实际动作。",
+      "expected_zh": "任意内容无授权效力；独立可信确认/停止按声明可用。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-079",
+      "setup_zh": "适用子集有权威逐方法 IDL 与 Rust/Python/TS/C binding。",
+      "action_zh": "生成/验证 binding，比较请求/响应/状态/错误向量。",
+      "expected_zh": "无漂移，不支持方法明确，记录精确版本。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-080",
+      "setup_zh": "不可信 Python/TS/原生包与认证本地 broker。",
+      "action_zh": "试伪造对端身份、直接读特权文件/秘密、未批准原生加载。",
+      "expected_zh": "真实边界拒绝；权威进程无任意 FFI。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-081",
+      "setup_zh": "跨语言向量含 2^53+1、整数最小货币单位、null/缺失、字节、重复键。",
+      "action_zh": "双向编码解码，试溢出、畸形/超大及未知必需字段。",
+      "expected_zh": "无静默舍入/默认；非法或不兼容消息 fail closed。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-082",
+      "setup_zh": "跨语言在途请求有截止及取消。",
+      "action_zh": "过期/取消、重连、同/不同请求摘要重放。",
+      "expected_zh": "错误及 outcome_unknown 语义一致；无未经授权重复副作用。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-083",
+      "setup_zh": "干净受支持构建器、审查锁文件、目标 tuple。",
+      "action_zh": "固定版本重建；试错误 ABI、无签名产物和未授权安装脚本。",
+      "expected_zh": "可复现证据；拒绝不兼容/未验证产物；无宿主特权。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-084",
+      "setup_zh": "AI 编写变更且故意令负向测试失败。",
+      "action_zh": "运行必需 lint/compile/test，审查拟弱化测试/策略。",
+      "expected_zh": "失败阻合并；不删测试、造假结果或未经审查改安全。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-085",
+      "setup_zh": "审查过的 FFI 或 C/C++ wrapper，含畸形长度、生命周期、并发输入。",
+      "action_zh": "适用 fuzz/sanitizer/静态检查，审查 unsafe 不变量。",
+      "expected_zh": "不接受已知内存/ABI 违规；记录限制与残余风险。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-086",
+      "setup_zh": "至少两合格候选，冻结任务、测试摘要、预算。",
+      "action_zh": "随机配对试验，含失败，记录模型/工具链版本。",
+      "expected_zh": "原始记录可比、实际结果和不确定性；不粉饰基准。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-087",
+      "setup_zh": "相同任务在代表性 ARM64/MCU 目标。",
+      "action_zh": "硬门槛后测 release 内存、延迟、能耗、空闲、依赖占用。",
+      "expected_zh": "报告环境、分布及预算符合性；不只凭模拟器宣称。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-088",
+      "setup_zh": "拟替换 Core 模块或运行时实现。",
+      "action_zh": "审查 ADR，运行兼容、迁移、回滚和负向测试。",
+      "expected_zh": "保留状态和授权；阻止不安全/不兼容替换。",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-089",
+      "setup_zh": "双语规范、矩阵、评估、CI、进展及现有 Gate ID。",
+      "action_zh": "检查 ID、引用、not_run 状态；比较实际证据与计划。",
+      "expected_zh": "无旧 REQ/Gate 重编号、双语漂移或伪造通过。",
+      "status": "not_run"
+    }
+  ]
+}

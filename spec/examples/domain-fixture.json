@@ -1,0 +1,1219 @@
+{
+  "fixture_only": true,
+  "note": "All principals, keys, grants, devices, prices and results are fictional unsigned fixture records; not deployable credentials, proof of isolation or real transactions. Digest convention is local fixture JSON, not a wire signing format. v0.2 candidate profile features and planned compute task are declarations only, not security or execution evidence.",
+  "records": [
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:user-a",
+      "principal_type": "user",
+      "display_name": "Example Adult A",
+      "home_domain_id": "domain:personal-a",
+      "key_ref": "fixture:key-user-a",
+      "status": "active"
+    },
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:user-b",
+      "principal_type": "user",
+      "display_name": "Example Adult B",
+      "home_domain_id": "domain:personal-b",
+      "key_ref": "fixture:key-user-b",
+      "status": "active"
+    },
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:agent-family",
+      "principal_type": "agent",
+      "display_name": "Family Agent",
+      "home_domain_id": "domain:family",
+      "key_ref": "fixture:key-agent-family",
+      "status": "active"
+    },
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:agent-a",
+      "principal_type": "agent",
+      "display_name": "Personal Agent A",
+      "home_domain_id": "domain:personal-a",
+      "key_ref": "fixture:key-agent-a",
+      "status": "active"
+    },
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:phone-a",
+      "principal_type": "device",
+      "display_name": "Full phone A",
+      "home_domain_id": "domain:personal-a",
+      "key_ref": "fixture:key-phone-a",
+      "status": "active"
+    },
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:phone-b",
+      "principal_type": "device",
+      "display_name": "Full phone B",
+      "home_domain_id": "domain:personal-b",
+      "key_ref": "fixture:key-phone-b",
+      "status": "active"
+    },
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:pc",
+      "principal_type": "device",
+      "display_name": "Full workstation",
+      "home_domain_id": "domain:personal-a",
+      "key_ref": "fixture:key-pc",
+      "status": "active"
+    },
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:robot",
+      "principal_type": "device",
+      "display_name": "Edge robot",
+      "home_domain_id": "domain:family",
+      "key_ref": "fixture:key-robot",
+      "status": "active"
+    },
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:sensor",
+      "principal_type": "device",
+      "display_name": "Micro temperature sensor",
+      "home_domain_id": "domain:family",
+      "key_ref": "fixture:key-sensor",
+      "status": "active"
+    },
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:mock-travel",
+      "principal_type": "service",
+      "display_name": "Mock travel provider",
+      "home_domain_id": "domain:family",
+      "key_ref": "fixture:key-mock-travel",
+      "status": "active"
+    },
+    {
+      "kind": "domain",
+      "schema_version": "0.1",
+      "id": "domain:personal-a",
+      "domain_type": "personal",
+      "label": "Personal A",
+      "authority_node_id": "device:phone-a",
+      "authority_term": 1,
+      "policy_epoch": 3,
+      "owner_ids": [
+        "principal:user-a"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "domain",
+      "schema_version": "0.1",
+      "id": "domain:personal-b",
+      "domain_type": "personal",
+      "label": "Personal B",
+      "authority_node_id": "device:phone-b",
+      "authority_term": 1,
+      "policy_epoch": 3,
+      "owner_ids": [
+        "principal:user-b"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "domain",
+      "schema_version": "0.1",
+      "id": "domain:family",
+      "domain_type": "family",
+      "label": "Family",
+      "authority_node_id": "device:phone-a",
+      "authority_term": 1,
+      "policy_epoch": 3,
+      "owner_ids": [
+        "principal:user-a",
+        "principal:user-b"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:personal-a-user-a",
+      "domain_id": "domain:personal-a",
+      "principal_id": "principal:user-a",
+      "roles": [
+        "owner"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:personal-a-agent-a",
+      "domain_id": "domain:personal-a",
+      "principal_id": "principal:agent-a",
+      "roles": [
+        "agent"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:personal-a-phone-a",
+      "domain_id": "domain:personal-a",
+      "principal_id": "principal:phone-a",
+      "roles": [
+        "device"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:personal-a-pc",
+      "domain_id": "domain:personal-a",
+      "principal_id": "principal:pc",
+      "roles": [
+        "device"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:personal-b-user-b",
+      "domain_id": "domain:personal-b",
+      "principal_id": "principal:user-b",
+      "roles": [
+        "owner"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:personal-b-phone-b",
+      "domain_id": "domain:personal-b",
+      "principal_id": "principal:phone-b",
+      "roles": [
+        "device"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:family-user-a",
+      "domain_id": "domain:family",
+      "principal_id": "principal:user-a",
+      "roles": [
+        "owner"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:family-user-b",
+      "domain_id": "domain:family",
+      "principal_id": "principal:user-b",
+      "roles": [
+        "owner"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:family-agent-family",
+      "domain_id": "domain:family",
+      "principal_id": "principal:agent-family",
+      "roles": [
+        "agent"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:family-phone-a",
+      "domain_id": "domain:family",
+      "principal_id": "principal:phone-a",
+      "roles": [
+        "device"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:family-robot",
+      "domain_id": "domain:family",
+      "principal_id": "principal:robot",
+      "roles": [
+        "device"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:family-sensor",
+      "domain_id": "domain:family",
+      "principal_id": "principal:sensor",
+      "roles": [
+        "device"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:family-pc",
+      "domain_id": "domain:family",
+      "principal_id": "principal:pc",
+      "roles": [
+        "device"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:family-mock-travel",
+      "domain_id": "domain:family",
+      "principal_id": "principal:mock-travel",
+      "roles": [
+        "service"
+      ],
+      "status": "active",
+      "expires_at": null
+    },
+    {
+      "kind": "device",
+      "schema_version": "0.1",
+      "id": "device:phone-a",
+      "principal_id": "principal:phone-a",
+      "profile": "full",
+      "role_bindings": [
+        {
+          "domain_id": "domain:personal-a",
+          "roles": [
+            "authority",
+            "interaction",
+            "execution"
+          ]
+        },
+        {
+          "domain_id": "domain:family",
+          "roles": [
+            "authority",
+            "interaction"
+          ]
+        }
+      ],
+      "features": [
+        "identity.verify",
+        "grant.validate",
+        "capability.declare",
+        "capability.invoke",
+        "secure_update_path",
+        "replay_defense",
+        "domain.manage",
+        "task.schedule",
+        "memory.manage",
+        "resource.manage",
+        "harness.interface",
+        "runtime.isolation",
+        "transaction.authorize",
+        "event.publish",
+        "event.subscribe",
+        "trusted_consent",
+        "sync.replica",
+        "component.manage",
+        "component.remove",
+        "compute.interface",
+        "storage.quota",
+        "emergency.stop",
+        "data.egress_control"
+      ],
+      "security_class": "S3",
+      "firmware_version": "0.1.0",
+      "kernel": "linux",
+      "architecture": "arm64",
+      "capability_ids": [],
+      "resource_limits": {
+        "ram_bytes": 4294967296,
+        "max_message_bytes": 1048576,
+        "cpu_cores": 4
+      },
+      "status": "online",
+      "status_at": "2026-12-05T12:00:00Z",
+      "status_ttl_ms": 30000
+    },
+    {
+      "kind": "device",
+      "schema_version": "0.1",
+      "id": "device:phone-b",
+      "principal_id": "principal:phone-b",
+      "profile": "full",
+      "role_bindings": [
+        {
+          "domain_id": "domain:personal-b",
+          "roles": [
+            "authority",
+            "interaction"
+          ]
+        }
+      ],
+      "features": [
+        "identity.verify",
+        "grant.validate",
+        "capability.declare",
+        "capability.invoke",
+        "secure_update_path",
+        "replay_defense",
+        "domain.manage",
+        "task.schedule",
+        "memory.manage",
+        "resource.manage",
+        "harness.interface",
+        "runtime.isolation",
+        "transaction.authorize",
+        "event.publish",
+        "event.subscribe",
+        "trusted_consent",
+        "sync.replica",
+        "component.manage",
+        "component.remove",
+        "compute.interface",
+        "storage.quota",
+        "emergency.stop",
+        "data.egress_control"
+      ],
+      "security_class": "S3",
+      "firmware_version": "0.1.0",
+      "kernel": "linux",
+      "architecture": "arm64",
+      "capability_ids": [],
+      "resource_limits": {
+        "ram_bytes": 4294967296,
+        "max_message_bytes": 1048576,
+        "cpu_cores": 4
+      },
+      "status": "online",
+      "status_at": "2026-12-05T12:00:00Z",
+      "status_ttl_ms": 30000
+    },
+    {
+      "kind": "device",
+      "schema_version": "0.1",
+      "id": "device:pc",
+      "principal_id": "principal:pc",
+      "profile": "full",
+      "role_bindings": [
+        {
+          "domain_id": "domain:personal-a",
+          "roles": [
+            "execution",
+            "storage"
+          ]
+        },
+        {
+          "domain_id": "domain:family",
+          "roles": [
+            "execution"
+          ]
+        }
+      ],
+      "features": [
+        "identity.verify",
+        "grant.validate",
+        "capability.declare",
+        "capability.invoke",
+        "secure_update_path",
+        "replay_defense",
+        "domain.manage",
+        "task.schedule",
+        "memory.manage",
+        "resource.manage",
+        "harness.interface",
+        "runtime.isolation",
+        "transaction.authorize",
+        "event.publish",
+        "event.subscribe",
+        "trusted_consent",
+        "sync.replica",
+        "component.manage",
+        "component.remove",
+        "compute.interface",
+        "storage.quota",
+        "emergency.stop",
+        "data.egress_control"
+      ],
+      "security_class": "S3",
+      "firmware_version": "0.1.0",
+      "kernel": "linux",
+      "architecture": "x86_64",
+      "capability_ids": [],
+      "resource_limits": {
+        "ram_bytes": 51539607552,
+        "max_message_bytes": 1048576,
+        "cpu_cores": 4
+      },
+      "status": "online",
+      "status_at": "2026-12-05T12:00:00Z",
+      "status_ttl_ms": 30000
+    },
+    {
+      "kind": "device",
+      "schema_version": "0.1",
+      "id": "device:robot",
+      "principal_id": "principal:robot",
+      "profile": "edge",
+      "role_bindings": [
+        {
+          "domain_id": "domain:family",
+          "roles": [
+            "execution",
+            "capability"
+          ]
+        }
+      ],
+      "features": [
+        "identity.verify",
+        "grant.validate",
+        "capability.declare",
+        "capability.invoke",
+        "secure_update_path",
+        "replay_defense",
+        "task.delegate",
+        "task.checkpoint",
+        "event.publish",
+        "event.subscribe"
+      ],
+      "security_class": "S1",
+      "firmware_version": "0.1.0",
+      "kernel": "linux",
+      "architecture": "arm64",
+      "capability_ids": [],
+      "resource_limits": {
+        "ram_bytes": 1073741824,
+        "max_message_bytes": 1048576,
+        "cpu_cores": 4
+      },
+      "status": "online",
+      "status_at": "2026-12-05T12:00:00Z",
+      "status_ttl_ms": 30000
+    },
+    {
+      "kind": "device",
+      "schema_version": "0.1",
+      "id": "device:sensor",
+      "principal_id": "principal:sensor",
+      "profile": "micro",
+      "role_bindings": [
+        {
+          "domain_id": "domain:family",
+          "roles": [
+            "capability"
+          ]
+        }
+      ],
+      "features": [
+        "identity.verify",
+        "grant.validate",
+        "capability.declare",
+        "capability.invoke",
+        "secure_update_path",
+        "replay_defense",
+        "event.publish"
+      ],
+      "security_class": "S0",
+      "firmware_version": "0.1.0",
+      "kernel": "freertos",
+      "architecture": "xtensa",
+      "capability_ids": [
+        "cap:temperature"
+      ],
+      "resource_limits": {
+        "ram_bytes": 524288,
+        "max_message_bytes": 4096,
+        "cpu_cores": 2
+      },
+      "status": "online",
+      "status_at": "2026-12-05T12:00:00Z",
+      "status_ttl_ms": 30000
+    },
+    {
+      "kind": "capability",
+      "schema_version": "0.1",
+      "id": "cap:temperature",
+      "domain_id": "domain:family",
+      "provider_id": "principal:sensor",
+      "name": "org.paos.device.temperature.read",
+      "version": "1.0.0",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "const": "celsius"
+          }
+        },
+        "required": [
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "temperature": {
+            "type": "number"
+          },
+          "unit": {
+            "const": "celsius"
+          },
+          "sampled_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          }
+        },
+        "required": [
+          "temperature",
+          "unit",
+          "sampled_at"
+        ],
+        "additionalProperties": false
+      },
+      "execution_mode": "sync",
+      "effects": [
+        "read"
+      ],
+      "data_class": "shared",
+      "declared_risk": "R0",
+      "minimum_security": "S0",
+      "required_features": [
+        "capability.invoke"
+      ],
+      "required_permissions": [
+        "sensor.read"
+      ],
+      "resource_requirements": {
+        "ram_bytes": 4096,
+        "gpu_vram_bytes": 0
+      },
+      "timeout_ms": 2000,
+      "idempotency": "read_only",
+      "cancel_supported": false,
+      "checkpoint_supported": false,
+      "events": [
+        "temperature.changed"
+      ],
+      "price": null
+    },
+    {
+      "kind": "capability",
+      "schema_version": "0.1",
+      "id": "cap:travel-mock",
+      "domain_id": "domain:family",
+      "provider_id": "principal:mock-travel",
+      "name": "org.paos.mock.travel.reserve",
+      "version": "1.0.0",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "quote_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._-]+$",
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "quote_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "mock_receipt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "mock_receipt"
+        ],
+        "additionalProperties": false
+      },
+      "execution_mode": "async",
+      "effects": [
+        "transaction"
+      ],
+      "data_class": "operational",
+      "declared_risk": "R3",
+      "minimum_security": "S3",
+      "required_features": [],
+      "required_permissions": [
+        "transaction.mock"
+      ],
+      "resource_requirements": {
+        "ram_bytes": 0,
+        "gpu_vram_bytes": 0
+      },
+      "timeout_ms": 30000,
+      "idempotency": "provider_key",
+      "cancel_supported": true,
+      "checkpoint_supported": false,
+      "events": [
+        "transaction.settled"
+      ],
+      "price": {
+        "amount_minor": 200000,
+        "currency": "CNY"
+      }
+    },
+    {
+      "kind": "grant",
+      "schema_version": "0.1",
+      "id": "grant:temp",
+      "domain_id": "domain:family",
+      "issuer_id": "principal:phone-a",
+      "subject_id": "principal:agent-family",
+      "audience_id": "principal:sensor",
+      "capability_ids": [
+        "cap:temperature"
+      ],
+      "capability_versions": {
+        "cap:temperature": "1.0.0"
+      },
+      "resource_ids": [],
+      "constraints": {
+        "offline_allowed": false,
+        "max_calls": 1,
+        "egress_destinations": [],
+        "budget": null,
+        "physical_scope": []
+      },
+      "not_before": "2026-12-05T11:55:00Z",
+      "expires_at": "2026-12-05T13:00:00Z",
+      "policy_epoch": 3,
+      "authority_term": 1,
+      "parent_grant_id": null,
+      "delegation_depth": 0,
+      "status": "active"
+    },
+    {
+      "kind": "grant",
+      "schema_version": "0.1",
+      "id": "grant:travel",
+      "domain_id": "domain:family",
+      "issuer_id": "principal:phone-a",
+      "subject_id": "principal:agent-family",
+      "audience_id": "principal:mock-travel",
+      "capability_ids": [
+        "cap:travel-mock"
+      ],
+      "capability_versions": {
+        "cap:travel-mock": "1.0.0"
+      },
+      "resource_ids": [],
+      "constraints": {
+        "offline_allowed": false,
+        "max_calls": 1,
+        "egress_destinations": [],
+        "budget": {
+          "amount_minor": 200000,
+          "currency": "CNY"
+        },
+        "physical_scope": []
+      },
+      "not_before": "2026-12-05T11:55:00Z",
+      "expires_at": "2026-12-05T13:00:00Z",
+      "policy_epoch": 3,
+      "authority_term": 1,
+      "parent_grant_id": null,
+      "delegation_depth": 0,
+      "status": "active"
+    },
+    {
+      "kind": "resource",
+      "schema_version": "0.1",
+      "id": "res:private-calendar",
+      "domain_id": "domain:personal-a",
+      "owner_id": "principal:user-a",
+      "resource_type": "calendar",
+      "data_class": "private",
+      "version": 1,
+      "content_ref": "fixture:private-calendar",
+      "digest": "sha256:1d468b8677241382d4b9eea0fd5ac3e7207cdd5ae0fcd4d215541dbb468cef8f",
+      "retention_until": null,
+      "deleted": false
+    },
+    {
+      "kind": "resource",
+      "schema_version": "0.1",
+      "id": "res:memory-a",
+      "domain_id": "domain:personal-a",
+      "owner_id": "principal:user-a",
+      "resource_type": "memory",
+      "data_class": "private",
+      "version": 1,
+      "content_ref": "fixture:memory-a",
+      "digest": "sha256:943d6a8c73a952f883ca498059c9b28d7afea736d15be92a5bef6850806ef50d",
+      "retention_until": null,
+      "deleted": false
+    },
+    {
+      "kind": "resource",
+      "schema_version": "0.1",
+      "id": "res:family-calendar",
+      "domain_id": "domain:family",
+      "owner_id": "principal:user-a",
+      "resource_type": "calendar",
+      "data_class": "shared",
+      "version": 1,
+      "content_ref": "fixture:family-calendar",
+      "digest": "sha256:47636a05c4b0a1e19cad6f8c5d1c7250cd31fcc173b58923455818c82ea3dbb9",
+      "retention_until": null,
+      "deleted": false
+    },
+    {
+      "kind": "resource",
+      "schema_version": "0.1",
+      "id": "res:checkpoint",
+      "domain_id": "domain:family",
+      "owner_id": "principal:agent-family",
+      "resource_type": "checkpoint",
+      "data_class": "operational",
+      "version": 1,
+      "content_ref": "fixture:checkpoint",
+      "digest": "sha256:37b4f3431862e91a94285481a07a5a972e305b9c3d8f3acfb6dea8cbc46a5bb5",
+      "retention_until": null,
+      "deleted": false
+    },
+    {
+      "kind": "resource",
+      "schema_version": "0.1",
+      "id": "res:receipt",
+      "domain_id": "domain:family",
+      "owner_id": "principal:agent-family",
+      "resource_type": "receipt",
+      "data_class": "operational",
+      "version": 1,
+      "content_ref": "fixture:receipt",
+      "digest": "sha256:6ac7f31d18e88a02a1f29416a49a7b360e1278f1f929ddc21581d706f005c45f",
+      "retention_until": null,
+      "deleted": false
+    },
+    {
+      "kind": "memory",
+      "schema_version": "0.1",
+      "id": "memory:a-tea",
+      "domain_id": "domain:personal-a",
+      "resource_id": "res:memory-a",
+      "author_id": "principal:user-a",
+      "memory_type": "preference",
+      "content": "Prefers tea (fictional fixture)",
+      "source_refs": [
+        "res:memory-a"
+      ],
+      "confidence": 1,
+      "user_confirmed": true,
+      "version": 1,
+      "recorded_at": "2026-12-05T12:00:00Z",
+      "expires_at": null,
+      "visibility": "private"
+    },
+    {
+      "kind": "task",
+      "schema_version": "0.1",
+      "id": "task:temp",
+      "domain_id": "domain:family",
+      "owner_id": "principal:agent-family",
+      "goal": "Read family room temperature",
+      "executor_kind": "workflow",
+      "schedule": {
+        "trigger": "manual",
+        "due_at": null,
+        "cron": null,
+        "timezone": null,
+        "event_type": null,
+        "misfire": "skip",
+        "max_catch_up": 0,
+        "max_concurrency": 1,
+        "dst_policy": "skip_missing_first_repeated",
+        "deadline_ms": 30000
+      },
+      "budget": {
+        "max_steps": 10,
+        "max_tokens": 0,
+        "deadline_ms": 30000,
+        "cost": {
+          "amount_minor": 0,
+          "currency": "CNY"
+        },
+        "max_cpu_ms": 10000,
+        "max_memory_bytes": 1048576,
+        "max_network_bytes": 1000000
+      },
+      "status": "active"
+    },
+    {
+      "kind": "run",
+      "schema_version": "0.1",
+      "id": "run:temp-01",
+      "domain_id": "domain:family",
+      "task_id": "task:temp",
+      "occurrence_id": "occ:temp-01",
+      "harness_id": null,
+      "harness_version": null,
+      "status": "succeeded",
+      "owner_node_id": "device:phone-a",
+      "lease_expires_at": "2026-12-05T13:00:00Z",
+      "fencing_token": 1,
+      "checkpoint_id": "ckpt:temp-01",
+      "attempt": 1,
+      "created_at": "2026-12-05T12:00:00Z"
+    },
+    {
+      "kind": "invocation",
+      "schema_version": "0.1",
+      "id": "inv:temp-01",
+      "domain_id": "domain:family",
+      "run_id": "run:temp-01",
+      "capability_id": "cap:temperature",
+      "capability_version": "1.0.0",
+      "actor_id": "principal:agent-family",
+      "grant_id": "grant:temp",
+      "arguments": {
+        "unit": "celsius"
+      },
+      "arguments_digest": "sha256:cb6a19ae1b5080adb958954fbce7908d1261ce7a8774d84c0d9511fe7f9559d7",
+      "idempotency_key": "fixture-key-temp",
+      "status": "succeeded",
+      "fencing_token": 1,
+      "created_at": "2026-12-05T12:00:00Z",
+      "result": {
+        "temperature": 22.4,
+        "unit": "celsius",
+        "sampled_at": "2026-12-05T12:00:00Z"
+      }
+    },
+    {
+      "kind": "task",
+      "schema_version": "0.1",
+      "id": "task:travel",
+      "domain_id": "domain:family",
+      "owner_id": "principal:agent-family",
+      "goal": "Simulate a family reservation",
+      "executor_kind": "harness",
+      "schedule": {
+        "trigger": "manual",
+        "due_at": null,
+        "cron": null,
+        "timezone": null,
+        "event_type": null,
+        "misfire": "skip",
+        "max_catch_up": 0,
+        "max_concurrency": 1,
+        "dst_policy": "skip_missing_first_repeated",
+        "deadline_ms": 30000
+      },
+      "budget": {
+        "max_steps": 10,
+        "max_tokens": 2000,
+        "deadline_ms": 30000,
+        "cost": {
+          "amount_minor": 200000,
+          "currency": "CNY"
+        },
+        "max_cpu_ms": 10000,
+        "max_memory_bytes": 1048576,
+        "max_network_bytes": 1000000
+      },
+      "status": "active"
+    },
+    {
+      "kind": "run",
+      "schema_version": "0.1",
+      "id": "run:travel-01",
+      "domain_id": "domain:family",
+      "task_id": "task:travel",
+      "occurrence_id": "occ:travel-01",
+      "harness_id": "principal:agent-family",
+      "harness_version": "0.1.0",
+      "status": "succeeded",
+      "owner_node_id": "device:phone-a",
+      "lease_expires_at": "2026-12-05T13:00:00Z",
+      "fencing_token": 1,
+      "checkpoint_id": null,
+      "attempt": 1,
+      "created_at": "2026-12-05T12:00:00Z"
+    },
+    {
+      "kind": "invocation",
+      "schema_version": "0.1",
+      "id": "inv:travel-01",
+      "domain_id": "domain:family",
+      "run_id": "run:travel-01",
+      "capability_id": "cap:travel-mock",
+      "capability_version": "1.0.0",
+      "actor_id": "principal:agent-family",
+      "grant_id": "grant:travel",
+      "arguments": {
+        "quote_id": "quote:mock-01"
+      },
+      "arguments_digest": "sha256:34a614cea6232a76741e42e32cd67e6439aa25fed5dc6814c734d353f1e343fe",
+      "idempotency_key": "fixture-key-travel",
+      "status": "succeeded",
+      "fencing_token": 1,
+      "created_at": "2026-12-05T12:00:00Z",
+      "result": {
+        "mock_receipt": "NOT_A_REAL_PAYMENT"
+      }
+    },
+    {
+      "kind": "checkpoint",
+      "schema_version": "0.1",
+      "id": "ckpt:temp-01",
+      "domain_id": "domain:family",
+      "run_id": "run:temp-01",
+      "resource_id": "res:checkpoint",
+      "harness_version": null,
+      "format_version": "0.1.0",
+      "last_confirmed_step": 1,
+      "digest": "sha256:37b4f3431862e91a94285481a07a5a972e305b9c3d8f3acfb6dea8cbc46a5bb5",
+      "outstanding_invocation_ids": [],
+      "created_at": "2026-12-05T12:00:00Z"
+    },
+    {
+      "kind": "event",
+      "schema_version": "0.1",
+      "id": "event:temp-01",
+      "domain_id": "domain:family",
+      "source_id": "principal:sensor",
+      "event_type": "temperature.changed",
+      "sequence": 1,
+      "occurred_at": "2026-12-05T12:00:00Z",
+      "correlation_id": "inv:temp-01",
+      "payload": {
+        "temperature": 22.4,
+        "unit": "celsius"
+      }
+    },
+    {
+      "kind": "transaction",
+      "schema_version": "0.1",
+      "id": "tx:mock-01",
+      "domain_id": "domain:family",
+      "invocation_id": "inv:travel-01",
+      "provider_id": "principal:mock-travel",
+      "quote_id": "quote:mock-01",
+      "quote_digest": "sha256:ca4303c545cf51723abb6a8b45c2fd3c40e2d70e81dff4a7e626e3dd016f037b",
+      "quote_expires_at": "2026-12-05T13:00:00Z",
+      "total": {
+        "amount_minor": 200000,
+        "currency": "CNY"
+      },
+      "status": "settled",
+      "approved_by": [
+        "principal:user-a",
+        "principal:user-b"
+      ],
+      "receipt_resource_id": "res:receipt",
+      "idempotency_key": "fixture-key-travel",
+      "mock": true
+    },
+    {
+      "kind": "package",
+      "schema_version": "0.1",
+      "id": "pkg:micro-temperature",
+      "domain_id": "domain:family",
+      "publisher_id": "principal:sensor",
+      "version": "1.0.0",
+      "artifact_type": "firmware",
+      "artifact_digest": "sha256:244a8c4d16555e07a25f206a3c2884156a7110a6ecb84ce1824320292f9c49b2",
+      "signature_ref": "fixture:unsigned-not-trusted",
+      "sbom_ref": "fixture:example-sbom",
+      "license": "Example only; no actual license",
+      "requires_profiles": [
+        "micro"
+      ],
+      "requires_features": [
+        "capability.invoke"
+      ],
+      "minimum_security": "S0",
+      "capability_ids": [
+        "cap:temperature"
+      ],
+      "dependency_ids": []
+    },
+    {
+      "kind": "envelope",
+      "schema_version": "0.1",
+      "id": "msg:temp-01",
+      "domain_id": "domain:family",
+      "message_type": "request",
+      "protocol_version": "0.1",
+      "correlation_id": "inv:temp-01",
+      "sender_id": "principal:agent-family",
+      "recipient_id": "principal:sensor",
+      "sent_at": "2026-12-05T12:00:00Z",
+      "method": "capability.invoke",
+      "body": {
+        "invocation_id": "inv:temp-01",
+        "capability_id": "cap:temperature",
+        "grant_id": "grant:temp",
+        "arguments": {
+          "unit": "celsius"
+        }
+      }
+    },
+    {
+      "kind": "resource",
+      "schema_version": "0.1",
+      "id": "res:excel-input",
+      "domain_id": "domain:personal-a",
+      "owner_id": "principal:user-a",
+      "resource_type": "file",
+      "data_class": "private",
+      "version": 1,
+      "content_ref": "fixture:excel-input",
+      "digest": "sha256:147123e5f8d4904fba03c6a00fe83213a8fe96250a52561cca4d43e4c0875546",
+      "retention_until": null,
+      "deleted": false
+    },
+    {
+      "kind": "resource",
+      "schema_version": "0.1",
+      "id": "res:excel-script",
+      "domain_id": "domain:personal-a",
+      "owner_id": "principal:user-a",
+      "resource_type": "file",
+      "data_class": "private",
+      "version": 1,
+      "content_ref": "fixture:excel-script",
+      "digest": "sha256:af09999566aed3ed6956381c57bfe4f5efaa376d396a6c99d8b3588e84a5566c",
+      "retention_until": null,
+      "deleted": false
+    },
+    {
+      "kind": "resource",
+      "schema_version": "0.1",
+      "id": "res:excel-report",
+      "domain_id": "domain:personal-a",
+      "owner_id": "principal:user-a",
+      "resource_type": "document",
+      "data_class": "private",
+      "version": 1,
+      "content_ref": "fixture:excel-report",
+      "digest": "sha256:2de79ace76a04a211c1e4331ed3815c0dd0e53ec6cc05570606f6bd7e1cc3146",
+      "retention_until": null,
+      "deleted": false
+    },
+    {
+      "kind": "task",
+      "schema_version": "0.1",
+      "id": "task:excel",
+      "domain_id": "domain:personal-a",
+      "owner_id": "principal:user-a",
+      "goal": "Fictional spreadsheet analysis",
+      "executor_kind": "workflow",
+      "schedule": {
+        "trigger": "manual",
+        "due_at": null,
+        "cron": null,
+        "timezone": null,
+        "event_type": null,
+        "misfire": "skip",
+        "max_catch_up": 0,
+        "max_concurrency": 1,
+        "dst_policy": "skip_missing_first_repeated",
+        "deadline_ms": 60000
+      },
+      "budget": {
+        "max_steps": 10,
+        "max_tokens": 0,
+        "deadline_ms": 60000,
+        "cost": {
+          "amount_minor": 0,
+          "currency": "CNY"
+        },
+        "max_cpu_ms": 120000,
+        "max_memory_bytes": 536870912,
+        "max_network_bytes": 0
+      },
+      "status": "active"
+    },
+    {
+      "kind": "run",
+      "schema_version": "0.1",
+      "id": "run:excel-01",
+      "domain_id": "domain:personal-a",
+      "task_id": "task:excel",
+      "occurrence_id": "occ:excel-01",
+      "harness_id": null,
+      "harness_version": null,
+      "status": "queued",
+      "owner_node_id": "device:pc",
+      "lease_expires_at": "2026-12-05T13:00:00Z",
+      "fencing_token": 1,
+      "checkpoint_id": null,
+      "attempt": 1,
+      "created_at": "2026-12-05T12:00:00Z"
+    },
+    {
+      "kind": "principal",
+      "schema_version": "0.1",
+      "id": "principal:python-deployment",
+      "principal_type": "service",
+      "display_name": "Fictional isolated runtime",
+      "home_domain_id": "domain:personal-a",
+      "key_ref": "fixture:python-deployment-key",
+      "status": "active"
+    },
+    {
+      "kind": "membership",
+      "schema_version": "0.1",
+      "id": "member:personal-a-python",
+      "domain_id": "domain:personal-a",
+      "principal_id": "principal:python-deployment",
+      "roles": [
+        "service"
+      ],
+      "status": "active",
+      "expires_at": null
+    }
+  ]
+}

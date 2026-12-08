@@ -1,0 +1,1271 @@
+{
+  "spec_id": "PAOS-ARCH",
+  "status": "proposed",
+  "version": "0.3.0-draft",
+  "schema_version": "0.1",
+  "note": "Semantic catalog and design-level lifecycle constraints, not complete RPC IDL, crypto or executable policy. Core schema 0.1 and extension schema 0.2 unchanged. v0.3 adds language strategy and verification metadata; no wire or grant changes.",
+  "protocol_families": [
+    "identity_authority",
+    "capability",
+    "task_event",
+    "personal_data",
+    "transaction"
+  ],
+  "record_kinds": [
+    "principal",
+    "domain",
+    "membership",
+    "device",
+    "capability",
+    "grant",
+    "resource",
+    "memory",
+    "task",
+    "run",
+    "invocation",
+    "event",
+    "checkpoint",
+    "transaction",
+    "package",
+    "envelope"
+  ],
+  "profiles": {
+    "full": {
+      "required_features": [
+        "identity.verify",
+        "grant.validate",
+        "capability.declare",
+        "capability.invoke",
+        "secure_update_path",
+        "replay_defense",
+        "domain.manage",
+        "task.schedule",
+        "memory.manage",
+        "resource.manage",
+        "harness.interface",
+        "runtime.isolation",
+        "transaction.authorize",
+        "event.publish",
+        "event.subscribe",
+        "trusted_consent",
+        "sync.replica",
+        "component.manage",
+        "component.remove",
+        "compute.interface",
+        "storage.quota",
+        "emergency.stop",
+        "data.egress_control"
+      ],
+      "optional_features": [
+        "runtime.python",
+        "runtime.javascript",
+        "runtime.wasm",
+        "runtime.browser",
+        "model.local",
+        "communication.native",
+        "vector_index",
+        "cloud_backup",
+        "cellular",
+        "gpu",
+        "npu",
+        "dynamic_ui"
+      ]
+    },
+    "edge": {
+      "required_features": [
+        "identity.verify",
+        "grant.validate",
+        "capability.declare",
+        "capability.invoke",
+        "secure_update_path",
+        "replay_defense",
+        "task.delegate",
+        "task.checkpoint",
+        "event.publish",
+        "event.subscribe"
+      ],
+      "optional_features": [
+        "harness.interface",
+        "model.infer",
+        "device.coordinate",
+        "transaction.authorize",
+        "component.manage",
+        "component.remove",
+        "compute.interface",
+        "runtime.python",
+        "runtime.wasm",
+        "storage.quota"
+      ]
+    },
+    "micro": {
+      "required_features": [
+        "identity.verify",
+        "grant.validate",
+        "capability.declare",
+        "capability.invoke",
+        "secure_update_path",
+        "replay_defense"
+      ],
+      "optional_features": [
+        "event.publish",
+        "device.status",
+        "timer.local",
+        "ota",
+        "wasm.runtime",
+        "device.feature_disable"
+      ]
+    }
+  },
+  "roles": [
+    "authority",
+    "execution",
+    "storage",
+    "interaction",
+    "capability"
+  ],
+  "domain_types": [
+    "personal",
+    "family",
+    "team",
+    "temporary"
+  ],
+  "services": {
+    "identity": [
+      "identity.resolve",
+      "identity.enroll",
+      "identity.rotate",
+      "identity.revoke"
+    ],
+    "domain": [
+      "domain.create",
+      "domain.invite",
+      "domain.accept",
+      "domain.leave",
+      "domain.policy.update"
+    ],
+    "authority": [
+      "grant.request",
+      "grant.issue",
+      "grant.validate",
+      "grant.delegate",
+      "grant.revoke"
+    ],
+    "capability": [
+      "capability.register",
+      "capability.discover",
+      "capability.invoke",
+      "capability.status",
+      "capability.cancel"
+    ],
+    "task": [
+      "task.create",
+      "task.start",
+      "task.pause",
+      "task.resume",
+      "task.cancel",
+      "task.status"
+    ],
+    "scheduler": [
+      "schedule.put",
+      "schedule.remove",
+      "schedule.next",
+      "lease.acquire",
+      "lease.renew",
+      "lease.release"
+    ],
+    "event": [
+      "event.publish",
+      "event.subscribe",
+      "event.ack",
+      "event.replay"
+    ],
+    "resource": [
+      "resource.read",
+      "resource.write",
+      "resource.share",
+      "resource.export",
+      "resource.delete"
+    ],
+    "memory": [
+      "memory.query",
+      "memory.propose",
+      "memory.commit",
+      "memory.correct",
+      "memory.forget"
+    ],
+    "runtime": [
+      "runtime.install",
+      "runtime.start",
+      "runtime.stop",
+      "runtime.switch",
+      "model.infer",
+      "model.stream",
+      "model.cancel"
+    ],
+    "device": [
+      "device.discover",
+      "device.pair",
+      "device.status",
+      "device.unpair",
+      "placement.select"
+    ],
+    "network": [
+      "network.request",
+      "credential.use",
+      "credential.revoke"
+    ],
+    "transaction": [
+      "transaction.quote",
+      "transaction.approve",
+      "transaction.submit",
+      "transaction.status",
+      "transaction.refund"
+    ],
+    "audit": [
+      "audit.append",
+      "audit.query",
+      "audit.export"
+    ],
+    "distribution": [
+      "package.verify",
+      "package.install",
+      "package.update",
+      "package.remove"
+    ],
+    "sync": [
+      "sync.exchange",
+      "backup.create",
+      "backup.restore",
+      "authority.transfer"
+    ],
+    "harness": [
+      "harness.describe",
+      "harness.start",
+      "harness.on_event",
+      "harness.checkpoint",
+      "harness.resume",
+      "harness.cancel"
+    ],
+    "interaction": [
+      "experience.render",
+      "interaction.notify",
+      "consent.request",
+      "consent.resolve",
+      "interaction.handoff"
+    ],
+    "component": [
+      "component.list",
+      "component.resolve",
+      "component.plan_install",
+      "component.install",
+      "component.enable",
+      "component.disable",
+      "component.plan_remove",
+      "component.remove",
+      "component.update",
+      "component.rollback",
+      "component.gc",
+      "component.status"
+    ],
+    "compute": [
+      "compute.submit",
+      "compute.status",
+      "compute.cancel",
+      "compute.logs",
+      "compute.artifacts",
+      "compute.estimate",
+      "compute.placement"
+    ],
+    "storage": [
+      "storage.quota",
+      "storage.health",
+      "storage.reserve",
+      "storage.compact",
+      "storage.tier",
+      "storage.gc"
+    ],
+    "communication": [
+      "contact.resolve",
+      "contact.share",
+      "message.send",
+      "message.read",
+      "message.status",
+      "message.draft",
+      "call.start",
+      "call.answer",
+      "calendar.query",
+      "calendar.propose",
+      "notification.ack"
+    ],
+    "security": [
+      "security.probe",
+      "security.isolate",
+      "security.seal",
+      "security.unseal",
+      "security.sign",
+      "security.verify",
+      "security.attest",
+      "security.restrict",
+      "security.revoke",
+      "security.destroy",
+      "security.emergency_stop"
+    ]
+  },
+  "state_machines": {
+    "run": {
+      "queued": [
+        "running",
+        "canceled"
+      ],
+      "running": [
+        "waiting_event",
+        "waiting_approval",
+        "paused",
+        "succeeded",
+        "failed",
+        "canceled",
+        "outcome_unknown"
+      ],
+      "waiting_event": [
+        "queued",
+        "failed",
+        "canceled"
+      ],
+      "waiting_approval": [
+        "queued",
+        "failed",
+        "canceled"
+      ],
+      "paused": [
+        "queued",
+        "canceled",
+        "failed"
+      ],
+      "outcome_unknown": [
+        "queued",
+        "succeeded",
+        "failed",
+        "canceled"
+      ],
+      "succeeded": [],
+      "failed": [],
+      "canceled": []
+    },
+    "invocation": {
+      "pending": [
+        "authorized",
+        "failed",
+        "canceled"
+      ],
+      "authorized": [
+        "dispatching",
+        "failed",
+        "canceled"
+      ],
+      "dispatching": [
+        "running",
+        "succeeded",
+        "failed",
+        "outcome_unknown",
+        "canceled"
+      ],
+      "running": [
+        "succeeded",
+        "failed",
+        "outcome_unknown",
+        "canceled"
+      ],
+      "outcome_unknown": [
+        "succeeded",
+        "failed",
+        "canceled",
+        "authorized"
+      ],
+      "succeeded": [],
+      "failed": [],
+      "canceled": []
+    },
+    "transaction": {
+      "quoted": [
+        "approved",
+        "canceled",
+        "failed"
+      ],
+      "approved": [
+        "submitting",
+        "canceled",
+        "failed"
+      ],
+      "submitting": [
+        "pending",
+        "outcome_unknown",
+        "settled",
+        "failed",
+        "canceled"
+      ],
+      "pending": [
+        "outcome_unknown",
+        "settled",
+        "failed",
+        "canceled"
+      ],
+      "outcome_unknown": [
+        "pending",
+        "settled",
+        "failed",
+        "canceled"
+      ],
+      "settled": [
+        "refund_pending"
+      ],
+      "refund_pending": [
+        "refunded",
+        "settled",
+        "outcome_unknown"
+      ],
+      "refunded": [],
+      "failed": [],
+      "canceled": []
+    }
+  },
+  "transition_guards": {
+    "run.outcome_unknown->queued": "prior effects reconciled; safe retry verified; fresh authority and lease",
+    "run.running->canceled": "no unresolved effect; cancellation verified",
+    "invocation.outcome_unknown->authorized": "provider proves no effect or honors same idempotency key and identical args; reauthorization required",
+    "invocation.*->canceled": "no unresolved effect; cancellation verified",
+    "transaction.*->canceled": "provider confirms no unresolved charge or action",
+    "transaction.quoted->approved": "current quote and required trusted approvals",
+    "transaction.approved->submitting": "revalidate quote, grants, membership and budget; journal before send",
+    "transaction.submitting->settled": "provider receipt verified",
+    "transaction.pending->settled": "provider receipt verified",
+    "transaction.outcome_unknown->settled": "provider receipt verified"
+  },
+  "error_codes": [
+    "INVALID_ARGUMENT",
+    "SCHEMA_MISMATCH",
+    "UNAUTHENTICATED",
+    "PERMISSION_DENIED",
+    "REVOKED",
+    "EXPIRED",
+    "STALE_EPOCH",
+    "NOT_FOUND",
+    "UNSUPPORTED",
+    "VERSION_MISMATCH",
+    "UNAVAILABLE",
+    "TIMEOUT",
+    "RESOURCE_EXHAUSTED",
+    "CONFLICT",
+    "STALE_LEASE",
+    "APPROVAL_REQUIRED",
+    "OUTCOME_UNKNOWN",
+    "SAFETY_BLOCKED",
+    "INTERNAL",
+    "DEPENDENCY_CONFLICT",
+    "REQUIRED_PROVIDER",
+    "ACTIVE_DEPENDENTS",
+    "REMOVAL_BLOCKED",
+    "INCOMPATIBLE_RUNTIME",
+    "UNVERIFIED_SECURITY"
+  ],
+  "requirements": [
+    {
+      "id": "REQ-001",
+      "section": "01",
+      "zh": "系统 MUST 将用户身份与设备、模型、Harness、商店身份分离；替换任何可替换组件不得自动转移、扩大权限或抹去用户状态。",
+      "en": "The system MUST separate user identity from device, model, harness and store identities. Replacing a component MUST NOT automatically transfer or expand grants or erase personal state."
+    },
+    {
+      "id": "REQ-002",
+      "section": "01",
+      "zh": "系统 MUST 复用成熟内核的进程、内存、调度、网络、驱动与安全机制；上层 API 与业务语义自主定义。只有经过测量证明现有内核不能满足要求时，才提议内核扩展。",
+      "en": "The system MUST reuse mature kernel mechanisms for processes, memory, scheduling, networking, drivers and security, and define its own upper-level API and business semantics. Kernel extensions are proposed only after measurements show that existing mechanisms cannot meet requirements."
+    },
+    {
+      "id": "REQ-003",
+      "section": "02",
+      "zh": "Core 是权限裁决和持久状态的可信边界。所有不可信运行时、插件、远程服务、模型输出与工具结果 MUST 经受控接口执行；不得获得宿主 root、任意网络、未授权文件或原始凭据。无法提供隔离的节点不得加载不可信第三方程序。",
+      "en": "Core is the trust boundary for authorization and persistent state. Untrusted runtimes, plugins, external providers, model outputs and tool results MUST execute via controlled interfaces; no host root, unrestricted network, unauthorized file access or raw credentials. Nodes that cannot isolate code MUST NOT load untrusted third-party programs."
+    },
+    {
+      "id": "REQ-004",
+      "section": "03",
+      "zh": "所有读取、写入、发现及订阅 MUST 检查域和调用主体；跨域动作需要目标域明确许可，并保留原始资源归属。身份认证和授权必须独立判断。",
+      "en": "Every read, write, discovery and subscription MUST check domain and caller. Cross-domain actions require explicit target-domain permission and preserve source ownership. Authentication and authorization are distinct decisions."
+    },
+    {
+      "id": "REQ-005",
+      "section": "04",
+      "zh": "Profile 定义设备必需服务，Role 定义被安排的职责，Domain 定义信任范围，Capability 定义实际能力；四者必须正交。Full 不是天然权威，Micro 也不等于不安全；验证过的特性和本地安全条件决定能否执行任务。",
+      "en": "Profile defines required services; Role defines assigned duties; Domain defines trust scope; Capability defines actual functionality. They MUST be orthogonal. Full is not automatically authoritative, and Micro is not automatically insecure; verified features and local safety determine eligibility."
+    },
+    {
+      "id": "REQ-006",
+      "section": "04",
+      "zh": "Capability Package 与设备必须双向声明 `requires/provides`；安装器和调度器 MUST 通过版本、特性、安全等级、资源上限与签名状态匹配后才执行；不支持的功能返回 `UNSUPPORTED`，不得静默降级安全。",
+      "en": "Capability packages and devices declare `requires/provides` in both directions. Installers and schedulers MUST match versions, features, security class, resource limits and signing status before execution. Unsupported features return `UNSUPPORTED`; security MUST NOT silently degrade."
+    },
+    {
+      "id": "REQ-007",
+      "section": "05",
+      "zh": "Platform Interface MUST 明确时钟与错误语义：单调时钟用于运行期限，UTC 用于跨节点时间，休眠计时能力单独声明；不保证任意平台的硬实时回调或断电持久化。返回 `UNSUPPORTED` / `UNAVAILABLE` / `RESOURCE_EXHAUSTED` 区分原因。不能用空实现伪装安全能力。",
+      "en": "Platform Interface MUST specify clock and error semantics: monotonic time for local deadlines, UTC for cross-node time, separately advertised suspend-clock support; no universal hard-real-time callback or power-loss persistence guarantee. Distinguish `UNSUPPORTED`, `UNAVAILABLE` and `RESOURCE_EXHAUSTED`. No stub may pretend to enforce security."
+    },
+    {
+      "id": "REQ-008",
+      "section": "05",
+      "zh": "PAOS MUST 将非实时 Agent 决策与硬实时设备控制隔离；本地安全联锁、紧急停止、看门狗与速率/范围限制可拒绝已获授权的命令。远程超时、重启或断连时进入设备预定义安全状态，而非一律断电或保持最后输出。",
+      "en": "PAOS MUST isolate non-real-time agent decisions from hard-real-time device control. Local interlocks, emergency stop, watchdogs and rate/range limits may reject authorized commands. On remote timeout, reset or disconnect, enter the device-defined safe state rather than universally powering off or retaining the last output."
+    },
+    {
+      "id": "REQ-009",
+      "section": "06",
+      "zh": "API 调用 MUST 通过认证会话、域和授权验证；注册与发现不赋予调用权。错误统一为结构化 `code, message, retryable, correlation_id`，不泄露他人资源是否存在。所有副作用通过 Invocation/Transaction journal 记录；调用者不能直接写任务成功状态。",
+      "en": "APIs MUST check authenticated session, domain and grant. Registration/discovery never grants execution. Errors use `code, message, retryable, correlation_id` without leaking another user's resource existence. Side effects are journaled under Invocation/Transaction; callers cannot directly mark tasks successful."
+    },
+    {
+      "id": "REQ-010",
+      "section": "07",
+      "zh": "默认拒绝。授权裁决由 Core 和目标执行端共同执行。自然语言、模型输出、能力描述、事件内容、商店签名都不能赋予权限。用户同意须经可信 UI 或预先设定的明确规则，绑定实际动作、参数、资源、域、服务商、费用与期限。审批后实质参数改变必须重新确认。",
+      "en": "Default deny. Core and the target executor enforce decisions. Natural language, model output, capability descriptions, event contents and store signatures cannot grant rights. Consent must use trusted UI or an explicit standing rule, binding actual action, arguments, resources, domain, provider, cost and validity. Material parameter changes after approval require fresh consent."
+    },
+    {
+      "id": "REQ-011",
+      "section": "07",
+      "zh": "子授权 MUST 是父授权的可验证子集：主体/受众适用、能力与资源缩小、约束取交集、期限不延长、深度减一，预算由权威原子预留而非复制；目标端验证链与撤销状态。无可信时钟、无有效父链或无法判断风险时拒绝。跨域委托需双方域政策及资源所有者授权；不自动信任另一域的管理员。",
+      "en": "Child grants MUST be verifiable subsets of parents: applicable actor/audience, narrower capabilities/resources, intersected constraints, no longer validity, decremented depth, and atomic budget reservations at the authority rather than duplicated balances. Targets validate chains and revocation. Deny if trusted time, a valid chain or risk classification is missing. Cross-domain delegation requires both domain policies and resource-owner consent; another domain's administrator is not automatically trusted."
+    },
+    {
+      "id": "REQ-012",
+      "section": "07",
+      "zh": "高风险操作和新的高权限授予 MUST fail closed；断网撤销不可即时传播，因此低风险离线 Grant 必须短时、有限次数/范围，权威恢复后对账；离线期间不承诺全局立即撤销。若设备无可信计时能力，重启后离线 Grant 不复用。成员退出、设备丢失或密钥泄露时撤销成员/设备凭据、更新 epoch、轮换受影响密钥、终止后续会话；已泄露的明文无法远程收回。",
+      "en": "High-risk actions and new high-privilege grants MUST fail closed. Revocation cannot propagate instantly during a partition, so low-risk offline grants must be short, count/scope limited, and reconciled on reconnection. Immediate global revocation is not promised offline. Without trusted time, offline grants are not reused after reboot. Membership exit, lost devices or key compromise require credential revocation, epoch advance, affected key rotation and termination of subsequent sessions; previously disclosed plaintext cannot be recalled remotely."
+    },
+    {
+      "id": "REQ-013",
+      "section": "08",
+      "zh": "每项能力 MUST 声明输入/输出 JSON Schema、执行模式（sync/async/stream）、副作用、数据分类、最低安全等级、资源/特性要求、所需授权、超时、幂等性、取消/恢复支持、事件以及提供者/版本。声明仅作为候选信息，安装与调用端验证真实效果。输入输出均校验，限制长度、资源数、流量与递归。对未知必需字段或版本不兼容拒绝。",
+      "en": "Each capability MUST declare input/output JSON Schemas, execution mode (sync/async/stream), effects, data class, minimum security, resource/feature requirements, grants, timeout, idempotency, cancellation/recovery support, events, provider and version. Declarations are candidates, not proof of effects; installers and targets validate behavior. Validate both inputs and outputs and bound size, resource count, traffic and recursion. Reject unknown required fields or incompatible versions."
+    },
+    {
+      "id": "REQ-014",
+      "section": "08",
+      "zh": "Capability 调用 MUST 固定实例与版本、规范化参数并生成摘要，绑定任务/域/Grant/幂等键；异步先返回 invocation_id 和状态，可查询/取消；流式返回带序号与背压，只有最终回执表示完成。不得将流式文本当已确认的副作用。重复调用以相同参数和幂等键返回先前状态；同键不同参数拒绝。无服务端幂等性且状态未知的有副作用调用不得盲目重试。",
+      "en": "A capability invocation MUST pin instance/version, canonicalize arguments and hash them, binding task/domain/grant/idempotency key. Async first returns invocation_id/status and supports query/cancel; streams are sequenced and backpressured; only a final receipt confirms completion. Streaming text is not a confirmed effect. A duplicate with identical arguments and key returns prior state; the same key with different arguments is rejected. Never blindly retry an effectful call of unknown outcome without provider idempotency."
+    },
+    {
+      "id": "REQ-015",
+      "section": "09",
+      "zh": "Harness MUST 通过标准接口获取任务上下文、查询记忆、发现/调用能力、订阅事件、提交检查点、请求审批；不得依赖私有全量记忆库、直接拿到服务 Token、绕过 Broker 或改写权威状态。模型适配器负责 `model.infer/stream/cancel`、能力描述、用量统计、超时/回退与出境检查，调用云模型必须受数据出口授权。确定性工作流不需要模型。",
+      "en": "A harness MUST use standard interfaces for scoped task context, memory queries, capability discovery/invocation, event subscription, checkpoints and approval. It must not require a private complete memory store, obtain service tokens, bypass brokers or mutate authoritative state. The model adapter handles `model.infer/stream/cancel`, capabilities, metering, timeout/fallback and egress checks. Cloud inference requires explicit data-egress authorization. Deterministic workflows require no model."
+    },
+    {
+      "id": "REQ-016",
+      "section": "09",
+      "zh": "Harness 替换 MUST 保持 task/run/resource/memory 的系统归属。默认旧 run 继续由旧版本完成或先安全暂停；新 run 使用新版本。仅在 checkpoint 版本、工作流语义、依赖、授权与未决副作用都兼容时允许迁移旧 run。否则从已确认步骤重新计划或要求用户处理，不承诺热迁移任意 Agent。替换后的 Harness 作为新 principal 获取授权，不继承旧运行时密钥。",
+      "en": "Harness replacement MUST preserve system ownership of tasks/runs/resources/memory. Existing runs finish on the old version or pause safely by default; new runs use the new one. Migrate old runs only if checkpoint format, workflow semantics, dependencies, grants and outstanding effects are compatible. Otherwise replan from confirmed steps or request user resolution; arbitrary live agent migration is not promised. The replacement harness uses a new principal/grants, not inherited runtime keys."
+    },
+    {
+      "id": "REQ-017",
+      "section": "10",
+      "zh": "Scheduler MUST 支持 `once`, `cron`, `event`, `manual` 四类触发。日历计划用指定 IANA 时区与 UTC 到期记录，定义 DST 重复/跳过、时钟调整、错过任务的 skip/coalesce/catch_up_bounded、最大并发、截止时间、优先级及电量策略。周期性任务不依赖一直轮询 LLM。用内核 timer 唤醒调度循环，事件进入持久队列后按匹配条件启动 run。实时控制仍由设备完成。",
+      "en": "Scheduler MUST support `once`, `cron`, `event`, `manual` triggers. Calendar schedules have IANA zone and UTC due records; define DST repeated/skipped times, clock adjustments, missed-run skip/coalesce/catch_up_bounded, concurrency, deadline, priority and power policy. Recurrence does not require continuous LLM polling. Kernel timers wake the scheduler; persisted events trigger matching runs. Devices retain real-time control."
+    },
+    {
+      "id": "REQ-018",
+      "section": "10",
+      "zh": "Run 所有权由 authority lease 管理；保存 `owner_node, lease_expires_at, fencing_token`。新执行者获取更高 token 后，受控资源服务拒绝旧 token；在不能验证 token 的外部服务用 provider 幂等键/状态查询。租约不能保证绝对无重复副作用。权威离线时，不为全局 singleton 新签租约；允许已委托的本地有界任务继续。运行中不可撤销的外部操作不能被声明为已安全取消。",
+      "en": "Run ownership uses an authority lease; store `owner_node, lease_expires_at, fencing_token`. Once a successor receives a higher token, controlled resources reject old tokens. For external services unable to validate fencing, use provider idempotency/status. Leases do not ensure zero duplicate effects. No new global-singleton lease is issued while authority is unavailable; bounded delegated local work may continue. An irreversible in-flight external operation cannot be declared safely canceled."
+    },
+    {
+      "id": "REQ-019",
+      "section": "10",
+      "zh": "检查点 MUST 包含 run ID、harness/format 版本、最后已确认步骤、资源引用及内容摘要、未决 invocation 列表，不含原始凭据；恢复时重新验证授权、租约、依赖与未决结果。传输加密，原子 commit，失败时保留上个可读版本。对于无法导出内部状态的 Harness，只支持从边界步骤恢复或重启任务。",
+      "en": "Checkpoints MUST include run ID, harness/format version, last confirmed step, resource refs/digests and outstanding invocations, without raw credentials. Resume rechecks grants, lease, dependencies and unresolved outcomes. Encrypt in transit, commit atomically and retain last readable version on failure. A harness without exportable state supports only boundary-step recovery or task restart."
+    },
+    {
+      "id": "REQ-020",
+      "section": "11",
+      "zh": "Memory MUST 记录来源、作者、事实/偏好/推断类型、版本、时间、置信度及可见范围。用户可查看、更正、导出、删除，Agent 只能提出记忆更新，系统根据授权及策略提交；推断不应伪装成用户确认。语义冲突（如咖啡偏好矛盾）保留来源/时间并向用户确认，不以 CRDT 自动选择真实事实。",
+      "en": "Memory MUST record provenance, author, fact/preference/inference type, version, time, confidence and visibility. Users can inspect, correct, export and delete. Agents propose memory changes and the system commits by authorization/policy; inference must not masquerade as user confirmation. Semantic conflicts (e.g., contradictory coffee preferences) preserve source/time and ask the user rather than treating CRDT merge as truth."
+    },
+    {
+      "id": "REQ-021",
+      "section": "11",
+      "zh": "Resource Manager MUST 实施数据最小化、按域/资源/字段授权、复制与分享分离、保留及删除策略。删除应生成 tombstone，传播至受控副本与派生索引，备份按保留周期清除/恢复时重放删除日志；不能承诺抹除已导出、离线第三方或法定保留副本。私有数据不得因设备加入家庭组、安装 Harness 或同步模型而共享。",
+      "en": "Resource Manager MUST enforce minimization, domain/resource/field-level grants, separation of copying/sharing, retention and deletion. Deletion generates tombstones propagated to controlled replicas and derived indexes; backups expire by retention and replay deletions on restore. Erasure of exported, offline third-party or legally retained copies cannot be promised. Private data are not shared merely because a device joins a family, a harness is installed or a model is synchronized."
+    },
+    {
+      "id": "REQ-022",
+      "section": "12",
+      "zh": "新设备 MUST 先发现、后认证、再授权。BLE/mDNS/二维码等发现信息仅供建立候选连接，不视为可信；通过用户确认的一次性配对码/二维码及密钥证明，绑定设备 public key、目标域、nonce、有效期，建立加密会话。权威核验设备 manifest、版本、验证过的特性和能力，创建设备 membership/roles/grants，默认最小权限。禁止通用默认密码；密钥更新、解除绑定、所有权转移、恢复出厂各有独立流程。",
+      "en": "New devices MUST be discovered, authenticated, then authorized. BLE/mDNS/QR discovery is candidate information, not trust. A user-confirmed one-time pairing code/QR plus proof of key possession binds device public key, target domain, nonce and expiry before establishing an encrypted session. Authority checks manifest, version, verified features and capabilities, creates membership/roles/grants, and defaults to least privilege. No universal default passwords. Key rotation, unpairing, ownership transfer and factory reset have distinct workflows."
+    },
+    {
+      "id": "REQ-023",
+      "section": "12",
+      "zh": "消息需包含协议版本、类型、message_id、correlation_id、domain_id、sender/recipient、时间、方法与正文；会话绑定认证主体，不信任 JSON 自称 sender。对 Grant/高风险调用进行受众绑定、防重放、时效检查；限制消息长度、流式分片、速率、未完成请求数、重试。分片丢失须超时清理，避免 Micro 内存耗尽。TLS 0-RTT 禁止执行有副作用操作。",
+      "en": "Messages include protocol version, type, message_id, correlation_id, domain_id, sender/recipient, time, method and body. Bind identity to authenticated session, not self-asserted JSON sender. Audience-bind grants/high-risk calls and check replay and time; bound message size, chunks, rate, outstanding calls and retries. Time out abandoned fragments to prevent Micro memory exhaustion. Do not execute side effects via TLS 0-RTT."
+    },
+    {
+      "id": "REQ-024",
+      "section": "13",
+      "zh": "分布式框架 MUST 提供发现、连接、设备信任、状态同步、资源放置、租约调度与备份恢复。拓扑可以是中心化、有中继的 mesh 或局部直连；协议不绑定云账户。域数据按授权复制，不因节点上线自动同步全量明文。v0.1 主节点+经授权副本；长期允许多个权威副本构成共识组，不允许多个不协调权威同时签发新授权。",
+      "en": "The distributed framework MUST provide discovery, connectivity, device trust, state sync, resource placement, lease scheduling and backup/recovery. Topology may be centralized, a relayed mesh or direct local links; no mandatory cloud account. Replicate domain data by grants, not automatically in full plaintext when nodes join. v0.1 uses a primary plus authorized replicas. A later consensus group may hold authority; multiple uncoordinated authorities cannot issue new grants concurrently."
+    },
+    {
+      "id": "REQ-025",
+      "section": "13",
+      "zh": "同步 MUST 按 domain 和资源权限交换版本/摘要、缺失增量及确认游标；拒绝未经授权的副本写入，应用数据变更前验证签发主体、版本、所有权及完整性。采用操作 ID 去重；保留删除记录直到受控副本确认或按策略隔离过久离线节点。被撤销节点重新加入时全量重新授权与重建同步，不能用旧副本覆盖新状态。CRDT 只用于可合并数据，不能用于支付、权限撤销与唯一任务所有权。",
+      "en": "Sync MUST exchange versions/digests, missing deltas and acknowledged cursors by domain/resource grants. Reject unauthorized replica writes; verify issuer, version, ownership and integrity before application. Deduplicate operation IDs. Keep deletions until controlled replicas acknowledge or isolate long-offline nodes by policy. A revoked node must re-enroll and rebuild sync, never overwrite newer state with stale replicas. CRDTs are for mergeable data, not payment, revocation or unique task ownership."
+    },
+    {
+      "id": "REQ-026",
+      "section": "14",
+      "zh": "系统 MUST 将 user/domain 标识、用户资产、设备凭据、第三方凭据和运行状态分开。换机应保留用户身份、记忆、任务定义、已购买权益（受提供方条款约束）、资源引用、兼容能力与偏好；新设备生成新私钥，旧设备密钥不迁移。硬件绑定凭据、银行/企业身份、不可转移订阅需重新验证或签发。正在执行的任务仅按 checkpoint 兼容策略恢复。",
+      "en": "Separate user/domain identifiers, personal assets, device credentials, third-party credentials and execution state. Replacement retains user identity, memory, task definitions, purchased entitlements (subject to provider terms), resource references, compatible capabilities and preferences. Generate new device private keys; do not migrate old ones. Hardware-bound credentials, bank/enterprise identities and nontransferable subscriptions need revalidation or reissuance. Running tasks resume only under checkpoint compatibility policy."
+    },
+    {
+      "id": "REQ-027",
+      "section": "14",
+      "zh": "备份 MUST 支持用户选择本地设备、个人 mesh/NAS、可选端到端加密云备份。备份清单包含版本、域、资源/对象摘要、journal 高水位、密钥封装与保留期限；恢复时重放更新/撤销/删除，禁止用备份回滚策略 epoch。默认不备份原始设备私钥或非可导出凭据。恢复演练要验证 RPO/RTO、删除传播与密钥轮换；未测试的备份不宣称可恢复。目标（原型测试、非 SLA）：已同步资源恢复无丢失，1 GiB 备份本地恢复在实验环境 10 分钟内，明确统计真实数据规模/设备/网络。",
+      "en": "Backup MUST support user-selected local devices, personal mesh/NAS and optional end-to-end encrypted cloud storage. Manifest records version, domain, resource/object digests, journal watermark, key wrapping and retention. Restore replays updates/revocations/deletions and never rolls back policy epochs from a backup. No raw device private keys or nonexportable credentials by default. Test RPO/RTO, deletion propagation and key rotation; untested backups are not declared recoverable. Prototype test target, not SLA: no loss of synchronized resources; restore 1 GiB locally within 10 minutes in the lab, reporting actual data size, devices and network."
+    },
+    {
+      "id": "REQ-028",
+      "section": "15",
+      "zh": "Domain、Membership、资源归属与跨域 Grant MUST 从 v0.1 纳入数据模型。家庭创建者配置治理；邀请包含目标域、角色、期限和邀请 nonce，成员主动接受；退出/移除撤销 membership 及关联 Grant，停止新任务、关闭会话、必要时轮换域密钥，保留个人域不变。儿童/监护角色需要额外政策与适用法律审查；不能由家庭管理员自动拥有其他成年成员全部私人数据。",
+      "en": "Domain, Membership, ownership and cross-domain grants MUST exist in the v0.1 model. Creators configure governance. Invitations bind target domain, role, expiry and nonce; members actively accept. Exit/removal revokes membership and associated grants, stops new work, closes sessions and rotates domain keys as needed, without changing personal domains. Child/guardian roles require additional policy and applicable legal review; an administrator never automatically owns another adult's private data."
+    },
+    {
+      "id": "REQ-029",
+      "section": "15",
+      "zh": "多域设备 MUST 将数据、会话、缓存、密钥、日志、运行时和资源配额按域隔离；共享 GPU/传感器通过各域授权的能力实例，不将另一域的输入/结果作为上下文。跨域共享可采用最小视图、显式复制或有时限的引用；用户撤回访问会阻止未来访问，但无法撤回已经合法导出的副本。多方审批绑定同一动作摘要，成员状态变化、报价过期或参数变化后重新审批。",
+      "en": "Multi-domain devices MUST isolate data, sessions, caches, keys, logs, runtimes and quotas by domain. Shared GPUs/sensors are exposed through authorized instances; inputs/results of another domain are never ambient context. Cross-domain sharing uses minimal views, explicit copies or time-bound references. Revocation stops future access but cannot recall previously authorized exports. Multi-party approval binds the same action digest and is renewed after membership change, quote expiry or parameter change."
+    },
+    {
+      "id": "REQ-030",
+      "section": "16",
+      "zh": "用户 MUST 能查看当前执行者、所在域、任务进度、数据来源、权限、调用历史、预计费用和实际回执；能暂停/取消、撤销 Grant、切换 Harness/模型和设备。用户确认由可信系统界面渲染实际结构化动作，不能由服务商或模型伪造「系统审批」页面。动态 UI 只允许受限组件与声明式交互，不直接执行任意脚本；点击生成的是待授权请求。",
+      "en": "Users MUST see the executor, domain, task progress, data provenance, grants, call history, estimated costs and actual receipts, and be able to pause/cancel, revoke, switch harness/model and change devices. Trusted system UI renders actual structured actions for approval; a provider or model cannot counterfeit system consent. Generated UI uses restricted components and declarative interaction, not arbitrary scripts; a click produces an authorization request."
+    },
+    {
+      "id": "REQ-031",
+      "section": "16",
+      "zh": "所有涉及云模型或第三方服务的个人数据流 MUST 可由用户查看与约束，默认按任务最小发送；提供本地模型优先/仅本地/允许云端策略。模型 API 不等同授权云端保存数据；记录服务方、目的及保留声明，无法验证外部删除时如实披露。系统不应通过广告或赞助排序暗中改变用户目标。",
+      "en": "Users MUST be able to inspect and constrain personal-data flows to cloud models and third parties; send task-minimal data by default. Support local-model-first, local-only and cloud-allowed policies. Model API access is not permission for cloud retention; record provider, purpose and retention statement, disclosing unverifiable external deletion. Sponsorship and ads must not secretly alter user goals."
+    },
+    {
+      "id": "REQ-032",
+      "section": "17",
+      "zh": "交易必须采用 `quote -> approve -> submit -> reconcile`。报价绑定 provider、capability/version、货币/金额、税费、范围、有效期、退款/取消条件和 quote digest；审批绑定实际报价与任务、域、支付工具引用和预算；提交前再次检查授权、有效期及资金预留；使用 provider 幂等键并保留回执。报价变化重新审批。不可逆操作确认前不自动提交，R3 在 v0.1 只允许模拟提供方。",
+      "en": "Transactions use `quote -> approve -> submit -> reconcile`. A quote binds provider, capability/version, currency/amount, tax/fees, scope, expiry, refund/cancellation terms and quote digest. Consent binds the actual quote, task, domain, payment-instrument reference and budget. Recheck grant, expiry and reserved funds before submission; use provider idempotency keys and retain receipts. Changed quotes require renewed approval. No irreversible submission before confirmation; R3 uses mock providers only in v0.1."
+    },
+    {
+      "id": "REQ-033",
+      "section": "17",
+      "zh": "Marketplace 与 Transaction Manager MUST 分离安装、调用授权、购买权益和结算。支付凭据仅由合规支付机构/凭据代理使用，PAOS 不自行保存银行卡明文或假设能代替监管支付系统。提供方须声明服务范围、隐私、用量计费、幂等/取消机制及责任；用户可审计费用和交易历史。可退款操作与不可逆外部结果区别处理。",
+      "en": "Marketplace and Transaction Manager MUST separate installation, invocation rights, entitlements and settlement. Payment credentials are used only through regulated providers/credential brokers; PAOS does not store plaintext cards or presume to replace regulated payment systems. Providers declare service scope, privacy, metering, idempotency/cancellation and responsibilities. Users audit costs and transaction history. Distinguish refundable and irreversible effects."
+    },
+    {
+      "id": "REQ-034",
+      "section": "18",
+      "zh": "Core MUST 记录可审计的 actor/domain/task/run/invocation、实际 capability 版本、授权决策、参数摘要、时间、结果与费用；敏感正文和原始凭据不进普通日志。日志有访问与保留控制，重要记录使用顺序摘要或签名回执提供防篡改证据（不声称绝对不可篡改）。安全事件支持用户导出和审阅；远程遥测默认最小且显式同意。",
+      "en": "Core MUST audit actor/domain/task/run/invocation, actual capability version, grant decision, argument digest, time, result and costs. Sensitive bodies/raw credentials are excluded from ordinary logs. Apply access/retention controls; sequence digests or signed receipts provide tamper evidence for important records (not absolute immutability). Users can export/review security events. Remote telemetry is minimal and explicitly consented."
+    },
+    {
+      "id": "REQ-035",
+      "section": "18",
+      "zh": "更新 MUST 经过签名/完整性、版本与依赖验证，支持原子切换或 A/B 方案、故障回滚与数据迁移。安全 epoch/撤销记录不能随软件回滚；已知漏洞版本禁止自动回退。固件升级前确保电量和设备安全状态；Micro 的安全更新可为受控本地升级，OTA 非普遍必需。密钥泄露后隔离、撤销、重新入网和审计追踪。生产上线前需要威胁建模复审、密码协议评审、渗透/模糊测试、软件供应链与硬件安全评估；高风险设备还需专业安全认证。",
+      "en": "Updates MUST verify signature/integrity, version and dependencies and support atomic switch or A/B, rollback and data migration. Security epochs/revocations cannot roll back with software; known vulnerable versions are not automatic fallback targets. Firmware updates check power and safe device state. Micro may have controlled local update instead of OTA. After key compromise isolate, revoke, re-enroll and audit. Production needs threat-model review, cryptographic protocol review, penetration/fuzz tests, supply-chain and hardware security assessment; high-risk hardware also needs professional safety certification."
+    },
+    {
+      "id": "REQ-036",
+      "section": "19",
+      "zh": "协议 MUST 采用稳定字段、明确状态及错误码；破坏性变更增加 major 版本，兼容增量为 minor；同一 major 内旧字段语义不可变化，不能复用退役 ID/错误码。严格验证安全关键记录；未知扩展必须放入显式 `extensions`，未识别的必需 feature 拒绝。实现应保留原始记录并做版本化迁移，而非让 Harness 猜测字段。业务版本、协议版本、Schema 版本、运行时 ABI 版本分别管理。",
+      "en": "Protocols MUST use stable fields, explicit states and error codes. Breaking changes increase major version; compatible increments are minor. Old field semantics cannot change within a major version; retired IDs/codes are never reused. Validate security-critical records strictly; unknown extensions belong in explicit `extensions`; reject unknown required features. Preserve records and migrate by version instead of allowing a harness to guess fields. Business, protocol, schema and runtime ABI versions are distinct."
+    },
+    {
+      "id": "REQ-037",
+      "section": "20",
+      "zh": "上述端到端场景 MUST 有正向与负向测试：身份匹配、域隔离、风险审批、节点不可用、重复消息、状态未知、失效授权、迁移兼容和安全控制。任何成功演示都不得以放宽权限或跳过失败恢复实现。",
+      "en": "These scenarios MUST have positive and negative tests: matching identity, domain isolation, risk approval, node unavailability, duplicate messages, unknown outcomes, expired grants, migration compatibility and safety controls. Successful demos must not relax authorization or skip recovery."
+    },
+    {
+      "id": "REQ-038",
+      "section": "21",
+      "zh": "Reference implementation MUST 以小型端到端可测试切片推进；生成代码必须与 Schema、状态机及 CTS 同步，Mock 和真实执行严格区分。公共接口先使用可逆安全场景；禁止初版接入真实交易或高风险物理执行。启动镜像作为独立验收件，不以 Ubuntu 应用冒充独立 OS。",
+      "en": "The reference implementation MUST progress through small end-to-end testable slices. Generated code tracks schemas, state machines and CTS. Distinguish mock from actual effects. Start public interfaces with reversible safe scenarios; no real transactions or high-risk physical actions in v0.1. A boot image is a separate acceptance artifact; an Ubuntu app is not an independent OS."
+    },
+    {
+      "id": "REQ-039",
+      "section": "22",
+      "zh": "研发按可验证阶段推进，不以 UI 演示、模型表现或设备成功联网替代安全和可恢复性。每一 Gate 附需求 ID、可复现测试、故障记录和实测资源占用。以下是相对阶段而非承诺工期。",
+      "en": "Development proceeds through verifiable gates. UI demos, model quality and device connectivity do not substitute for security/recovery. Each gate carries requirement IDs, reproducible tests, fault records and measured resource use. These are relative stages, not promised durations."
+    },
+    {
+      "id": "REQ-040",
+      "section": "22",
+      "zh": "CTS MUST 包含 schema/对象引用、协议版本、权限拒绝、scope/epoch/过期/重放、状态转移、定时器语义、设备兼容、跨域、任务租约、备份恢复、更新回滚、资源耗尽、模型注入和物理联锁。`tests/acceptance.json` 提供可转成自动化用例的规格清单；`validate.py` 当前只做静态合同与示例校验，不是已通过的系统 CTS。",
+      "en": "CTS MUST cover schema/object references, versions, grant denial, scope/epoch/expiry/replay, transitions, timer semantics, device compatibility, cross-domain access, leases, recovery, update rollback, resource exhaustion, model injection and physical interlocks. `tests/acceptance.json` is a specification-level case catalog to automate. `validate.py` currently checks static contracts/fixtures only, not a passing system CTS."
+    },
+    {
+      "id": "REQ-041",
+      "section": "23",
+      "zh": "任何影响身份、权限、用户状态、跨域、交易或兼容性的变更 MUST 有 ADR、迁移计划、威胁评估及 CTS；保持变更记录和要求追踪。未经用户/设计所有者批准的建议均为可评审提案。",
+      "en": "Changes affecting identity, authority, user state, domains, transactions or compatibility MUST have ADR, migration, threat assessment and CTS. Maintain changelog and traceability. Choices not approved by the user/design owner remain reviewable proposals."
+    },
+    {
+      "id": "REQ-042",
+      "section": "25",
+      "zh": "产品 MUST 以高性价比个人助理机为切入点，以独立通用移动平台替代 Android/iOS 为长期目标；不得把低价或娱乐性能设为产品定义。每阶段主张须以实际用户事务、成本和成熟度验证。",
+      "en": "The product MUST enter as a value-for-money personal assistant device, with an independent general-purpose mobile platform capable of replacing Android/iOS as the long-term goal. Neither low price nor entertainment performance defines the product. Claims at each stage require actual task, cost and maturity evidence."
+    },
+    {
+      "id": "REQ-043",
+      "section": "25",
+      "zh": "产品档位 MUST 与 Profile、Role、Domain、Capability 分离；硬件性能和售价可以分档，但任何标称合规的设备都必须满足对应规格与安全基线。",
+      "en": "Product tiers MUST be independent of Profile, Role, Domain and Capability. Performance and price may vary, but any compliant device must meet its declared profile and security floor."
+    },
+    {
+      "id": "REQ-044",
+      "section": "25",
+      "zh": "生产级设备 MUST 验证可维护启动链、硬件安全、实际休眠/唤醒、关键驱动及更新路径；后台任务不得依赖永久运行的模型或未经验证的低功耗网络唤醒。",
+      "en": "Production devices MUST validate maintainable boot chains, hardware security, actual suspend/wake, essential drivers and update paths. Background tasks MUST NOT rely on permanently running models or unverified low-power network wake."
+    },
+    {
+      "id": "REQ-045",
+      "section": "25",
+      "zh": "关键授权、交易和生命周期 journal MUST 在确认前持久化；存储配额、恢复空间、加密、故障恢复和用户资产分层必须明确，容量不足不得破坏关键状态。",
+      "en": "Critical authority, transaction and lifecycle journals MUST persist before acknowledgement. Define quotas, recovery reserve, encryption, failure recovery and user-asset tiers; storage exhaustion must not destroy critical state."
+    },
+    {
+      "id": "REQ-046",
+      "section": "26",
+      "zh": "每项平台及产品功能 MUST 分类为 MUST/SHOULD/MAY/MUST NOT 或明确的条件性 MUST；预装、必须提供接口、必须具备功能和具体实现不可混淆。",
+      "en": "Every platform/product feature MUST be classified as MUST/SHOULD/MAY/MUST NOT or an explicit conditional MUST. Preinstallation, required interface, required function and implementation choice must not be conflated."
+    },
+    {
+      "id": "REQ-047",
+      "section": "26",
+      "zh": "组件 MUST 区分发布产物和部署实例；声明依赖、版本、ABI、提供/要求特性、权限、资源、签名与许可证；安装不赋予业务权限。",
+      "en": "Components MUST distinguish published artifacts from deployments; declare dependencies, version, ABI, provided/required features, permissions, resources, signatures and licenses. Installation grants no business authority."
+    },
+    {
+      "id": "REQ-048",
+      "section": "26",
+      "zh": "组件安装与更新 MUST 经过计划、验证、暂存、原子激活、失败恢复；版本和依赖固定，扩权重新批准，回滚不得恢复失效授权。",
+      "en": "Component install/update MUST plan, verify, stage, atomically activate and recover from failure; pin versions/dependencies, reapprove escalation and never restore invalid grants on rollback."
+    },
+    {
+      "id": "REQ-049",
+      "section": "26",
+      "zh": "所有动态可选组件 MUST 支持用户可见的停用和卸载。卸载须拒绝新调用、处理依赖及未决任务、撤销部署授权、终止运行、回收无引用产物；默认保留用户数据和关键审计。",
+      "en": "All dynamic optional components MUST support user-visible disable and uninstall. Removal rejects new starts, handles dependencies and pending jobs, revokes deployment grants, terminates execution and reclaims unreferenced artifacts; preserve user data and essential audit by default."
+    },
+    {
+      "id": "REQ-050",
+      "section": "26",
+      "zh": "卸载 MUST 可审计且可恢复；不得删除最后一个必需提供者、误删其他域的共享依赖或掩盖未知外部效果。重装使用新部署身份及新授权。订阅取消、数据删除、设备解绑必须独立。",
+      "en": "Removal MUST be auditable and recoverable; never delete the last required provider, destroy another domain’s referenced dependency or hide unknown external effects. Reinstall with new deployment identity and fresh grants. Subscription cancellation, data deletion and unpairing are separate."
+    },
+    {
+      "id": "REQ-051",
+      "section": "27",
+      "zh": "Full MUST 提供安全代码执行管理接口和确定性执行路径；具体 Python/JS/WASM 等运行时可选且可卸载，依赖经受控安装验证，不直接以宿主特权执行生成代码。",
+      "en": "Full MUST expose secure code-execution management and a deterministic execution path. Specific Python/JS/WASM runtimes are optional/removable; dependencies use controlled installation and generated code never runs with host privilege."
+    },
+    {
+      "id": "REQ-052",
+      "section": "27",
+      "zh": "计算执行端 MUST 强制 CPU、内存、期限、磁盘、进程和网络预算，限制输入/输出与凭据访问，保留安全核心资源并在超限时安全终止。",
+      "en": "The compute executor MUST enforce CPU, memory, deadline, disk, process and network budgets, restrict inputs/outputs and credentials, reserve Core resources and safely terminate over-budget work."
+    },
+    {
+      "id": "REQ-053",
+      "section": "27",
+      "zh": "分布式计算 MUST 验证节点、运行时、数据归属、出口及费用授权；沿用 Task/Run/Grant/Checkpoint，结果未知不得盲目迁移或重试。",
+      "en": "Distributed compute MUST validate nodes, runtime, data ownership, egress and cost authority; reuse Task/Run/Grant/Checkpoint and avoid blind migration or retry when outcomes are unknown."
+    },
+    {
+      "id": "REQ-054",
+      "section": "28",
+      "zh": "基础软件 MUST 提供开放能力接口及必要手动交互；首发优先事务通信与文档，主终端替代主张以基础软件和实际硬件服务验收为条件。",
+      "en": "Essential software MUST provide open capability interfaces and necessary manual interaction. Launch prioritizes task communication and documents; primary-terminal claims require validated essential software and hardware services."
+    },
+    {
+      "id": "REQ-055",
+      "section": "28",
+      "zh": "通信 MUST 区分账户、联系人、域、消息来源、草稿、发送和回执；Agent 读取、发送、附件、身份及外发权限分别授权，防滥用与送达状态必须可见。",
+      "en": "Communication MUST distinguish account, contact, domain, origin, draft, send and receipt. Separately authorize agent reading, sending, attachments, identity and egress; abuse controls and delivery state must be visible."
+    },
+    {
+      "id": "REQ-056",
+      "section": "28",
+      "zh": "通信 MUST 如实表示加密属性、端点与第三方处理；不得默默向模型/桥接暴露明文或声称普遍支持电话、SMS 或紧急呼叫。",
+      "en": "Communications MUST accurately represent encryption, endpoints and third-party processing; never silently expose plaintext to models/bridges or claim universal calling, SMS or emergency support."
+    },
+    {
+      "id": "REQ-057",
+      "section": "28",
+      "zh": "第三方服务接入 MUST 尊重正式授权接口、身份验证和协议边界；原生生态与可选兼容/迁移路径分离，不依赖某个封闭 App 作为核心。",
+      "en": "Third-party integration MUST respect authorized interfaces, authentication and protocol boundaries. Separate native ecosystem from optional compatibility/migration paths; no closed app is a Core dependency."
+    },
+    {
+      "id": "REQ-058",
+      "section": "29",
+      "zh": "规范、SDK、参考 Core/平台实现、CTS、关键构建工具和导出格式 MUST 开放并采用明确许可；允许社区实现、移植、fork、自建服务与商店，不强制官方硬件或账号。",
+      "en": "Specifications, SDK, reference Core/platform, CTS, key build tools and export formats MUST be open under explicit licenses. Permit community implementations, ports, forks and self-hosted services/stores without compulsory official hardware or accounts."
+    },
+    {
+      "id": "REQ-059",
+      "section": "29",
+      "zh": "社区 MUST 具有公开提案、版本治理、贡献与安全审查、漏洞报告和可持续发布流程；许可证、发布信任及治理决定有明确所有者并记录。",
+      "en": "The community MUST have public proposals, version governance, contribution/security review, vulnerability reporting and sustainable release processes; licensing, release trust and governance decisions have accountable owners and records."
+    },
+    {
+      "id": "REQ-060",
+      "section": "29",
+      "zh": "兼容规范和 CTS MUST 区分必需与已声明可选项、平台及安全特性；所有分发来源遵守同一验证、授权和撤销规则，认证与开放实现权分离。",
+      "en": "Compatibility definitions and CTS MUST distinguish required and declared optional functions, platform and security features. All distribution sources follow the same verification, authority and revocation rules; certification is separate from open implementation rights."
+    },
+    {
+      "id": "REQ-061",
+      "section": "30",
+      "zh": "产品路线 MUST 分阶段验证助理机、事务主终端和通用平台；不能以终局目标阻塞初期切入，也不能以初期裁剪永久限制生态。",
+      "en": "The product roadmap MUST validate assistant, primary transaction terminal and general-purpose platform in stages. The destination must not block initial entry, nor may early scope permanently restrict the ecosystem."
+    },
+    {
+      "id": "REQ-062",
+      "section": "30",
+      "zh": "关键设计与产品风险 MUST 有可测的退出条件；以事务正确性、成本、能耗、资源和用户体验验证性价比，所有数据注明环境和样本。",
+      "en": "Key design/product risks MUST have measurable exit criteria. Validate value via transaction correctness, cost, energy, resources and user experience, recording environment and sample."
+    },
+    {
+      "id": "REQ-063",
+      "section": "30",
+      "zh": "规范、双语正文、机器契约与验收测试 MUST 同步版本化；静态校验不得冒充已完成系统、实机、安全或商业验证。未冻结决策保留 ADR。",
+      "en": "Specifications, bilingual text, machine contracts and acceptance tests MUST be versioned together. Static validation MUST NOT be represented as completed system, device, security or business validation. Unfrozen decisions retain ADRs."
+    },
+    {
+      "id": "REQ-064",
+      "section": "31",
+      "zh": "参考实现 MUST 明确模块的首选语言、可替代实现、信任级别和引入阶段；语言选择属于实现决策，不得成为 PAOS 开放协议的准入限制。",
+      "en": "The reference implementation MUST declare preferred languages, alternatives, trust level and introduction stage per module. Language choice is an implementation decision, not an admission restriction on the open PAOS protocols."
+    },
+    {
+      "id": "REQ-065",
+      "section": "31",
+      "zh": "安全与资源关键模块 MUST 按威胁、目标硬件、运行时开销、生态成熟度和可验证性选型；AI 生成速度、语言流行度或编译成功不得替代安全与正确性证据。",
+      "en": "Security- and resource-critical modules MUST be selected according to threats, target hardware, runtime overhead, ecosystem maturity and verifiability. AI generation speed, language popularity or successful compilation MUST NOT replace security and correctness evidence."
+    },
+    {
+      "id": "REQ-066",
+      "section": "32",
+      "zh": "参考 Full/Linux Edge 的权限、任务、组件、资源、持久化等权威行为 MUST 由经审查的可信实现执行；默认 Rust/SQL，其他实现须满足相同 CTS 与安全证据，不得将最终裁决委托给 Harness 或插件。",
+      "en": "Authoritative behavior for authorization, tasks, components, resources and persistence in reference Full/Linux Edge MUST be enforced by reviewed trusted implementations. Rust/SQL are the preferred choices; alternatives require equivalent CTS and security evidence. Final decisions MUST NOT be delegated to a harness or plug-in."
+    },
+    {
+      "id": "REQ-067",
+      "section": "32",
+      "zh": "智能、模型适配、Skills、检索策略及界面 MUST 可独立替换；Python、TypeScript 或其他可选运行时的缺失与卸载不得破坏核心确定性事务、授权与恢复。",
+      "en": "Intelligence, model adapters, skills, retrieval strategies and experiences MUST be independently replaceable. Absence or removal of optional Python, TypeScript or other runtimes MUST NOT break core deterministic transactions, authorization or recovery."
+    },
+    {
+      "id": "REQ-068",
+      "section": "32",
+      "zh": "Micro 参考实现 MUST 共享平台协议语义、能力及安全测试向量；C 优先复用成熟厂商 SDK/驱动，不要求运行完整 Core、动态脚本或统一二进制；可替代 Rust/C++ 后端必须通过同一适用 CTS。",
+      "en": "Reference Micro implementations MUST share platform protocol semantics, capabilities and security vectors. C is preferred to reuse mature vendor SDKs/drivers; full Core, dynamic scripts and identical binaries are not required. Alternative Rust/C++ backends must pass the same applicable CTS."
+    },
+    {
+      "id": "REQ-069",
+      "section": "32",
+      "zh": "可信授权、凭据、交易与紧急停止的用户界面 MUST 独立于不可信内容和可选 UI 运行时，由可信路径呈现实际操作及绑定确认；普通 WebView 不自动具备该保证。",
+      "en": "Trusted authorization, credential, transaction and emergency-control interfaces MUST remain independent of untrusted content and optional UI runtimes, presenting actual operations and bound consent via a trusted path. An ordinary WebView does not automatically provide this guarantee."
+    },
+    {
+      "id": "REQ-070",
+      "section": "33",
+      "zh": "跨语言接口 MUST 使用共享的版本化权威数据定义和待冻结的每方法 IDL，生成或验证各 SDK；不得让多个语言绑定各自解释权限、状态、错误、数值或版本语义。",
+      "en": "Cross-language interfaces MUST use shared versioned canonical data definitions and a per-method IDL to be finalized, generating or verifying every SDK. Bindings MUST NOT independently reinterpret authorization, states, errors, numeric values or version semantics."
+    },
+    {
+      "id": "REQ-071",
+      "section": "33",
+      "zh": "不可信扩展 MUST 通过受认证 IPC、受限网络协议或经验证的 WASM 宿主接口调用能力；FFI 仅用于明确纳入可信计算基且经审核的边界，不得将任意原生插件加载进权威进程。",
+      "en": "Untrusted extensions MUST invoke capabilities through authenticated IPC, constrained network protocols or verified WASM host interfaces. FFI is restricted to reviewed boundaries explicitly admitted into the TCB; arbitrary native plug-ins MUST NOT be loaded into authoritative processes."
+    },
+    {
+      "id": "REQ-072",
+      "section": "33",
+      "zh": "跨语言与跨架构实现 MUST 对整数精度、金额、时间、字节、缺省值、未知扩展、消息上限、取消和错误采用一致契约并执行双向兼容测试；非兼容或未验证能力必须拒绝或明确报告。",
+      "en": "Cross-language and cross-architecture implementations MUST share contracts for integer precision, money, time, bytes, defaults, unknown extensions, message limits, cancellation and errors, with bidirectional compatibility tests. Incompatible or unverified capabilities must be rejected or reported explicitly."
+    },
+    {
+      "id": "REQ-073",
+      "section": "34",
+      "zh": "每个受支持的工具链 MUST 有可复现构建描述、锁定或可审计依赖、版本及目标架构记录、许可证和供应链检查；任何包安装或构建脚本不得越过隔离与授权。",
+      "en": "Every supported toolchain MUST have reproducible build instructions, locked or auditable dependencies, version and target-architecture records, license and supply-chain checks. Package installation or build scripts MUST NOT bypass isolation and authorization."
+    },
+    {
+      "id": "REQ-074",
+      "section": "34",
+      "zh": "AI 辅助贡献 MUST 通过与人工贡献同等的编译、静态检查、正负测试、代码评审和证据追踪；禁止为使测试通过而削弱安全契约、删除失败用例或伪造测试结果。",
+      "en": "AI-assisted contributions MUST pass the same compilation, static checks, positive and negative tests, review and evidence tracking as human contributions. Weakening security contracts, deleting failing cases or fabricating results to pass tests is prohibited."
+    },
+    {
+      "id": "REQ-075",
+      "section": "34",
+      "zh": "Rust unsafe/FFI、C/C++ 内存与并发操作、密码、权限、持久化和外部副作用 MUST 采用额外风险审查与适用动态测试；语言内存安全与静态类型不能替代权限隔离或协议正确性。",
+      "en": "Rust unsafe/FFI, C/C++ memory and concurrency operations, cryptography, authorization, persistence and external effects MUST receive additional risk review and applicable dynamic testing. Memory safety and static types cannot replace authorization isolation or protocol correctness."
+    },
+    {
+      "id": "REQ-076",
+      "section": "35",
+      "zh": "语言与运行时冻结 MUST 采用可复现、同任务同条件的 AI 辅助开发及目标设备评估，记录模型、Harness、预算、工具链、样本、人工干预、实际测试及资源指标，禁止将外部排行榜作为项目实测。",
+      "en": "Freezing languages and runtimes MUST use reproducible AI-assisted development and target-device evaluation on matched tasks and conditions, recording model, harness, budget, toolchain, samples, human interventions, executed tests and resource metrics. External rankings MUST NOT be represented as project measurements."
+    },
+    {
+      "id": "REQ-077",
+      "section": "35",
+      "zh": "候选方案 MUST 先满足功能、安全、恢复、开放兼容和目标设备资源门槛，再比较成本、开发效率与用户体验；变更既有语言基线须有 ADR、证据、迁移及回滚计划。",
+      "en": "Candidates MUST first meet functionality, security, recovery, open compatibility and target-device resource gates before comparing cost, development efficiency and user experience. Changing an existing language baseline requires an ADR, evidence, migration and rollback plans."
+    },
+    {
+      "id": "REQ-078",
+      "section": "35",
+      "zh": "研发 MUST 保持既有 G0–G7 与 V0–V4 编号，按需引入语言与运行时；规范、模块语言矩阵、评估计划、双语文档、CI 与实际进度必须同步，未运行测试保持 not_run。",
+      "en": "Development MUST retain existing G0–G7 and V0–V4 identifiers and introduce languages/runtimes as needed. The specification, module language matrix, evaluation plan, bilingual docs, CI and actual progress must stay synchronized; tests not executed remain not_run."
+    }
+  ],
+  "extension_schema_version": "0.2",
+  "platform_interfaces": {
+    "KAL": [
+      "clock",
+      "timer",
+      "task",
+      "queue",
+      "lock",
+      "storage",
+      "entropy",
+      "power"
+    ],
+    "HAL": [
+      "device",
+      "sensor",
+      "actuator",
+      "display",
+      "audio",
+      "wake"
+    ],
+    "RAL": [
+      "launch",
+      "limit",
+      "stop",
+      "checkpoint",
+      "host_imports"
+    ],
+    "TAL": [
+      "connect",
+      "authenticate",
+      "send",
+      "receive",
+      "stream",
+      "close"
+    ],
+    "SAL": [
+      "probe",
+      "isolate",
+      "seal",
+      "unseal",
+      "sign",
+      "verify",
+      "attest",
+      "restrict",
+      "revoke",
+      "destroy"
+    ]
+  },
+  "requirement_levels": {
+    "MUST": "Normative required functionality, not a specific implementation.",
+    "SHOULD": "Recommended unless justified deviation; product baseline separately declared.",
+    "MAY": "Optional, conditional security requirements still apply.",
+    "MUST_NOT": "Prohibited.",
+    "CONDITIONAL_MUST": "Required whenever the triggering feature is enabled."
+  },
+  "conditional_requirements": [
+    {
+      "when": "runtime.third_party_code",
+      "requires": [
+        "runtime.isolation",
+        "compute.budgets",
+        "storage.quota"
+      ],
+      "prohibits": [
+        "host_root",
+        "unrestricted_credentials"
+      ]
+    },
+    {
+      "when": "camera.capture",
+      "requires": [
+        "grant.validate",
+        "sensor.privacy_control"
+      ]
+    },
+    {
+      "when": "model.remote",
+      "requires": [
+        "data.egress_control",
+        "model.budget"
+      ]
+    },
+    {
+      "when": "component.dynamic_install",
+      "requires": [
+        "component.manage",
+        "component.remove",
+        "secure_update_path"
+      ]
+    },
+    {
+      "when": "communication.e2ee",
+      "requires": [
+        "endpoint_identity",
+        "explicit_plaintext_egress_grant"
+      ]
+    },
+    {
+      "when": "transaction.paid",
+      "requires": [
+        "transaction.authorize",
+        "quote_binding",
+        "receipt_reconciliation"
+      ]
+    }
+  ],
+  "product_strategy": {
+    "entry": "value_for_money_personal_assistant_device",
+    "destination": "independent_general_purpose_mobile_platform_capable_of_replacing_android_and_ios",
+    "non_goals_at_launch": [
+      "universal_legacy_app_compatibility",
+      "gaming_performance",
+      "high_end_video",
+      "large_local_models"
+    ],
+    "tiers": [
+      {
+        "id": "essential",
+        "ram_gb_range": [
+          4,
+          6
+        ],
+        "storage_gb_range": [
+          64,
+          128
+        ]
+      },
+      {
+        "id": "standard",
+        "ram_gb_range": [
+          8,
+          8
+        ],
+        "storage_gb_range": [
+          256,
+          256
+        ]
+      },
+      {
+        "id": "pro",
+        "ram_gb_range": [
+          12,
+          16
+        ],
+        "storage_gb_range": [
+          512,
+          512
+        ],
+        "storage_above_candidate": true
+      },
+      {
+        "id": "home",
+        "ram_gb_range": null,
+        "storage_gb_range": null
+      }
+    ],
+    "targets_only": true,
+    "recommended_validation_point": {
+      "ram_gb": 8,
+      "storage_gb": 256
+    },
+    "security_floor_independent_of_tier": true,
+    "gates": [
+      "V0",
+      "V1",
+      "V2",
+      "V3",
+      "V4"
+    ]
+  },
+  "extension_record_kinds": [
+    "component_manifest",
+    "deployment",
+    "removal_plan",
+    "compute_job",
+    "communication_policy"
+  ],
+  "deployment_state_machine": {
+    "staged": [
+      "installed_disabled",
+      "quarantined",
+      "removing"
+    ],
+    "installed_disabled": [
+      "active",
+      "quarantined",
+      "removing"
+    ],
+    "active": [
+      "draining",
+      "quarantined"
+    ],
+    "draining": [
+      "disabled",
+      "blocked",
+      "quarantined"
+    ],
+    "disabled": [
+      "active",
+      "removing",
+      "quarantined"
+    ],
+    "removing": [
+      "removed",
+      "blocked",
+      "quarantined"
+    ],
+    "blocked": [
+      "draining",
+      "removing",
+      "quarantined"
+    ],
+    "quarantined": [
+      "installed_disabled",
+      "removing",
+      "blocked"
+    ],
+    "removed": []
+  },
+  "deployment_transition_guards": {
+    "staged->installed_disabled": "verified manifest, signature, compatibility, dependencies, durable install journal and self-test",
+    "installed_disabled->active": "fresh authorization and verified active dependencies; no inherited grants",
+    "active->draining": "durable disable/remove intent, deny new starts and unpublish",
+    "draining->disabled": "active local execution drained or safely stopped; unresolved external effects retained and independently queryable; revoke or suspend deployment-scoped grants; deny new starts",
+    "disabled->removing": "last required provider and dependency checks, durable removal intent",
+    "removing->removed": "deployment grants/session revocation; local execution stopped; detach refs; preserve required user data and journals; receipt",
+    "*->quarantined": "deny new execution; isolate immediately; preserve recovery and reconciliation state",
+    "quarantined->installed_disabled": "reverify artifact trust, dependencies and scope; never reactivate revoked artifact",
+    "blocked->removing": "blockers resolved, reconcile and revalidate plan",
+    "disabled->active": "fresh authority and dependency checks",
+    "removed->*": "FORBIDDEN; create new deployment identity"
+  },
+  "component_types": [
+    "core_provider",
+    "runtime",
+    "harness",
+    "model_adapter",
+    "skill",
+    "capability",
+    "service_adapter",
+    "experience",
+    "communication",
+    "device_adapter",
+    "firmware",
+    "store",
+    "index",
+    "storage_provider"
+  ],
+  "compute_default_budget": {
+    "example_only": true,
+    "cpu_quota_millis": 2000,
+    "cpu_time_ms": 120000,
+    "memory_bytes": 536870912,
+    "wall_ms": 60000,
+    "scratch_bytes": 1073741824,
+    "max_processes": 16,
+    "max_network_bytes": 0,
+    "network_allowed": false
+  },
+  "open_governance": {
+    "public_artifacts": [
+      "specification",
+      "reference_core",
+      "reference_platform",
+      "sdk",
+      "cts",
+      "data_export_formats",
+      "build_tools"
+    ],
+    "allow_independent_implementations": true,
+    "allow_multiple_stores": true,
+    "allow_self_hosting": true,
+    "license_decision": "ADR-020-open",
+    "brand_certification_separate": true
+  },
+  "compute_budget_units": {
+    "cpu_quota_millis": "1000 = one logical CPU equivalent; not a measured speed guarantee",
+    "cpu_time_ms": "aggregate process-tree CPU milliseconds",
+    "wall_ms": "monotonic elapsed milliseconds",
+    "memory_bytes": "executor-enforced memory bytes",
+    "scratch_bytes": "scratch and output quota bytes",
+    "max_network_bytes": "total authorized network bytes; zero when network disabled"
+  },
+  "language_strategy": {
+    "adr": "ADR-022",
+    "status": "proposed_pending_evidence_and_owner_review",
+    "preferred_languages": [
+      "Rust",
+      "Python",
+      "TypeScript",
+      "C"
+    ],
+    "support_languages": [
+      "SQL",
+      "Shell",
+      "C++"
+    ],
+    "optional_languages": [
+      "Go",
+      "Java",
+      "Dart",
+      "other conforming languages"
+    ],
+    "matrix_file": "language-matrix.json",
+    "evaluation_file": "language-evaluation.json",
+    "mandatory_language_for_third_party": false,
+    "runtime_optional": true,
+    "reference_core": "Rust + SQL",
+    "reference_micro": "C",
+    "reference_harness": "Python first, TypeScript second",
+    "reference_ui": "TypeScript ordinary UI; independent reviewed trusted path for consent and emergency stop",
+    "canonical_idl": "ADR-012 remains open; no wire freeze in v0.3",
+    "untrusted_native_in_core": false,
+    "gate_ids": [
+      "G0",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7"
+    ],
+    "product_gate_ids": [
+      "V0",
+      "V1",
+      "V2",
+      "V3",
+      "V4"
+    ]
+  }
+}

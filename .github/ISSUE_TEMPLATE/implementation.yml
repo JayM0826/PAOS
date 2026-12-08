@@ -1,0 +1,28 @@
+name: "Implementation task / 实施任务"
+description: "A scoped PAOS work package / 限定范围的 PAOS 工作包"
+body:
+  - type: input
+    id: gate
+    attributes:
+      label: "Canonical Gate and work package (G0-G7 / WP-xxx) / 原阶段与工作包"
+    validations:
+      required: true
+  - type: textarea
+    id: contract
+    attributes:
+      label: "REQ / CTS links and ADRs / 需求测试与决策链接"
+      description: "Explain what is partial versus complete. / 区分部分实现与完成。"
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: "Acceptance tests, negative cases, actual environment and blockers / 验收、负向用例、实测环境与阻塞"
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: "Scope, explicit non-goals, security and migration risks / 范围、非目标、安全及迁移风险"
+    validations:
+      required: true

@@ -1,0 +1,20 @@
+PAOS Developer Starter Kit v0.2.0-docsync
+Original architecture documents, schemas, example fixtures and pilot source.
+
+Proposed license: Apache License, Version 2.0, subject to project owner review
+and formal adoption before publication (see ADR-020 and ADR-021). The full
+candidate text is in licenses/Apache-2.0.proposed.txt. No copyright owner is
+invented here. Add the actual ownership and license notices at release.
+
+The workspace references serde, serde_json and rusqlite (with bundled SQLite)
+through Cargo. They are not vendored in this archive. Review the actual
+resolved dependency licenses, versions, notices and redistribution obligations
+before distributing binaries. Upstream technical references in the spec are
+not claimed as PAOS code or integrated dependencies. Any future Linux/RTOS,
+firmware, driver or third-party package retains its own license obligations.
+
+---
+
+PAOS Developer Starter Kit v0.2.0-docsync（中文说明）
+原创架构、Schema、虚构示例与原型源码。Apache License 2.0 为候选，公开前由所有者审查并正式采用（ADR-020/021）。全文见 licenses/Apache-2.0.proposed.txt；未虚构权利人，发布时填写真实权属及声明。
+Cargo 引用 serde、serde_json、rusqlite（bundled SQLite），本包未 vendoring。分发二进制前审查实际依赖许可、版本、声明及再分发义务。上游技术参考不是 PAOS 代码或已集成依赖；未来 Linux/RTOS、固件、驱动和第三方包各自遵守许可。

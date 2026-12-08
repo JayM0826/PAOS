@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Packaging checks only / 仅双语归档检查，非运行时测试。"""
+import json
+import re
+from pathlib import Path
+root = Path(__file__).resolve().parents[1]
+canonical = json.loads((root/'spec/tests/acceptance.json').read_text())['cases']
+localized = json.loads((root/'localization/acceptance.zh-CN.json').read_text())['cases']
+assert [x['id'] for x in canonical] == [x['id'] for x in localized]
+assert len(canonical) == 89
+assert all(x['status']=='not_run' for x in canonical+localized)
+for x in localized:
+    assert all(re.search(r'[\u4e00-\u9fff]', x[k]) for k in ('setup_zh','action_zh','expected_zh')), x['id']
+md = (root/'localization/acceptance.zh-CN.md').read_text()
+assert re.findall(r'^## (CTS-\d{3}) ',md,re.M)==[x['id'] for x in canonical]
+paired = {'README.md':'README.zh-CN.md'}
+for f in ('AGENTS.md','CHANGELOG.md','README.md','PAOS-Architecture-v0.3-en.md'):
+    paired['spec/en/'+f]='spec/zh/'+f.replace('-en.md','-zh.md')
+for en,zh in paired.items():
+    assert (root/en).is_file() and (root/zh).is_file(), (en,zh)
+    assert re.search(r'[\u4e00-\u9fff]',(root/zh).read_text()), zh
+excluded=set(paired)|set(paired.values())
+mds=[p for p in root.rglob('*.md') if str(p.relative_to(root)) not in excluded]
+for p in mds:
+    assert re.search(r'[\u4e00-\u9fff]',p.read_text()), p
+    assert re.search(r'[A-Za-z]{3,}',p.read_text()), p
+for p in (root/'.github/ISSUE_TEMPLATE').glob('*.yml'):
+    assert re.search(r'[\u4e00-\u9fff]',p.read_text()),p
+for f in ['BILINGUAL-INDEX.md','localization/MACHINE-REFERENCE.md','localization/CODE-GUIDE.md','licenses/README.md','NOTICE','VALIDATION.txt']:
+    assert (root/f).is_file(),f
+print(f'PASS / 通过: {len(paired)} paired document sets / 双语文档对; {len(mds)} bilingual Markdown files / 双语说明文件; 89 matched CTS translations / 验收译文. Status unchanged: not_run / 未运行。')
+print('Localization structure only; not a translation-certification, Rust build, or full CTS. / 仅本地化结构校验；非翻译认证、Rust 编译或完整 CTS。')

@@ -1,0 +1,172 @@
+{
+  "version": "0.3",
+  "status": "proposed_not_run",
+  "tasks": [
+    {
+      "id": "B01",
+      "module_id": "policy",
+      "candidates": [
+        "Rust",
+        "Go",
+        "Python",
+        "TypeScript"
+      ],
+      "task_zh": "权限默认拒绝、错误域/过期/重放",
+      "task_en": "Default-deny policy, wrong domain, expiry, replay",
+      "status": "not_run"
+    },
+    {
+      "id": "B02",
+      "module_id": "task",
+      "candidates": [
+        "Rust",
+        "Go",
+        "Python",
+        "TypeScript"
+      ],
+      "task_zh": "任务状态机与非法转换、取消",
+      "task_en": "Task state machine, invalid transitions, cancellation",
+      "status": "not_run"
+    },
+    {
+      "id": "B03",
+      "module_id": "scheduler",
+      "candidates": [
+        "Rust",
+        "Go",
+        "TypeScript",
+        "Python"
+      ],
+      "task_zh": "有界并发队列、背压、超时",
+      "task_en": "Bounded concurrent queue, backpressure, timeout",
+      "status": "not_run"
+    },
+    {
+      "id": "B04",
+      "module_id": "journal",
+      "candidates": [
+        "Rust",
+        "Go",
+        "Python",
+        "TypeScript"
+      ],
+      "task_zh": "SQLite 事务、并发、崩溃及恢复",
+      "task_en": "SQLite transaction, concurrency, crash and recovery",
+      "status": "not_run"
+    },
+    {
+      "id": "B05",
+      "module_id": "network",
+      "candidates": [
+        "Rust",
+        "Go",
+        "TypeScript"
+      ],
+      "task_zh": "本地 IPC、认证上下文、消息限制与重连",
+      "task_en": "Local IPC, auth context, frame limits and reconnect",
+      "status": "not_run"
+    },
+    {
+      "id": "B06",
+      "module_id": "skills_data",
+      "candidates": [
+        "Python",
+        "TypeScript",
+        "Rust"
+      ],
+      "task_zh": "固定 Excel/CSV 数据与可验证输出",
+      "task_en": "Fixed spreadsheet/CSV dataset and verifiable output",
+      "status": "not_run"
+    },
+    {
+      "id": "B07",
+      "module_id": "component",
+      "candidates": [
+        "Rust",
+        "Go"
+      ],
+      "task_zh": "组件依赖、停止、卸载、故障恢复",
+      "task_en": "Dependencies, drain, uninstall, failure recovery",
+      "status": "not_run"
+    },
+    {
+      "id": "B08",
+      "module_id": "micro_sdk",
+      "candidates": [
+        "C",
+        "Rust (when target supported)"
+      ],
+      "task_zh": "同板卡/同 RTOS 的协议解析和定时器",
+      "task_en": "Protocol parsing and timers on same board and RTOS",
+      "status": "not_run"
+    },
+    {
+      "id": "B09",
+      "module_id": "ui",
+      "candidates": [
+        "TypeScript/WebView",
+        "native candidate"
+      ],
+      "task_zh": "相同事务 UI、输入响应、启动及内存",
+      "task_en": "Same task UI, input response, startup and memory",
+      "status": "not_run"
+    },
+    {
+      "id": "B10",
+      "module_id": "harness",
+      "candidates": [
+        "Python",
+        "TypeScript",
+        "Rust"
+      ],
+      "task_zh": "同模型、同工具、相同确定性测试及任务质量",
+      "task_en": "Same model/tools, deterministic tests and task quality",
+      "status": "not_run"
+    }
+  ],
+  "design": {
+    "paired_trials_per_candidate_min": 5,
+    "recommended_trials_per_candidate": 10,
+    "randomize_order": true,
+    "same_model_snapshot_and_harness_configuration": true,
+    "same_fixture_contract_and_hidden_test_digest": true,
+    "same_target_and_build_mode": true,
+    "same_time_token_and_tool_budgets": true,
+    "separate_cold_and_warm_dependency_cache": true,
+    "report_infrastructure_failures_separately": true,
+    "record_all_attempts_including_failures": true,
+    "no_cross_language_global_ranking": true,
+    "hardware_targets": [
+      "x86_64 Linux development baseline",
+      "ARM64 representative PAD Essential and Standard boards",
+      "ESP32-S3/Zephyr compatible target for applicable Micro tests"
+    ],
+    "gates": [
+      "all applicable functional and negative security tests",
+      "recovery and no unapproved external effects",
+      "target-profile budgets, measured with reproducible method",
+      "open SDK/compatibility and review"
+    ],
+    "metrics": [
+      "first_pass_rate",
+      "final_pass_rate",
+      "human_fix_minutes",
+      "wall_minutes",
+      "input_output_tokens",
+      "api_cost",
+      "compile_test_cycles",
+      "dependency_footprint_bytes",
+      "peak_rss_bytes",
+      "binary_image_bytes",
+      "p50_p95_p99_latency_ms",
+      "throughput",
+      "energy_joules_per_task",
+      "idle_power_mw",
+      "crash_recovery_results",
+      "security_failures",
+      "maintainer_review_notes"
+    ],
+    "thresholds": "Set per task/profile before execution; reuse section 22/25/27 provisional targets. No invented measurements. Failed hard gates cannot be offset by speed or price."
+  },
+  "results": []
+}

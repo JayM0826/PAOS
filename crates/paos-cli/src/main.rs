@@ -1,0 +1,67 @@
+//! Local-only development CLI. All outputs are explicitly simulated.
+#![forbid(unsafe_code)]
+
+use paos_core::Core;
+use paos_types::{Code, Request, Result};
+use serde_json::{json, Value};
+use std::env;
+use std::path::Path;
+use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
+Usage: paos <database-path> init | status | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id>\n\
+The OS account owning the development database is the trusted operator.\n\
+No network, real hardware, payments, scripts or secrets are supported.";
+
+fn now() -> Result<i64> {
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| Code::Internal)?.as_secs();
+    i64::try_from(seconds).map_err(|_| Code::Internal)
+}
+
+fn run(args: &[String]) -> Result<Value> {
+    let (path, command) = match args {
+        [path, command, ..] => (path, command.as_str()),
+        _ => return Err(Code::InvalidArgument),
+    };
+    let valid = matches!((command,args.len()), ("init"|"status",2)|("grant",5)|("invoke",4)|("revoke",3));
+    if !valid || path == ":memory:" {
+        return Err(Code::InvalidArgument);
+    }
+    // Never silently create a DB for commands other than explicit init.
+    if command != "init" && !Path::new(path).is_file() {
+        return Err(Code::NotFound);
+    }
+    let mut core = Core::open(path)?;
+    match (command, &args[2..]) {
+        ("init", []) => { core.bootstrap_demo()?; core.status() }
+        ("status", []) => core.status(),
+        ("grant", [id, ttl, max]) => {
+            let ttl = ttl.parse::<i64>().map_err(|_| Code::InvalidArgument)?;
+            let max = max.parse::<i64>().map_err(|_| Code::InvalidArgument)?;
+            core.issue_demo_grant(id, now()?, ttl, max)?;
+            Ok(json!({"mode":"LOCAL_SIMULATION_ONLY","grant_id":id,"status":"active"}))
+        }
+        ("invoke", [grant, id]) => {
+            let receipt = core.invoke_demo(&Request::demo(id, grant), now()?)?;
+            serde_json::to_value(receipt).map_err(|_| Code::Internal)
+        }
+        ("revoke", [id]) => {
+            core.revoke_demo_grant(id, now()?)?;
+            Ok(json!({"mode":"LOCAL_SIMULATION_ONLY","grant_id":id,"status":"revoked"}))
+        }
+        _ => Err(Code::InvalidArgument),
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.is_empty() || (args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h")) {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    match run(&args) {
+        Ok(value) => { println!("{}", serde_json::to_string_pretty(&value).expect("JSON value")); ExitCode::SUCCESS }
+        Err(code) => { eprintln!("{}", json!({"error":code.as_str(),"mode":"LOCAL_SIMULATION_ONLY"})); ExitCode::from(1) }
+    }
+}

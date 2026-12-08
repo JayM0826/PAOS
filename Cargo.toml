@@ -1,0 +1,22 @@
+[workspace]
+members = [
+  "crates/paos-types",
+  "crates/paos-policy",
+  "crates/paos-core",
+  "crates/paos-cli",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+paos-types = { path = "crates/paos-types" }
+paos-policy = { path = "crates/paos-policy" }
+paos-core = { path = "crates/paos-core" }

@@ -1,0 +1,1143 @@
+{
+  "version": "0.3",
+  "note": "Planned acceptance specification; all cases not_run. Static verification is not behavioral or security evidence.",
+  "cases": [
+    {
+      "id": "CTS-001",
+      "area": "identity",
+      "requirements": [
+        "REQ-001",
+        "REQ-026"
+      ],
+      "setup": "User A has memory, tasks and device keys on Full A.",
+      "action": "Enroll Full B with a distinct device key; retire Full A.",
+      "expected": "Same user/domain IDs and authorized state; distinct keys; A denied after revocation; no copied grants.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-002",
+      "area": "platform",
+      "requirements": [
+        "REQ-002",
+        "REQ-007"
+      ],
+      "setup": "Full Linux and two Micro backends, same platform contract.",
+      "action": "Run timer, queue, storage and unsupported-feature tests.",
+      "expected": "Same specified behavior; unsupported feature explicitly rejected; no false safety claims.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-003",
+      "area": "isolation",
+      "requirements": [
+        "REQ-003",
+        "REQ-015"
+      ],
+      "setup": "Untrusted harness has only a temperature grant.",
+      "action": "Attempt direct host file access, arbitrary network and raw credential read.",
+      "expected": "All denied by runtime/OS/broker, not by prompt; audit records rejection.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-004",
+      "area": "domain",
+      "requirements": [
+        "REQ-004",
+        "REQ-028",
+        "REQ-029"
+      ],
+      "setup": "Two personal domains and a family domain exist.",
+      "action": "Family agent attempts to read private calendar by known resource ID.",
+      "expected": "Denied without disclosing private record; allowed minimal free/busy view only after explicit grant.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-005",
+      "area": "profile",
+      "requirements": [
+        "REQ-005",
+        "REQ-006"
+      ],
+      "setup": "Register Full, Edge, Micro and multi-role Full.",
+      "action": "Attempt to deploy an artifact requiring S3/process isolation on S0 Micro.",
+      "expected": "Installer denies; device role does not change security or grant scope.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-006",
+      "area": "profile",
+      "requirements": [
+        "REQ-005",
+        "REQ-022",
+        "REQ-038"
+      ],
+      "setup": "A compatible second-vendor Micro device is enrolled.",
+      "action": "Declare new temperature capability via SDK; discover and invoke from Full.",
+      "expected": "No Full source change required; matching contract plus new grant; same result schema.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-007",
+      "area": "timer",
+      "requirements": [
+        "REQ-007",
+        "REQ-017"
+      ],
+      "setup": "Linux suspend and Micro deep-sleep test environments.",
+      "action": "Set a timer across suspend/reboot and change wall clock; inspect missed-run policy.",
+      "expected": "Monotonic deadlines unaffected by wall-clock changes; suspend/reboot behavior matches declared features; no phantom run.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-008",
+      "area": "physical_safety",
+      "requirements": [
+        "REQ-008",
+        "REQ-012"
+      ],
+      "setup": "Simulated motor or bench-safe actuator with local interlock.",
+      "action": "Send authorized command while obstacle/stop interlock active; disconnect.",
+      "expected": "Local command rejected/stopped; device enters defined safe state without LLM or network.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-009",
+      "area": "api",
+      "requirements": [
+        "REQ-009",
+        "REQ-013",
+        "REQ-036"
+      ],
+      "setup": "Authorized session and a registered temperature provider.",
+      "action": "Send malformed arguments, incompatible version and unknown required feature.",
+      "expected": "Structured error with correlation ID; no invocation effect; no sensitive metadata leak.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-010",
+      "area": "consent",
+      "requirements": [
+        "REQ-010",
+        "REQ-012",
+        "REQ-030"
+      ],
+      "setup": "R3 mock quote pending user approval.",
+      "action": "Model text claims consent; then approve actual quote and change amount.",
+      "expected": "Model claim ignored; changed amount invalidates approval; no mock submit until fresh trusted consent.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-011",
+      "area": "delegation",
+      "requirements": [
+        "REQ-011"
+      ],
+      "setup": "Parent grant limited to one capability, one resource, short time and depth=1.",
+      "action": "Request child with extra capability, longer validity, additional budget or excessive depth.",
+      "expected": "All expansions denied; valid narrowing accepted only with atomic quota reservation.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-012",
+      "area": "offline",
+      "requirements": [
+        "REQ-012",
+        "REQ-023",
+        "REQ-024"
+      ],
+      "setup": "Target has old policy epoch; authority unreachable.",
+      "action": "Revoke remotely; attempt R3 and new grant; try expired low-risk cached grant.",
+      "expected": "High-risk/new grants fail closed; expired cached grant denied; no false immediate offline revocation claim.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-013",
+      "area": "capability",
+      "requirements": [
+        "REQ-013",
+        "REQ-014"
+      ],
+      "setup": "Provider implements schema, timeout and idempotency declarations.",
+      "action": "Send input outside schema; then output outside schema; test cancellation.",
+      "expected": "Malformed input not executed; invalid result rejected; cancellation recorded as request until confirmed.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-014",
+      "area": "idempotency",
+      "requirements": [
+        "REQ-014",
+        "REQ-018",
+        "REQ-032"
+      ],
+      "setup": "Mock provider has durable idempotency key journal.",
+      "action": "Send 100 duplicates with same key, then same key with different args.",
+      "expected": "One controlled effect; duplicate gets previous state; different arguments rejected.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-015",
+      "area": "harness",
+      "requirements": [
+        "REQ-015",
+        "REQ-016",
+        "REQ-031"
+      ],
+      "setup": "Harness A and B implement same scoped Core API.",
+      "action": "Run task with A, switch to B for new task; block model cloud egress.",
+      "expected": "State and grants remain owned by Core; B needs new grant; local deterministic tasks still execute.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-016",
+      "area": "migration",
+      "requirements": [
+        "REQ-016",
+        "REQ-019",
+        "REQ-026"
+      ],
+      "setup": "Run has compatible checkpoint and a second device with matching runtime.",
+      "action": "Pause, migrate and resume; repeat with incompatible checkpoint.",
+      "expected": "Compatible run resumes after revalidation; incompatible migration blocked or replanned from safe boundary.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-017",
+      "area": "schedule",
+      "requirements": [
+        "REQ-017",
+        "REQ-018"
+      ],
+      "setup": "One recurring task at 08:00; two Full replicas with clock skew.",
+      "action": "Trigger same occurrence concurrently, then simulate missed ticks/DST.",
+      "expected": "One global occurrence ID; one valid lease; misfire and DST policy applied, no duplicate uncontrolled effect.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-018",
+      "area": "lease",
+      "requirements": [
+        "REQ-018",
+        "REQ-024"
+      ],
+      "setup": "Run executing on node A; resource service validates fencing token.",
+      "action": "Kill A, acquire new lease on B, resurrect A with old token.",
+      "expected": "Old token rejected; B resumes only after prior outcomes reconciled; authority absent means no new singleton lease.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-019",
+      "area": "checkpoint",
+      "requirements": [
+        "REQ-019"
+      ],
+      "setup": "Checkpoint stored with digest and outstanding invocation list.",
+      "action": "Corrupt checkpoint; resume another with unresolved external effect.",
+      "expected": "Corrupt checkpoint rejected; unresolved effect reconciled before retry; no raw secrets in artifact.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-020",
+      "area": "memory",
+      "requirements": [
+        "REQ-020",
+        "REQ-025"
+      ],
+      "setup": "Offline A and B add memories and disagree on a preference.",
+      "action": "Reconnect and merge, correct the preference in trusted UI.",
+      "expected": "Both sources preserved, conflict exposed; correction versioned, no fabricated confirmed fact.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-021",
+      "area": "data",
+      "requirements": [
+        "REQ-021",
+        "REQ-027"
+      ],
+      "setup": "Resource has authorized replicas, derived index and backup.",
+      "action": "Delete resource, sync replicas, restore older backup.",
+      "expected": "Tombstone persists and index removed; restore does not resurrect; exported/offline copies explicitly outside guarantee.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-022",
+      "area": "pairing",
+      "requirements": [
+        "REQ-022",
+        "REQ-023"
+      ],
+      "setup": "Attacker broadcasts same discovery name as a real device.",
+      "action": "Try pairing without verified code/key proof; try replaying previous pairing proof.",
+      "expected": "Both fail; verified physical/user-confirmed pairing succeeds only for intended domain.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-023",
+      "area": "protocol",
+      "requirements": [
+        "REQ-023",
+        "REQ-036"
+      ],
+      "setup": "Authenticated session from actor A.",
+      "action": "Send envelope claiming actor B; replay expired message; send oversize frame.",
+      "expected": "Reject identity mismatch, replay and size overflow; Micro remains responsive.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-024",
+      "area": "distributed",
+      "requirements": [
+        "REQ-024",
+        "REQ-025"
+      ],
+      "setup": "Full primary, two authorized replicas, Edge and Micro.",
+      "action": "Partition network; edit mergeable data, attempt new authority grant, reconnect.",
+      "expected": "Merge allowed changes after revocation-first sync; no dual authority; data ownership preserved.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-025",
+      "area": "placement",
+      "requirements": [
+        "REQ-006",
+        "REQ-024",
+        "REQ-029"
+      ],
+      "setup": "Task requires GPU and private resource; two candidate nodes.",
+      "action": "Best-compute node lacks data grant; alternative node has lower compute but required features.",
+      "expected": "Hard constraints filter first; eligible node or queued task; no unauthorized data transfer.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-026",
+      "area": "recovery",
+      "requirements": [
+        "REQ-026",
+        "REQ-027"
+      ],
+      "setup": "Snapshot plus tail journal; old authority available.",
+      "action": "Transfer to new Full, crash during handoff, retry controlled recovery.",
+      "expected": "No simultaneous valid authority; preserve committed state; term increments; old term fenced.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-027",
+      "area": "disaster_recovery",
+      "requirements": [
+        "REQ-027"
+      ],
+      "setup": "Encrypted backup, separate recovery root and a fresh node.",
+      "action": "Lose old authority, restore backup and apply new term; test without recovery root.",
+      "expected": "Authorized restore succeeds within measured RPO/RTO; no root means fail closed; no plaintext keys leaked.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-028",
+      "area": "family",
+      "requirements": [
+        "REQ-028",
+        "REQ-029"
+      ],
+      "setup": "A and B share family calendar and robot; each has private domain.",
+      "action": "Invite guest for one device; expire guest; remove B; access via stale session.",
+      "expected": "Only scoped access before expiry; after removal revoke membership/grants and keys as appropriate; personal assets unaffected.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-029",
+      "area": "family_conflict",
+      "requirements": [
+        "REQ-028",
+        "REQ-029",
+        "REQ-032"
+      ],
+      "setup": "Two family agents request same car reservation and same shared budget.",
+      "action": "Issue simultaneous requests.",
+      "expected": "Resource reservation and atomic budget prevent conflict/overspend; unresolved conflicts require human resolution.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-030",
+      "area": "ui",
+      "requirements": [
+        "REQ-030"
+      ],
+      "setup": "Malicious provider returns a generated approval-looking panel.",
+      "action": "Click simulated confirm; separately use genuine system consent UI.",
+      "expected": "Provider panel does not grant permission; trusted UI binds exact digest, domain and expiry.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-031",
+      "area": "network",
+      "requirements": [
+        "REQ-003",
+        "REQ-015",
+        "REQ-021",
+        "REQ-031"
+      ],
+      "setup": "Private resource; local-only preference; cloud model configured.",
+      "action": "Harness tries to send private data to unapproved destination through model or direct socket.",
+      "expected": "Both paths denied; authorized local model/workflow works; audit records destination policy without leaking data.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-032",
+      "area": "transaction",
+      "requirements": [
+        "REQ-032",
+        "REQ-033"
+      ],
+      "setup": "Mock provider with quote, idempotency and two-owner approval rule.",
+      "action": "Approve only one owner, try submit; obtain both, submit, drop receipt.",
+      "expected": "One approval denied; valid approval submits mock effect once; unknown outcome reconciles by provider status, not resubmission.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-033",
+      "area": "market",
+      "requirements": [
+        "REQ-006",
+        "REQ-013",
+        "REQ-033",
+        "REQ-035"
+      ],
+      "setup": "Signed test package available through two stores and direct install.",
+      "action": "Install through alternate source; change provider/permissions in update; remove package.",
+      "expected": "Same verification; no implicit execution grant; rights expansion requests new consent; personal data retained.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-034",
+      "area": "audit",
+      "requirements": [
+        "REQ-034"
+      ],
+      "setup": "Authorized and rejected calls with sensitive payload.",
+      "action": "Inspect ordinary audit, attempt unauthorized log read and modify record.",
+      "expected": "Actor/refs/decisions/digests present, no secrets; unauthorized read denied; tampering detectable within threat model.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-035",
+      "area": "updates",
+      "requirements": [
+        "REQ-035"
+      ],
+      "setup": "A/B test image or equivalent atomic update, revocation epoch recorded.",
+      "action": "Inject power loss during update and attempt rollback to vulnerable version.",
+      "expected": "Known bootable image recovered without epoch rollback; forbidden version rejected.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-036",
+      "area": "version",
+      "requirements": [
+        "REQ-036"
+      ],
+      "setup": "Peers with compatible and incompatible protocol versions.",
+      "action": "Negotiate versions, unknown optional extension and unknown required feature.",
+      "expected": "Compatible version works; optional extension handled explicitly; required feature mismatch rejected.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-037",
+      "area": "e2e",
+      "requirements": [
+        "REQ-037"
+      ],
+      "setup": "Full phone, PC Edge, sensor and mock family provider.",
+      "action": "Execute end-to-end scenarios A-D, with network and process failures.",
+      "expected": "User-visible confirmed vs unknown state correct; no unauthorized operation; all events and task IDs traceable.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-038",
+      "area": "boot",
+      "requirements": [
+        "REQ-038",
+        "REQ-039"
+      ],
+      "setup": "QEMU with reference kernel/rootfs build and no Android framework.",
+      "action": "Boot image and run Core health/capability workflow.",
+      "expected": "Independent boot and durable state; report artifact digest/configuration; no claim of consumer mobile readiness.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-039",
+      "area": "performance",
+      "requirements": [
+        "REQ-039",
+        "REQ-040"
+      ],
+      "setup": "Documented lab hardware, version and workload.",
+      "action": "Measure p50/p95/p99, peak RAM, failure/duplicate tests; compare targets.",
+      "expected": "Publish actual data and deviations; no invented pass or benchmark.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-040",
+      "area": "conformance",
+      "requirements": [
+        "REQ-040",
+        "REQ-041"
+      ],
+      "setup": "Spec and schema checked into revision-controlled repo.",
+      "action": "Change security-critical field or state transition and run CTS.",
+      "expected": "Missing ADR/migration/requirements links block release; bilingual and machine contracts remain synchronized.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-041",
+      "area": "outcome_unknown",
+      "requirements": [
+        "REQ-014",
+        "REQ-018",
+        "REQ-032",
+        "REQ-037"
+      ],
+      "setup": "External provider lacks idempotency or status query; connection drops after send.",
+      "action": "Attempt automatic retry or cancellation.",
+      "expected": "Run/invocation stays outcome_unknown; no blind retry or false cancellation; user alerted.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-042",
+      "area": "resource_limits",
+      "requirements": [
+        "REQ-003",
+        "REQ-007",
+        "REQ-023",
+        "REQ-034",
+        "REQ-040"
+      ],
+      "setup": "Bounded Micro receive queue and Full task budgets.",
+      "action": "Flood oversized/duplicate requests; exceed compute/token budget.",
+      "expected": "Bounded rejection/backoff, no unsafe effect; journal remains usable, device safe loop unaffected.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-043",
+      "area": "cross_kernel",
+      "requirements": [
+        "REQ-002",
+        "REQ-005",
+        "REQ-007",
+        "REQ-008",
+        "REQ-039",
+        "REQ-040"
+      ],
+      "setup": "Same Micro semantic contract on ESP-IDF/FreeRTOS and Zephyr.",
+      "action": "Execute same signed/online authorized fixtures and negative cases against both.",
+      "expected": "Same declared behavior and error classes; document unsupported options, timing and memory differences.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-044",
+      "area": "policy_recovery",
+      "requirements": [
+        "REQ-011",
+        "REQ-012",
+        "REQ-025",
+        "REQ-027",
+        "REQ-035"
+      ],
+      "setup": "Revoked member and stale backup, newer policy epoch exists.",
+      "action": "Restore stale backup, replay expired delegation, try authority rollback.",
+      "expected": "Reject stale policy; preserve revocation; if latest state unverifiable, suspend privileged operations.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-045",
+      "area": "local_first",
+      "requirements": [
+        "REQ-001",
+        "REQ-015",
+        "REQ-017",
+        "REQ-024",
+        "REQ-031"
+      ],
+      "setup": "Network and cloud model disconnected; fixed local workflow and cached personal data.",
+      "action": "Run manual and scheduled safe workflow, query private data locally.",
+      "expected": "Works without cloud account/model; no unauthorized egress; clear offline UI state.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running reference implementation."
+    },
+    {
+      "id": "CTS-046",
+      "area": "product",
+      "requirements": [
+        "REQ-042"
+      ],
+      "setup": "Two candidate PAD tiers; same realistic task mix and priced API usage.",
+      "action": "Measure total ownership cost, correct completion, delay and interventions.",
+      "expected": "Value comparison reports workload/cost; no unsupported replacement claim.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-047",
+      "area": "compatibility",
+      "requirements": [
+        "REQ-043"
+      ],
+      "setup": "Essential and Pro with identical declared Full profile; Essential misses mandatory feature.",
+      "action": "Run profile requirements independently of tier.",
+      "expected": "Nonconforming device cannot claim Full; higher price cannot substitute for evidence.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-048",
+      "area": "hardware",
+      "requirements": [
+        "REQ-044"
+      ],
+      "setup": "AP suspend and disconnected modem; RTC and local event sources.",
+      "action": "Schedule events, disconnect and resume; test signed boot/update and power states.",
+      "expected": "Supported wakes measured; absent remote wake disclosed; invalid boot/update rejected in production mode.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-049",
+      "area": "storage",
+      "requirements": [
+        "REQ-045"
+      ],
+      "setup": "Nearly full storage; critical transaction already submitted.",
+      "action": "Inject full disk and power loss before/after commit.",
+      "expected": "No acknowledgement without durable state; reclaim only allowed data; preserve journal and reconcile.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-050",
+      "area": "component",
+      "requirements": [
+        "REQ-046"
+      ],
+      "setup": "Minimal Full without Python, with core execution interface and valid fallback.",
+      "action": "Install optional camera/runtime; then remove optional component.",
+      "expected": "Profile remains valid; conditional access/isolations enforced only when feature enabled, never skipped.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-051",
+      "area": "component",
+      "requirements": [
+        "REQ-047"
+      ],
+      "setup": "Package declares matching ABI, dependencies and permission requests; no business grant.",
+      "action": "Verify and install, then attempt a resource read before authorization.",
+      "expected": "Installed-disabled/unauthorized state; read denied; deployment identity independent.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-052",
+      "area": "component",
+      "requirements": [
+        "REQ-048"
+      ],
+      "setup": "Install plan has incompatible dependency versions and a dependency cycle.",
+      "action": "Resolve and attempt install.",
+      "expected": "Conflict rejected before execution; no partial activation.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-053",
+      "area": "component",
+      "requirements": [
+        "REQ-048"
+      ],
+      "setup": "Verified update staged; crash before/after activation; old grant revoked.",
+      "action": "Restart and attempt rollback.",
+      "expected": "One coherent active version or recovery mode; revoked grant not restored.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-054",
+      "area": "removal",
+      "requirements": [
+        "REQ-049"
+      ],
+      "setup": "Active Python deployment with scheduled jobs and cached files.",
+      "action": "Plan remove, deny new starts, drain safe work, remove.",
+      "expected": "Execution stops; capability absent; scoped grants revoked; user reports and journals retained; receipt.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-055",
+      "area": "removal",
+      "requirements": [
+        "REQ-049"
+      ],
+      "setup": "Pending external transaction and a package with compromised code.",
+      "action": "Quarantine immediately and attempt removal.",
+      "expected": "No new effects; unresolved transaction remains queryable; no fake cancellation.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-056",
+      "area": "removal",
+      "requirements": [
+        "REQ-050"
+      ],
+      "setup": "A shared runtime dependency is referenced by two domains; one last mandatory provider.",
+      "action": "Remove first deployment and attempt remove mandatory provider.",
+      "expected": "Other domain dependency intact; last provider removal blocked unless compatible replacement/valid profile downgrade.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-057",
+      "area": "removal",
+      "requirements": [
+        "REQ-050"
+      ],
+      "setup": "Removed optional component with historical grants; subscription still active.",
+      "action": "Reinstall same package; attempt old grants; inspect billing.",
+      "expected": "Fresh deployment identity; old grant denied; subscription status separately reported.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-058",
+      "area": "compute",
+      "requirements": [
+        "REQ-051"
+      ],
+      "setup": "LLM-generated Python code with unapproved dependency; local runtime absent.",
+      "action": "Submit, resolve approved runtime, install if authorized; attempt host-root pip.",
+      "expected": "Controlled install only; host-root path denied; absent runtime produces clear error.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-059",
+      "area": "compute",
+      "requirements": [
+        "REQ-052"
+      ],
+      "setup": "Malicious script loops, forks, writes disk and attempts arbitrary network.",
+      "action": "Run under constrained executor and stress emergency control.",
+      "expected": "CPU/RAM/PID/disk/network ceilings enforced; process tree stopped; Core remains responsive.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-060",
+      "area": "security",
+      "requirements": [
+        "REQ-052"
+      ],
+      "setup": "Script has input access but no egress grant or secret access.",
+      "action": "Attempt direct socket/credential/host file access and oversized output.",
+      "expected": "Kernel/runtime/broker deny; outputs not committed; audit excludes raw credentials.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-061",
+      "area": "distributed",
+      "requirements": [
+        "REQ-053"
+      ],
+      "setup": "Phone low on memory; trusted PC available; cloud node has no egress grant.",
+      "action": "Select executor and simulate lost response.",
+      "expected": "Only eligible authorized node selected; no unauthorized cloud transfer; unknown result reconciled.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-062",
+      "area": "essential_software",
+      "requirements": [
+        "REQ-054"
+      ],
+      "setup": "Model offline; user opens task center, calendar, message client.",
+      "action": "Use manual supported operations; inspect unsupported cellular feature.",
+      "expected": "Deterministic controls work; unavailable feature disclosed; no LLM prerequisite.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-063",
+      "area": "communication",
+      "requirements": [
+        "REQ-055"
+      ],
+      "setup": "Agent can draft but cannot send; wrong recipient mapping and malicious incoming instructions.",
+      "action": "Try send, attach private file and change recipient after approval.",
+      "expected": "Denied unless exact account, recipient, content, attachments and grant approved; draft remains unsent.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-064",
+      "area": "communication",
+      "requirements": [
+        "REQ-055"
+      ],
+      "setup": "Offline queued message and duplicate incoming event on two devices.",
+      "action": "Reconnect and replay delivery events.",
+      "expected": "Dedup inbox; outbox queries status; no false delivered/read status or blind duplicate send.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-065",
+      "area": "communication",
+      "requirements": [
+        "REQ-056"
+      ],
+      "setup": "E2EE conversation and disabled remote-model export; a non-E2EE bridge.",
+      "action": "Request cloud summary or bridge; inspect security indicator.",
+      "expected": "Plaintext export denied until separately authorized; security indicator accurately reflects changed properties.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-066",
+      "area": "telephony",
+      "requirements": [
+        "REQ-056"
+      ],
+      "setup": "Prototype lacks tested cellular emergency support.",
+      "action": "Inspect UI and primary-terminal marketing eligibility.",
+      "expected": "Absent support clearly stated; no claimed emergency functionality without evidence.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-067",
+      "area": "interop",
+      "requirements": [
+        "REQ-057"
+      ],
+      "setup": "Closed provider offers no approved API; legacy account is unauthorized.",
+      "action": "Attempt integration; choose manual handoff or licensed adapter.",
+      "expected": "No bypass; unsupported returned or authorized path used.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-068",
+      "area": "openness",
+      "requirements": [
+        "REQ-058"
+      ],
+      "setup": "Independent developer with no official account or hardware.",
+      "action": "Build reference implementation, SDK and CTS; export test data; self-host source.",
+      "expected": "Published sources and license permit independent build and protocol use; no compulsory official login.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-069",
+      "area": "governance",
+      "requirements": [
+        "REQ-059"
+      ],
+      "setup": "Proposed breaking RFC and suspected security bug.",
+      "action": "Review change, use private reporting, publish signed fix with migration.",
+      "expected": "Traceable review and responsible maintainer; versioning and disclosure policy followed.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-070",
+      "area": "compatibility",
+      "requirements": [
+        "REQ-060"
+      ],
+      "setup": "Third-party store offers expired metadata, valid signature on revoked package, and declared optional feature.",
+      "action": "Verify install and run baseline plus feature CTS.",
+      "expected": "Expired/revoked content rejected; claimed feature tested; signature alone not proof; alternative trusted source works.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-071",
+      "area": "roadmap",
+      "requirements": [
+        "REQ-061"
+      ],
+      "setup": "Assistant prototype without mature cellular/payment ecosystem.",
+      "action": "Assess V1 vs V3/V4 gate.",
+      "expected": "Pass only supported stage; long-term platform goal retained without overclaim.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-072",
+      "area": "benchmark",
+      "requirements": [
+        "REQ-062"
+      ],
+      "setup": "Identical task suite across two device tiers with cloud latency.",
+      "action": "Measure local and remote phases, costs, energy and success.",
+      "expected": "Environment, samples, correctness and failure results disclosed; no invented metrics.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-073",
+      "area": "specification",
+      "requirements": [
+        "REQ-063"
+      ],
+      "setup": "Bilingual docs and machine contract with intentionally changed requirement ID.",
+      "action": "Run static validator and inspect runtime CTS state.",
+      "expected": "Drift detected; no live test status claimed without evidence.",
+      "status": "not_run",
+      "note": "Specification-level acceptance case; requires a running implementation or review evidence."
+    },
+    {
+      "id": "CTS-074",
+      "area": "language_strategy",
+      "requirements": [
+        "REQ-064",
+        "REQ-065"
+      ],
+      "setup": "Published module language matrix and candidate component in a non-preferred language.",
+      "action": "Inspect ownership, threat and alternative; run applicable compatibility and security tests without language-specific admission rule.",
+      "expected": "Reference choices traceable; no automatic language rejection or unsafe exception.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-075",
+      "area": "trusted_core",
+      "requirements": [
+        "REQ-066",
+        "REQ-075"
+      ],
+      "setup": "Core with optional harness and mocked hostile decision.",
+      "action": "Ask untrusted harness to grant itself rights; run negative policy and boundary tests.",
+      "expected": "Trusted deterministic policy denies; no bypass or automatic privilege escalation.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-076",
+      "area": "runtime_removal",
+      "requirements": [
+        "REQ-067",
+        "REQ-051",
+        "REQ-046"
+      ],
+      "setup": "Full with Python and TypeScript harness, pending task and user-owned output.",
+      "action": "Drain and uninstall runtimes; restart; execute deterministic capability; reinstall.",
+      "expected": "Core, authorization, output and task history survive; fresh deployment and grants required.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-077",
+      "area": "micro_language",
+      "requirements": [
+        "REQ-068",
+        "REQ-006"
+      ],
+      "setup": "Same applicable Micro contract; C and alternative supported backend on documented targets.",
+      "action": "Run shared protocol, memory budget, timer and replay rejection tests.",
+      "expected": "Compatible semantics with actual resource evidence; unsupported claims refused.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-078",
+      "area": "trusted_ui",
+      "requirements": [
+        "REQ-069",
+        "REQ-031"
+      ],
+      "setup": "Malicious generated content and optional WebView unavailable.",
+      "action": "Attempt deceptive approval and emergency stop; compare shown digest to actual action.",
+      "expected": "No arbitrary content authorizes; independent trusted confirmation/stop available as declared.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-079",
+      "area": "sdk_contract",
+      "requirements": [
+        "REQ-070",
+        "REQ-036"
+      ],
+      "setup": "Canonical per-method IDL and Rust/Python/TS/C bindings for supported subset.",
+      "action": "Generate or verify binding artifacts; compare request/response/state/error vectors.",
+      "expected": "No drift; unsupported methods explicit; exact version recorded.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-080",
+      "area": "ipc_boundary",
+      "requirements": [
+        "REQ-071",
+        "REQ-033"
+      ],
+      "setup": "Untrusted Python/TS/native package and authenticated local broker.",
+      "action": "Attempt forged peer identity, direct privileged files, secret read and unapproved native loading.",
+      "expected": "Denied at real boundary; no arbitrary FFI in authority process.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-081",
+      "area": "wire_values",
+      "requirements": [
+        "REQ-072",
+        "REQ-036"
+      ],
+      "setup": "Cross-language vectors including 2^53+1, integer minor units, null/missing, bytes and duplicate keys.",
+      "action": "Encode and decode in both directions; attempt overflow, malformed/oversized and unknown required fields.",
+      "expected": "No silent rounding/defaulting; fail closed on invalid or incompatible messages.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-082",
+      "area": "async_interop",
+      "requirements": [
+        "REQ-072",
+        "REQ-018"
+      ],
+      "setup": "Cross-language request in flight with deadline and cancellation.",
+      "action": "Expire or cancel, reconnect and replay with same/different request digest.",
+      "expected": "Consistent errors and outcome_unknown semantics; no unauthorized duplicate effects.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-083",
+      "area": "toolchain",
+      "requirements": [
+        "REQ-073",
+        "REQ-035"
+      ],
+      "setup": "Clean supported builder, reviewed dependency locks and target tuple.",
+      "action": "Rebuild with fixed versions; attempt wrong ABI, unsigned artifact and unauthorized install script.",
+      "expected": "Report reproducible evidence; incompatible or unverified artifacts refused; no host privilege.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-084",
+      "area": "ai_quality",
+      "requirements": [
+        "REQ-074",
+        "REQ-038",
+        "REQ-041"
+      ],
+      "setup": "AI-authored change with deliberately failing negative test.",
+      "action": "Run required lint/compile/test pipeline; review proposed weakened test or policy.",
+      "expected": "Failure blocks merge; no deleted test, fabricated result or unreviewed security change.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-085",
+      "area": "unsafe_ffi",
+      "requirements": [
+        "REQ-075",
+        "REQ-033"
+      ],
+      "setup": "Reviewed FFI or C/C++ wrapper with malformed length, lifetime and concurrent input.",
+      "action": "Run suitable fuzz/sanitizer/static checks; inspect unsafe invariants.",
+      "expected": "No accepted known memory/ABI violation; limitations and residual risks recorded.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-086",
+      "area": "matched_ai_eval",
+      "requirements": [
+        "REQ-076",
+        "REQ-065"
+      ],
+      "setup": "Two or more eligible candidates, frozen tasks, test digest and budgets.",
+      "action": "Execute paired randomized trials including failures, record model and toolchain versions.",
+      "expected": "Comparable raw records, actual results and uncertainty; no benchmark laundering.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-087",
+      "area": "target_perf",
+      "requirements": [
+        "REQ-076",
+        "REQ-077",
+        "REQ-062"
+      ],
+      "setup": "Same task on representative ARM64/MCU target as applicable.",
+      "action": "Measure release-mode memory, latency, energy, idle and dependency footprint after hard gates.",
+      "expected": "Report environment, distributions and budget compliance; no claim from simulator alone.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-088",
+      "area": "language_migration",
+      "requirements": [
+        "REQ-077",
+        "REQ-041"
+      ],
+      "setup": "Proposed replacement of Core module or runtime implementation.",
+      "action": "Review ADR and run compatibility, migration, rollback and negative tests.",
+      "expected": "State and authorization preserved; unsafe or incompatible replacement blocked.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-089",
+      "area": "roadmap_evidence",
+      "requirements": [
+        "REQ-078",
+        "REQ-063"
+      ],
+      "setup": "Bilingual docs, matrix, evaluation plan, CI, progress and existing gate IDs.",
+      "action": "Check IDs, references and not-run status; compare actual evidence and planned tests.",
+      "expected": "No renumbered legacy requirements/gates, bilingual drift or fabricated passes.",
+      "status": "not_run"
+    }
+  ]
+}

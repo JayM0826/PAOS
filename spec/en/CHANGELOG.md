@@ -1,0 +1,19 @@
+# v0.3 (2026-12-08)
+
+- Retain all 30 v0.2 chapters, REQ-001–063, CTS-001–073; add §§31–35, REQ-064–078 and CTS-074–089.
+- ADR-022 language strategy (ADR-021 remains the Starter Kit pilot); 48-module matrix, 10 evaluation tasks, cross-language SDK/IDL and AI engineering quality standards.
+- Preserve 134 semantic APIs, 21 DTO types, 65 fictional records; core schema 0.1 and extension schema 0.2 unchanged. No wire changes or production implementation claim.
+- Retain G0–G7/V0–V4, add work package WP-003. Rust build, target measurements, all system CTS and language evaluation remain pending. Bilingual static validation only.
+
+---
+
+# v0.2 changelog
+
+- Preserve REQ-001–041 and core record schema 0.1; add REQ-042–063 and chapters 25–30; revise original 24 chapters.
+- Product: value-for-money assistant entry, premium options, long-term Android/iOS replacement; tiers independent of Profile.
+- Platform: SAL, Compute/Storage/Component Managers, conditional MUST, complete removal lifecycle.
+- Supplemental schema 0.2: component_manifest, deployment, removal_plan, compute_job, communication_policy.
+- Communications: native capabilities, manual controls, E2EE/egress, compatibility and authorized bridges.
+- Openness: public references/SDK/CTS, community governance, multiple stores, licensing pending.
+- Migration: old core shapes readable; new Full features require actual verification, never synthetic security evidence; revalidate components/grants and preserve assets.
+- Open work: full RPC/crypto, actual component lifecycle, native communications, production BSP/BOM, licensing and community publication, live CTS. ADR-015–020 remain proposals/open.

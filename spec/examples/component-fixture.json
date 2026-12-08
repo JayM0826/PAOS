@@ -1,0 +1,137 @@
+{
+  "fixture_only": true,
+  "note": "Fictional declarations and planned operations only. No signed packages, real credentials, real jobs or completed uninstall. Disabled runtime, approval-required job, planned removal; no grant is issued.",
+  "records": [
+    {
+      "kind": "component_manifest",
+      "schema_version": "0.2",
+      "id": "manifest:python-demo",
+      "component_id": "org.paos.runtime.python.demo",
+      "version": "1.0.0",
+      "publisher_id": "principal:user-a",
+      "component_type": "runtime",
+      "artifact_digest": "sha256:5bbb7a7957ddd9dbe400fe753036fc6207e2f4785ae826905e4cbc07d828c0ca",
+      "signature_ref": "fixture:unsigned-not-trusted",
+      "sbom_ref": "fixture:sbom",
+      "license_expression": "NOASSERTION",
+      "supported_profiles": [
+        "full",
+        "edge"
+      ],
+      "architectures": [
+        "arm64",
+        "x86_64"
+      ],
+      "abi": "linux-glibc-cpython-fixture",
+      "provides": [
+        "compute.python.execute"
+      ],
+      "requires_features": [
+        "runtime.isolation",
+        "compute.interface"
+      ],
+      "minimum_security": "S3",
+      "dependencies": [],
+      "requested_permissions": [
+        "resource.read",
+        "resource.create"
+      ],
+      "resource_minimum": {
+        "ram_bytes": 536870912,
+        "storage_bytes": 1073741824,
+        "cpu_quota_millis": 1000
+      },
+      "data_format_version": "1.0.0",
+      "install_hook": false,
+      "remove_hook": false,
+      "removable": true
+    },
+    {
+      "kind": "deployment",
+      "schema_version": "0.2",
+      "id": "deploy:python-01",
+      "manifest_id": "manifest:python-demo",
+      "domain_id": "domain:personal-a",
+      "node_id": "device:pc",
+      "principal_id": "principal:python-deployment",
+      "artifact_digest": "sha256:5bbb7a7957ddd9dbe400fe753036fc6207e2f4785ae826905e4cbc07d828c0ca",
+      "status": "installed_disabled",
+      "locked_dependency_deployments": [],
+      "active_grant_ids": [],
+      "journal_ref": "fixture:install-journal",
+      "policy_epoch": 3,
+      "fixture_only": true
+    },
+    {
+      "kind": "removal_plan",
+      "schema_version": "0.2",
+      "id": "remove:python-01",
+      "deployment_id": "deploy:python-01",
+      "domain_id": "domain:personal-a",
+      "requested_by": "principal:user-a",
+      "mode": "uninstall_and_gc",
+      "status": "planned",
+      "required_provider_blocked": false,
+      "dependent_deployment_ids": [],
+      "affected_run_ids": [
+        "run:excel-01"
+      ],
+      "unresolved_invocation_ids": [],
+      "resolution": "drain",
+      "preserve_user_assets": true,
+      "delete_user_assets_separate_request": true,
+      "estimated_reclaim_bytes": 1073741824,
+      "fixture_only": true
+    },
+    {
+      "kind": "compute_job",
+      "schema_version": "0.2",
+      "id": "job:excel-01",
+      "domain_id": "domain:personal-a",
+      "run_id": "run:excel-01",
+      "runtime_deployment_id": "deploy:python-01",
+      "executor_node_id": "device:pc",
+      "requested_by": "principal:user-a",
+      "script_resource_id": "res:excel-script",
+      "input_resource_ids": [
+        "res:excel-input"
+      ],
+      "planned_output_resource_ids": [
+        "res:excel-report"
+      ],
+      "budget": {
+        "cpu_quota_millis": 2000,
+        "cpu_time_ms": 120000,
+        "memory_bytes": 536870912,
+        "wall_ms": 60000,
+        "scratch_bytes": 1073741824,
+        "max_processes": 16,
+        "max_network_bytes": 0,
+        "network_allowed": false
+      },
+      "status": "waiting_approval",
+      "grant_ids": [],
+      "fixture_only": true
+    },
+    {
+      "kind": "communication_policy",
+      "schema_version": "0.2",
+      "id": "comm:email-demo",
+      "domain_id": "domain:personal-a",
+      "owner_id": "principal:user-a",
+      "account_ref": "fixture:email-account",
+      "provider_ref": "fixture:mail-provider",
+      "allowed_actions": [
+        "read",
+        "draft"
+      ],
+      "remote_model_plaintext_allowed": false,
+      "new_recipient_confirmation": true,
+      "show_agent_origin": true,
+      "otp_access_allowed": false,
+      "e2ee_mode": "not_supported",
+      "max_sends_per_day": 0,
+      "fixture_only": true
+    }
+  ]
+}

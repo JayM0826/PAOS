@@ -1,0 +1,19 @@
+PAOS v0.3 en - actual static validation, 2026-12-08
+PASS schema: 60 fictional records, 16 record types
+PASS fixture cross-references: domain, membership, capability, grant, invocation, checkpoint, mock transaction, envelope
+PASS 7 negative structural schema cases
+PASS document/contract alignment: 35 section IDs and 78 requirement IDs in packaged document(s)
+PASS CTS traceability: 89 planned acceptance cases cover 78/78 requirements; all NOT RUN
+PASS state machine enum/edge consistency (run, invocation, transaction)
+PASS extension schema: 5 fictional records, 5 supplemental kinds; references to core fixture valid
+PASS 7 negative extension structural cases; deployment state/enum consistency; feature/API catalog checks
+PASS language strategy: 48 modules, 10 planned evaluations, stable Gates and open language policy; no results claimed
+RESULT: all static checks passed. No live OS, crypto, isolation, hardware, installation, communications, compute, language benchmark or CTS behavior was executed.
+
+NOT RUN: Rust compile/test; live system CTS; hardware, security, sandbox, runtime and comparative language tests.
+
+---
+
+# 中文验证说明
+
+原始英文输出保留供复现。静态检查：60 条核心虚构记录/16 类、5 条扩展记录/5 类、交叉引用、14 条负向结构测试、35 章/78 REQ、89 CTS 全 not_run、状态转换与特性/API、48 模块/10 待测实验，均通过结构一致性检查。**不证明真实系统、密码、隔离、硬件、安装、通信、计算、语言性能或 CTS 行为。** Rust 编译/测试、完整 CTS、硬件及运行时比较均未运行。

@@ -1,0 +1,27 @@
+name: "Architecture RFC / 架构提案"
+description: "Propose a normative contract or architecture change / 提议规范契约或架构变更"
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Problem, proposal and alternatives / 问题、提案、备选方案"
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: "REQ/CTS/ADR, version compatibility, data migration and bilingual impact / 需求、兼容、迁移及双语影响"
+    validations:
+      required: true
+  - type: textarea
+    id: threat
+    attributes:
+      label: "Threat model, permission and failure/recovery implications / 威胁、权限、失败与恢复影响"
+    validations:
+      required: true
+  - type: textarea
+    id: tests
+    attributes:
+      label: "Required tests and decisions needing review / 必需测试与待审决策"
+    validations:
+      required: true
