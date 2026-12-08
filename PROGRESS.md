@@ -28,4 +28,4 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 | WP-010 CLI 实测 | 首次和重放都返回 25.3°C 及相同 run ID，重放标记为 `true`。耗尽、授权改绑冲突及撤权后重放退出码均为 1，分别返回 `RESOURCE_EXHAUSTED`、`CONFLICT` 和 `REVOKED`。最终配额和成功调用计数均为 1。 |
 | WP-002 本地方法 | 已起草[签发、撤权与调用方法](docs/WP-002-LOCAL-METHOD-REVIEW.md)。维护者评审、字段编码、身份与认证 IPC 仍待完成。[评审任务](https://github.com/JayM0826/PAOS/issues/2) |
 
-Ubuntu 24.04 上提交 `795582e` 的两项工作均通过，包含四项 Python 和四项 Cargo 检查。[Linux 实测记录](https://github.com/JayM0826/PAOS/actions/runs/48077457128)89 项完整系统 CTS 和 10 项语言评估均仍为 `not_run`。G0、G1 仍在推进。后续包含对端身份与 daemon IPC 评审、组件生命周期及恢复、跨内核验证与可启动镜像。[Actions](https://github.com/JayM0826/PAOS/actions) · [路线图](ROADMAP.md) · [验证命令](VALIDATION.txt)
+Ubuntu 24.04 上提交 `795582e` 的两项工作均通过，包含四项 Python 和四项 Cargo 检查。[Linux 实测记录](https://github.com/JayM0826/PAOS/actions/runs/48077457128)。89 项完整系统 CTS 和 10 项语言评估均仍为 `not_run`。G0、G1 仍在推进。后续包含对端身份与 daemon IPC 评审、组件生命周期及恢复、跨内核验证与可启动镜像。[Actions](https://github.com/JayM0826/PAOS/actions) · [路线图](ROADMAP.md) · [验证命令](VALIDATION.txt)
