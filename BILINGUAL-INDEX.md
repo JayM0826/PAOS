@@ -12,7 +12,7 @@ Architecture v0.3 + Developer Starter Kit v0.2.0-docsync. 本次仅双语整理�
 | 研发 / Development | [路线图 / Roadmap](ROADMAP.md) | [进展 / Evidence](PROGRESS.md) |
 | Codex | [中英文指令 / bilingual](docs/CODEX-START.md) | [Pilot / 原型](docs/PILOT-001.md) |
 | 追踪 / Traceability | [中英文](docs/TRACEABILITY.md) | [ADR-021](spec/adr/ADR-021-local-pilot.md) / [ADR-022](spec/adr/ADR-022-language-strategy.md) |
-| GitHub & community | [发布 / Publish](docs/GITHUB-PUBLISH.md) | [贡献 / Contributing](CONTRIBUTING.md) / [治理 / Governance](GOVERNANCE.md) / [安全 / Security](SECURITY.md) / [准则 / Conduct](CODE_OF_CONDUCT.md) |
+| GitHub & community | [发布 / Publish](docs/GITHUB-PUBLISH.md) · [招募 / Call for contributors](docs/CALL-FOR-CONTRIBUTORS.md) | [贡献 / Contributing](CONTRIBUTING.md) / [治理 / Governance](GOVERNANCE.md) / [安全 / Security](SECURITY.md) / [准则 / Conduct](CODE_OF_CONDUCT.md) |
 | 验收 / Acceptance | [89 项中文逐条对照](localization/acceptance.zh-CN.md) | [Canonical test JSON](spec/tests/acceptance.json) |
 | 机器契约 / Machine-readable contracts | [双语阅读参考 / bilingual reference](localization/MACHINE-REFERENCE.md) | [contract](spec/contract.json) / [matrix](spec/language-matrix.json) / [evaluation](spec/language-evaluation.json) |
 | 代码 / Code | [双语源码及构建说明 / code guide](localization/CODE-GUIDE.md) | [Rust workspace](Cargo.toml) |
