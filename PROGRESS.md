@@ -13,7 +13,7 @@
 | WP-012 local audit read | The Windows GNU CLI test reopened the database across commands and paged through grant, invocation, replay, revocation and denied events. Invalid bounds returned INVALID_ARGUMENT. |
 | WP-012 local capability discovery | Windows GNU tests verified read-only discovery before grant issuance. Disabled records, inactive membership and mismatched provider or version are hidden. An invocation without a grant was denied. |
 | WP-012 local revoke/replay and status | Windows GNU tests verified both controlled commit orders and a contended schedule, including persistent revocation and unchanged quota. Status is read-only and returns one snapshot during concurrent commits. |
-| WP-002 local methods | [Review draft](docs/WP-002-LOCAL-METHOD-REVIEW.md) for issuance, revocation and invocation. Maintainer review, encoding, identity and authenticated IPC remain open. [Review issue](https://github.com/JayM0826/PAOS/issues/2) |
+| WP-002 local methods | [Review draft](docs/WP-002-LOCAL-METHOD-REVIEW.md) for issuance, revocation and invocation. Seven proposed payload examples and 21 negative shapes passed schema validation. The [Linux transport proposal](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md) and authorization semantics await maintainer review; authenticated IPC is unimplemented. [Review issue](https://github.com/JayM0826/PAOS/issues/2) |
 
 GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including all four Python checks and all four Cargo checks. [Verified Linux run](https://github.com/JayM0826/PAOS/actions/runs/48077457128) All 89 full-system CTS and all 10 language evaluations remain `not_run` in the canonical files. G0 and G1 remain in progress. The remaining roadmap includes reviewed peer identity and daemon IPC, component lifecycle and recovery, cross-kernel validation and a bootable image. [Actions](https://github.com/JayM0826/PAOS/actions) · [Roadmap](ROADMAP.md) · [Validation commands](VALIDATION.txt)
 
@@ -34,6 +34,6 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 | WP-012 本地审计读取 | Windows GNU 的 CLI 测试在不同进程中重开库，分页读回签发、调用、重放、撤权及拒绝记录。无效分页值返回 INVALID_ARGUMENT。 |
 | WP-012 本地能力发现 | Windows GNU 测试验证签发授权前可只读发现能力。停用记录、非活跃成员关系以及不匹配的提供者或版本均被过滤。无授权调用被拒绝。 |
 | WP-012 撤权与重放、状态快照 | Windows GNU 测试覆盖两种受控提交顺序与一次实际竞争，核对撤权持久化及配额不变。状态查询以只读方式读取并发提交期间的同一快照。 |
-| WP-002 本地方法 | 已起草[签发、撤权与调用方法](docs/WP-002-LOCAL-METHOD-REVIEW.md)。维护者评审、字段编码、身份与认证 IPC 仍待完成。[评审任务](https://github.com/JayM0826/PAOS/issues/2) |
+| WP-002 本地方法 | 已起草[签发、撤权与调用方法](docs/WP-002-LOCAL-METHOD-REVIEW.md)。7 个候选载荷正例与 21 个反例已通过结构校验。[Linux 本地传输提案](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)和权限语义待维护者评审，认证 IPC 尚未实现。[评审任务](https://github.com/JayM0826/PAOS/issues/2) |
 
 Ubuntu 24.04 上提交 `795582e` 的两项工作均通过，包含四项 Python 和四项 Cargo 检查。[Linux 实测记录](https://github.com/JayM0826/PAOS/actions/runs/48077457128)。89 项完整系统 CTS 和 10 项语言评估均仍为 `not_run`。G0、G1 仍在推进。后续包含对端身份与 daemon IPC 评审、组件生命周期及恢复、跨内核验证与可启动镜像。[Actions](https://github.com/JayM0826/PAOS/actions) · [路线图](ROADMAP.md) · [验证命令](VALIDATION.txt)
