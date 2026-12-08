@@ -172,6 +172,45 @@ fn invalid_grant_bounds_and_unbootstrapped_denied() {
 }
 
 #[test]
+fn concurrent_first_open_yields_a_usable_database() {
+    for attempt in 1..=8 {
+        let scratch = Scratch::new();
+        let path = scratch.db();
+        let start = std::sync::Barrier::new(2);
+
+        let [first, second] = std::thread::scope(|scope| {
+            [(), ()]
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        Core::open(&path)
+                    })
+                })
+                .map(|handle| handle.join().unwrap())
+        });
+
+        let mut first = first.unwrap_or_else(|code| {
+            panic!("first connection failed on attempt {attempt}: {code:?}")
+        });
+        let mut second = second.unwrap_or_else(|code| {
+            panic!("second connection failed on attempt {attempt}: {code:?}")
+        });
+        first.bootstrap_demo().unwrap();
+        second
+            .issue_demo_grant("grant:startup", 100, 60, 1)
+            .unwrap();
+        assert!(
+            first
+                .invoke_demo(&Request::demo("req:startup", "grant:startup"), 101)
+                .unwrap()
+                .result
+                .simulated
+        );
+        assert_eq!(second.status().unwrap()["consumed_calls"].as_i64(), Some(1));
+    }
+}
+
+#[test]
 fn concurrent_duplicates_use_one_quota() {
     let scratch = Scratch::new();
     {
@@ -200,6 +239,150 @@ fn concurrent_duplicates_use_one_quota() {
         Core::open(scratch.db()).unwrap().status().unwrap()["consumed_calls"].as_i64(),
         Some(1)
     );
+}
+
+#[test]
+fn replay_and_revocation_follow_committed_audit_order() {
+    enum Schedule {
+        ReplayFirst,
+        RevokeFirst,
+        Contended,
+    }
+
+    for schedule in [
+        Schedule::ReplayFirst,
+        Schedule::RevokeFirst,
+        Schedule::Contended,
+    ] {
+        let scratch = Scratch::new();
+        let path = scratch.db();
+        let request = Request::demo("req:replay", "grant:replay");
+        let mut replayer = Core::open(&path).unwrap();
+        replayer.bootstrap_demo().unwrap();
+        replayer
+            .issue_demo_grant(&request.grant_id, 100, 60, 1)
+            .unwrap();
+        let mut original = replayer.invoke_demo(&request, 101).unwrap();
+        assert!(!original.replayed);
+        original.replayed = true;
+
+        let before = Core::read_audit_page(&path, 0, 10).unwrap();
+        let cursor = before["events"].as_array().unwrap().last().unwrap()["seq"]
+            .as_i64()
+            .unwrap();
+        let mut revoker = Core::open(&path).unwrap();
+
+        // Use the same timestamp so the committed sequence establishes the order.
+        let result = match schedule {
+            Schedule::ReplayFirst => {
+                let result = replayer.invoke_demo(&request, 102);
+                revoker.revoke_demo_grant(&request.grant_id, 102).unwrap();
+                assert!(result.is_ok());
+                result
+            }
+            Schedule::RevokeFirst => {
+                revoker.revoke_demo_grant(&request.grant_id, 102).unwrap();
+                let result = replayer.invoke_demo(&request, 102);
+                assert_eq!(result, Err(Code::Revoked));
+                result
+            }
+            Schedule::Contended => {
+                let ready = std::sync::Barrier::new(2);
+                std::thread::scope(|scope| {
+                    let replay = scope.spawn(|| {
+                        ready.wait();
+                        replayer.invoke_demo(&request, 102)
+                    });
+                    let revoke = scope.spawn(|| {
+                        ready.wait();
+                        revoker.revoke_demo_grant(&request.grant_id, 102)
+                    });
+                    revoke.join().unwrap().unwrap();
+                    replay.join().unwrap()
+                })
+            }
+        };
+
+        drop(replayer);
+        drop(revoker);
+        let report = Core::read_audit_page(&path, cursor, 10).unwrap();
+        let events = report["events"].as_array().unwrap();
+        let observed = events
+            .iter()
+            .map(|event| {
+                (
+                    event["request_id"].as_str().unwrap(),
+                    event["action"].as_str().unwrap(),
+                    event["outcome"].as_str().unwrap(),
+                )
+            })
+            .collect::<Vec<_>>();
+        let revocation = (request.grant_id.as_str(), "grant.revoke", "ALLOW");
+        let expected = match result {
+            Ok(receipt) => {
+                assert_eq!(receipt, original);
+                [
+                    (request.id.as_str(), "invocation.replay", "ALLOW"),
+                    revocation,
+                ]
+            }
+            Err(Code::Revoked) => [
+                revocation,
+                (request.id.as_str(), "invocation.deny", "REVOKED"),
+            ],
+            Err(code) => panic!("unexpected replay result: {code:?}"),
+        };
+        assert_eq!(observed, expected);
+        let first = events[0]["seq"].as_i64().unwrap();
+        let second = events[1]["seq"].as_i64().unwrap();
+        assert!(cursor < first && first < second);
+
+        let mut reopened = Core::open(&path).unwrap();
+        let status = reopened.status().unwrap();
+        assert_eq!(status["consumed_calls"], 1);
+        assert_eq!(status["runs"], 1);
+        assert_eq!(status["completed_invocations"], 1);
+        assert_eq!(status["revoked_grants"], 1);
+        assert_eq!(reopened.invoke_demo(&request, 103), Err(Code::Revoked));
+        let new_request = Request::demo("req:after-revoke", &request.grant_id);
+        assert_eq!(reopened.invoke_demo(&new_request, 103), Err(Code::Revoked));
+    }
+}
+
+#[test]
+fn read_status_keeps_counters_consistent_across_invocation_commits() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut writer = Core::open(&path).unwrap();
+    writer.bootstrap_demo().unwrap();
+    let calls = 32;
+    writer
+        .issue_demo_grant("grant:snapshot", 100, 60, calls)
+        .unwrap();
+    let ready = std::sync::Barrier::new(2);
+
+    std::thread::scope(|scope| {
+        let commits = scope.spawn(|| {
+            ready.wait();
+            for id in 0..calls {
+                let request = Request::demo(&format!("req:snapshot-{id}"), "grant:snapshot");
+                writer.invoke_demo(&request, 101).unwrap();
+            }
+        });
+        ready.wait();
+        for _ in 0..64 {
+            let status = Core::read_status(&path).unwrap();
+            let consumed = status["consumed_calls"].as_i64().unwrap();
+            assert_eq!(status["runs"], consumed);
+            assert_eq!(status["completed_invocations"], consumed);
+        }
+        commits.join().unwrap();
+    });
+
+    let final_status = Core::read_status(&path).unwrap();
+    assert_eq!(final_status["consumed_calls"], calls);
+    assert_eq!(final_status["runs"], calls);
+    assert_eq!(final_status["completed_invocations"], calls);
 }
 
 #[test]
@@ -269,5 +452,80 @@ fn foreign_database_is_not_adopted_or_moved_to_wal() {
             )
             .unwrap();
         assert_eq!(count, 0);
+    }
+}
+
+#[test]
+fn discovery_only_reports_the_active_fixture_capability() {
+    let scratch = Scratch::new();
+    let mut core = Core::open(scratch.db()).unwrap();
+    let empty = serde_json::json!({"mode": "LOCAL_SIMULATION_ONLY", "capabilities": []});
+    assert_eq!(Core::discover(scratch.db()).unwrap(), empty);
+
+    core.bootstrap_demo().unwrap();
+    let status = core.status().unwrap();
+    let expected = serde_json::json!({
+        "mode": "LOCAL_SIMULATION_ONLY",
+        "capabilities": [{
+            "domain_id": "domain:demo",
+            "capability_id": "cap:mock-temperature",
+            "provider_id": "principal:mock-sensor",
+            "version": "1.0.0",
+        }],
+    });
+    assert_eq!(Core::discover(scratch.db()).unwrap(), expected);
+
+    let sql = rusqlite::Connection::open(scratch.db()).unwrap();
+    for (change, restore) in [
+        (
+            "UPDATE capabilities SET enabled=0",
+            "UPDATE capabilities SET enabled=1",
+        ),
+        ("UPDATE domains SET active=0", "UPDATE domains SET active=1"),
+        (
+            "UPDATE principals SET active=0 WHERE id='principal:mock-sensor'",
+            "UPDATE principals SET active=1 WHERE id='principal:mock-sensor'",
+        ),
+        (
+            "UPDATE memberships SET active=0 WHERE principal_id='principal:mock-sensor'",
+            "UPDATE memberships SET active=1 WHERE principal_id='principal:mock-sensor'",
+        ),
+        (
+            "UPDATE capabilities SET version='2.0.0'",
+            "UPDATE capabilities SET version='1.0.0'",
+        ),
+        (
+            "UPDATE capabilities SET provider_id='principal:demo-agent'",
+            "UPDATE capabilities SET provider_id='principal:mock-sensor'",
+        ),
+    ] {
+        sql.execute_batch(change).unwrap();
+        assert_eq!(Core::discover(scratch.db()).unwrap(), empty, "{change}");
+        sql.execute_batch(restore).unwrap();
+    }
+    assert_eq!(Core::discover(scratch.db()).unwrap(), expected);
+    assert_eq!(core.status().unwrap(), status);
+    assert_eq!(
+        core.invoke_demo(&Request::demo("req:discover", "grant:absent"), 100),
+        Err(Code::PermissionDenied)
+    );
+}
+
+#[test]
+fn discovery_leaves_empty_and_foreign_databases_unchanged() {
+    for schema in [
+        "",
+        "CREATE TABLE unrelated (x INTEGER); INSERT INTO unrelated VALUES (17);",
+    ] {
+        let scratch = Scratch::new();
+        let path = scratch.db();
+        std::fs::File::create(&path).unwrap();
+        if !schema.is_empty() {
+            let sql = rusqlite::Connection::open(&path).unwrap();
+            sql.execute_batch(schema).unwrap();
+        }
+        let original = std::fs::read(&path).unwrap();
+        assert_eq!(Core::discover(&path), Err(Code::VersionMismatch));
+        assert_eq!(std::fs::read(path).unwrap(), original);
     }
 }

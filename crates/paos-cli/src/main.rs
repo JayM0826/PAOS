@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id>\n\
+Usage: paos <database-path> init | status | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -29,7 +29,10 @@ fn run(args: &[String]) -> Result<Value> {
     };
     let valid = matches!(
         (command, args.len()),
-        ("init" | "status", 2) | ("grant", 5) | ("invoke", 4) | ("revoke", 3)
+        ("init" | "status" | "discover", 2)
+            | ("grant", 5)
+            | ("audit" | "invoke", 4)
+            | ("revoke", 3)
     );
     if !valid || path == ":memory:" {
         return Err(Code::InvalidArgument);
@@ -38,13 +41,25 @@ fn run(args: &[String]) -> Result<Value> {
     if command != "init" && !Path::new(path).is_file() {
         return Err(Code::NotFound);
     }
+    if command == "status" {
+        return Core::read_status(path);
+    }
+    if command == "discover" {
+        return Core::discover(path);
+    }
+    if let ("audit", [after_seq, limit]) = (command, &args[2..]) {
+        let after_seq = after_seq
+            .parse::<i64>()
+            .map_err(|_| Code::InvalidArgument)?;
+        let limit = limit.parse::<u16>().map_err(|_| Code::InvalidArgument)?;
+        return Core::read_audit_page(path, after_seq, limit);
+    }
     let mut core = Core::open(path)?;
     match (command, &args[2..]) {
         ("init", []) => {
             core.bootstrap_demo()?;
             core.status()
         }
-        ("status", []) => core.status(),
         ("grant", [id, ttl, max]) => {
             let ttl = ttl.parse::<i64>().map_err(|_| Code::InvalidArgument)?;
             let max = max.parse::<i64>().map_err(|_| Code::InvalidArgument)?;

@@ -8,14 +8,18 @@ use paos_types::{
     transition, valid_id, Code, Context, Grant, Reading, Receipt, Request, Result, ACTOR,
     CAPABILITY, DOMAIN, ISSUER, PROVIDER, TASK, VERSION,
 };
-use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
+use rusqlite::{
+    params, Connection, ErrorCode, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
+};
 use serde_json::{json, Value};
 use std::path::Path;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 const SCHEMA: &str = include_str!("../../../pilot/schema.sql");
 const SEED: &str = include_str!("../../../pilot/seed.sql");
 const DB_VERSION: &str = "pilot-1";
+const DB_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct Core {
     conn: Connection,
@@ -51,19 +55,52 @@ fn has_pilot_version(conn: &Connection) -> Result<bool> {
     Ok(true)
 }
 
+fn open_pilot_read_only(path: impl AsRef<Path>) -> Result<Connection> {
+    let conn = db(Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ))?;
+    db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    if !has_pilot_version(&conn)? {
+        return Err(Code::VersionMismatch);
+    }
+    Ok(conn)
+}
+
+fn enable_wal(conn: &Connection) -> Result<()> {
+    // A competing initial opener can make this mode change return SQLITE_BUSY
+    // immediately. Use one retry budget even when SQLite skips its busy handler.
+    db(conn.busy_timeout(Duration::ZERO))?;
+    let deadline = Instant::now() + DB_BUSY_TIMEOUT;
+    let mode: String = loop {
+        let result = conn.query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0));
+        match result {
+            Err(rusqlite::Error::SqliteFailure(err, _))
+                if err.code == ErrorCode::DatabaseBusy && Instant::now() < deadline =>
+            {
+                thread::sleep(Duration::from_millis(10));
+            }
+            result => break db(result)?,
+        }
+    };
+    db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    // SQLite reports "memory" for the memory-only test database.
+    if mode == "wal" || mode == "memory" {
+        Ok(())
+    } else {
+        Err(Code::Unsupported)
+    }
+}
+
 impl Core {
     /// Open only a user-owned, trusted development database. No secret material.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let mut conn = db(Connection::open(path))?;
-        db(conn.busy_timeout(Duration::from_secs(5)))?;
+        db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
         db(conn.pragma_update(None, "foreign_keys", "ON"))?;
         // Check the format before persisting WAL mode in the file.
         has_pilot_version(&conn)?;
-        let mode: String = db(conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0)))?;
-        // A memory-only test DB may report "memory"; never treat it as durable.
-        if mode != "wal" && mode != "memory" {
-            return Err(Code::Unsupported);
-        }
+        enable_wal(&conn)?;
         db(conn.pragma_update(None, "synchronous", "FULL"))?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
         // Another pilot process could have initialized the database in the meantime.
@@ -282,19 +319,89 @@ impl Core {
         })
     }
 
-    /// Local operator inspection only. Do not expose counts as a multi-tenant API.
-    pub fn status(&self) -> Result<Value> {
-        let count = |query: &str| db(self.conn.query_row(query, [], |r| r.get::<_, i64>(0)));
+    /// Inspect the enabled fixture capability in the local demo domain.
+    pub fn discover(path: impl AsRef<Path>) -> Result<Value> {
+        let conn = open_pilot_read_only(path)?;
+        let capability = db(conn.query_row(
+            "SELECT c.domain_id,c.id,c.provider_id,c.version
+             FROM capabilities c
+             JOIN domains d ON d.id=c.domain_id AND d.active=1
+             JOIN principals p ON p.id=c.provider_id AND p.active=1
+             JOIN memberships m ON m.domain_id=c.domain_id AND m.principal_id=c.provider_id AND m.active=1
+             WHERE d.id=?1 AND c.id=?2 AND c.version=?3 AND c.provider_id=?4 AND c.enabled=1",
+            params![DOMAIN, CAPABILITY, VERSION, PROVIDER],
+            |row| {
+                Ok(json!({
+                    "domain_id": row.get::<_, String>(0)?,
+                    "capability_id": row.get::<_, String>(1)?,
+                    "provider_id": row.get::<_, String>(2)?,
+                    "version": row.get::<_, String>(3)?,
+                }))
+            },
+        ).optional())?;
         Ok(json!({
             "mode": "LOCAL_SIMULATION_ONLY",
-            "grants": count("SELECT count(*) FROM grants")?,
-            "revoked_grants": count("SELECT count(*) FROM grants WHERE revoked=1")?,
-            "consumed_calls": count("SELECT coalesce(sum(calls),0) FROM grants")?,
-            "runs": count("SELECT count(*) FROM runs")?,
-            "completed_invocations": count("SELECT count(*) FROM invocations WHERE status='succeeded'")?,
-            "audit_records": count("SELECT count(*) FROM audit")?,
+            "capabilities": capability.as_slice(),
         }))
     }
+
+    /// Page through the fixed demo domain's audit log as the trusted local operator.
+    pub fn read_audit_page(path: impl AsRef<Path>, after_seq: i64, limit: u16) -> Result<Value> {
+        if after_seq < 0 || !(1..=100).contains(&limit) {
+            return Err(Code::InvalidArgument);
+        }
+        let conn = open_pilot_read_only(path)?;
+        let mut statement = db(conn.prepare(
+            "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome
+             FROM audit WHERE seq>?1 AND domain_id=?2 ORDER BY seq LIMIT ?3",
+        ))?;
+        let rows = db(
+            statement.query_map(params![after_seq, DOMAIN, limit], |row| {
+                Ok(json!({
+                    "seq": row.get::<_, i64>(0)?,
+                    "timestamp": row.get::<_, i64>(1)?,
+                    "actor_id": row.get::<_, String>(2)?,
+                    "domain_id": row.get::<_, String>(3)?,
+                    "request_id": row.get::<_, String>(4)?,
+                    "action": row.get::<_, String>(5)?,
+                    "outcome": row.get::<_, String>(6)?,
+                }))
+            }),
+        )?;
+        let events = db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
+        Ok(json!({"mode": "LOCAL_SIMULATION_ONLY", "events": events}))
+    }
+
+    /// Read one snapshot from an existing pilot database as the local operator.
+    pub fn read_status(path: impl AsRef<Path>) -> Result<Value> {
+        summarize_status(&open_pilot_read_only(path)?)
+    }
+
+    /// Local operator inspection of the currently open pilot database.
+    pub fn status(&self) -> Result<Value> {
+        summarize_status(&self.conn)
+    }
+}
+
+fn summarize_status(conn: &Connection) -> Result<Value> {
+    // A writer may commit between the individual queries. Keep them in one
+    // deferred transaction so all counters represent a single read snapshot.
+    let tx = db(Transaction::new_unchecked(
+        conn,
+        TransactionBehavior::Deferred,
+    ))?;
+    let count = |query: &str| db(tx.query_row(query, [], |row| row.get::<_, i64>(0)));
+    let status = json!({
+        "mode": "LOCAL_SIMULATION_ONLY",
+        "grants": count("SELECT count(*) FROM grants")?,
+        "revoked_grants": count("SELECT count(*) FROM grants WHERE revoked=1")?,
+        "consumed_calls": count("SELECT coalesce(sum(calls),0) FROM grants")?,
+        "runs": count("SELECT count(*) FROM runs")?,
+        "completed_invocations": count("SELECT count(*) FROM invocations WHERE status='succeeded'")?,
+        "audit_records": count("SELECT count(*) FROM audit")?,
+    });
+    db(tx.commit())?;
+    Ok(status)
 }
 
 fn load_context(tx: &Transaction<'_>, now: i64) -> Result<Context> {

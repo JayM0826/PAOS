@@ -12,6 +12,12 @@ Status — Local developer pilot. See [current execution evidence](../PROGRESS.m
 - Run and invocation transitions follow `spec/contract.json`. The implementation uses the subset `queued -> running -> succeeded` and `pending -> authorized -> dispatching -> succeeded`. No scheduler/leases/checkpoints/remote crash recovery. SQL audit inserts include decisions and result status; malformed IDs rejected before logging; database errors and some administrative failures are not fully audited. Audit triggers prevent ordinary UPDATE/DELETE, not owner tampering.
 - SQLite FK/check/unique constraints, WAL, FULL synchronous, local file reopening. No encrypted store, hardware power-loss testing or secure deletion. The pilot checks the version of an existing database before enabling WAL. Use a dedicated development database.
 
+The local operator can use `paos <db> discover` to look up the built-in simulated sensor in an initialized pilot database. Discovery shows the provider and version when the capability, domain, provider and provider membership are active. Invocation still requires a scoped grant.
+
+Use `paos <db> status` to read counts from one SQLite snapshot. The CLI opens an existing pilot database read-only. When replay and revocation overlap, the writer transaction that commits first determines the outcome. Replay first returns the prior receipt without another quota charge. Revocation first rejects the replay. The audit sequence records this order even when wall-clock timestamps are equal.
+
+The local operator can read committed demo-domain events with `paos <db> audit <after-seq> <limit>`. Start at 0 and advance to the last returned sequence number. The limit is 1–100. A page contains audit metadata and outcomes. The CLI uses a read-only SQLite connection and checks the pilot version on the existing file.
+
 ## Pilot DTO and wire contract
 
 The types `Request`, `Context`, `Grant`, `Reading`, `Receipt` are **internal pilot DTOs**. `Request` is a typed call object, not an envelope; `Context` is derived from fixed local database state and injected simulation time, not client claims; `Grant` is a single capability/task projection of the richer v0.2 grant. `Reading` intentionally includes `simulated`, and is not the spec fixture sensor output contract. `pilot/schema.sql` is a proposed internal schema. Do not serialize these records as a production v0.2 protocol. Full schema generation and conversion are G0/G1 work. Unknown/unsupported features are not enabled by this pilot.
@@ -52,6 +58,12 @@ The local user can inspect or modify the DB, code and clock; this design does no
 - 请求验证、查询已存授权后，在 SQLite BEGIN IMMEDIATE 内策略判断和持久配额；重放只在当前授权及绑定相符时返回旧成功结果，不重复扣额，撤权/过期也拒绝重放。纯模拟同一 DB 事务记录结果，不是通用 outbox 或外部副作用协议。
 - run/invocation 遵循 contract 子集：queued→running→succeeded；pending→authorized→dispatching→succeeded。无调度/租约/检查点/远程恢复。审计含决定/结果；非法 ID 日志前拒绝，DB/部分管理失败未全审计；trigger 防普通 UPDATE/DELETE，不防 DB 所有者篡改。
 - SQLite FK/check/unique、WAL、FULL synchronous、重开；无加密存储、硬件断电测试、安全删除。启用 WAL 前先检查已有数据库的版本。请使用专用开发库。
+
+本机操作者可以用 `paos <db> discover` 在已初始化的演示库中查找内置模拟传感器。当能力、域、提供者及其成员关系均启用时，命令返回提供者及版本。调用仍需限域授权。
+
+`paos <db> status` 以只读方式打开已有原型库，在同一 SQLite 快照中读取所有计数。重放和撤权并发时，以先提交的写事务为准。重放先提交则返回原回执且不重复扣额，撤权先提交则拒绝重放。时间戳相同时，仍可从审计序号核对提交顺序。
+
+本机操作者可以用 `paos <db> audit <after-seq> <limit>` 分页读取已提交的演示域审计元数据与结果。从序号 0 开始，后续页传入上页末条序号。每页 1–100 条。CLI 以只读连接读取，并检查已有文件的原型版本。
 
 ## DTO 与 wire
 Request/Context/Grant/Reading/Receipt 是内部 pilot DTO。Request 不是 envelope；Context 来自固定本地 DB 和注入模拟时间，不信客户端声明；Grant 是丰富 v0.2 Grant 的单能力/任务投影。Reading 含 simulated，并非规范传感器样例契约。pilot/schema.sql 是内部方案，不得作为生产 v0.2 wire。完整 Schema 生成/转换属于 G0/G1；未知/不支持功能不开启。
