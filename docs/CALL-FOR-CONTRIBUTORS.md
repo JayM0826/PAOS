@@ -1,0 +1,37 @@
+# Help build PAOS | PAOS 共建招募
+
+## English
+
+Who should decide what an agent can do with your data and devices? We believe that decision belongs to you. PAOS is a project to make that principle concrete through explicit permissions, durable task records, and shared contracts that can work across kernels and devices.
+
+The project is at the pre-alpha developer preview. Our local pilot uses fictional data to demonstrate scoped grants, replay without extra quota, and revocation. We’re looking for contributors who want to make those foundations verifiable and help design what comes next.
+
+| First task | What to bring back |
+| --- | --- |
+| Reproduce WP-001 on Linux or WSL | OS and tool versions, the four Cargo check results, and the first error if a step fails |
+| Review or exercise PILOT-001 | One finding about authorization, quota, revocation, or recovery, with a small reproducible case |
+| Review WP-002 against the English architecture | One method or DTO, its REQ IDs, and any ambiguities about authority or failure handling |
+| Review bilingual documentation | One English/Chinese requirement ID and the difference in meaning, plus suggested wording |
+| Plan a future Micro verification run | Target board, memory limits, and a way to measure one capability without external effects |
+
+To join in, open an issue and tell us which task you want to try and what environment or experience you’ll bring. For a first contribution, a concise report with reproducible evidence is enough.
+
+[Roadmap](../ROADMAP.md) · [English architecture](../spec/en/PAOS-Architecture-v0.3-en.md) · [Contribution guide](../CONTRIBUTING.md)
+
+## 中文
+
+智能体能拿你的数据和设备做什么，应该由谁决定？我们认为，这项决定权属于你。PAOS 想把这件事做进系统：授权范围清楚，任务记录可以追查，同一份契约能在不同内核和设备上协作。
+
+项目目前处于早期开发预览。我们从虚构数据和本地原型起步，验证限域授权、重放不重复扣额以及撤权。欢迎愿意一起把这些基础做扎实、并参与下一步设计的小伙伴。
+
+| 第一个任务 | 可以提交什么 |
+| --- | --- |
+| 在 Linux 或 WSL 复测 WP-001 | 操作系统和工具版本、四项 Cargo 检查结果，如果失败就附上第一条错误 |
+| 审查或运行 PILOT-001 | 一项关于授权、配额、撤权或恢复的发现，附最小复现 |
+| 按英文架构审查 WP-002 | 一个方法或 DTO、对应的 REQ 编号，以及权限来源或错误处理方面的歧义 |
+| 核对中英文文档 | 一条需求 ID、两种表述的语义差异和建议措辞 |
+| 为后续 Micro 试验设计验证方案 | 目标开发板、内存限制、一项无外部副作用的能力及其测量方法 |
+
+想加入，欢迎到仓库开一个 Issue，说说你想尝试的任务，以及你可以使用的环境或带来的经验。第一份贡献可以是一份简短、可复现的报告。
+
+[路线图](../ROADMAP.md) · [英文架构](../spec/en/PAOS-Architecture-v0.3-en.md) · [贡献指南](../CONTRIBUTING.md)

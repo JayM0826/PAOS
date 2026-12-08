@@ -4,9 +4,22 @@
 
 [Chinese / 中文](README.zh-CN.md) · [Architecture (EN)](spec/en/PAOS-Architecture-v0.3-en.md) · [Architecture (中文)](spec/zh/PAOS-Architecture-v0.3-zh.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Codex start](docs/CODEX-START.md)
 
-PAOS is an open, cross-kernel, distributed AI-native computing platform built around people, capabilities, durable tasks and user sovereignty. We intend to begin with high-value personal assistant devices (not a cheap entertainment phone), grow a community of interoperable hardware and software, and ultimately build an independent general-purpose mobile platform capable of replacing Android and iOS.
+PAOS is a project to build a personal agent operating system around a simple conviction: people should decide what their agents can do, who can see their data, and when an authorization ends. We want every delegated action to have a clear scope, a durable record, and a way to revoke access. We want devices from different vendors to work together through a shared specification.
 
-This repository is a **developer starting point, not a finished operating system**. The reference implementation is an early local, read-only simulation. It contains no Linux daemon, authentication protocol, real sensor integration, arbitrary code runner, payment, model connector, production sandbox or bootable image. Do not connect real credentials or personal data.
+That vision starts with a single, testable promise. A local agent gets permission to read a simulated sensor once. It can retry the same request without spending another call. Revoke the grant, and even replay is denied. Help us make each step observable, repeatable, and worthy of the next one.
+
+PAOS v0.3 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. Real authentication, device integration, model connectors, and bootable images are roadmap work.
+
+## Build PAOS with us
+
+We’re looking for contributors who want to help shape the foundations. A reproducible test report, a careful review of an authorization rule, or a precise translation can move this project forward.
+
+- **Rust and SQLite** — Reproduce the pilot on Linux or WSL, review the dependency lock, or exercise replay, quota, and revocation.
+- **Protocol and security review** — Help turn the English architecture into method contracts and review authority and recovery rules for WP-002.
+- **Embedded systems** — Help design a reproducible test and resource budget for a future FreeRTOS or Zephyr Micro port.
+- **Documentation and localization** — Compare English and Chinese requirements by ID, and report wording that changes behavior.
+
+Pick a first task, then use the repository’s Issues tab to introduce yourself and say what you want to tackle. Include a work package or REQ ID if you have one. [Call for contributors](docs/CALL-FOR-CONTRIBUTORS.md) · [Contribution guide](CONTRIBUTING.md)
 
 ## Principles
 
