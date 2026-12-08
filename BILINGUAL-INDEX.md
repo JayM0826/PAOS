@@ -16,9 +16,9 @@ Architecture v0.3 + Developer Starter Kit v0.2.0-docsync. 本次仅双语整理�
 | 验收 / Acceptance | [89 项中文逐条对照](localization/acceptance.zh-CN.md) | [Canonical test JSON](spec/tests/acceptance.json) |
 | 机器契约 / Machine-readable contracts | [双语阅读参考 / bilingual reference](localization/MACHINE-REFERENCE.md) | [contract](spec/contract.json) / [matrix](spec/language-matrix.json) / [evaluation](spec/language-evaluation.json) |
 | 代码 / Code | [双语源码及构建说明 / code guide](localization/CODE-GUIDE.md) | [Rust workspace](Cargo.toml) |
-| 许可 / Licensing | [中文说明及候选原文 / bilingual guide](licenses/README.md) | [original candidate text](licenses/Apache-2.0.proposed.txt) |
+| 许可 / Licensing | [中文说明 / bilingual guide](licenses/README.md) | [Apache License 2.0](LICENSE) |
 | 校验 / Verification | [双语证据 / bilingual evidence](VALIDATION.txt) | [双语校验 / localization check](tools/verify_bilingual.py) |
 
 所有说明性文档使用中英文成对或同文双语。代码、API 标识、JSON 键、枚举、哈希、命令、版本和官方候选许可证原文不翻译、不复制成两套实现。中文参考与 canonical JSON 的 ID 对应；中文不是独立 wire schema 或可执行授权。All explanatory documents are paired or bilingual; source, commands, machine fields and the original legal text remain single-source. Localized readings never override the machine contracts.
 
-不包含私人商业计划/路演、融资参数、真实凭据、用户数据。No private investor kit, fundraising parameters, credentials or user data is included. License, patent/name clearance and public release await the owner's approval. Rust and full CTS remain unverified/not run. Rust 和完整 CTS 仍未验证/运行。
+不包含私人商业计划/路演、融资参数、真实凭据、用户数据。No private investor kit, fundraising parameters, credentials or user data is included. The owner approved Apache-2.0 and the public developer preview. See ADR-020. Rust and full CTS remain unverified/not run. Rust 和完整 CTS 仍未验证/运行。

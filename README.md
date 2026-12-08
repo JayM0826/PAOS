@@ -98,7 +98,7 @@ Open the repository root in Codex, read [AGENTS.md](AGENTS.md), then use [docs/C
 
 The v0.3 documents are proposals; the 134 semantic APIs are a catalog, not finalized RPC IDL. All 89 full-system CTS cases remain `not_run`. The supplied SQL and independent policy oracle were executed successfully; Rust compilation and Rust tests have not been verified here. See `PROGRESS.md` and `VALIDATION.txt`.
 
-The proposed license is Apache-2.0 for original source and specifications, to be adopted by the project owner after ownership, patent and dependency review. The candidate full text is in `licenses/Apache-2.0.proposed.txt`. **No public repository or release has been created and the license has not been finalized.** Before public release, the owner must confirm the license, copy the approved text to `LICENSE`, update the README/NOTICE, resolve ADR-020 and complete [the publication checklist](docs/GITHUB-PUBLISH.md). Existing dependencies retain their licenses; trademarks and compatibility certification are separate. The repository intentionally excludes private BP, financing, actual credentials and user data.
+Original PAOS source, architecture and fixtures are available under the [Apache License 2.0](LICENSE). See the [publication decision](spec/adr/ADR-020-publication-license.md) and [third-party notices](NOTICE).
 
 ## Language strategy (v0.3 architecture)
 

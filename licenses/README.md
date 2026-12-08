@@ -1,10 +1,12 @@
-# Candidate license | 候选许可证
+# Apache License 2.0 | Apache 2.0 许可证
 
-The file `Apache-2.0.proposed.txt` is the unmodified English candidate license. It is not yet adopted, and no root LICENSE is supplied. The project owner must confirm ownership, patent policy, dependency obligations and ADR-020 before applying it. 本包保留未经改动的 Apache-2.0 英文候选许可全文；尚未采用，也没有正式根 LICENSE。所有者确认权属、专利、依赖义务及 ADR-020 后才能采用。
+The [root license](../LICENSE) applies to original PAOS materials. The candidate copy is a historical source of the adopted text. See the [publication decision](../spec/adr/ADR-020-publication-license.md) and [NOTICE](../NOTICE).
 
-## Chinese reading guide / 中文条款导读（非正式法律译本）
+PAOS 原创内容采用[根目录许可证](../LICENSE)。本目录的候选文本为采用前保留的原文备份。见[发布决策](../spec/adr/ADR-020-publication-license.md)及 [NOTICE](../NOTICE)。
 
-This is an explanatory companion, not a substitute for the full English legal text or legal advice. The English candidate text governs if formally adopted. 以下为逐节中文导读，非替代正式英文法律文本或法律意见；如正式采用，以获批英文原文为准。
+## Chinese reading guide / 中文条款导读
+
+The adopted English text governs. 以下中文为逐节阅读导引；以正式英文原文为准。
 
 | Section | English outline | 中文说明 |
 |---|---|---|
@@ -18,5 +20,3 @@ This is an explanatory companion, not a substitute for the full English legal te
 | 8 | Limitation of liability | 除适用法律或书面约定要求，贡献者不承担条款列明的直接、间接、特殊、附带或后果性损害等责任。 |
 | 9 | Accepting warranty or additional liability | 再分发者可自行收费提供支持、保证或额外责任，但仅代表自己、由自己承担，并按条款保护其他贡献者。 |
 | Appendix | How to apply the license | 正式采用时将许可声明附于作品，填写实际年份和权利人，保留英文原文并遵守依赖许可。不能把候选文件误作已经授予的许可。 |
-
-See bilingual `docs/GITHUB-PUBLISH.md`, `NOTICE`, ADR-020 and ADR-021 for publication approval. 发布审批请阅读上述双语文件；本次归档不作许可决定。

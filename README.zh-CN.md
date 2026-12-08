@@ -100,7 +100,7 @@ umask 077
 
 v0.3 是设计草案；134 个语义 API 不等于完整 RPC IDL。89 项完整 CTS 全为 `not_run`。SQL 与 Python oracle 已执行；Rust 编译和 Rust 测试未验证。见 `PROGRESS.md` 和 `VALIDATION.txt`。
 
-建议原创源码及规范采用 Apache-2.0，但需所有者审查权属、专利、依赖后批准。候选全文见 `licenses/Apache-2.0.proposed.txt`；尚未建立公开仓库或确定许可。公开前确认许可，将获批文本放入 `LICENSE`，同步 README/NOTICE，解决 ADR-020 并完成 `docs/GITHUB-PUBLISH.md`。依赖各有许可证；商标、兼容认证独立治理。工程不包含私人 BP、融资、真实凭据或用户数据。
+PAOS 原创源码、架构及样例采用 [Apache License 2.0](LICENSE)。详见[发布决策](spec/adr/ADR-020-publication-license.md)及[第三方声明](NOTICE)。
 
 ## v0.3 语言战略
 
