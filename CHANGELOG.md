@@ -1,3 +1,13 @@
+# Unreleased developer preview | 开发预览
+
+- Established a locked Rust baseline, fixed Windows verification, and tested transaction rollback after a simulated receipt write error.
+- Upgraded the bundled SQLite dependency, added the bilingual contributor call and adopted Apache-2.0 for original project materials.
+- Prepared the first local methods for WP-002 review.
+
+- 建立 Rust 锁定基线，修复 Windows 校验，验证模拟回执写入失败后的事务回滚。
+- 升级自带 SQLite 依赖，增加双语共建招募，原创项目材料采用 Apache-2.0。
+- 起草 WP-002 首批本地方法供评审。
+
 # v0.2.0-docsync (2026-12-08)
 
 - Updated to PAOS Architecture v0.3: 35 chapters, 78 REQs, 89 planned CTS, 48-module matrix, 10 planned evaluations.

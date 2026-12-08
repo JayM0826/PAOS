@@ -1,6 +1,6 @@
 # PILOT-001 | Local deterministic capability slice
 
-Status: proposed implementation; source authored; Rust compile/runtime not verified in the authoring environment. This is a narrow subset of technical G1, not G1 completion or a production security boundary.
+Status — Local developer pilot. See [current execution evidence](../PROGRESS.md). This is a narrow subset of technical G1, not G1 completion or a production security boundary.
 
 ## What is implemented in Rust source
 
@@ -35,14 +35,14 @@ The local user can inspect or modify the DB, code and clock; this design does no
 
 - `spec/validate.py`: canonical spec/fixture structural consistency, not behavioral CTS.
 - `tools/verify_pilot.py`: independently evaluates 21 policy vectors and exercises shared SQL constraints and rollback/reopen; actual executable Python test, **not Rust execution**.
-- `cargo test --workspace --locked`: Rust unit, policy-vector, DB lifecycle, concurrency and process CLI integration tests (authored, not executed at delivery).
+- `cargo test --workspace --locked`: Rust unit, policy-vector, DB lifecycle, concurrency and process CLI integration tests for the local prototype.
 - Real cross-kernel, sandbox, network, power-loss and all 89 full CTS cases: not run. Do not check them off from this pilot.
 
 ---
 
 # PILOT-001｜本地确定性能力切片（中文）
 
-状态：提案，源码已编写，Rust 编译/运行未验证；仅 G1 狭窄子集，不代表 G1 完成或生产安全边界。
+当前是 G1 范围内的本地开发原型。实测见[研发证据](../PROGRESS.md)。
 
 ## Rust 源码内容
 - 四 crate：paos-types/policy/core/cli。
@@ -63,5 +63,5 @@ Request/Context/Grant/Reading/Receipt 是内部 pilot DTO。Request 不是 envel
 ## 验证区分
 - spec/validate.py：结构一致性，非行为 CTS。
 - tools/verify_pilot.py：独立执行 21 向量、共享 SQL 约束、回滚/重开，非 Rust。
-- cargo test --workspace --locked：Rust 单元、策略向量、DB、并发、CLI 进程测试，已写未运行。
+- cargo test --workspace --locked：Rust 原型的单元、策略向量、数据库、并发和 CLI 进程测试。
 - 真实跨内核/沙箱/网络/断电/89 CTS 未运行，不能用本原型勾选。

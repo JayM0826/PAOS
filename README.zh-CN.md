@@ -19,7 +19,7 @@ PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。�
 - **嵌入式系统** — 为后续 FreeRTOS 或 Zephyr Micro 移植设计可复现的测试与资源预算。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
 
-选一项你感兴趣的任务，到仓库的 Issues 简单介绍自己和想做的事。已有工作包或 REQ 编号也可以一并附上。[双语招募公告](docs/CALL-FOR-CONTRIBUTORS.md) · [贡献指南](CONTRIBUTING.md)
+选一项你感兴趣的任务，在 [GitHub Issues](https://github.com/JayM0826/PAOS/issues) 简单介绍自己和想做的事。已有工作包或 REQ 编号也可以一并附上。[双语招募公告](docs/CALL-FOR-CONTRIBUTORS.md) · [贡献指南](CONTRIBUTING.md)
 
 ## 原则
 
@@ -48,7 +48,7 @@ PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。�
 
 ## 快速开始
 
-建议 Linux/WSL2、rustup stable、C 编译器和链接器（bundled SQLite）、Python 3.11+（需 jsonschema）、Git。仅提供源码；macOS 可尝试本地模拟但尚未验证。不要部署到手机或向其他用户暴露 CLI。
+建议 Linux/WSL2、通过 rustup 使用 `rust-toolchain.toml` 的版本、C 编译器和链接器（bundled SQLite）、Python 3.11+（需 jsonschema）、Git。仅提供源码；macOS 可尝试本地模拟但尚未验证。不要部署到手机或向其他用户暴露 CLI。
 
 静态校验及独立执行检查（不需要 Rust）：
 
@@ -65,13 +65,13 @@ python tools/verify_bilingual.py
 具备 Rust 和依赖访问时：
 
 ```sh
-cargo generate-lockfile
+cargo fmt --all -- --check
 cargo test --workspace --locked
 cargo build --workspace --locked
-cargo clippy --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-初始 Cargo.lock 缺失是因为交付环境没有 Cargo。首次解析依赖后审查并提交锁文件；首次合并前运行 `cargo fmt --all`，固定验证过的工具链、依赖。CI 必须实际执行测试，不能自动视为通过。
+仓库已提交 `Cargo.lock`。提交 Rust 变更前运行 `cargo fmt --all`。已验证的平台和结果见[研发证据](PROGRESS.md)。
 
 ### 本地模拟生命周期
 
@@ -90,7 +90,7 @@ umask 077
 ./target/debug/paos .paos/demo.db invoke grant:demo req:one
 ```
 
-预期（尚未从 Rust 实际观测）：首次返回 `simulated: true`、25.3 度、`replayed: false`；重复返回相同回执且 `replayed: true`，成功调用数仍为 1；撤权后重放和新调用返回 `REVOKED`。每次使用新数据库，ID 和已撤销授权不可复用；不要使用其他应用的数据库。
+原型预期输出如下。首次返回 `simulated: true`、25.3 度、`replayed: false`；重复返回相同回执且 `replayed: true`，成功调用数仍为 1；撤权后重放和新调用返回 `REVOKED`。每次使用新数据库，ID 和已撤销授权不可复用；不要使用其他应用的数据库。
 
 ## 使用 AI 开发
 
@@ -98,7 +98,7 @@ umask 077
 
 ## 状态和许可证
 
-v0.3 是设计草案；134 个语义 API 不等于完整 RPC IDL。89 项完整 CTS 全为 `not_run`。SQL 与 Python oracle 已执行；Rust 编译和 Rust 测试未验证。见 `PROGRESS.md` 和 `VALIDATION.txt`。
+v0.3 是设计草案；134 个语义 API 不等于完整 RPC IDL。89 项完整 CTS 全为 `not_run`。Rust 原型、独立 Python/SQL 检查和剩余事项见[研发证据](PROGRESS.md)。
 
 PAOS 原创源码、架构及样例采用 [Apache License 2.0](LICENSE)。详见[发布决策](spec/adr/ADR-020-publication-license.md)及[第三方声明](NOTICE)。
 

@@ -19,7 +19,7 @@ We’re looking for contributors who want to help shape the foundations. A repro
 - **Embedded systems** — Help design a reproducible test and resource budget for a future FreeRTOS or Zephyr Micro port.
 - **Documentation and localization** — Compare English and Chinese requirements by ID, and report wording that changes behavior.
 
-Pick a first task, then use the repository’s Issues tab to introduce yourself and say what you want to tackle. Include a work package or REQ ID if you have one. [Call for contributors](docs/CALL-FOR-CONTRIBUTORS.md) · [Contribution guide](CONTRIBUTING.md)
+Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/issues) to introduce yourself and say what you want to tackle. Include a work package or REQ ID if you have one. [Call for contributors](docs/CALL-FOR-CONTRIBUTORS.md) · [Contribution guide](CONTRIBUTING.md)
 
 ## Principles
 
@@ -47,7 +47,7 @@ Pick a first task, then use the repository’s Issues tab to introduce yourself 
 
 ## Quick start
 
-Recommended development environment: Linux or WSL2, Rust stable via rustup, C compiler and linker for bundled SQLite, Python 3.11+ (spec verification needs `jsonschema`), Git. This package contains source only, not a precompiled binary. macOS can be tried for the local pilot, but is not yet verified. Do not deploy on a phone or expose the CLI to other users.
+Recommended development environment: Linux or WSL2, Rust via rustup using the version in `rust-toolchain.toml`, C compiler and linker for bundled SQLite, Python 3.11+ (spec verification needs `jsonschema`), Git. This package contains source only, not a precompiled binary. macOS can be tried for the local pilot, but is not yet verified. Do not deploy on a phone or expose the CLI to other users.
 
 Run static validation and an independent executable check (no Rust required for these checks):
 
@@ -58,18 +58,19 @@ python -m pip install -r spec/requirements.txt
 python spec/validate.py
 python tools/verify_pilot.py
 python tools/verify_layout.py
+python tools/verify_bilingual.py
 ```
 
 On a machine with Rust and access to dependencies:
 
 ```sh
-cargo generate-lockfile
+cargo fmt --all -- --check
 cargo test --workspace --locked
 cargo build --workspace --locked
-cargo clippy --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-The initial lockfile is intentionally absent because Cargo was not available in the authoring environment; review and commit `Cargo.lock` after the first dependency resolution. Run `cargo fmt --all` before the first merge and pin the validated toolchain and dependencies. CI will run the Rust tests, not mark them passed automatically.
+The workspace uses the committed `Cargo.lock`. Run `cargo fmt --all` before committing Rust changes. See [current validation evidence](PROGRESS.md) for tested targets.
 
 ### Local simulated lifecycle
 
@@ -88,7 +89,7 @@ umask 077
 ./target/debug/paos .paos/demo.db invoke grant:demo req:one
 ```
 
-Expected, not yet observed from Rust in the authoring environment: first invocation returns `simulated: true`, temperature `25.3`, `replayed: false`; duplicate returns the same stored result with `replayed: true`; completed invocation count remains 1; after revocation the replay and new calls are rejected with `REVOKED`. Use a fresh DB for each run, because IDs and revoked grants cannot be reused. Never point the CLI at an existing application database.
+Expected output from the pilot: first invocation returns `simulated: true`, temperature `25.3`, `replayed: false`; duplicate returns the same stored result with `replayed: true`; completed invocation count remains 1; after revocation the replay and new calls are rejected with `REVOKED`. Use a fresh DB for each run, because IDs and revoked grants cannot be reused. Never point the CLI at an existing application database.
 
 ## Start developing with an AI agent
 
@@ -96,7 +97,7 @@ Open the repository root in Codex, read [AGENTS.md](AGENTS.md), then use [docs/C
 
 ## Status and licensing
 
-The v0.3 documents are proposals; the 134 semantic APIs are a catalog, not finalized RPC IDL. All 89 full-system CTS cases remain `not_run`. The supplied SQL and independent policy oracle were executed successfully; Rust compilation and Rust tests have not been verified here. See `PROGRESS.md` and `VALIDATION.txt`.
+The v0.3 documents are proposals; the 134 semantic APIs are a catalog, not finalized RPC IDL. All 89 full-system CTS cases remain `not_run`. See [current validation evidence](PROGRESS.md) for the Rust pilot, independent Python/SQL checks, and remaining work.
 
 Original PAOS source, architecture and fixtures are available under the [Apache License 2.0](LICENSE). See the [publication decision](spec/adr/ADR-020-publication-license.md) and [third-party notices](NOTICE).
 

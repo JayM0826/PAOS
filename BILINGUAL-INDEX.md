@@ -21,4 +21,4 @@ Architecture v0.3 + Developer Starter Kit v0.2.0-docsync. 本次仅双语整理�
 
 所有说明性文档使用中英文成对或同文双语。代码、API 标识、JSON 键、枚举、哈希、命令、版本和官方候选许可证原文不翻译、不复制成两套实现。中文参考与 canonical JSON 的 ID 对应；中文不是独立 wire schema 或可执行授权。All explanatory documents are paired or bilingual; source, commands, machine fields and the original legal text remain single-source. Localized readings never override the machine contracts.
 
-不包含私人商业计划/路演、融资参数、真实凭据、用户数据。No private investor kit, fundraising parameters, credentials or user data is included. The owner approved Apache-2.0 and the public developer preview. See ADR-020. Rust and full CTS remain unverified/not run. Rust 和完整 CTS 仍未验证/运行。
+不包含私人商业计划/路演、融资参数、真实凭据、用户数据。No private investor kit, fundraising parameters, credentials or user data is included. The owner approved Apache-2.0 and the public developer preview. See ADR-020. Current evidence is linked above. All full-system CTS cases remain pending. 当前证据见上表，完整系统 CTS 尚未运行。

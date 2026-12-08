@@ -1,3 +1,30 @@
+=== 2026-12-08 developer preview baseline / 开发预览基线 ===
+
+Windows GNU (x86_64-pc-windows-gnu), Rust/Cargo 1.100.1, GCC 14.2.0,
+Python 3.11.7 and jsonschema 4.23.0. Executed with exit code 0:
+
+    python spec/validate.py
+    python tools/verify_pilot.py
+    python tools/verify_layout.py
+    python tools/verify_bilingual.py
+    cargo fmt --all -- --check
+    cargo test --workspace --locked
+    cargo build --workspace --locked
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+
+Rust: 12 tests passed (8 Core, 1 policy-vector suite, 2 types, 1 CLI).
+Direct CLI: 25.3 simulated Celsius, same run ID on replay, 1 call consumed.
+Denials returned exit code 1 with RESOURCE_EXHAUSTED, CONFLICT and REVOKED.
+OSV advisory query for 29 registry packages in Cargo.lock returned no matches.
+See PROGRESS.md for traceability and links to Linux CI. Full CTS and language
+evaluation cases remain not_run.
+
+以上命令均以退出码 0 完成。12 项 Rust 测试通过，CLI 验证模拟温度、
+重放、配额用尽、授权改绑冲突和撤销权限。OSV 查询锁定的 29 个版本，
+返回零命中。完整系统 CTS 和语言评估尚未运行。
+
+=== Historical archive evidence / 原始归档历史证据 ===
+
 PAOS Developer Starter Kit v0.2.0-docsync, 2026-12-08
 3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]
 Rust toolchain available: False
