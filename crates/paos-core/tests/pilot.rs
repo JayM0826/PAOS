@@ -172,6 +172,45 @@ fn invalid_grant_bounds_and_unbootstrapped_denied() {
 }
 
 #[test]
+fn concurrent_first_open_yields_a_usable_database() {
+    for attempt in 1..=8 {
+        let scratch = Scratch::new();
+        let path = scratch.db();
+        let start = std::sync::Barrier::new(2);
+
+        let [first, second] = std::thread::scope(|scope| {
+            [(), ()]
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        Core::open(&path)
+                    })
+                })
+                .map(|handle| handle.join().unwrap())
+        });
+
+        let mut first = first.unwrap_or_else(|code| {
+            panic!("first connection failed on attempt {attempt}: {code:?}")
+        });
+        let mut second = second.unwrap_or_else(|code| {
+            panic!("second connection failed on attempt {attempt}: {code:?}")
+        });
+        first.bootstrap_demo().unwrap();
+        second
+            .issue_demo_grant("grant:startup", 100, 60, 1)
+            .unwrap();
+        assert!(
+            first
+                .invoke_demo(&Request::demo("req:startup", "grant:startup"), 101)
+                .unwrap()
+                .result
+                .simulated
+        );
+        assert_eq!(second.status().unwrap()["consumed_calls"].as_i64(), Some(1));
+    }
+}
+
+#[test]
 fn concurrent_duplicates_use_one_quota() {
     let scratch = Scratch::new();
     {

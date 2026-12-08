@@ -9,6 +9,8 @@
 | WP-001 dependency review | `rusqlite 0.41.1` and bundled `libsqlite3-sys 0.39.1` address the SQLite advisory found in the original resolution. OSV returned zero advisory matches for the 29 locked registry package versions on this date. [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0459.html) |
 | WP-010 PILOT-001 | 12 Rust tests passed, including 8 Core cases and a separate-process CLI case. A forced SQLite receipt-write failure rolled back the invocation, quota and audit writes. The same request succeeded after reopening the database and clearing the failure. |
 | WP-010 CLI smoke | First and replay invocations each returned 25.3°C and the same run ID. Replay reported `replayed: true`. Quota exhaustion, a changed grant binding and replay after revocation exited 1 with `RESOURCE_EXHAUSTED`, `CONFLICT` and `REVOKED`. Final counters stayed at one call and one completed invocation. |
+| WP-010 concurrent startup | The Windows GNU regression reproduced SQLITE_BUSY at the initial WAL mode change. With a bounded retry, both connections opened fresh SQLite files and shared the same persisted authorization and quota. |
+| WP-012 local audit read | The Windows GNU CLI test reopened the database across commands and paged through grant, invocation, replay, revocation and denied events. Invalid bounds returned INVALID_ARGUMENT. |
 | WP-002 local methods | [Review draft](docs/WP-002-LOCAL-METHOD-REVIEW.md) for issuance, revocation and invocation. Maintainer review, encoding, identity and authenticated IPC remain open. [Review issue](https://github.com/JayM0826/PAOS/issues/2) |
 
 GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including all four Python checks and all four Cargo checks. [Verified Linux run](https://github.com/JayM0826/PAOS/actions/runs/48077457128) All 89 full-system CTS and all 10 language evaluations remain `not_run` in the canonical files. G0 and G1 remain in progress. The remaining roadmap includes reviewed peer identity and daemon IPC, component lifecycle and recovery, cross-kernel validation and a bootable image. [Actions](https://github.com/JayM0826/PAOS/actions) · [Roadmap](ROADMAP.md) · [Validation commands](VALIDATION.txt)
@@ -26,6 +28,8 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 | WP-001 依赖检查 | 最初解析命中 SQLite 公告，升级至 `rusqlite 0.41.1` 和自带 SQLite 的 `libsqlite3-sys 0.39.1`。当日 OSV 对锁定的 29 个注册表版本复查零命中。[RustSec 公告](https://rustsec.org/advisories/RUSTSEC-2026-0459.html) |
 | WP-010 原型 | 12 项 Rust 测试通过，包括 8 项 Core 测试和 1 项 CLI 跨进程测试。模拟回执写入失败后，调用、配额及审计记录一并回滚；重开数据库并解除故障后，同一请求可成功重试。 |
 | WP-010 CLI 实测 | 首次和重放都返回 25.3°C 及相同 run ID，重放标记为 `true`。耗尽、授权改绑冲突及撤权后重放退出码均为 1，分别返回 `RESOURCE_EXHAUSTED`、`CONFLICT` 和 `REVOKED`。最终配额和成功调用计数均为 1。 |
+| WP-010 并发启动 | Windows GNU 测试复现了首次切换 WAL 时的 SQLITE_BUSY。加入限时重试后，两条连接能打开同一新库并读写同一份授权与配额。 |
+| WP-012 本地审计读取 | Windows GNU 的 CLI 测试在不同进程中重开库，分页读回签发、调用、重放、撤权及拒绝记录。无效分页值返回 INVALID_ARGUMENT。 |
 | WP-002 本地方法 | 已起草[签发、撤权与调用方法](docs/WP-002-LOCAL-METHOD-REVIEW.md)。维护者评审、字段编码、身份与认证 IPC 仍待完成。[评审任务](https://github.com/JayM0826/PAOS/issues/2) |
 
 Ubuntu 24.04 上提交 `795582e` 的两项工作均通过，包含四项 Python 和四项 Cargo 检查。[Linux 实测记录](https://github.com/JayM0826/PAOS/actions/runs/48077457128)89 项完整系统 CTS 和 10 项语言评估均仍为 `not_run`。G0、G1 仍在推进。后续包含对端身份与 daemon IPC 评审、组件生命周期及恢复、跨内核验证与可启动镜像。[Actions](https://github.com/JayM0826/PAOS/actions) · [路线图](ROADMAP.md) · [验证命令](VALIDATION.txt)
