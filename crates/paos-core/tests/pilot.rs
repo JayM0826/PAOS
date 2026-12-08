@@ -239,21 +239,35 @@ fn failed_receipt_write_rolls_back_and_allows_retry() {
 }
 
 #[test]
-fn foreign_database_is_not_adopted() {
-    let scratch = Scratch::new();
-    let sql = rusqlite::Connection::open(scratch.db()).unwrap();
-    sql.execute("CREATE TABLE unrelated (x INTEGER)", [])
-        .unwrap();
-    assert!(matches!(
-        Core::open(scratch.db()),
-        Err(Code::VersionMismatch)
-    ));
-    let count: i64 = sql
-        .query_row(
-            "SELECT count(*) FROM sqlite_master WHERE name='domains'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(count, 0);
+fn foreign_database_is_not_adopted_or_moved_to_wal() {
+    for schema in [
+        "CREATE TABLE unrelated (x INTEGER);",
+        "CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+         INSERT INTO metadata VALUES ('version', 'unrelated');",
+        "CREATE VIEW unrelated AS SELECT 1 AS x;",
+    ] {
+        let scratch = Scratch::new();
+        let sql = rusqlite::Connection::open(scratch.db()).unwrap();
+        sql.execute_batch(schema).unwrap();
+        drop(sql);
+
+        assert!(matches!(
+            Core::open(scratch.db()),
+            Err(Code::VersionMismatch)
+        ));
+
+        let sql = rusqlite::Connection::open(scratch.db()).unwrap();
+        let mode: String = sql
+            .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(mode, "delete");
+        let count: i64 = sql
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name='domains'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0);
+    }
 }
