@@ -10,6 +10,7 @@ Canonical requirements and tests live in `spec/contract.json` and `spec/tests/ac
 | Run/invocation state / durable read mock | `paos-types`, `paos-core`, `pilot/schema.sql` | REQ-017, REQ-018, REQ-019, REQ-034, REQ-038 | Rust transition, reopen and concurrency tests; CTS-014/017-019 only partial | SQL and Rust replay, rollback, reopen and concurrency passed |
 | CLI across processes and revoke | `paos-cli/tests/cli.rs` | REQ-010, REQ-034, REQ-038 | Rust CLI process smoke | passed |
 | Concurrent SQLite first-open | `paos-core/tests/pilot.rs` | REQ-038 | Race two connections on a fresh database and exercise grant, invocation and persisted quota; CTS-038 partial | Windows Rust passed |
+| Local capability discovery | `paos-core/tests/pilot.rs`, `paos-cli/tests/cli.rs` | REQ-009, REQ-013, REQ-038 | Fixed demo capability filters and invocation denial without a grant; system CTS pending | Windows Rust passed |
 | Local audit inspection | `paos-core`, `paos-cli/tests/cli.rs` | REQ-034, REQ-038 | Cross-process pagination over committed local events; CTS-034 partial | Windows Rust passed |
 | Contract and layout | `spec/validate.py`, `tools/verify_layout.py` | REQ-039, REQ-040, REQ-041, REQ-063, REQ-078 | both localized doc IDs, 65 fixtures, 89 planned CTS, manifest/include consistency | static only |
 
@@ -38,6 +39,7 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 | run/invocation/持久模拟读取 | types/core/schema.sql | 017–019,034,038 | Rust 转换、重开/并发；CTS-014/017–019 部分 | SQL 与 Rust 重放、回滚、重开及并发通过 |
 | CLI 跨进程与撤权 | paos-cli/tests/cli.rs | 010,034,038 | CLI 冒烟 | 通过 |
 | SQLite 并发首次打开 | paos-core/tests/pilot.rs | 038 | 两连接竞争新库，验证授权、调用及持久配额；CTS-038 部分 | Windows Rust 通过 |
+| 本地能力发现 | paos-core/tests/pilot.rs、paos-cli/tests/cli.rs | 009、013、038 | 模拟能力状态过滤及无授权调用拒绝；系统 CTS 待执行 | Windows Rust 通过 |
 | 本地审计查阅 | paos-core、paos-cli/tests/cli.rs | 034、038 | 跨进程分页查阅已提交记录；CTS-034 部分 | Windows Rust 通过 |
 | 契约/布局 | validate.py/verify_layout.py | 039–041,063,078 | 双语 ID、65 样例、89 CTS、manifest/include | 静态 |
 

@@ -82,6 +82,7 @@ mkdir -p .paos
 chmod 700 .paos
 umask 077
 ./target/debug/paos .paos/demo.db init
+./target/debug/paos .paos/demo.db discover
 ./target/debug/paos .paos/demo.db grant grant:demo 300 1
 ./target/debug/paos .paos/demo.db invoke grant:demo req:one
 ./target/debug/paos .paos/demo.db invoke grant:demo req:one
@@ -89,6 +90,8 @@ umask 077
 ./target/debug/paos .paos/demo.db revoke grant:demo
 ./target/debug/paos .paos/demo.db invoke grant:demo req:one
 ```
+
+即使尚未签发授权，也能通过 `discover` 查到启用的模拟传感器及其版本。调用前仍须显式签发授权。
 
 原型预期输出如下。首次返回 `simulated: true`、25.3 度、`replayed: false`；重复返回相同回执且 `replayed: true`，成功调用数仍为 1；撤权后重放和新调用返回 `REVOKED`。每次使用新数据库，ID 和已撤销授权不可复用；不要使用其他应用的数据库。
 

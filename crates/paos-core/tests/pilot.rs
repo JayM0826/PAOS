@@ -310,3 +310,78 @@ fn foreign_database_is_not_adopted_or_moved_to_wal() {
         assert_eq!(count, 0);
     }
 }
+
+#[test]
+fn discovery_only_reports_the_active_fixture_capability() {
+    let scratch = Scratch::new();
+    let mut core = Core::open(scratch.db()).unwrap();
+    let empty = serde_json::json!({"mode": "LOCAL_SIMULATION_ONLY", "capabilities": []});
+    assert_eq!(Core::discover(scratch.db()).unwrap(), empty);
+
+    core.bootstrap_demo().unwrap();
+    let status = core.status().unwrap();
+    let expected = serde_json::json!({
+        "mode": "LOCAL_SIMULATION_ONLY",
+        "capabilities": [{
+            "domain_id": "domain:demo",
+            "capability_id": "cap:mock-temperature",
+            "provider_id": "principal:mock-sensor",
+            "version": "1.0.0",
+        }],
+    });
+    assert_eq!(Core::discover(scratch.db()).unwrap(), expected);
+
+    let sql = rusqlite::Connection::open(scratch.db()).unwrap();
+    for (change, restore) in [
+        (
+            "UPDATE capabilities SET enabled=0",
+            "UPDATE capabilities SET enabled=1",
+        ),
+        ("UPDATE domains SET active=0", "UPDATE domains SET active=1"),
+        (
+            "UPDATE principals SET active=0 WHERE id='principal:mock-sensor'",
+            "UPDATE principals SET active=1 WHERE id='principal:mock-sensor'",
+        ),
+        (
+            "UPDATE memberships SET active=0 WHERE principal_id='principal:mock-sensor'",
+            "UPDATE memberships SET active=1 WHERE principal_id='principal:mock-sensor'",
+        ),
+        (
+            "UPDATE capabilities SET version='2.0.0'",
+            "UPDATE capabilities SET version='1.0.0'",
+        ),
+        (
+            "UPDATE capabilities SET provider_id='principal:demo-agent'",
+            "UPDATE capabilities SET provider_id='principal:mock-sensor'",
+        ),
+    ] {
+        sql.execute_batch(change).unwrap();
+        assert_eq!(Core::discover(scratch.db()).unwrap(), empty, "{change}");
+        sql.execute_batch(restore).unwrap();
+    }
+    assert_eq!(Core::discover(scratch.db()).unwrap(), expected);
+    assert_eq!(core.status().unwrap(), status);
+    assert_eq!(
+        core.invoke_demo(&Request::demo("req:discover", "grant:absent"), 100),
+        Err(Code::PermissionDenied)
+    );
+}
+
+#[test]
+fn discovery_leaves_empty_and_foreign_databases_unchanged() {
+    for schema in [
+        "",
+        "CREATE TABLE unrelated (x INTEGER); INSERT INTO unrelated VALUES (17);",
+    ] {
+        let scratch = Scratch::new();
+        let path = scratch.db();
+        std::fs::File::create(&path).unwrap();
+        if !schema.is_empty() {
+            let sql = rusqlite::Connection::open(&path).unwrap();
+            sql.execute_batch(schema).unwrap();
+        }
+        let original = std::fs::read(&path).unwrap();
+        assert_eq!(Core::discover(&path), Err(Code::VersionMismatch));
+        assert_eq!(std::fs::read(path).unwrap(), original);
+    }
+}

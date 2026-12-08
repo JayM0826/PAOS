@@ -55,6 +55,18 @@ fn has_pilot_version(conn: &Connection) -> Result<bool> {
     Ok(true)
 }
 
+fn open_pilot_read_only(path: impl AsRef<Path>) -> Result<Connection> {
+    let conn = db(Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ))?;
+    db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    if !has_pilot_version(&conn)? {
+        return Err(Code::VersionMismatch);
+    }
+    Ok(conn)
+}
+
 fn enable_wal(conn: &Connection) -> Result<()> {
     // A competing initial opener can make this mode change return SQLITE_BUSY
     // immediately. Use one retry budget even when SQLite skips its busy handler.
@@ -307,19 +319,38 @@ impl Core {
         })
     }
 
+    /// Inspect the enabled fixture capability in the local demo domain.
+    pub fn discover(path: impl AsRef<Path>) -> Result<Value> {
+        let conn = open_pilot_read_only(path)?;
+        let capability = db(conn.query_row(
+            "SELECT c.domain_id,c.id,c.provider_id,c.version
+             FROM capabilities c
+             JOIN domains d ON d.id=c.domain_id AND d.active=1
+             JOIN principals p ON p.id=c.provider_id AND p.active=1
+             JOIN memberships m ON m.domain_id=c.domain_id AND m.principal_id=c.provider_id AND m.active=1
+             WHERE d.id=?1 AND c.id=?2 AND c.version=?3 AND c.provider_id=?4 AND c.enabled=1",
+            params![DOMAIN, CAPABILITY, VERSION, PROVIDER],
+            |row| {
+                Ok(json!({
+                    "domain_id": row.get::<_, String>(0)?,
+                    "capability_id": row.get::<_, String>(1)?,
+                    "provider_id": row.get::<_, String>(2)?,
+                    "version": row.get::<_, String>(3)?,
+                }))
+            },
+        ).optional())?;
+        Ok(json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "capabilities": capability.as_slice(),
+        }))
+    }
+
     /// Page through the fixed demo domain's audit log as the trusted local operator.
     pub fn read_audit_page(path: impl AsRef<Path>, after_seq: i64, limit: u16) -> Result<Value> {
         if after_seq < 0 || !(1..=100).contains(&limit) {
             return Err(Code::InvalidArgument);
         }
-        let conn = db(Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY,
-        ))?;
-        db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
-        if !has_pilot_version(&conn)? {
-            return Err(Code::VersionMismatch);
-        }
+        let conn = open_pilot_read_only(path)?;
         let mut statement = db(conn.prepare(
             "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome
              FROM audit WHERE seq>?1 AND domain_id=?2 ORDER BY seq LIMIT ?3",

@@ -27,6 +27,10 @@ fn cli_separate_process_smoke() {
     assert!(!missing_audit_db.status.success());
     let error: Value = serde_json::from_slice(&missing_audit_db.stderr).unwrap();
     assert_eq!(error["error"], "NOT_FOUND");
+    let missing_discover_db = run(&["discover"]);
+    assert!(!missing_discover_db.status.success());
+    let error: Value = serde_json::from_slice(&missing_discover_db.stderr).unwrap();
+    assert_eq!(error["error"], "NOT_FOUND");
     assert!(!db.exists());
     let empty_db = dir.join("empty.db");
     std::fs::File::create(&empty_db).unwrap();
@@ -38,8 +42,36 @@ fn cli_separate_process_smoke() {
     assert!(!uninitialized.status.success());
     let error: Value = serde_json::from_slice(&uninitialized.stderr).unwrap();
     assert_eq!(error["error"], "VERSION_MISMATCH");
+    let empty_discover_db = run_on(&empty_db, &["discover"]);
+    assert!(!empty_discover_db.status.success());
+    let error: Value = serde_json::from_slice(&empty_discover_db.stderr).unwrap();
+    assert_eq!(error["error"], "VERSION_MISMATCH");
     assert_eq!(std::fs::metadata(&empty_db).unwrap().len(), 0);
     assert!(run(&["init"]).status.success());
+    let discover = run(&["discover"]);
+    assert!(discover.status.success());
+    let discovered: Value = serde_json::from_slice(&discover.stdout).unwrap();
+    assert_eq!(
+        discovered,
+        serde_json::json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "capabilities": [{
+                "domain_id": "domain:demo",
+                "capability_id": "cap:mock-temperature",
+                "provider_id": "principal:mock-sensor",
+                "version": "1.0.0"
+            }]
+        })
+    );
+    let status_after_discover = run(&["status"]);
+    assert!(status_after_discover.status.success());
+    let status: Value = serde_json::from_slice(&status_after_discover.stdout).unwrap();
+    assert_eq!(status["grants"], 0);
+    assert_eq!(status["audit_records"], 0);
+    let no_grant = run(&["invoke", "grant:missing", "req:without-grant"]);
+    assert!(!no_grant.status.success());
+    let error: Value = serde_json::from_slice(&no_grant.stderr).unwrap();
+    assert_eq!(error["error"], "PERMISSION_DENIED");
     assert!(run(&["grant", "grant:cli", "120", "1"]).status.success());
     let first = run(&["invoke", "grant:cli", "req:cli"]);
     assert!(
@@ -73,17 +105,19 @@ fn cli_separate_process_smoke() {
         assert_eq!(val["mode"], "LOCAL_SIMULATION_ONLY");
         val["events"].as_array().unwrap().clone()
     };
-    let first_page = audit_page("0", "2");
-    assert_eq!(first_page.len(), 2);
-    assert_eq!(first_page[0]["action"], "grant.issue");
-    assert_eq!(first_page[0]["actor_id"], "principal:demo-operator");
-    assert_eq!(first_page[0]["domain_id"], "domain:demo");
-    assert_eq!(first_page[0]["request_id"], "grant:cli");
-    assert_eq!(first_page[0]["outcome"], "ALLOW");
-    assert!(first_page[0]["timestamp"].as_i64().unwrap() >= 0);
-    assert_eq!(first_page[1]["action"], "invocation.authorize");
-    let cursor = first_page[1]["seq"].as_i64().unwrap();
-    assert!(first_page[0]["seq"].as_i64().unwrap() < cursor);
+    let first_page = audit_page("0", "3");
+    assert_eq!(first_page.len(), 3);
+    assert_eq!(first_page[0]["action"], "invocation.deny");
+    assert_eq!(first_page[0]["outcome"], "PERMISSION_DENIED");
+    assert_eq!(first_page[1]["action"], "grant.issue");
+    assert_eq!(first_page[1]["actor_id"], "principal:demo-operator");
+    assert_eq!(first_page[1]["domain_id"], "domain:demo");
+    assert_eq!(first_page[1]["request_id"], "grant:cli");
+    assert_eq!(first_page[1]["outcome"], "ALLOW");
+    assert!(first_page[1]["timestamp"].as_i64().unwrap() >= 0);
+    assert_eq!(first_page[2]["action"], "invocation.authorize");
+    let cursor = first_page[2]["seq"].as_i64().unwrap();
+    assert!(first_page[1]["seq"].as_i64().unwrap() < cursor);
 
     let next_page = audit_page(&cursor.to_string(), "100");
     assert_eq!(next_page.len(), 4);
