@@ -205,6 +205,18 @@ fn committed_reply_can_be_replayed_after_stdout_write_failure() {
             "invocation_status": "succeeded",
         })
     );
+    assert_eq!(
+        run_json(&["runs", "1"]),
+        serde_json::json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "runs": [{"run_id": run_id, "run_status": "succeeded"}],
+            "next_cursor": null,
+        })
+    );
+    assert_eq!(
+        run_json(&["runs", "1", &run_id])["runs"],
+        serde_json::json!([])
+    );
     assert_eq!(run_json(&["status"]), committed);
     let missing = command()
         .args(["run-status", "run:absent"])

@@ -601,6 +601,35 @@ impl Core {
         summarize_status(&open_pilot_read_only(path)?)
     }
 
+    /// List committed runs of the fixed demo task in run ID order.
+    pub fn read_runs(path: impl AsRef<Path>, after: Option<&str>, limit: u16) -> Result<Value> {
+        if !(1..=100).contains(&limit) || after.is_some_and(|id| !valid_pilot_run_id(id)) {
+            return Err(Code::InvalidArgument);
+        }
+        let conn = open_pilot_read_only(path)?;
+        let mut statement = db(conn.prepare(
+            "SELECT id,status FROM runs
+             WHERE domain_id=?1 AND task_id=?2 AND id>?3 ORDER BY id LIMIT ?4",
+        ))?;
+        let rows = db(statement.query_map(
+            params![DOMAIN, TASK, after.unwrap_or(""), i64::from(limit) + 1],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        ))?;
+        let mut rows = db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
+        let limit = usize::from(limit);
+        let next_cursor = (rows.len() > limit).then(|| rows[limit - 1].0.clone());
+        rows.truncate(limit);
+        let runs: Vec<_> = rows
+            .into_iter()
+            .map(|(id, status)| json!({ "run_id": id, "run_status": status }))
+            .collect();
+        Ok(json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "runs": runs,
+            "next_cursor": next_cursor,
+        }))
+    }
+
     /// Inspect one committed run in the trusted operator's demo task.
     pub fn read_run_status(path: impl AsRef<Path>, run_id: &str) -> Result<Value> {
         if !valid_pilot_run_id(run_id) {

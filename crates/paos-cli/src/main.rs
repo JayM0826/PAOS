@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | run-status <run-id> | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id>\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -34,6 +34,7 @@ fn run(args: &[String]) -> Result<Value> {
             | ("grant", 5)
             | ("audit" | "invoke", 4)
             | ("revoke" | "run-status" | "cancel-run", 3)
+            | ("runs", 3 | 4)
     );
     if !valid || path == ":memory:" {
         return Err(Code::InvalidArgument);
@@ -50,6 +51,10 @@ fn run(args: &[String]) -> Result<Value> {
     }
     if let ("run-status", [run_id]) = (command, &args[2..]) {
         return Core::read_run_status(path, run_id);
+    }
+    if let ("runs", [limit, after @ ..]) = (command, &args[2..]) {
+        let limit = limit.parse::<u16>().map_err(|_| Code::InvalidArgument)?;
+        return Core::read_runs(path, after.first().map(String::as_str), limit);
     }
     if let ("audit", [after_seq, limit]) = (command, &args[2..]) {
         let after_seq = after_seq
