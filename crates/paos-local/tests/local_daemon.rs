@@ -454,6 +454,85 @@ fn committed_invocation_replays_after_client_loses_socket_reply() {
 }
 
 #[test]
+fn one_hundred_daemon_replays_keep_one_receipt_and_reject_rebinding() {
+    let mut fixture = Fixture::start();
+    let first = request("msg:mass-original");
+    let mut stream = fixture.connect();
+    send(&mut stream, &first);
+    let response = receive(&mut stream).unwrap();
+    assert_reply_matches(&first, &response);
+    let mut expected = response["body"]["result"].clone();
+    assert_eq!(expected["replayed"], false);
+    assert_eq!(expected["result"]["temperature"], json!(25.3));
+    expected["replayed"] = json!(true);
+    drop(stream);
+
+    for batch in 0..10 {
+        if batch == 5 {
+            fixture.restart();
+        }
+        let mut stream = fixture.connect();
+        for index in batch * 10..(batch + 1) * 10 {
+            let mut retry = first.clone();
+            retry["id"] = json!(format!("msg:mass-replay-{index}"));
+            retry["correlation_id"] = json!(format!("corr:mass-replay-{index}"));
+            send(&mut stream, &retry);
+            let response = receive(&mut stream).unwrap();
+            assert_reply_matches(&retry, &response);
+            assert_eq!(response["body"]["result"], expected, "replay {index}");
+        }
+    }
+
+    let mut malformed = request("msg:mass-other-unit");
+    malformed["body"]["arguments"]["unit"] = json!("fahrenheit");
+    let mut stream = fixture.connect();
+    send(&mut stream, &malformed);
+    let error = receive(&mut stream).expect_err("unsupported arguments must close the session");
+    assert!(matches!(
+        error.kind(),
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset
+    ));
+    drop(stream);
+
+    Core::open(&fixture.db)
+        .unwrap()
+        .prepare_local_run("run:mass-other")
+        .unwrap();
+    let mut rebound = request("msg:mass-rebound");
+    rebound["body"]["run_id"] = json!("run:mass-other");
+    let mut stream = fixture.connect();
+    send(&mut stream, &rebound);
+    let response = receive(&mut stream).unwrap();
+    assert_reply_matches(&rebound, &response);
+    assert_eq!(response["body"]["error"]["code"], "CONFLICT");
+
+    let status = fixture.status();
+    assert_eq!(status["completed_invocations"], 1);
+    assert_eq!(status["consumed_calls"], 1);
+    let other = Core::read_run_status(&fixture.db, "run:mass-other").unwrap();
+    assert_eq!(other["run_status"], "queued");
+    assert!(other["invocation_id"].is_null());
+
+    let audit = Core::read_audit_page(&fixture.db, 0, 100).unwrap();
+    let events = audit["events"].as_array().unwrap();
+    assert_eq!(events.len(), 100);
+    let cursor = events.last().unwrap()["seq"].as_i64().unwrap();
+    let tail = Core::read_audit_page(&fixture.db, cursor, 100).unwrap();
+    let tail = tail["events"].as_array().unwrap();
+    let actions: Vec<_> = events
+        .iter()
+        .chain(tail)
+        .map(|event| event["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        &actions[..3],
+        ["grant.issue", "invocation.authorize", "invocation.complete"]
+    );
+    assert_eq!(&actions[3..103], ["invocation.replay"; 100]);
+    assert_eq!(&actions[103..], ["invocation.deny"]);
+}
+
+#[test]
 fn invalid_routes_and_administrative_methods_never_dispatch() {
     let fixture = Fixture::start();
     for (field, value) in [

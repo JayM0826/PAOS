@@ -17,6 +17,7 @@ Canonical requirements and tests live in `spec/contract.json` and `spec/tests/ac
 | Lost local invocation reply | `paos-cli/tests/cli.rs` | REQ-014, REQ-034, REQ-038 | Subprocess stdout write failure after commit, replay on reopen, one quota charge and ordered audit; CTS-014/034 partial | Windows Rust passed |
 | First Linux local daemon | `crates/paos-local`, `paos-core` | REQ-009, REQ-012, REQ-014, REQ-023, REQ-034, REQ-038, REQ-070–072 | Actual client and owner-only Unix socket, kernel UID, request validation, durable scoped receipt; CTS-009/012/014/023/079–082 partial | Ubuntu CI exercised the mock slice |
 | Interrupted writer admission | `crates/paos-local/tests/local_daemon.rs` | REQ-014, REQ-034, REQ-038 | Kill the admitted daemon before SQLite grants the writer. Reopen the same store and retry with one completion and quota charge. | Linux process integration |
+| 100 mock invocations replayed | `crates/paos-local/tests/local_daemon.rs` | REQ-014, REQ-018, REQ-034 | Verify 100 identical retries over multiple sessions and a daemon restart, one charge, ordered audit and rejection after rebinding the run. The only supported argument is Celsius, so a different unit is rejected before dispatch. CTS-014 partial. | Linux process integration |
 | Contract and layout | `spec/validate.py`, `tools/verify_layout.py` | REQ-039, REQ-040, REQ-041, REQ-063, REQ-078 | both localized doc IDs, 65 fixtures, 89 planned CTS, manifest/include consistency | static only |
 
 The pilot does not implement identity enrollment, full grant delegation, secure sandbox, device/network, durable distributed journal, component lifecycle, storage governance or production security. A successful mock does not prove full requirements. Before expanding work, extract exact per-method IDL, full DTO conversion rules, authorization matrix and failure/recovery tests; link new cases to canonical CTS without changing statuses prematurely.
@@ -52,6 +53,7 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 | 首个 Linux 本地后台 | crates/paos-local、paos-core | 009、012、014、023、034、038、070–072 | 真实客户端和属主套接字、内核 UID、请求校验、持久限域回执；CTS-009/012/014/023/079–082 部分 | Ubuntu CI 已运行模拟切片 |
 | 等待写锁期间退出 | crates/paos-local/tests/local_daemon.rs | 014、034、038 | SQLite 授予写锁前终止已受理请求的后台，重开原库后重试，只完成和扣额一次 | Linux 子进程集成测试 |
 | 套接字回执丢失 | crates/paos-local/tests/local_daemon.rs | 014、034、038 | 客户端停收后调用仍提交，重启后台再重试可重放回执，配额只扣一次，审计有序 | Linux 子进程集成测试 |
+| 模拟调用重放 100 次 | crates/paos-local/tests/local_daemon.rs | 014、018、034 | 跨多个会话及后台重启重放 100 次，验证只扣一次配额、审计有序、改绑执行被拒绝。当前唯一支持的参数是摄氏度，其他单位在派发前被拒绝。CTS-014 部分 | Linux 子进程集成测试 |
 | SQLite 容量耗尽 | crates/paos-core/src/capacity_tests.rs | 014、034、045 | 数据库页数上限触发 SQLITE_FULL。旧回执保留，新调用回滚，恢复容量后重试一次成功。覆盖 CTS-049 的本地写入失败部分 | 本地文件数据库测试 |
 | 契约/布局 | validate.py/verify_layout.py | 039–041,063,078 | 双语 ID、65 样例、89 CTS、manifest/include | 静态 |
 
