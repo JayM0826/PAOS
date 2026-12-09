@@ -167,13 +167,15 @@ impl Fixture {
         Core::read_status(&self.db).unwrap()
     }
 
-    fn client_call(&self) -> std::process::Output {
-        Command::new(env!("CARGO_BIN_EXE_paos-locald"))
-            .arg("call")
-            .arg(&self.socket)
-            .args([GRANT_ID, RUN_ID, "inv:client-test", "key:client-test"])
-            .output()
-            .unwrap()
+    fn client_command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_paos-locald"));
+        command.arg("call").arg(&self.socket).args([
+            GRANT_ID,
+            RUN_ID,
+            "inv:client-test",
+            "key:client-test",
+        ]);
+        command
     }
 }
 
@@ -506,7 +508,7 @@ fn operator_client_gets_retryable_error_when_sqlite_writer_times_out() {
     let blocker = Connection::open(&fixture.db).unwrap();
     blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
 
-    let output = fixture.client_call();
+    let output = fixture.client_command().output().unwrap();
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     let error: Value = serde_json::from_slice(&output.stderr).unwrap_or_else(|_| {
@@ -521,7 +523,7 @@ fn operator_client_gets_retryable_error_when_sqlite_writer_times_out() {
     assert_eq!(Core::read_audit_page(&fixture.db, 0, 10).unwrap(), audit);
 
     blocker.execute_batch("ROLLBACK").unwrap();
-    let retry = fixture.client_call();
+    let retry = fixture.client_command().output().unwrap();
     assert!(
         retry.status.success(),
         "{}",
@@ -535,10 +537,64 @@ fn operator_client_gets_retryable_error_when_sqlite_writer_times_out() {
 }
 
 #[test]
+fn operator_client_recovers_committed_receipt_after_stdout_breaks() {
+    let fixture = Fixture::start();
+    let (reader, writer) = io::pipe().unwrap();
+    drop(reader);
+    let failed = fixture.client_command().stdout(writer).output().unwrap();
+    assert_eq!(failed.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&failed.stderr).unwrap_or_else(|_| {
+        panic!(
+            "expected structured error: {}",
+            String::from_utf8_lossy(&failed.stderr)
+        )
+    });
+    assert_eq!(error["code"], "UNAVAILABLE");
+    assert_eq!(error["retryable"], true);
+    assert!(error["correlation_id"]
+        .as_str()
+        .unwrap()
+        .starts_with("corr:client-"));
+    let committed = fixture.status();
+    assert_eq!(committed["completed_invocations"], 1);
+    assert_eq!(committed["consumed_calls"], 1);
+
+    let retry = fixture.client_command().output().unwrap();
+    assert!(
+        retry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&retry.stderr)
+    );
+    let receipt: Value = serde_json::from_slice(&retry.stdout).unwrap();
+    assert_eq!(receipt["invocation_id"], "inv:client-test");
+    assert_eq!(receipt["run_id"], RUN_ID);
+    assert_eq!(receipt["replayed"], true);
+    let status = fixture.status();
+    assert_eq!(status["completed_invocations"], 1);
+    assert_eq!(status["consumed_calls"], 1);
+    let audit = Core::read_audit_page(&fixture.db, 0, 10).unwrap();
+    let actions: Vec<_> = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        actions,
+        [
+            "grant.issue",
+            "invocation.authorize",
+            "invocation.complete",
+            "invocation.replay"
+        ]
+    );
+}
+
+#[test]
 fn operator_client_calls_the_background_process() {
     let fixture = Fixture::start();
     for replayed in [false, true] {
-        let output = fixture.client_call();
+        let output = fixture.client_command().output().unwrap();
         assert!(
             output.status.success(),
             "{}",
