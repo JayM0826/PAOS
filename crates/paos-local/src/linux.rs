@@ -1,0 +1,393 @@
+use crate::protocol::{self, InvocationEnvelope};
+use nix::sys::socket::{getsockopt, sockopt};
+use nix::sys::stat::{umask, Mode};
+use nix::unistd::geteuid;
+use paos_core::{Core, DEMO_INSTANCE};
+use paos_types::{valid_id, Code, Request, ACTOR, CAPABILITY, DOMAIN, PROVIDER, TASK, VERSION};
+use serde_json::json;
+use std::collections::HashSet;
+use std::error::Error;
+use std::fs;
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, TryLockError};
+use std::thread;
+use std::time::{Duration, Instant};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+
+const FRAME_TIME: Duration = Duration::from_secs(2);
+const IDLE_TIME: Duration = Duration::from_secs(5);
+const LIFETIME: Duration = Duration::from_secs(30);
+const SESSION_LIMIT: usize = 8;
+const REQUEST_LIMIT: usize = 16;
+const PROFILE: &str = "paos-local-mock";
+const USAGE: &str = "Usage:\n  paos-locald prepare <db> <run-id>\n  paos-locald serve <db> <socket>\n  paos-locald call <socket> <grant-id> <run-id> <invocation-id> <idempotency-key>";
+
+type AnyResult<T> = Result<T, Box<dyn Error>>;
+
+pub(crate) fn run() -> AnyResult<ExitCode> {
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|arg| arg.into_string().map_err(|_| Code::InvalidArgument))
+        .collect::<Result<_, _>>()?;
+    match args.as_slice() {
+        [] => writeln!(io::stdout().lock(), "{USAGE}")?,
+        [help] if help == "-h" || help == "--help" => writeln!(io::stdout().lock(), "{USAGE}")?,
+        [cmd, db, run] if cmd == "prepare" => {
+            let uid = unprivileged_uid()?;
+            let db = Path::new(db);
+            check_database(db, uid)?;
+            Core::open(db)?.prepare_local_run(run)?;
+        }
+        [cmd, db, socket] if cmd == "serve" => serve(Path::new(db), Path::new(socket))?,
+        [cmd, socket, grant, run, invocation, key] if cmd == "call" => {
+            return call(Path::new(socket), grant, run, invocation, key);
+        }
+        _ => return Err(Code::InvalidArgument.into()),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn unprivileged_uid() -> AnyResult<u32> {
+    let uid = geteuid().as_raw();
+    if uid == 0 {
+        return Err(Code::PermissionDenied.into());
+    }
+    Ok(uid)
+}
+
+fn checked_parent(path: &Path, uid: u32) -> AnyResult<&Path> {
+    let parent = path
+        .parent()
+        .filter(|p| p.is_absolute())
+        .ok_or(Code::InvalidArgument)?;
+    if path.file_name().is_none() || fs::canonicalize(parent)? != parent {
+        return Err(Code::InvalidArgument.into());
+    }
+    let directory = fs::symlink_metadata(parent)?;
+    if !directory.is_dir() || directory.uid() != uid || directory.mode() & 0o777 != 0o700 {
+        return Err(Code::PermissionDenied.into());
+    }
+    for ancestor in parent.ancestors().skip(1) {
+        let meta = fs::symlink_metadata(ancestor)?;
+        if (meta.uid() != 0 && meta.uid() != uid)
+            || (meta.mode() & 0o022 != 0 && meta.mode() & 0o1000 == 0)
+        {
+            return Err(Code::PermissionDenied.into());
+        }
+    }
+    Ok(parent)
+}
+
+fn check_database(path: &Path, uid: u32) -> AnyResult<&Path> {
+    let parent = checked_parent(path, uid)?;
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o077 != 0 || meta.nlink() != 1 {
+        return Err(Code::PermissionDenied.into());
+    }
+    Core::read_status(path)?;
+    Ok(parent)
+}
+
+fn check_socket(path: &Path, uid: u32) -> AnyResult<fs::Metadata> {
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.file_type().is_socket() || meta.uid() != uid {
+        return Err(Code::PermissionDenied.into());
+    }
+    Ok(meta)
+}
+
+struct SocketPath {
+    path: PathBuf,
+    device: u64,
+    inode: u64,
+}
+
+impl Drop for SocketPath {
+    fn drop(&mut self) {
+        if fs::symlink_metadata(&self.path).is_ok_and(|meta| {
+            meta.file_type().is_socket() && meta.dev() == self.device && meta.ino() == self.inode
+        }) {
+            let _ = fs::remove_file(&self.path);
+        }
+    }
+}
+
+struct Shared {
+    core: Mutex<Core>,
+    stopping: AtomicBool,
+    response_seq: AtomicU64,
+    uid: u32,
+}
+
+fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
+    let uid = unprivileged_uid()?;
+    if check_database(db, uid)? != checked_parent(socket, uid)? {
+        return Err(Code::InvalidArgument.into());
+    }
+    umask(Mode::from_bits_truncate(0o077));
+    let shared = Arc::new(Shared {
+        core: Mutex::new(Core::open(db)?),
+        stopping: AtomicBool::new(false),
+        response_seq: AtomicU64::new(1),
+        uid,
+    });
+    let on_signal = Arc::clone(&shared);
+    ctrlc::set_handler(move || on_signal.stopping.store(true, Ordering::Relaxed))?;
+
+    // bind fails if the path already exists; a stale pathname is never removed.
+    let listener = UnixListener::bind(socket)?;
+    let bound = check_socket(socket, uid)?;
+    let _socket_path = SocketPath {
+        path: socket.to_owned(),
+        device: bound.dev(),
+        inode: bound.ino(),
+    };
+    fs::set_permissions(socket, fs::Permissions::from_mode(0o600))?;
+    listener.set_nonblocking(true)?;
+
+    let mut sessions: Vec<thread::JoinHandle<()>> = Vec::new();
+    while !shared.stopping.load(Ordering::Relaxed) {
+        retire_finished(&mut sessions);
+        match listener.accept() {
+            Ok((stream, _)) if sessions.len() < SESSION_LIMIT => {
+                let shared = Arc::clone(&shared);
+                sessions.push(thread::Builder::new().spawn(move || {
+                    let _ = session(stream, &shared);
+                })?);
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    drop(listener);
+
+    let drain_deadline = Instant::now() + Duration::from_secs(5);
+    while !sessions.is_empty() && Instant::now() < drain_deadline {
+        retire_finished(&mut sessions);
+        thread::sleep(Duration::from_millis(20));
+    }
+    if sessions.is_empty() {
+        Ok(())
+    } else {
+        Err(Code::Unavailable.into())
+    }
+}
+
+fn retire_finished(sessions: &mut Vec<thread::JoinHandle<()>>) {
+    let mut index = 0;
+    while index < sessions.len() {
+        if sessions[index].is_finished() {
+            let _ = sessions.swap_remove(index).join();
+        } else {
+            index += 1;
+        }
+    }
+}
+
+fn verify_peer(stream: &UnixStream, uid: u32) -> AnyResult<()> {
+    if getsockopt(stream, sockopt::PeerCredentials)?.uid() != uid {
+        return Err(Code::Unauthenticated.into());
+    }
+    Ok(())
+}
+
+fn session(stream: UnixStream, shared: &Shared) -> AnyResult<()> {
+    stream.set_nonblocking(false)?;
+    verify_peer(&stream, shared.uid)?;
+    let expires = Instant::now() + LIFETIME;
+    let hello = read_frame(&stream, Instant::now() + FRAME_TIME)?;
+    let ack = protocol::accept_hello(&hello)?;
+    write_frame(&stream, &ack, expires)?;
+
+    let mut seen = HashSet::new();
+    for _ in 0..REQUEST_LIMIT {
+        if shared.stopping.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        let bytes = read_established_frame(&stream, expires)?;
+        let request = protocol::parse_request(&bytes)?;
+        if request.sender_id != ACTOR
+            || request.domain_id != DOMAIN
+            || request.recipient_id != PROVIDER
+        {
+            return Err(Code::PermissionDenied.into());
+        }
+        if !seen.insert(request.id.clone()) {
+            return Err(Code::Conflict.into());
+        }
+
+        if Instant::now() >= expires {
+            return Err(Code::Unavailable.into());
+        }
+        let result = dispatch(shared, &request);
+        let sent_at = OffsetDateTime::now_utc().format(&Rfc3339)?;
+        let seq = shared.response_seq.fetch_add(1, Ordering::Relaxed);
+        let response_id = format!("msg:daemon-{}-{seq}", std::process::id());
+        let bytes = protocol::response(&request, &response_id, &sent_at, result);
+        write_frame(&stream, &bytes, expires)?;
+    }
+    Ok(())
+}
+
+fn dispatch(shared: &Shared, envelope: &InvocationEnvelope) -> Result<paos_types::Receipt, Code> {
+    let mut core = shared.core.try_lock().map_err(|err| match err {
+        TryLockError::WouldBlock => Code::ResourceExhausted,
+        TryLockError::Poisoned(_) => Code::Internal,
+    })?;
+    if shared.stopping.load(Ordering::Relaxed) {
+        return Err(Code::Unavailable);
+    }
+    let body = &envelope.body;
+    let request = Request {
+        id: body.invocation_id.clone(),
+        domain_id: DOMAIN.into(),
+        actor_id: ACTOR.into(),
+        grant_id: body.grant_id.clone(),
+        capability_id: body.capability_id.clone(),
+        capability_version: body.capability_version.clone(),
+        task_id: TASK.into(),
+        unit: "celsius".into(),
+    };
+    core.invoke_local_now(
+        &request,
+        &body.run_id,
+        &body.instance_id,
+        &body.idempotency_key,
+    )
+}
+
+struct Deadline<'a> {
+    stream: &'a UnixStream,
+    at: Instant,
+}
+
+impl Deadline<'_> {
+    fn remaining(&self) -> io::Result<Duration> {
+        self.at
+            .checked_duration_since(Instant::now())
+            .filter(|duration| !duration.is_zero())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "frame deadline"))
+    }
+}
+
+impl Read for Deadline<'_> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        self.stream.set_read_timeout(Some(self.remaining()?))?;
+        self.stream.read(bytes)
+    }
+}
+
+impl Write for Deadline<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.stream.set_write_timeout(Some(self.remaining()?))?;
+        self.stream.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.remaining()?;
+        self.stream.flush()
+    }
+}
+
+fn read_frame(stream: &UnixStream, at: Instant) -> io::Result<Vec<u8>> {
+    protocol::read_frame(&mut Deadline { stream, at })
+}
+
+fn read_established_frame(stream: &UnixStream, expires: Instant) -> io::Result<Vec<u8>> {
+    let mut first = [0];
+    Deadline {
+        stream,
+        at: expires.min(Instant::now() + IDLE_TIME),
+    }
+    .read_exact(&mut first)?;
+    let deadline = Deadline {
+        stream,
+        at: expires.min(Instant::now() + FRAME_TIME),
+    };
+    protocol::read_frame(&mut first.as_slice().chain(deadline))
+}
+
+fn write_frame(stream: &UnixStream, bytes: &[u8], expires: Instant) -> io::Result<()> {
+    protocol::write_frame(
+        &mut Deadline {
+            stream,
+            at: expires.min(Instant::now() + FRAME_TIME),
+        },
+        bytes,
+    )
+}
+
+fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> AnyResult<ExitCode> {
+    if ![grant, run, invocation, key].iter().all(|id| valid_id(id)) {
+        return Err(Code::InvalidArgument.into());
+    }
+    let uid = unprivileged_uid()?;
+    checked_parent(socket, uid)?;
+    if check_socket(socket, uid)?.mode() & 0o777 != 0o600 {
+        return Err(Code::PermissionDenied.into());
+    }
+    let stream = UnixStream::connect(socket)?;
+    verify_peer(&stream, uid)?;
+    let expires = Instant::now() + LIFETIME;
+    let hello = json!({
+        "kind":"hello", "profile":PROFILE, "protocol_version":"0.1",
+        "required_features":["capability.invoke"]
+    });
+    write_frame(&stream, &serde_json::to_vec(&hello)?, expires)?;
+    let ack = read_frame(&stream, Instant::now() + FRAME_TIME)?;
+    protocol::verify_ack(&ack)?;
+    let now = OffsetDateTime::now_utc();
+    let nonce = now.unix_timestamp_nanos();
+    let message = format!("msg:client-{nonce}");
+    let correlation = format!("corr:client-{nonce}");
+    let request = json!({
+        "kind":"envelope", "schema_version":"0.1", "protocol_version":"0.1",
+        "message_type":"request", "id":message, "correlation_id":correlation,
+        "domain_id":DOMAIN, "sender_id":ACTOR, "recipient_id":PROVIDER,
+        "sent_at":now.format(&Rfc3339)?, "method":"capability.invoke",
+        "body":{
+            "invocation_id":invocation, "idempotency_key":key, "run_id":run,
+            "capability_id":CAPABILITY, "instance_id":DEMO_INSTANCE, "capability_version":VERSION,
+            "grant_id":grant, "arguments":{"unit":"celsius"}
+        }
+    });
+    let request_bytes = serde_json::to_vec(&request)?;
+    let request = protocol::parse_request(&request_bytes)?;
+    write_frame(&stream, &request_bytes, expires)?;
+    let response = read_established_frame(&stream, expires)?;
+
+    match protocol::parse_response(&response, &request)? {
+        protocol::Reply::Success(receipt) => {
+            let mut out = io::stdout().lock();
+            writeln!(out, "{}", serde_json::to_string_pretty(&receipt)?)?;
+            out.flush()?;
+            Ok(ExitCode::SUCCESS)
+        }
+        protocol::Reply::Failure(error) => {
+            writeln!(io::stderr().lock(), "{}", serde_json::to_string(&error)?)?;
+            Ok(ExitCode::FAILURE)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kernel_peer_credentials_must_match_the_configured_uid() {
+        let (_other, peer) = UnixStream::pair().unwrap();
+        let uid = geteuid().as_raw();
+        assert!(verify_peer(&peer, uid).is_ok());
+        assert!(verify_peer(&peer, uid ^ 1).is_err());
+    }
+}

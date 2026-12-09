@@ -1,0 +1,36 @@
+# Linux local daemon demo | Linux 本地后台演示
+
+The first WP-011 daemon slice runs the built-in temperature simulation on a Unix socket. The OS supplies the connecting account's identity. Core still checks the request's active grant and preprovisioned run before dispatch. Grant changes use the separate local operator CLI. [Decision record](../spec/adr/ADR-023-first-local-daemon.md) · [WP-002 profile](WP-002-LOCAL-TRANSPORT-PROPOSAL.md)
+
+In a Linux checkout, run the following from the repo root as one unprivileged account. Keep the first terminal open. The command prints the actual socket pathname for the second terminal.
+
+在 Linux 上用同一个普通用户，在仓库根目录运行下面的命令。保留第一个终端。命令会打印第二个终端需要的实际套接字路径。
+
+```sh
+cargo build --workspace --locked
+umask 077
+demo=$(mktemp -d /tmp/paos.XXXXXX)
+db="$demo/pilot.db"
+sock="$demo/paos.sock"
+./target/debug/paos "$db" init
+./target/debug/paos-locald prepare "$db" run:demo
+./target/debug/paos "$db" grant grant:demo 300 1
+printf 'Socket %s\nDatabase %s\n' "$sock" "$db"
+./target/debug/paos-locald serve "$db" "$sock"
+```
+
+In the second terminal, set `sock` and `db` to the printed absolute paths. The first call returns a simulated 25.3 °C result. The duplicate uses the same grant, run, invocation ID and key, returns the same receipt marked `replayed`, and leaves one consumed call. Revocation makes a further call fail with `REVOKED`.
+
+在第二个终端，把 `sock` 和 `db` 设为第一个终端打印的绝对路径。首次调用应返回 25.3 摄氏度的模拟读数。重试使用相同授权、执行 ID、调用 ID 和幂等键，返回标有 `replayed` 的原回执，配额仍只扣一次。撤权后再调用，应收到 `REVOKED`。
+
+```sh
+./target/debug/paos-locald call "$sock" grant:demo run:demo inv:demo key:demo
+./target/debug/paos-locald call "$sock" grant:demo run:demo inv:demo key:demo
+./target/debug/paos "$db" status
+./target/debug/paos "$db" revoke grant:demo
+./target/debug/paos-locald call "$sock" grant:demo run:demo inv:demo key:demo
+```
+
+Stop the foreground server with Ctrl+C. Use a fresh demonstration directory for reruns. Owner-only file permissions protect this proof of concept from other local accounts. Processes sharing the admitted UID can still access that account's files and are in its trust boundary.
+
+用 Ctrl+C 停止前台后台。重新演示时用新的临时目录。目录及文件权限把这一原型限制在指定本机用户范围。同一 UID 下的进程仍能访问该账户的文件，属于同一信任边界。

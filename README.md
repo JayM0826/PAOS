@@ -8,7 +8,7 @@ PAOS is a project to build a personal agent operating system around a simple con
 
 That vision starts with a single, testable promise. A local agent gets permission to read a simulated sensor once. It can retry the same request without spending another call. Revoke the grant, and even replay is denied. Help us make each step observable, repeatable, and worthy of the next one.
 
-PAOS v0.3 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. Real authentication, device integration, model connectors, and bootable images are roadmap work.
+PAOS v0.3 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. A separate Linux daemon verifies the connecting OS account for this mock. Independent service identities, device integration, model connectors, and bootable images are roadmap work.
 
 ## Build PAOS with us
 
@@ -103,6 +103,10 @@ Read the committed local audit trail after the demo:
 ```
 
 To read the next page, pass the last returned `seq` as the cursor. Each page accepts a limit of 1–100 and returns events in ascending sequence order.
+
+### Linux local daemon
+
+The WP-011 experiment runs the simulated temperature capability in a separate Linux process. Use the local operator CLI to manage grants and the daemon client to invoke the capability over its private socket. [Linux demo](docs/WP-011-LINUX-MOCK.md)
 
 ## Start developing with an AI agent
 

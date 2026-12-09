@@ -12,14 +12,25 @@ use rusqlite::{
     params, Connection, ErrorCode, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
 };
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const SCHEMA: &str = include_str!("../../../pilot/schema.sql");
 const SEED: &str = include_str!("../../../pilot/seed.sql");
 const DB_VERSION: &str = "pilot-1";
 const DB_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Identifier of the only capability instance implemented by the local mock.
+pub const DEMO_INSTANCE: &str = "instance:mock-temperature";
+
+#[derive(Clone, Copy)]
+struct LocalInvocation<'a> {
+    run_id: &'a str,
+    instance_id: &'a str,
+    idempotency_key: &'a str,
+}
 
 pub struct Core {
     conn: Connection,
@@ -183,17 +194,115 @@ impl Core {
         db(tx.commit())
     }
 
+    /// Provision one queued mock run through the trusted operator path.
+    pub fn prepare_local_run(&mut self, run_id: &str) -> Result<()> {
+        if !valid_id(run_id) {
+            return Err(Code::InvalidArgument);
+        }
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let context = load_context(&tx, 0)?;
+        if !context.all_active
+            || context.issuer_id != ISSUER
+            || context.provider_id != PROVIDER
+            || context.capability_version != VERSION
+        {
+            return Err(Code::PermissionDenied);
+        }
+        let changed = db(tx.execute(
+            "INSERT OR IGNORE INTO runs (id,task_id,domain_id,status) VALUES (?1,?2,?3,'queued')",
+            params![run_id, TASK, DOMAIN],
+        ))?;
+        if changed != 1 {
+            return Err(Code::Conflict);
+        }
+        db(tx.commit())
+    }
+
     /// Only the fixed local simulated actor can execute. Never expose this method
     /// over IPC/RPC until actual authentication and trust boundaries are implemented.
     pub fn invoke_demo(&mut self, req: &Request, now: i64) -> Result<Receipt> {
         if now < 0 {
             return Err(Code::InvalidArgument);
         }
+        self.invoke(req, None, || Ok(now))
+    }
+
+    /// Invoke the fixed mock from an authenticated local transport adapter.
+    ///
+    /// The adapter supplies the verified domain and actor in the request.
+    /// Core independently checks current grant scope and persisted run state.
+    pub fn invoke_local(
+        &mut self,
+        req: &Request,
+        run_id: &str,
+        instance_id: &str,
+        idempotency_key: &str,
+        now: i64,
+    ) -> Result<Receipt> {
+        if now < 0 {
+            return Err(Code::InvalidArgument);
+        }
+        self.invoke_local_with_clock(req, run_id, instance_id, idempotency_key, || Ok(now))
+    }
+
+    /// Use the daemon's wall clock after acquiring the SQLite writer.
+    ///
+    /// An invocation waiting for another writer must not use a time sampled
+    /// before the wait to accept a grant that has since expired.
+    pub fn invoke_local_now(
+        &mut self,
+        req: &Request,
+        run_id: &str,
+        instance_id: &str,
+        idempotency_key: &str,
+    ) -> Result<Receipt> {
+        self.invoke_local_with_clock(req, run_id, instance_id, idempotency_key, || {
+            let elapsed = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(|_| Code::Internal)?;
+            i64::try_from(elapsed.as_secs()).map_err(|_| Code::Internal)
+        })
+    }
+
+    fn invoke_local_with_clock(
+        &mut self,
+        req: &Request,
+        run_id: &str,
+        instance_id: &str,
+        idempotency_key: &str,
+        clock: impl FnOnce() -> Result<i64>,
+    ) -> Result<Receipt> {
+        if ![run_id, instance_id, idempotency_key]
+            .into_iter()
+            .all(valid_id)
+        {
+            return Err(Code::InvalidArgument);
+        }
+        self.invoke(
+            req,
+            Some(LocalInvocation {
+                run_id,
+                instance_id,
+                idempotency_key,
+            }),
+            clock,
+        )
+    }
+
+    fn invoke(
+        &mut self,
+        req: &Request,
+        local: Option<LocalInvocation<'_>>,
+        clock: impl FnOnce() -> Result<i64>,
+    ) -> Result<Receipt> {
         // Validate first: arbitrary request strings never become stored audit IDs.
         req.validate()?;
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let now = clock()?;
         let ctx = load_context(&tx, now)?;
         let grant = load_grant(&tx, &req.grant_id)?;
         let outcome = grant
@@ -204,6 +313,50 @@ impl Core {
             return deny(tx, now, req, code);
         }
         let grant = grant.ok_or(Code::Internal)?;
+
+        // The mock supports one validated argument object. Its canonical UTF-8
+        // encoding is fixed, so equivalent request JSON maps to the same digest.
+        let arguments_digest =
+            local.map(|_| format!("sha256:{:x}", Sha256::digest(br#"{"unit":"celsius"}"#)));
+
+        let mut local_run_status = None;
+        let mut local_replay = false;
+        if let Some((local, arguments_digest)) = local.zip(arguments_digest.as_deref()) {
+            if ctx.provider_id != PROVIDER {
+                return deny(tx, now, req, Code::PermissionDenied);
+            }
+            let Some(status) = db(tx
+                .query_row(
+                    "SELECT status FROM runs WHERE id=?1 AND domain_id=?2 AND task_id=?3",
+                    params![local.run_id, ctx.domain_id, ctx.task_id],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional())?
+            else {
+                return deny(tx, now, req, Code::PermissionDenied);
+            };
+            local_run_status = Some(status);
+            let binding = db(tx
+                .query_row(
+                    "SELECT invocation_id,instance_id,arguments_digest FROM local_invocation_bindings
+                     WHERE domain_id=?1 AND actor_id=?2 AND idempotency_key=?3",
+                    params![ctx.domain_id, ctx.authenticated_actor, local.idempotency_key],
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?)),
+                )
+                .optional())?;
+            if let Some((invocation_id, instance_id, digest)) = binding {
+                if invocation_id != req.id
+                    || instance_id != local.instance_id
+                    || digest != arguments_digest
+                {
+                    return deny(tx, now, req, Code::Conflict);
+                }
+                local_replay = true;
+            }
+            if local.instance_id != DEMO_INSTANCE {
+                return deny(tx, now, req, Code::PermissionDenied);
+            }
+        }
 
         // Authenticate + recheck current grant before reading the previous receipt.
         let existing = db(tx.query_row(
@@ -217,7 +370,19 @@ impl Core {
         if let Some((domain, actor, grant_id, cap, version, task, unit, run_id, status, value)) =
             existing
         {
-            if domain != req.domain_id
+            let route_matches = if let Some(local) = local {
+                local_replay
+                    && run_id == local.run_id
+                    && local_run_status.as_deref() == Some("succeeded")
+            } else {
+                !db(tx.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM local_invocation_bindings WHERE invocation_id=?1)",
+                    [&req.id],
+                    |row| row.get::<_, bool>(0),
+                ))?
+            };
+            if !route_matches
+                || domain != req.domain_id
                 || actor != req.actor_id
                 || grant_id != req.grant_id
                 || cap != req.capability_id
@@ -247,6 +412,9 @@ impl Core {
                 replayed: true,
             });
         }
+        if local.is_some() && (local_replay || local_run_status.as_deref() != Some("queued")) {
+            return deny(tx, now, req, Code::Conflict);
+        }
         if let Err(code) = require_new_call(&grant) {
             return deny(tx, now, req, code);
         }
@@ -261,11 +429,16 @@ impl Core {
         if changed != 1 {
             return Err(Code::Internal);
         }
-        let run_id = format!("run:{}", req.id);
-        db(tx.execute(
-            "INSERT INTO runs VALUES (?1,?2,?3,'queued')",
-            params![run_id, req.task_id, req.domain_id],
-        ))?;
+        let run_id = if let Some(local) = local {
+            local.run_id.to_owned()
+        } else {
+            let run_id = format!("run:{}", req.id);
+            db(tx.execute(
+                "INSERT INTO runs VALUES (?1,?2,?3,'queued')",
+                params![run_id, req.task_id, req.domain_id],
+            ))?;
+            run_id
+        };
         advance_run(&tx, &run_id, "queued", "running")?;
         db(tx.execute(
             "INSERT INTO invocations VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'pending',NULL)",
@@ -281,6 +454,21 @@ impl Core {
                 req.unit
             ],
         ))?;
+        if let Some((local, arguments_digest)) = local.zip(arguments_digest.as_deref()) {
+            db(tx.execute(
+                "INSERT INTO local_invocation_bindings
+                 (domain_id,actor_id,idempotency_key,invocation_id,instance_id,arguments_digest)
+                 VALUES (?1,?2,?3,?4,?5,?6)",
+                params![
+                    ctx.domain_id,
+                    ctx.authenticated_actor,
+                    local.idempotency_key,
+                    req.id,
+                    local.instance_id,
+                    arguments_digest
+                ],
+            ))?;
+        }
         advance_invocation(&tx, &req.id, "pending", "authorized", None)?;
         audit(
             &tx,
@@ -505,5 +693,34 @@ fn advance_invocation(
         Ok(())
     } else {
         Err(Code::Conflict)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_clock_samples_only_after_writer_is_acquired() {
+        let uri = "file:paos-clock-order?mode=memory&cache=shared";
+        let mut core = Core::open(uri).unwrap();
+        core.bootstrap_demo().unwrap();
+        core.issue_demo_grant("grant:clock", 100, 30, 1).unwrap();
+        core.prepare_local_run("run:clock").unwrap();
+
+        let probe = Connection::open(uri).unwrap();
+        probe.busy_timeout(Duration::ZERO).unwrap();
+        let request = Request::demo("req:clock", "grant:clock");
+        let outcome =
+            core.invoke_local_with_clock(&request, "run:clock", DEMO_INSTANCE, "key:clock", || {
+                assert!(matches!(
+                    probe.execute_batch("BEGIN IMMEDIATE"),
+                    Err(rusqlite::Error::SqliteFailure(err, _))
+                        if matches!(err.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+                ));
+                Ok(130)
+            });
+        assert_eq!(outcome, Err(Code::Expired));
+        assert_eq!(core.status().unwrap()["consumed_calls"], 0);
     }
 }
