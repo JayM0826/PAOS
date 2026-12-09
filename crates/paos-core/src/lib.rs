@@ -105,15 +105,24 @@ fn enable_wal(conn: &Connection) -> Result<()> {
 impl Core {
     /// Open only a user-owned, trusted development database. No secret material.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        Self::open_with_flags(path, OpenFlags::default())
+        Self::open_with_flags(path, OpenFlags::default(), false)
+    }
+
+    /// Commit the schema and the local demo fixtures in one transaction.
+    pub fn initialize_demo(path: impl AsRef<Path>) -> Result<Self> {
+        Self::open_with_flags(path, OpenFlags::default(), true)
     }
 
     /// Open an existing pilot database without adopting an empty file.
     pub fn open_existing(path: impl AsRef<Path>) -> Result<Self> {
-        Self::open_with_flags(path, OpenFlags::default() - OpenFlags::SQLITE_OPEN_CREATE)
+        Self::open_with_flags(
+            path,
+            OpenFlags::default() - OpenFlags::SQLITE_OPEN_CREATE,
+            false,
+        )
     }
 
-    fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags) -> Result<Self> {
+    fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags, seed_demo: bool) -> Result<Self> {
         let allow_empty = flags.contains(OpenFlags::SQLITE_OPEN_CREATE);
         let mut conn = db(Connection::open_with_flags(path, flags))?;
         db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
@@ -128,6 +137,9 @@ impl Core {
         db(tx.execute_batch(SCHEMA))?;
         if !initialized {
             db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
+        }
+        if seed_demo {
+            db(tx.execute_batch(SEED))?;
         }
         db(tx.commit())?;
         Ok(Self { conn })

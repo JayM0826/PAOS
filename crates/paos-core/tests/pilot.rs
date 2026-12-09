@@ -183,7 +183,7 @@ fn concurrent_first_open_yields_a_usable_database() {
                 .map(|_| {
                     scope.spawn(|| {
                         start.wait();
-                        Core::open(&path)
+                        Core::initialize_demo(&path)
                     })
                 })
                 .map(|handle| handle.join().unwrap())
@@ -195,7 +195,6 @@ fn concurrent_first_open_yields_a_usable_database() {
         let mut second = second.unwrap_or_else(|code| {
             panic!("second connection failed on attempt {attempt}: {code:?}")
         });
-        first.bootstrap_demo().unwrap();
         second
             .issue_demo_grant("grant:startup", 100, 60, 1)
             .unwrap();
@@ -713,6 +712,50 @@ fn existing_pilot_database_keeps_its_receipts_when_local_schema_is_added() {
     core.invoke_local(&request, "run:local", DEMO_INSTANCE, "key:local", 102)
         .unwrap();
     assert_eq!(core.status().unwrap()["completed_invocations"], 2);
+}
+
+#[test]
+fn failed_demo_initialization_rolls_back_schema_and_fixtures() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    drop(Core::open(&path).unwrap());
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    sql.execute_batch(
+        "DROP TABLE local_invocation_bindings;
+         CREATE TRIGGER test_reject_demo_task BEFORE INSERT ON tasks
+         BEGIN SELECT RAISE(ABORT, 'task write failed'); END;",
+    )
+    .unwrap();
+
+    assert!(matches!(Core::initialize_demo(&path), Err(Code::Internal)));
+    let (binding_table, principals): (bool, i64) = sql
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='local_invocation_bindings'),
+                    (SELECT count(*) FROM principals)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((binding_table, principals), (false, 0));
+
+    sql.execute_batch("DROP TRIGGER test_reject_demo_task;")
+        .unwrap();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    core.issue_demo_grant("grant:init", 100, 30, 1).unwrap();
+    core.prepare_local_run("run:init").unwrap();
+    let request = Request::demo("req:init", "grant:init");
+    let receipt = core
+        .invoke_local(&request, "run:init", DEMO_INSTANCE, "key:init", 101)
+        .unwrap();
+    assert!(receipt.result.simulated);
+    core.revoke_demo_grant("grant:init", 102).unwrap();
+    drop(core);
+    let mut core = Core::initialize_demo(&path).unwrap();
+    assert_eq!(core.status().unwrap()["completed_invocations"], 1);
+    assert_eq!(
+        core.invoke_local(&request, "run:init", DEMO_INSTANCE, "key:init", 103),
+        Err(Code::Revoked)
+    );
 }
 
 #[test]

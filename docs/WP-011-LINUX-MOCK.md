@@ -28,9 +28,9 @@ In a Linux checkout, run the following from the repo root as one unprivileged ac
 
 在 Linux 上用同一个普通用户，在仓库根目录运行下面的命令。保留第一个终端。命令会打印第二个终端需要的实际套接字路径。
 
-Use `paos ... init` to initialize the database explicitly. Other commands that use the database require an existing PAOS pilot database. If the path points to an empty file, they return `VERSION_MISMATCH` before creating any PAOS tables.
+Use `paos ... init` to initialize the database explicitly. Schema changes and demo records commit together. Repeat the command after an interrupted initialization to retry it while preserving committed records. Other commands that use the database require an existing PAOS pilot database. If the path points to an empty file, they return `VERSION_MISMATCH` before creating any PAOS tables.
 
-使用 `paos ... init` 显式初始化数据库。其他使用数据库的命令要求已有的 PAOS 原型数据库。若路径指向空文件，命令会在创建任何 PAOS 表之前返回 `VERSION_MISMATCH`。
+使用 `paos ... init` 显式初始化数据库。数据库结构变更和演示记录会一起提交。初始化中断后可重试，已提交的记录会保留。其他使用数据库的命令要求已有的 PAOS 原型数据库。若路径指向空文件，命令会在创建任何 PAOS 表之前返回 `VERSION_MISMATCH`。
 
 ```sh
 cargo build --workspace --locked
