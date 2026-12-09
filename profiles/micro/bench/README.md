@@ -26,13 +26,14 @@ With the matching [Zephyr workspace](https://docs.zephyrproject.org/latest/devel
 准备好对应版本的 [Zephyr 工作环境](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)后，在其工作区根目录执行构建。将 `PAOS_ROOT` 设为 PAOS 仓库的绝对路径。
 
 ```sh
+git -C zephyr apply "$PAOS_ROOT/profiles/micro/bench/zephyr-bme280-fixed-decimals.patch"
 west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
   -DDTC_OVERLAY_FILE="$PAOS_ROOT/profiles/micro/bench/esp32s3-bme280.overlay"
 ```
 
-The separate workflow checks that the target firmware builds. Hardware runs use an authorized development board and the [board flashing instructions](https://docs.zephyrproject.org/latest/boards/espressif/esp32s3_devkitc/doc/index.html). Report serial observations in [PAOS issue #26](https://github.com/JayM0826/PAOS/issues/26). PAOS pairing and authorization are tracked in [the first-device review](https://github.com/JayM0826/PAOS/pull/25).
+The patch uses Zephyr's six-place fixed-point format so the serial log preserves leading zeros in the fraction. The separate workflow builds and boots the image in emulation. Hardware runs use an authorized development board and the [board flashing instructions](https://docs.zephyrproject.org/latest/boards/espressif/esp32s3_devkitc/doc/index.html). Report serial observations in [PAOS issue #26](https://github.com/JayM0826/PAOS/issues/26). PAOS pairing and authorization are tracked in [the first-device review](https://github.com/JayM0826/PAOS/pull/25).
 
-独立的自动检查负责核验目标固件构建。实物测试请使用有权刷写的开发板，参考[官方刷写说明](https://docs.zephyrproject.org/latest/boards/espressif/esp32s3_devkitc/doc/index.html)，并将串口记录发到 [PAOS 任务 #26](https://github.com/JayM0826/PAOS/issues/26)。PAOS 配对与授权见[首台设备评审](https://github.com/JayM0826/PAOS/pull/25)。
+补丁使用 Zephyr 的六位定点数格式，保留串口输出中小数部分的前导零。独立的自动检查会构建目标固件并在仿真中启动。实物测试请使用有权刷写的开发板，参考[官方刷写说明](https://docs.zephyrproject.org/latest/boards/espressif/esp32s3_devkitc/doc/index.html)，并将串口记录发到 [PAOS 任务 #26](https://github.com/JayM0826/PAOS/issues/26)。PAOS 配对与授权见[首台设备评审](https://github.com/JayM0826/PAOS/pull/25)。
 
 ## ESP-IDF bench | ESP-IDF 台架
 
@@ -54,10 +55,10 @@ idf.py -C profiles/micro/bench/esp-idf set-target esp32s3
 idf.py -C profiles/micro/bench/esp-idf build
 ```
 
-CI also boots the ESP-IDF firmware with [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases/tag/v1.5.0). It checks two I²C failure cases: an empty address and a device reporting the wrong chip ID. Each run must log an initialization failure and return from the application without reporting a sample. Physical measurements still use the bench in issue #26.
+CI boots both images with the same I²C fixtures in [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases/tag/v1.5.0). Each firmware reports initialization failure without a sample for an empty address or an unsupported chip ID. Physical measurements still use the bench in issue #26.
 
-CI 还使用 [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases/tag/v1.5.0) 启动 ESP-IDF 固件，覆盖 I²C 地址无设备和设备芯片 ID 不匹配两种故障。两次都应记录初始化失败并退出应用，不能输出温度样本。实物测量仍通过任务 #26 采集。
+CI 使用 [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases/tag/v1.5.0) 和同一套 I²C 测试数据启动两种固件。地址无设备或芯片 ID 不受支持时，两种固件都应记录初始化失败，且不输出样本。实物测量仍通过任务 #26 采集。
 
-For the successful read, the emulator exposes a BME280 chip ID, fixed calibration words and a fixed raw temperature over I²C. The unchanged firmware must log `temperature_c=25.08` as its first sample. This checks the driver's temperature compensation and the bench's serial output against a known input. [Bosch BME280 datasheet, Appendix A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
+For the successful read, the emulator exposes a BME280 chip ID, fixed calibration words, and raw temperature and pressure registers over I²C. The first ESP-IDF sample must read `temperature_c=25.08`, and the first Zephyr sample must round to 25.08 °C. This checks temperature compensation and the serial output against a known input. [Bosch BME280 datasheet, Appendix A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
 
-在成功读取场景中，仿真器通过 I²C 提供 BME280 芯片 ID、固定校准参数和原始温度值。原固件输出的首个样本应为 `temperature_c=25.08`。这用已知输入验证驱动的温度补偿和台架的串口输出。[Bosch BME280 数据手册附录 A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
+在成功读取场景中，仿真器通过 I²C 提供 BME280 芯片 ID、固定校准参数和原始温度及压力值。ESP-IDF 的首个样本应为 `temperature_c=25.08`，Zephyr 的首个样本按两位小数四舍五入也应为 25.08 °C。这用已知输入验证温度补偿和串口输出。[Bosch BME280 数据手册附录 A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)

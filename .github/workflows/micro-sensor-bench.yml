@@ -43,6 +43,7 @@ jobs:
         run: |
           source "$RUNNER_TEMP/zephyr-venv/bin/activate"
           cd "$RUNNER_TEMP/zephyr-workspace"
+          git -C zephyr apply "$GITHUB_WORKSPACE/profiles/micro/bench/zephyr-bme280-fixed-decimals.patch"
           west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
             -DDTC_OVERLAY_FILE="$GITHUB_WORKSPACE/profiles/micro/bench/esp32s3-bme280.overlay"
           test -s build/zephyr/zephyr.elf
@@ -50,7 +51,7 @@ jobs:
           bundle="$RUNNER_TEMP/paos-sensor-bench"
           mkdir "$bundle"
           cp build/zephyr/zephyr.bin "$bundle/"
-          cp "$GITHUB_WORKSPACE/profiles/micro/bench/esp32s3-bme280.overlay" "$bundle/"
+          cp "$GITHUB_WORKSPACE/profiles/micro/bench/"{esp32s3-bme280.overlay,zephyr-bme280-fixed-decimals.patch} "$bundle/"
           cp zephyr/LICENSE "$bundle/LICENSE.zephyr"
           cp modules/hal/espressif/LICENSE "$bundle/LICENSE.hal_espressif"
           cp -r modules/hal/espressif/LICENSES "$bundle/LICENSES.hal_espressif"
@@ -65,7 +66,7 @@ jobs:
             esptool version
           } > "$bundle/BUILD.txt"
           cd "$bundle"
-          sha256sum zephyr.bin flash.args esp32s3-bme280.overlay BUILD.txt > SHA256SUMS
+          sha256sum zephyr.bin flash.args esp32s3-bme280.overlay zephyr-bme280-fixed-decimals.patch BUILD.txt > SHA256SUMS
           sha256sum --check SHA256SUMS
       - name: Verify Zephyr sensor reads and initialization faults in emulation
         run: |
