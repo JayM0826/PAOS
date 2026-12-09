@@ -4,6 +4,15 @@ The first WP-011 daemon slice runs the built-in temperature simulation on a Unix
 
 ## One-terminal verification | 单终端验证
 
+To try the pilot without a Rust toolchain, download `paos-linux-pilot-x86_64` or `paos-linux-pilot-aarch64` from a [successful main-branch run](https://github.com/JayM0826/PAOS/actions/workflows/ci.yml?query=branch%3Amain). Choose the architecture reported by `uname -m`. Unzip the download, extract its `.tar.gz`, then run the following from the extracted directory as a regular user. CI tests the archived binaries on Ubuntu 24.04 for both architectures. A WSL2 check can help confirm compatibility there.
+
+如果未安装 Rust，可在 [main 分支的成功构建](https://github.com/JayM0826/PAOS/actions/workflows/ci.yml?query=branch%3Amain)中，按 `uname -m` 的结果下载 `paos-linux-pilot-x86_64` 或 `paos-linux-pilot-aarch64`。解开下载的 ZIP，再解开里面的 `.tar.gz`，以普通用户在解压目录执行下列命令。自动检查已在两种架构的 Ubuntu 24.04 中验证归档内的程序，欢迎提交 WSL2 兼容性结果。
+
+```sh
+sha256sum -c SHA256SUMS &&
+  python3 verify_linux_quickstart.py ./bin
+```
+
 From the repo root on Linux or WSL2, run the following as an ordinary user. The script creates a private temporary database, runs both built binaries, checks the receipt, replay, quota, revocation, audit and cancellation, then stops its own daemon and removes the temporary directory. The Ubuntu workflow runs the same script on x86_64 and ARM64.
 
 在 Linux 或 WSL2 的仓库根目录，用普通账号运行以下命令。脚本会创建私有临时数据库，运行构建好的两个程序，核对回执、重放、配额、撤权、审计和取消操作，最后停止本次启动的后台并清理临时目录。Ubuntu 自动检查在 x86_64 和 ARM64 上运行同一脚本。
