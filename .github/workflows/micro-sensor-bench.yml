@@ -44,10 +44,12 @@ jobs:
         run: |
           source "$RUNNER_TEMP/zephyr-venv/bin/activate"
           cd "$RUNNER_TEMP/zephyr-workspace"
-          git -C zephyr apply "$GITHUB_WORKSPACE/profiles/micro/bench/zephyr-bme280-fixed-decimals.patch"
+          bench="$GITHUB_WORKSPACE/profiles/micro/bench"
+          git -C zephyr apply "$bench/zephyr-bme280-bench.patch"
           build_log="$RUNNER_TEMP/zephyr-build.log"
           west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
-            -DDTC_OVERLAY_FILE="$GITHUB_WORKSPACE/profiles/micro/bench/esp32s3-bme280.overlay" | tee "$build_log"
+            -DDTC_OVERLAY_FILE="$bench/esp32s3-bme280.overlay" \
+            -DEXTRA_CONF_FILE="$bench/zephyr-runtime.conf" | tee "$build_log"
           test -s build/zephyr/zephyr.elf
           test -s build/zephyr/zephyr.bin
           bundle="$RUNNER_TEMP/paos-sensor-bench"
@@ -58,7 +60,7 @@ jobs:
                table { table = 0 }' "$build_log" > "$bundle/FOOTPRINT.txt"
           grep -Eq '^[[:space:]]*FLASH:' "$bundle/FOOTPRINT.txt"
           grep -Eq '^[[:space:]]*dram0_0_seg:' "$bundle/FOOTPRINT.txt"
-          cp "$GITHUB_WORKSPACE/profiles/micro/bench/"{esp32s3-bme280.overlay,zephyr-bme280-fixed-decimals.patch} "$bundle/"
+          cp "$bench/"{esp32s3-bme280.overlay,zephyr-bme280-bench.patch,zephyr-runtime.conf} "$bundle/"
           cp zephyr/LICENSE "$bundle/LICENSE.zephyr"
           cp modules/hal/espressif/LICENSE "$bundle/LICENSE.hal_espressif"
           cp -r modules/hal/espressif/LICENSES "$bundle/LICENSES.hal_espressif"
@@ -77,14 +79,23 @@ jobs:
             esptool version
           } > "$bundle/BUILD.txt"
           cd "$bundle"
-          sha256sum zephyr.bin flash.args esp32s3-bme280.overlay zephyr-bme280-fixed-decimals.patch \
+          sha256sum zephyr.bin flash.args esp32s3-bme280.overlay zephyr-bme280-bench.patch zephyr-runtime.conf \
             BUILD.txt IMAGE.txt FOOTPRINT.txt > SHA256SUMS
           sha256sum --check SHA256SUMS
       - name: Verify Zephyr sensor reads and initialization faults in emulation
+        shell: bash
         run: |
           scripts="$GITHUB_WORKSPACE/profiles/micro/bench"
           emulator=$(bash "$scripts/install_esp_emu.sh" "$RUNNER_TEMP/esp-emu")
-          "$scripts/verify_emulated_sensor.sh" zephyr "$emulator" "$RUNNER_TEMP/paos-sensor-bench/zephyr.bin"
+          cd "$RUNNER_TEMP/paos-sensor-bench"
+          "$scripts/verify_emulated_sensor.sh" zephyr "$emulator" "$PWD/zephyr.bin" \
+            | tee "$RUNNER_TEMP/zephyr-emulation.log"
+          {
+            printf 'Source=esp-emu v1.5.0, BME280 register fixture, after five samples\n'
+            grep -F 'paos_memory: libc_heap_free_bytes=' "$RUNNER_TEMP/zephyr-emulation.log"
+          } > RUNTIME.txt
+          sha256sum RUNTIME.txt >> SHA256SUMS
+          sha256sum --check --quiet SHA256SUMS
       - name: Upload sensor bench package
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

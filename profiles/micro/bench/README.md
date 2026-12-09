@@ -30,9 +30,10 @@ With the matching [Zephyr workspace](https://docs.zephyrproject.org/latest/devel
 准备好对应版本的 [Zephyr 工作环境](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)后，在其工作区根目录执行构建。将 `PAOS_ROOT` 设为 PAOS 仓库的绝对路径。
 
 ```sh
-git -C zephyr apply "$PAOS_ROOT/profiles/micro/bench/zephyr-bme280-fixed-decimals.patch"
+git -C zephyr apply "$PAOS_ROOT/profiles/micro/bench/zephyr-bme280-bench.patch"
 west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
-  -DDTC_OVERLAY_FILE="$PAOS_ROOT/profiles/micro/bench/esp32s3-bme280.overlay"
+  -DDTC_OVERLAY_FILE="$PAOS_ROOT/profiles/micro/bench/esp32s3-bme280.overlay" \
+  -DEXTRA_CONF_FILE="$PAOS_ROOT/profiles/micro/bench/zephyr-runtime.conf"
 ```
 
 The patch uses Zephyr's six-place fixed-point format so the serial log preserves leading zeros in the fraction. The separate workflow builds and boots the image in emulation. Hardware runs use an authorized development board and the [board flashing instructions](https://docs.zephyrproject.org/latest/boards/espressif/esp32s3_devkitc/doc/index.html). Report serial observations in [PAOS issue #26](https://github.com/JayM0826/PAOS/issues/26). PAOS pairing and authorization are tracked in [the first-device review](https://github.com/JayM0826/PAOS/pull/25).
@@ -76,3 +77,7 @@ Both archives record the flash image size in bytes in `BUILD.txt`. For ESP-IDF, 
 The ESP-IDF bench emits a memory snapshot after every five successful reads. It reports current free internal byte-addressable heap, the SDK's per-region minimum free heap aggregate, the largest available block and the main task's smallest unused stack space since launch, all in bytes. CI saves the first snapshot from emulation in `RUNTIME.txt`. Include one such serial line in an ESP-IDF hardware report along with the firmware revision. [Heap measurement](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/system/mem_alloc.html) · [Task stack measurement](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/system/freertos_idf.html)
 
 ESP-IDF 台架每成功读取五次就输出一条内存记录，单位均为字节。记录含当前可按字节访问的内部空闲堆、SDK 汇总各内存区域所得的最小空闲堆、最大可分配连续块，以及主任务启动以来的最小剩余栈空间。CI 把仿真的首条记录保存到 `RUNTIME.txt`。提交 ESP-IDF 真机报告时，请附上一条这样的串口记录及固件版本。[堆测量](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/system/mem_alloc.html) · [任务栈测量](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/system/freertos_idf.html)
+
+The Zephyr bench uses the same five-read cadence. Its `RUNTIME.txt` captures the first emulated report of free, allocated and peak allocated bytes in the common C library's `malloc` arena, plus the main thread's unused stack watermark. This heap is distinct from the kernel's `k_malloc` heap. The report is suitable for tracking Zephyr builds with this configuration. Include one `paos_memory` serial line in a Zephyr hardware report. [Zephyr common C library](https://docs.zephyrproject.org/latest/develop/languages/c/common_libc.html)
+
+Zephyr 台架也每成功读取五次输出一条记录。`RUNTIME.txt` 保存首条仿真报告，包含通用 C 库 `malloc` 内存池的空闲、已分配和峰值分配字节数，以及主线程的剩余栈水位。该内存池和内核的 `k_malloc` 池各自独立。可用此报告跟踪相同配置下的 Zephyr 构建。提交 Zephyr 真机报告时，请附上一条 `paos_memory` 串口记录。[Zephyr 通用 C 库](https://docs.zephyrproject.org/latest/develop/languages/c/common_libc.html)
