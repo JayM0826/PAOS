@@ -2,6 +2,19 @@
 
 The first WP-011 daemon slice runs the built-in temperature simulation on a Unix socket. The OS supplies the connecting account's identity. Core still checks the request's active grant and preprovisioned run before dispatch. Grant changes use the separate local operator CLI. [Decision record](../spec/adr/ADR-023-first-local-daemon.md) · [WP-002 profile](WP-002-LOCAL-TRANSPORT-PROPOSAL.md)
 
+## One-terminal verification | 单终端验证
+
+From the repo root on Linux or WSL2, run the following as an ordinary user. The script creates a private temporary database, runs both built binaries, checks the receipt, replay, quota, revocation and two audit pages, then stops its own daemon and removes the temporary directory. The Ubuntu workflow runs the same script.
+
+在 Linux 或 WSL2 的仓库根目录，用普通账号运行以下命令。脚本会创建私有临时数据库，运行构建好的两个程序，核对回执、重放、配额、撤权与两页审计记录，最后停止本次启动的后台并清理临时目录。Ubuntu 自动检查也运行同一脚本。
+
+```sh
+cargo build --workspace --locked
+python3 tools/verify_linux_quickstart.py
+```
+
+## Interactive demo | 交互演示
+
 In a Linux checkout, run the following from the repo root as one unprivileged account. Keep the first terminal open. The command prints the actual socket pathname for the second terminal.
 
 在 Linux 上用同一个普通用户，在仓库根目录运行下面的命令。保留第一个终端。命令会打印第二个终端需要的实际套接字路径。
