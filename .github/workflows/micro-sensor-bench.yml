@@ -40,17 +40,24 @@ jobs:
           west sdk install --version 1.0.1 --gnu-toolchains xtensa-espressif_esp32s3_zephyr-elf \
             --personal-access-token "$GITHUB_TOKEN"
       - name: Build and package the upstream Zephyr sensor sample
+        shell: bash
         run: |
           source "$RUNNER_TEMP/zephyr-venv/bin/activate"
           cd "$RUNNER_TEMP/zephyr-workspace"
           git -C zephyr apply "$GITHUB_WORKSPACE/profiles/micro/bench/zephyr-bme280-fixed-decimals.patch"
+          build_log="$RUNNER_TEMP/zephyr-build.log"
           west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
-            -DDTC_OVERLAY_FILE="$GITHUB_WORKSPACE/profiles/micro/bench/esp32s3-bme280.overlay"
+            -DDTC_OVERLAY_FILE="$GITHUB_WORKSPACE/profiles/micro/bench/esp32s3-bme280.overlay" | tee "$build_log"
           test -s build/zephyr/zephyr.elf
           test -s build/zephyr/zephyr.bin
           bundle="$RUNNER_TEMP/paos-sensor-bench"
           mkdir "$bundle"
           cp build/zephyr/zephyr.bin "$bundle/"
+          awk '/^Memory region[[:space:]]+Used Size/ { table = 1; print; next }
+               table && /%[[:space:]]*$/ { print; next }
+               table { table = 0 }' "$build_log" > "$bundle/FOOTPRINT.txt"
+          grep -Eq '^[[:space:]]*FLASH:' "$bundle/FOOTPRINT.txt"
+          grep -Eq '^[[:space:]]*dram0_0_seg:' "$bundle/FOOTPRINT.txt"
           cp "$GITHUB_WORKSPACE/profiles/micro/bench/"{esp32s3-bme280.overlay,zephyr-bme280-fixed-decimals.patch} "$bundle/"
           cp zephyr/LICENSE "$bundle/LICENSE.zephyr"
           cp modules/hal/espressif/LICENSE "$bundle/LICENSE.hal_espressif"
@@ -71,7 +78,7 @@ jobs:
           } > "$bundle/BUILD.txt"
           cd "$bundle"
           sha256sum zephyr.bin flash.args esp32s3-bme280.overlay zephyr-bme280-fixed-decimals.patch \
-            BUILD.txt IMAGE.txt > SHA256SUMS
+            BUILD.txt IMAGE.txt FOOTPRINT.txt > SHA256SUMS
           sha256sum --check SHA256SUMS
       - name: Verify Zephyr sensor reads and initialization faults in emulation
         run: |
@@ -106,6 +113,8 @@ jobs:
             --mount "type=bind,source=$component_cache,target=/opt/esp/root_managed_components" \
             "$ESP_IDF_IMAGE" bash -euc '
               idf.py merge-bin -f raw --flash-offset 0x0 -o /work/build/bench-flash.bin
+              idf.py size > /work/build/FOOTPRINT.txt
+              cat /work/build/FOOTPRINT.txt
               mkdir -p /work/build/licenses/esp-idf
               cd "$IDF_PATH"
               cp LICENSE /work/build/licenses/esp-idf/
@@ -115,6 +124,7 @@ jobs:
           test -s "$bench/build/paos_bme280_bench.bin"
           test -s "$bench/build/flash_args"
           test -s "$bench/build/bench-flash.bin"
+          test -s "$bench/build/FOOTPRINT.txt"
       - name: Verify ESP-IDF sensor reads and initialization faults in emulation
         run: |
           scripts="$GITHUB_WORKSPACE/profiles/micro/bench"
@@ -126,6 +136,7 @@ jobs:
           bundle="$RUNNER_TEMP/paos-esp-idf-sensor-bench"
           mkdir -p "$bundle/licenses"
           cp "$bench/build/bench-flash.bin" "$bench/dependencies.lock" "$bench/sdkconfig" "$bundle/"
+          cp "$bench/build/FOOTPRINT.txt" "$bundle/"
           cp -r "$bench/build/licenses/esp-idf" "$bundle/licenses/"
           cp LICENSE "$bundle/licenses/PAOS"
           (
@@ -140,6 +151,8 @@ jobs:
             printf 'BME280=https://components.espressif.com/components/espressif/bme280/versions/0.1.1\n'
             printf 'I2C bus=https://components.espressif.com/components/espressif/i2c_bus/versions/1.5.2\n'
             printf 'Target=esp32s3\nFlash offset=0x0\nSerial baud=115200\n'
+            printf 'Flash image bytes=%s\n' "$(stat -c %s "$bench/build/bench-flash.bin")"
+            printf 'Application image bytes=%s\n' "$(stat -c %s "$bench/build/paos_bme280_bench.bin")"
           } > "$bundle/BUILD.txt"
           cd "$bundle"
           find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS

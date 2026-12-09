@@ -66,3 +66,9 @@ CI 使用 [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases
 For the successful read, the emulator exposes a BME280 chip ID, fixed calibration words, and raw temperature and pressure registers over I²C. The first ESP-IDF sample must read `temperature_c=25.08`, and the first Zephyr sample must round to 25.08 °C. This checks temperature compensation and the serial output against a known input. [Bosch BME280 datasheet, Appendix A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
 
 在成功读取场景中，仿真器通过 I²C 提供 BME280 芯片 ID、固定校准参数和原始温度及压力值。ESP-IDF 的首个样本应为 `temperature_c=25.08`，Zephyr 的首个样本按两位小数四舍五入也应为 25.08 °C。这用已知输入验证温度补偿和串口输出。[Bosch BME280 数据手册附录 A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
+
+## Firmware footprint | 固件资源占用
+
+Both archives record the flash image size in bytes in `BUILD.txt`. For ESP-IDF, the merged flash image includes the bootloader, partition table and address gaps, and the file also records the smaller application image size. `FOOTPRINT.txt` contains the Zephyr linker memory regions or the ESP-IDF application size report. These are build-time measurements for the bench configuration. Use the reports to track changes within each firmware. Runtime heap, task stack peaks and Micro protocol overhead require separate measurements. [ESP-IDF size reporting](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-guides/tools/idf-size.html)
+
+两个固件包的 `BUILD.txt` 都记录刷写镜像的字节数。ESP-IDF 的合并镜像包含引导程序、分区表和地址间的填充，该文件还记录体积较小的应用镜像。`FOOTPRINT.txt` 分别提供 Zephyr 链接器的内存区域表和 ESP-IDF 的应用大小报告。数据来自当前台架配置的构建，可用来跟踪每套固件自身的体积变化。运行时堆、任务栈峰值和 Micro 协议开销需要另行实测。[ESP-IDF 大小报告说明](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-guides/tools/idf-size.html)
