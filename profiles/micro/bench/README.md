@@ -36,6 +36,15 @@ The separate workflow checks that the target firmware builds. Hardware runs use 
 
 ## ESP-IDF bench | ESP-IDF 台架
 
+Download `paos-esp32s3-bme280-esp-idf-bench` from a [successful build on main](https://github.com/JayM0826/PAOS/actions/workflows/micro-sensor-bench.yml?query=branch%3Amain). The archive contains the same complete flash image that passed the emulator checks, together with checksums, build configuration, and source references. To run it on a dedicated bench board, verify the package and flash the image from the extracted directory using esptool 5. Replace `/dev/ttyUSB0` with the actual board port, such as `COM3` on Windows. The image includes the bootloader and partition table and replaces the existing application.
+
+从 [main 分支的成功构建](https://github.com/JayM0826/PAOS/actions/workflows/micro-sensor-bench.yml?query=branch%3Amain)下载 `paos-esp32s3-bme280-esp-idf-bench`。压缩包内含通过仿真验证的完整刷写镜像、校验文件、构建配置和源码链接。请在解压后的目录校验文件，然后用 esptool 5 刷写专用台架板，把 `/dev/ttyUSB0` 换成实际串口，例如 Windows 下的 `COM3`。镜像包含引导程序和分区表，刷写会替换板上的应用。
+
+```sh
+sha256sum -c SHA256SUMS &&
+  esptool --chip esp32s3 --port /dev/ttyUSB0 write-flash 0x0 bench-flash.bin
+```
+
 The ESP-IDF application uses the same physical wiring and address as the Zephyr bench above, with Espressif's BME280 and I²C components. It logs Celsius samples at one-second intervals and reports sensor initialization or read errors. With ESP-IDF 5.5.6 active, run the following from the PAOS checkout. For a bench report, record which firmware you ran and capture a connected log and a second log after powering off, removing the sensor and restarting. [Espressif BME280 driver](https://components.espressif.com/components/espressif/bme280/versions/0.1.1/readme)
 
 ESP-IDF 台架沿用上面的接线及传感器地址，使用 Espressif 的 BME280 和 I²C 组件。程序每秒记录一次摄氏温度，并报告传感器初始化或读取错误。启用 ESP-IDF 5.5.6 后，在 PAOS 仓库中运行以下命令。提交台架报告时请注明固件版本，分别记录传感器已连接，以及关机拔掉传感器再重启时的日志。[Espressif BME280 驱动](https://components.espressif.com/components/espressif/bme280/versions/0.1.1/readme)

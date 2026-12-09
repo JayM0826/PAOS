@@ -78,6 +78,8 @@ jobs:
   esp-idf-esp32s3-bme280:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      ESP_IDF_IMAGE: espressif/idf:v5.5.6@sha256:851f136a2c09cf17c13e952b9975606d7d1050be1480b1fd82c7ea4bce78cfb3
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,8 +93,14 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e IDF_TARGET=esp32s3 \
             --mount "type=bind,source=$bench,target=/work" --workdir /work \
             --mount "type=bind,source=$component_cache,target=/opt/esp/root_managed_components" \
-            espressif/idf:v5.5.6@sha256:851f136a2c09cf17c13e952b9975606d7d1050be1480b1fd82c7ea4bce78cfb3 \
-            idf.py merge-bin -o /work/build/bench-flash.bin
+            "$ESP_IDF_IMAGE" bash -euc '
+              idf.py merge-bin -f raw --flash-offset 0x0 -o /work/build/bench-flash.bin
+              mkdir -p /work/build/licenses/esp-idf
+              cd "$IDF_PATH"
+              cp LICENSE /work/build/licenses/esp-idf/
+              find components -type f \( -iname "license*" -o -iname "notice*" -o -iname "copying*" \) \
+                -exec cp --parents -t /work/build/licenses/esp-idf/ -- {} +
+            '
           test -s "$bench/build/paos_bme280_bench.bin"
           test -s "$bench/build/flash_args"
           test -s "$bench/build/bench-flash.bin"
@@ -110,3 +118,35 @@ jobs:
           test -x "$emulator"
           "$GITHUB_WORKSPACE/profiles/micro/bench/esp-idf/verify_emulated_sensor.sh" \
             "$emulator" "$RUNNER_TEMP/esp-idf-bench/build/bench-flash.bin"
+      - name: Package the tested ESP-IDF image
+        run: |
+          bench="$RUNNER_TEMP/esp-idf-bench"
+          bundle="$RUNNER_TEMP/paos-esp-idf-sensor-bench"
+          mkdir -p "$bundle/licenses"
+          cp "$bench/build/bench-flash.bin" "$bench/dependencies.lock" "$bench/sdkconfig" "$bundle/"
+          cp -r "$bench/build/licenses/esp-idf" "$bundle/licenses/"
+          cp LICENSE "$bundle/licenses/PAOS"
+          (
+            cd "$bench"
+            find managed_components -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' \) \
+              -exec cp --parents -t "$bundle/licenses/" -- {} +
+          )
+          {
+            printf 'PAOS=https://github.com/%s/tree/%s/profiles/micro/bench/esp-idf\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            printf 'ESP-IDF=https://github.com/espressif/esp-idf/tree/v5.5.6\n'
+            printf 'Container=%s\n' "$ESP_IDF_IMAGE"
+            printf 'BME280=https://components.espressif.com/components/espressif/bme280/versions/0.1.1\n'
+            printf 'I2C bus=https://components.espressif.com/components/espressif/i2c_bus/versions/1.5.2\n'
+            printf 'Target=esp32s3\nFlash offset=0x0\nSerial baud=115200\n'
+          } > "$bundle/BUILD.txt"
+          cd "$bundle"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum --check --quiet SHA256SUMS
+      - name: Upload ESP-IDF sensor bench package
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paos-esp32s3-bme280-esp-idf-bench
+          path: ${{ runner.temp }}/paos-esp-idf-sensor-bench/
+          if-no-files-found: error
+          retention-days: 30
