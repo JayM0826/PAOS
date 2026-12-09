@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build the upstream Zephyr sensor sample
+      - name: Prepare the Zephyr workspace
         run: |
           python -m venv "$RUNNER_TEMP/zephyr-venv"
           source "$RUNNER_TEMP/zephyr-venv/bin/activate"
@@ -31,7 +31,18 @@ jobs:
           cd "$RUNNER_TEMP/zephyr-workspace"
           west update --narrow -o=--depth=1 hal_espressif
           west packages pip --install
-          west sdk install --version 1.0.1 --gnu-toolchains xtensa-espressif_esp32s3_zephyr-elf
+      - name: Install the pinned Zephyr SDK
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          source "$RUNNER_TEMP/zephyr-venv/bin/activate"
+          cd "$RUNNER_TEMP/zephyr-workspace"
+          west sdk install --version 1.0.1 --gnu-toolchains xtensa-espressif_esp32s3_zephyr-elf \
+            --personal-access-token "$GITHUB_TOKEN"
+      - name: Build and package the upstream Zephyr sensor sample
+        run: |
+          source "$RUNNER_TEMP/zephyr-venv/bin/activate"
+          cd "$RUNNER_TEMP/zephyr-workspace"
           west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
             -DDTC_OVERLAY_FILE="$GITHUB_WORKSPACE/profiles/micro/bench/esp32s3-bme280.overlay"
           test -s build/zephyr/zephyr.elf
