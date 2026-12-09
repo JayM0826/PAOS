@@ -96,7 +96,7 @@ jobs:
           test -s "$bench/build/paos_bme280_bench.bin"
           test -s "$bench/build/flash_args"
           test -s "$bench/build/bench-flash.bin"
-      - name: Boot the ESP-IDF bench with missing and mismatched sensors
+      - name: Verify ESP-IDF sensor reads and initialization faults in emulation
         run: |
           emulator_dir="$RUNNER_TEMP/esp-emu"
           mkdir "$emulator_dir"
@@ -108,5 +108,5 @@ jobs:
           tar -xzf "$archive"
           emulator=$(find "$emulator_dir" -type f -name esp-emu -print -quit)
           test -x "$emulator"
-          "$GITHUB_WORKSPACE/profiles/micro/bench/esp-idf/verify_emulated_faults.sh" \
+          "$GITHUB_WORKSPACE/profiles/micro/bench/esp-idf/verify_emulated_sensor.sh" \
             "$emulator" "$RUNNER_TEMP/esp-idf-bench/build/bench-flash.bin"

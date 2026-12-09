@@ -48,3 +48,7 @@ idf.py -C profiles/micro/bench/esp-idf build
 CI also boots the ESP-IDF firmware with [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases/tag/v1.5.0). It checks two I²C failure cases: an empty address and a device reporting the wrong chip ID. Each run must log an initialization failure and return from the application without reporting a sample. Physical measurements still use the bench in issue #26.
 
 CI 还使用 [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases/tag/v1.5.0) 启动 ESP-IDF 固件，覆盖 I²C 地址无设备和设备芯片 ID 不匹配两种故障。两次都应记录初始化失败并退出应用，不能输出温度样本。实物测量仍通过任务 #26 采集。
+
+For the successful read, the emulator exposes a BME280 chip ID, fixed calibration words and a fixed raw temperature over I²C. The unchanged firmware must log `temperature_c=25.08` as its first sample. This checks the driver's temperature compensation and the bench's serial output against a known input. [Bosch BME280 datasheet, Appendix A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
+
+在成功读取场景中，仿真器通过 I²C 提供 BME280 芯片 ID、固定校准参数和原始温度值。原固件输出的首个样本应为 `temperature_c=25.08`。这用已知输入验证驱动的温度补偿和台架的串口输出。[Bosch BME280 数据手册附录 A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
