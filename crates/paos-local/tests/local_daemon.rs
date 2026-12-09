@@ -569,7 +569,25 @@ fn operator_client_recovers_committed_receipt_after_stdout_breaks() {
     assert_eq!(receipt["invocation_id"], "inv:client-test");
     assert_eq!(receipt["run_id"], RUN_ID);
     assert_eq!(receipt["replayed"], true);
-    assert_eq!(fixture.status(), committed);
+    let status = fixture.status();
+    assert_eq!(status["completed_invocations"], 1);
+    assert_eq!(status["consumed_calls"], 1);
+    let audit = Core::read_audit_page(&fixture.db, 0, 10).unwrap();
+    let actions: Vec<_> = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        actions,
+        [
+            "grant.issue",
+            "invocation.authorize",
+            "invocation.complete",
+            "invocation.replay"
+        ]
+    );
 }
 
 #[test]
