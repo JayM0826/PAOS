@@ -36,3 +36,31 @@ jobs:
             -DDTC_OVERLAY_FILE="$GITHUB_WORKSPACE/profiles/micro/bench/esp32s3-bme280.overlay"
           test -s build/zephyr/zephyr.elf
           test -s build/zephyr/zephyr.bin
+          bundle="$RUNNER_TEMP/paos-sensor-bench"
+          mkdir "$bundle"
+          cp build/zephyr/zephyr.bin "$bundle/"
+          cp "$GITHUB_WORKSPACE/profiles/micro/bench/esp32s3-bme280.overlay" "$bundle/"
+          cp zephyr/LICENSE "$bundle/LICENSE.zephyr"
+          cp modules/hal/espressif/LICENSE "$bundle/LICENSE.hal_espressif"
+          cp -r modules/hal/espressif/LICENSES "$bundle/LICENSES.hal_espressif"
+          python "$GITHUB_WORKSPACE/profiles/micro/bench/flash_args.py" \
+            build/zephyr/runners.yaml > "$bundle/flash.args"
+          {
+            printf 'PAOS=%s\n' "$GITHUB_SHA"
+            printf 'Zephyr=https://github.com/zephyrproject-rtos/zephyr/tree/%s\n' "$(git -C zephyr rev-parse HEAD)"
+            printf 'HAL=https://github.com/zephyrproject-rtos/hal_espressif/tree/%s\n' "$(git -C modules/hal/espressif rev-parse HEAD)"
+            printf 'SDK=https://github.com/zephyrproject-rtos/sdk-ng/releases/tag/v1.0.1\n'
+            printf 'Board=esp32s3_devkitc/esp32s3/procpu\n'
+            esptool version
+          } > "$bundle/BUILD.txt"
+          cd "$bundle"
+          sha256sum zephyr.bin flash.args esp32s3-bme280.overlay BUILD.txt > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Upload sensor bench package
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paos-esp32s3-bme280-bench
+          path: ${{ runner.temp }}/paos-sensor-bench/
+          if-no-files-found: error
+          retention-days: 30
