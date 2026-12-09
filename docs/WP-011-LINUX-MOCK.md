@@ -66,6 +66,10 @@ A separate Linux test disables reply delivery on the client socket before sendin
 
 另一项 Linux 测试在发送请求前关闭客户端套接字的接收方向。测试确认调用已提交，重启后台，再以相同调用 ID 和幂等键重试。后台返回已保存的回执，配额只扣一次，审计日志依次记录授权、完成和重放。
 
+If `paos-locald call` receives a committed receipt but cannot write to stdout, it returns exit status 1 and reports a retryable `UNAVAILABLE` on stderr when available. Keep the same grant, run, invocation ID and idempotency key on retry. With an active grant, the stored receipt is returned without using more quota.
+
+如果 `paos-locald call` 已收到提交回执但写不出标准输出，会退出并返回状态码 1。若标准错误可写，会报告可重试的 `UNAVAILABLE`。重试时沿用相同的授权、执行 ID、调用 ID 和幂等键。授权仍有效时，后台返回原回执，配额不会再扣。
+
 ```sh
 cargo test -p paos-local --locked --test local_daemon
 ```

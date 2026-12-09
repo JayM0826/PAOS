@@ -369,18 +369,24 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
     write_frame(&stream, &request_bytes, expires)?;
     let response = read_established_frame(&stream, expires)?;
 
-    match protocol::parse_response(&response, &request)? {
+    let error = match protocol::parse_response(&response, &request)? {
         protocol::Reply::Success(receipt) => {
+            let receipt = serde_json::to_string_pretty(&receipt)?;
             let mut out = io::stdout().lock();
-            writeln!(out, "{}", serde_json::to_string_pretty(&receipt)?)?;
-            out.flush()?;
-            Ok(ExitCode::SUCCESS)
+            if writeln!(out, "{receipt}").and_then(|_| out.flush()).is_ok() {
+                return Ok(ExitCode::SUCCESS);
+            }
+            json!({
+                "code": Code::Unavailable.as_str(),
+                "message": "Could not write the committed receipt. Retry with the same invocation ID and idempotency key.",
+                "retryable": true,
+                "correlation_id": request.correlation_id,
+            })
         }
-        protocol::Reply::Failure(error) => {
-            writeln!(io::stderr().lock(), "{}", serde_json::to_string(&error)?)?;
-            Ok(ExitCode::FAILURE)
-        }
-    }
+        protocol::Reply::Failure(error) => error,
+    };
+    writeln!(io::stderr().lock(), "{}", serde_json::to_string(&error)?)?;
+    Ok(ExitCode::FAILURE)
 }
 
 #[cfg(test)]
