@@ -582,6 +582,35 @@ impl Core {
         summarize_status(&open_pilot_read_only(path)?)
     }
 
+    /// Inspect one committed run in the trusted operator's demo task.
+    pub fn read_run_status(path: impl AsRef<Path>, run_id: &str) -> Result<Value> {
+        // Direct CLI invocations prefix the original, validated request ID.
+        if !valid_id(run_id) && !run_id.strip_prefix("run:").is_some_and(valid_id) {
+            return Err(Code::InvalidArgument);
+        }
+        let conn = open_pilot_read_only(path)?;
+        db(conn
+            .query_row(
+                "SELECT r.id,r.status,i.id,i.status
+                 FROM runs r
+                 LEFT JOIN invocations i ON i.run_id=r.id AND i.domain_id=r.domain_id
+                     AND i.task_id=r.task_id AND i.actor_id=?4
+                 WHERE r.id=?1 AND r.domain_id=?2 AND r.task_id=?3",
+                params![run_id, DOMAIN, TASK, ACTOR],
+                |row| {
+                    Ok(json!({
+                        "mode": "LOCAL_SIMULATION_ONLY",
+                        "run_id": row.get::<_, String>(0)?,
+                        "run_status": row.get::<_, String>(1)?,
+                        "invocation_id": row.get::<_, Option<String>>(2)?,
+                        "invocation_status": row.get::<_, Option<String>>(3)?,
+                    }))
+                },
+            )
+            .optional())?
+        .ok_or(Code::NotFound)
+    }
+
     /// Local operator inspection of the currently open pilot database.
     pub fn status(&self) -> Result<Value> {
         summarize_status(&self.conn)

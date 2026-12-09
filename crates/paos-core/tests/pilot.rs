@@ -549,6 +549,10 @@ fn local_mock_requires_preprovisioned_run_and_replays_after_reopen() {
     );
     assert_eq!(core.status().unwrap()["consumed_calls"], 0);
     core.prepare_local_run(run).unwrap();
+    let queued = Core::read_run_status(&path, run).unwrap();
+    assert_eq!(queued["run_status"], "queued");
+    assert!(queued["invocation_id"].is_null());
+    assert!(queued["invocation_status"].is_null());
     assert_eq!(core.prepare_local_run(run), Err(Code::Conflict));
     assert_eq!(
         core.invoke_local(&request, run, "instance:different", key, 101),
@@ -562,6 +566,10 @@ fn local_mock_requires_preprovisioned_run_and_replays_after_reopen() {
     assert!(first.result.simulated && !first.replayed);
     drop(core);
 
+    let committed = Core::read_run_status(&path, run).unwrap();
+    assert_eq!(committed["run_status"], "succeeded");
+    assert_eq!(committed["invocation_id"], request.id);
+    assert_eq!(committed["invocation_status"], "succeeded");
     let mut core = Core::open(&path).unwrap();
     let replay = core
         .invoke_local(&request, run, DEMO_INSTANCE, key, 102)

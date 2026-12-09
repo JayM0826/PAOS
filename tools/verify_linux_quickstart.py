@@ -66,6 +66,9 @@ def verify_demo(cli, locald, directory):
     socket = directory / "paos.sock"
     run(cli, db, "init")
     run(locald, "prepare", db, "run:demo")
+    queued = run(cli, db, "run-status", "run:demo")
+    require(queued["run_status"] == "queued", "expected a queued run")
+    require(queued["invocation_id"] is None, "queued run already has an invocation")
     run(cli, db, "grant", "grant:demo", "300", "1")
     call = (locald, "call", socket, "grant:demo", "run:demo", "inv:demo", "key:demo")
 
@@ -85,6 +88,10 @@ def verify_demo(cli, locald, directory):
             require(first["invocation_id"] == "inv:demo", "unexpected invocation ID")
             require(first["run_id"] == "run:demo", "unexpected run ID")
             require(first["replayed"] is False, "first invocation unexpectedly replayed")
+            snapshot = run(cli, db, "run-status", "run:demo")
+            require(snapshot["run_status"] == "succeeded", "run did not complete")
+            require(snapshot["invocation_status"] == "succeeded", "invocation did not complete")
+            require(snapshot["invocation_id"] == first["invocation_id"], "invocation ID differs")
             require(run(*call) == {**first, "replayed": True}, "stored receipt differs")
             run(cli, db, "revoke", "grant:demo")
             require(run(*call, expected=1)["code"] == "REVOKED", "expected REVOKED")
