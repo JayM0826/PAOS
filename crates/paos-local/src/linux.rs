@@ -1,4 +1,4 @@
-use crate::protocol::{self, InvocationEnvelope};
+use crate::protocol::{self, InvocationEnvelope, InvocationFailure};
 use nix::sys::socket::{getsockopt, sockopt};
 use nix::sys::stat::{umask, Mode};
 use nix::unistd::geteuid;
@@ -238,13 +238,16 @@ fn session(stream: UnixStream, shared: &Shared) -> AnyResult<()> {
     Ok(())
 }
 
-fn dispatch(shared: &Shared, envelope: &InvocationEnvelope) -> Result<paos_types::Receipt, Code> {
+fn dispatch(
+    shared: &Shared,
+    envelope: &InvocationEnvelope,
+) -> Result<paos_types::Receipt, InvocationFailure> {
     let mut core = shared.core.try_lock().map_err(|err| match err {
-        TryLockError::WouldBlock => Code::ResourceExhausted,
-        TryLockError::Poisoned(_) => Code::Internal,
+        TryLockError::WouldBlock => InvocationFailure::DispatchBusy,
+        TryLockError::Poisoned(_) => InvocationFailure::Rejected(Code::Internal),
     })?;
     if shared.stopping.load(Ordering::Relaxed) {
-        return Err(Code::Unavailable);
+        return Err(InvocationFailure::Rejected(Code::Unavailable));
     }
     let body = &envelope.body;
     let request = Request {
@@ -263,6 +266,7 @@ fn dispatch(shared: &Shared, envelope: &InvocationEnvelope) -> Result<paos_types
         &body.instance_id,
         &body.idempotency_key,
     )
+    .map_err(InvocationFailure::Rejected)
 }
 
 struct Deadline<'a> {
