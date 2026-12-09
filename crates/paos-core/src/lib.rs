@@ -724,3 +724,6 @@ mod tests {
         assert_eq!(core.status().unwrap()["consumed_calls"], 0);
     }
 }
+
+#[cfg(test)]
+mod capacity_tests;

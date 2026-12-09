@@ -52,6 +52,7 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 | 首个 Linux 本地后台 | crates/paos-local、paos-core | 009、012、014、023、034、038、070–072 | 真实客户端和属主套接字、内核 UID、请求校验、持久限域回执；CTS-009/012/014/023/079–082 部分 | Ubuntu CI 已运行模拟切片 |
 | 等待写锁期间退出 | crates/paos-local/tests/local_daemon.rs | 014、034、038 | SQLite 授予写锁前终止已受理请求的后台，重开原库后重试，只完成和扣额一次 | Linux 子进程集成测试 |
 | 套接字回执丢失 | crates/paos-local/tests/local_daemon.rs | 014、034、038 | 客户端停收后调用仍提交，重启后台再重试可重放回执，配额只扣一次，审计有序 | Linux 子进程集成测试 |
+| SQLite 容量耗尽 | crates/paos-core/src/capacity_tests.rs | 014、034、045 | 数据库页数上限触发 SQLITE_FULL。旧回执保留，新调用回滚，恢复容量后重试一次成功。覆盖 CTS-049 的本地写入失败部分 | 本地文件数据库测试 |
 | 契约/布局 | validate.py/verify_layout.py | 039–041,063,078 | 双语 ID、65 样例、89 CTS、manifest/include | 静态 |
 
 原型没有真实身份、完整授权委托、沙箱、设备/网络、分布式日志、组件生命周期、存储治理或生产安全。扩大范围前提取逐方法 IDL、DTO 转换、权限矩阵、失败恢复测试并关联 CTS，不提前改状态。
