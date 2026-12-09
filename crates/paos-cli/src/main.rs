@@ -63,12 +63,11 @@ fn run(args: &[String]) -> Result<Value> {
         let limit = limit.parse::<u16>().map_err(|_| Code::InvalidArgument)?;
         return Core::read_audit_page(path, after_seq, limit);
     }
-    let mut core = Core::open(path)?;
+    if command == "init" {
+        return Core::initialize_demo(path)?.status();
+    }
+    let mut core = Core::open_existing(path)?;
     match (command, &args[2..]) {
-        ("init", []) => {
-            core.bootstrap_demo()?;
-            core.status()
-        }
         ("grant", [id, ttl, max]) => {
             let ttl = ttl.parse::<i64>().map_err(|_| Code::InvalidArgument)?;
             let max = max.parse::<i64>().map_err(|_| Code::InvalidArgument)?;

@@ -41,19 +41,24 @@ fn cli_separate_process_smoke() {
     assert!(!invalid.status.success());
     let error: Value = serde_json::from_slice(&invalid.stderr).unwrap();
     assert_eq!(error["error"], "INVALID_ARGUMENT");
-    let uninitialized = run_on(&empty_db, &["audit", "0", "1"]);
-    assert!(!uninitialized.status.success());
-    let error: Value = serde_json::from_slice(&uninitialized.stderr).unwrap();
-    assert_eq!(error["error"], "VERSION_MISMATCH");
-    let empty_discover_db = run_on(&empty_db, &["discover"]);
-    assert!(!empty_discover_db.status.success());
-    let error: Value = serde_json::from_slice(&empty_discover_db.stderr).unwrap();
-    assert_eq!(error["error"], "VERSION_MISMATCH");
-    let empty_status_db = run_on(&empty_db, &["status"]);
-    assert!(!empty_status_db.status.success());
-    let error: Value = serde_json::from_slice(&empty_status_db.stderr).unwrap();
-    assert_eq!(error["error"], "VERSION_MISMATCH");
-    assert_eq!(fs::metadata(&empty_db).unwrap().len(), 0);
+    for args in [
+        &["audit", "0", "1"][..],
+        &["discover"][..],
+        &["status"][..],
+        &["runs", "1"][..],
+        &["run-status", "run:cli"][..],
+        &["grant", "grant:cli", "60", "1"][..],
+        &["invoke", "grant:cli", "req:cli"][..],
+        &["revoke", "grant:cli"][..],
+        &["cancel-run", "run:cli"][..],
+    ] {
+        let output = run_on(&empty_db, args);
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"], "VERSION_MISMATCH", "{args:?}");
+        assert_eq!(fs::metadata(&empty_db).unwrap().len(), 0, "{args:?}");
+    }
+    assert!(run_on(&empty_db, &["init"]).status.success());
     assert!(run(&["init"]).status.success());
     let discover = run(&["discover"]);
     assert!(discover.status.success());
@@ -92,11 +97,26 @@ fn cli_separate_process_smoke() {
     assert!(second.status.success());
     let val: Value = serde_json::from_slice(&second.stdout).unwrap();
     assert_eq!(val["replayed"].as_bool(), Some(true));
-    assert!(run(&["revoke", "grant:cli"]).status.success());
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let lost_revocation = Command::new(env!("CARGO_BIN_EXE_paos"))
+        .arg(&db)
+        .args(["revoke", "grant:cli"])
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(lost_revocation.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&lost_revocation.stderr).unwrap();
+    assert_eq!(error["error"], "UNAVAILABLE");
     let denied = run(&["invoke", "grant:cli", "req:cli"]);
     assert!(!denied.status.success());
     let val: Value = serde_json::from_slice(&denied.stderr).unwrap();
     assert_eq!(val["error"].as_str(), Some("REVOKED"));
+    let retry = run(&["revoke", "grant:cli"]);
+    assert!(retry.status.success());
+    let receipt: Value = serde_json::from_slice(&retry.stdout).unwrap();
+    assert_eq!(receipt["grant_id"], "grant:cli");
+    assert_eq!(receipt["status"], "revoked");
     let stat = run(&["status"]);
     let val: Value = serde_json::from_slice(&stat.stdout).unwrap();
     assert_eq!(val["completed_invocations"].as_i64(), Some(1));

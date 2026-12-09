@@ -41,14 +41,14 @@ fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
     value.map_err(|_| Code::Internal)
 }
 
-fn has_pilot_version(conn: &Connection) -> Result<bool> {
+fn check_pilot_version(conn: &Connection, allow_empty: bool) -> Result<bool> {
     let (objects, metadata): (i64, i64) = db(conn.query_row(
         "SELECT count(*), count(CASE WHEN type='table' AND name='metadata' THEN 1 END)
          FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     ))?;
-    if objects == 0 {
+    if objects == 0 && allow_empty {
         return Ok(false);
     }
     if metadata == 0 {
@@ -73,9 +73,7 @@ fn open_pilot_read_only(path: impl AsRef<Path>) -> Result<Connection> {
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
-    if !has_pilot_version(&conn)? {
-        return Err(Code::VersionMismatch);
-    }
+    check_pilot_version(&conn, false)?;
     Ok(conn)
 }
 
@@ -107,19 +105,41 @@ fn enable_wal(conn: &Connection) -> Result<()> {
 impl Core {
     /// Open only a user-owned, trusted development database. No secret material.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        let mut conn = db(Connection::open(path))?;
+        Self::open_with_flags(path, OpenFlags::default(), false)
+    }
+
+    /// Commit the schema and the local demo fixtures in one transaction.
+    pub fn initialize_demo(path: impl AsRef<Path>) -> Result<Self> {
+        Self::open_with_flags(path, OpenFlags::default(), true)
+    }
+
+    /// Open an existing pilot database without adopting an empty file.
+    pub fn open_existing(path: impl AsRef<Path>) -> Result<Self> {
+        Self::open_with_flags(
+            path,
+            OpenFlags::default() - OpenFlags::SQLITE_OPEN_CREATE,
+            false,
+        )
+    }
+
+    fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags, seed_demo: bool) -> Result<Self> {
+        let allow_empty = flags.contains(OpenFlags::SQLITE_OPEN_CREATE);
+        let mut conn = db(Connection::open_with_flags(path, flags))?;
         db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
         db(conn.pragma_update(None, "foreign_keys", "ON"))?;
         // Check the format before persisting WAL mode in the file.
-        has_pilot_version(&conn)?;
+        check_pilot_version(&conn, allow_empty)?;
         enable_wal(&conn)?;
         db(conn.pragma_update(None, "synchronous", "FULL"))?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
         // Another pilot process could have initialized the database in the meantime.
-        let initialized = has_pilot_version(&tx)?;
+        let initialized = check_pilot_version(&tx, allow_empty)?;
         db(tx.execute_batch(SCHEMA))?;
         if !initialized {
             db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
+        }
+        if seed_demo {
+            db(tx.execute_batch(SEED))?;
         }
         db(tx.commit())?;
         Ok(Self { conn })
@@ -128,7 +148,7 @@ impl Core {
     /// Bound dispatch lock contention below the mock client's five-second
     /// response wait and leave time for the server to send an error.
     pub fn open_for_local_daemon(path: impl AsRef<Path>) -> Result<Self> {
-        let core = Self::open(path)?;
+        let core = Self::open_existing(path)?;
         db(core.conn.busy_timeout(LOCAL_DAEMON_BUSY_TIMEOUT))?;
         Ok(core)
     }
@@ -183,13 +203,23 @@ impl Core {
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
         require_demo_operator(&tx)?;
         let changed = db(tx.execute(
-            "UPDATE grants SET revoked=1 WHERE id=?1 AND domain_id=?2 AND issuer_id=?3",
+            "UPDATE grants SET revoked=1
+             WHERE id=?1 AND domain_id=?2 AND issuer_id=?3 AND revoked=0",
             params![id, DOMAIN, ISSUER],
         ))?;
-        if changed != 1 {
-            return Err(Code::NotFound);
+        if changed == 1 {
+            audit(&tx, now, ISSUER, DOMAIN, id, "grant.revoke", "ALLOW")?;
+        } else {
+            let already_revoked = db(tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM grants
+                  WHERE id=?1 AND domain_id=?2 AND issuer_id=?3 AND revoked=1)",
+                params![id, DOMAIN, ISSUER],
+                |row| row.get::<_, bool>(0),
+            ))?;
+            if !already_revoked {
+                return Err(Code::NotFound);
+            }
         }
-        audit(&tx, now, ISSUER, DOMAIN, id, "grant.revoke", "ALLOW")?;
         db(tx.commit())
     }
 

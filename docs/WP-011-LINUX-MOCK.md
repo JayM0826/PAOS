@@ -4,6 +4,15 @@ The first WP-011 daemon slice runs the built-in temperature simulation on a Unix
 
 ## One-terminal verification | 单终端验证
 
+To try the pilot without a Rust toolchain, download `paos-linux-pilot-x86_64` or `paos-linux-pilot-aarch64` from a [successful main-branch run](https://github.com/JayM0826/PAOS/actions/workflows/ci.yml?query=branch%3Amain). Choose the architecture reported by `uname -m`. Unzip the download, extract its `.tar.gz`, then run the following from the extracted directory as a regular user. CI tests the archived binaries on Ubuntu 24.04 for both architectures. A WSL2 check can help confirm compatibility there.
+
+如果未安装 Rust，可在 [main 分支的成功构建](https://github.com/JayM0826/PAOS/actions/workflows/ci.yml?query=branch%3Amain)中，按 `uname -m` 的结果下载 `paos-linux-pilot-x86_64` 或 `paos-linux-pilot-aarch64`。解开下载的 ZIP，再解开里面的 `.tar.gz`，以普通用户在解压目录执行下列命令。自动检查已在两种架构的 Ubuntu 24.04 中验证归档内的程序，欢迎提交 WSL2 兼容性结果。
+
+```sh
+sha256sum -c SHA256SUMS &&
+  python3 verify_linux_quickstart.py ./bin
+```
+
 From the repo root on Linux or WSL2, run the following as an ordinary user. The script creates a private temporary database, runs both built binaries, checks the receipt, replay, quota, revocation, audit and cancellation, then stops its own daemon and removes the temporary directory. The Ubuntu workflow runs the same script on x86_64 and ARM64.
 
 在 Linux 或 WSL2 的仓库根目录，用普通账号运行以下命令。脚本会创建私有临时数据库，运行构建好的两个程序，核对回执、重放、配额、撤权、审计和取消操作，最后停止本次启动的后台并清理临时目录。Ubuntu 自动检查在 x86_64 和 ARM64 上运行同一脚本。
@@ -18,6 +27,10 @@ python3 tools/verify_linux_quickstart.py
 In a Linux checkout, run the following from the repo root as one unprivileged account. Keep the first terminal open. The command prints the actual socket pathname for the second terminal.
 
 在 Linux 上用同一个普通用户，在仓库根目录运行下面的命令。保留第一个终端。命令会打印第二个终端需要的实际套接字路径。
+
+Use `paos ... init` to initialize the database explicitly. Schema changes and demo records commit together. Repeat the command after an interrupted initialization to retry it while preserving committed records. Other commands that use the database require an existing PAOS pilot database. If the path points to an empty file, they return `VERSION_MISMATCH` before creating any PAOS tables.
+
+使用 `paos ... init` 显式初始化数据库。数据库结构变更和演示记录会一起提交。初始化中断后可重试，已提交的记录会保留。其他使用数据库的命令要求已有的 PAOS 原型数据库。若路径指向空文件，命令会在创建任何 PAOS 表之前返回 `VERSION_MISMATCH`。
 
 ```sh
 cargo build --workspace --locked
