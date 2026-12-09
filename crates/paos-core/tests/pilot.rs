@@ -706,7 +706,7 @@ fn existing_pilot_database_keeps_its_receipts_when_local_schema_is_added() {
     drop(old_schema);
     assert_eq!(Core::read_status(&path).unwrap()["consumed_calls"], 1);
 
-    let mut core = Core::open(&path).unwrap();
+    let mut core = Core::open_existing(&path).unwrap();
     assert!(core.invoke_demo(&legacy, 102).unwrap().replayed);
     core.prepare_local_run("run:local").unwrap();
     let request = Request::demo("req:local", &legacy.grant_id);

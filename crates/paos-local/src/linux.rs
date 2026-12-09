@@ -41,7 +41,7 @@ pub(crate) fn run() -> AnyResult<ExitCode> {
             let uid = unprivileged_uid()?;
             let db = Path::new(db);
             check_database(db, uid)?;
-            Core::open(db)?.prepare_local_run(run)?;
+            Core::open_existing(db)?.prepare_local_run(run)?;
         }
         [cmd, db, socket] if cmd == "serve" => serve(Path::new(db), Path::new(socket))?,
         [cmd, socket, grant, run, invocation, key] if cmd == "call" => {
