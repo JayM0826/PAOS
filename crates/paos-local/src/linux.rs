@@ -131,7 +131,7 @@ fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
     }
     umask(Mode::from_bits_truncate(0o077));
     let shared = Arc::new(Shared {
-        core: Mutex::new(Core::open(db)?),
+        core: Mutex::new(Core::open_for_local_daemon(db)?),
         stopping: AtomicBool::new(false),
         response_seq: AtomicU64::new(1),
         uid,
