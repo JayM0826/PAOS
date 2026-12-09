@@ -166,6 +166,15 @@ impl Fixture {
     fn status(&self) -> Value {
         Core::read_status(&self.db).unwrap()
     }
+
+    fn client_call(&self) -> std::process::Output {
+        Command::new(env!("CARGO_BIN_EXE_paos-locald"))
+            .arg("call")
+            .arg(&self.socket)
+            .args([GRANT_ID, RUN_ID, "inv:client-test", "key:client-test"])
+            .output()
+            .unwrap()
+    }
 }
 
 impl Drop for Fixture {
@@ -326,7 +335,7 @@ fn invocation_retries_after_daemon_is_killed_before_acquiring_database_writer() 
         // The refused request proves its peer owns the dispatch mutex. The
         // independently held SQLite writer prevents either request from committing.
         let (refused, reply) = pending
-            .recv_timeout(Duration::from_secs(3))
+            .recv_timeout(Duration::from_secs(2))
             .expect("one request must be refused before SQLite's writer timeout");
         let reply = reply.unwrap();
         assert_reply_matches(&requests[refused], &reply);
@@ -337,7 +346,7 @@ fn invocation_retries_after_daemon_is_killed_before_acquiring_database_writer() 
         child.kill().unwrap();
         let status = child.wait().unwrap();
         assert_eq!(status.signal(), Some(Signal::SIGKILL as i32));
-        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(started.elapsed() < Duration::from_secs(3));
         fixture.child = None;
         let (interrupted, reply) = pending.recv_timeout(IO_TIMEOUT).unwrap();
         assert_ne!(interrupted, refused);
@@ -490,15 +499,46 @@ fn invalid_routes_and_administrative_methods_never_dispatch() {
 }
 
 #[test]
+fn operator_client_gets_retryable_error_when_sqlite_writer_times_out() {
+    let fixture = Fixture::start();
+    let before = fixture.status();
+    let audit = Core::read_audit_page(&fixture.db, 0, 10).unwrap();
+    let blocker = Connection::open(&fixture.db).unwrap();
+    blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+
+    let output = fixture.client_call();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap_or_else(|_| {
+        panic!(
+            "expected structured error: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )
+    });
+    assert_eq!(error["code"], "UNAVAILABLE");
+    assert_eq!(error["retryable"], true);
+    assert_eq!(fixture.status(), before);
+    assert_eq!(Core::read_audit_page(&fixture.db, 0, 10).unwrap(), audit);
+
+    blocker.execute_batch("ROLLBACK").unwrap();
+    let retry = fixture.client_call();
+    assert!(
+        retry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&retry.stderr)
+    );
+    let receipt: Value = serde_json::from_slice(&retry.stdout).unwrap();
+    assert_eq!(receipt["invocation_id"], "inv:client-test");
+    assert_eq!(receipt["replayed"], false);
+    assert_eq!(fixture.status()["completed_invocations"], 1);
+    assert_eq!(fixture.status()["consumed_calls"], 1);
+}
+
+#[test]
 fn operator_client_calls_the_background_process() {
     let fixture = Fixture::start();
     for replayed in [false, true] {
-        let output = Command::new(env!("CARGO_BIN_EXE_paos-locald"))
-            .arg("call")
-            .arg(&fixture.socket)
-            .args([GRANT_ID, RUN_ID, "inv:client-test", "key:client-test"])
-            .output()
-            .unwrap();
+        let output = fixture.client_call();
         assert!(
             output.status.success(),
             "{}",

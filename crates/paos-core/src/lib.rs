@@ -21,6 +21,7 @@ const SCHEMA: &str = include_str!("../../../pilot/schema.sql");
 const SEED: &str = include_str!("../../../pilot/seed.sql");
 const DB_VERSION: &str = "pilot-1";
 const DB_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+const LOCAL_DAEMON_BUSY_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Identifier of the only capability instance implemented by the local mock.
 pub const DEMO_INSTANCE: &str = "instance:mock-temperature";
@@ -122,6 +123,14 @@ impl Core {
         }
         db(tx.commit())?;
         Ok(Self { conn })
+    }
+
+    /// Bound dispatch lock contention below the mock client's five-second
+    /// response wait and leave time for the server to send an error.
+    pub fn open_for_local_daemon(path: impl AsRef<Path>) -> Result<Self> {
+        let core = Self::open(path)?;
+        db(core.conn.busy_timeout(LOCAL_DAEMON_BUSY_TIMEOUT))?;
+        Ok(core)
     }
 
     pub fn bootstrap_demo(&mut self) -> Result<()> {
@@ -299,9 +308,17 @@ impl Core {
     ) -> Result<Receipt> {
         // Validate first: arbitrary request strings never become stored audit IDs.
         req.validate()?;
-        let tx = db(self
+        let tx = self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| match error {
+                rusqlite::Error::SqliteFailure(error, _)
+                    if local.is_some() && error.code == ErrorCode::DatabaseBusy =>
+                {
+                    Code::Unavailable
+                }
+                _ => Code::Internal,
+            })?;
         let now = clock()?;
         let ctx = load_context(&tx, now)?;
         let grant = load_grant(&tx, &req.grant_id)?;
