@@ -16,7 +16,7 @@ case "$profile" in
   zephyr)
     failure_end="check the driver initialization logs for errors."
     failure_pattern='Error: Device ".*" is not ready;'
-    success_end="; humidity:"
+    success_end="main_stack_min_free_bytes="
     sample_pattern='^temp: '
     ;;
   *)
@@ -90,8 +90,17 @@ case "$profile" in
     ;;
   zephyr)
     awk '/^temp: [0-9]+\.[0-9]+; press:/ {
-           if ($2 + 0 >= 25.075 && $2 + 0 < 25.085) matched = 1
+           if ($2 + 0 >= 25.075 && $2 + 0 < 25.085) samples++
          }
-         END { exit !matched }' <<<"$output"
+         /^paos_memory: libc_heap_free_bytes=[0-9]+ libc_heap_allocated_bytes=[0-9]+ libc_heap_max_allocated_bytes=[0-9]+ main_stack_min_free_bytes=[0-9]+[[:space:]]*$/ {
+           for (i = 2; i <= NF; i++) {
+             split($i, field, "=")
+             bytes[field[1]] = field[2] + 0
+           }
+           if (bytes["libc_heap_free_bytes"] > 0 &&
+               bytes["libc_heap_max_allocated_bytes"] >= bytes["libc_heap_allocated_bytes"] &&
+               bytes["main_stack_min_free_bytes"] > 0) valid++
+         }
+         END { exit (samples != 5 || valid != 1) }' <<<"$output"
     ;;
 esac
