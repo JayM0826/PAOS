@@ -1,4 +1,4 @@
-use paos_core::Core;
+use paos_core::{Core, DEMO_INSTANCE};
 use paos_types::{Code, Request};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -528,4 +528,190 @@ fn discovery_leaves_empty_and_foreign_databases_unchanged() {
         assert_eq!(Core::discover(&path), Err(Code::VersionMismatch));
         assert_eq!(std::fs::read(path).unwrap(), original);
     }
+}
+
+#[test]
+fn local_mock_requires_preprovisioned_run_and_replays_after_reopen() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let request = Request::demo("req:local", "grant:local");
+    let run = "run:local";
+    let key = "key:local";
+
+    let mut core = Core::open(&path).unwrap();
+    assert_eq!(core.prepare_local_run(run), Err(Code::PermissionDenied));
+    core.bootstrap_demo().unwrap();
+    core.issue_demo_grant(&request.grant_id, 100, 30, 1)
+        .unwrap();
+    assert_eq!(
+        core.invoke_local(&request, run, DEMO_INSTANCE, key, 101),
+        Err(Code::PermissionDenied)
+    );
+    assert_eq!(core.status().unwrap()["consumed_calls"], 0);
+    core.prepare_local_run(run).unwrap();
+    assert_eq!(core.prepare_local_run(run), Err(Code::Conflict));
+    assert_eq!(
+        core.invoke_local(&request, run, "instance:different", key, 101),
+        Err(Code::PermissionDenied)
+    );
+    let first = core
+        .invoke_local(&request, run, DEMO_INSTANCE, key, 101)
+        .unwrap();
+    assert_eq!(first.run_id, run);
+    assert_eq!(first.invocation_id, request.id);
+    assert!(first.result.simulated && !first.replayed);
+    drop(core);
+
+    let mut core = Core::open(&path).unwrap();
+    let replay = core
+        .invoke_local(&request, run, DEMO_INSTANCE, key, 102)
+        .unwrap();
+    assert!(replay.replayed);
+    assert_eq!(replay.result, first.result);
+    assert_eq!(replay.invocation_id, first.invocation_id);
+    assert_eq!(replay.run_id, first.run_id);
+    assert_eq!(
+        core.invoke_local(&request, run, DEMO_INSTANCE, key, 130),
+        Err(Code::Expired)
+    );
+    core.revoke_demo_grant(&request.grant_id, 103).unwrap();
+    assert_eq!(
+        core.invoke_local(&request, run, DEMO_INSTANCE, key, 104),
+        Err(Code::Revoked)
+    );
+    let status = core.status().unwrap();
+    assert_eq!(status["runs"], 1);
+    assert_eq!(status["consumed_calls"], 1);
+    assert_eq!(status["completed_invocations"], 1);
+}
+
+#[test]
+fn local_mock_rejects_changed_bindings_and_legacy_replays() {
+    let mut core = initialized();
+    core.issue_demo_grant("grant:one", 100, 30, 3).unwrap();
+    core.issue_demo_grant("grant:two", 100, 30, 3).unwrap();
+    core.prepare_local_run("run:one").unwrap();
+    core.prepare_local_run("run:two").unwrap();
+    let original = Request::demo("req:one", "grant:one");
+    core.invoke_local(&original, "run:one", DEMO_INSTANCE, "key:one", 101)
+        .unwrap();
+
+    for (request, run, instance, key) in [
+        (original.clone(), "run:two", DEMO_INSTANCE, "key:one"),
+        (original.clone(), "run:one", "instance:different", "key:one"),
+        (original.clone(), "run:one", DEMO_INSTANCE, "key:two"),
+        (
+            Request::demo("req:one", "grant:two"),
+            "run:one",
+            DEMO_INSTANCE,
+            "key:one",
+        ),
+        (
+            Request::demo("req:two", "grant:one"),
+            "run:two",
+            DEMO_INSTANCE,
+            "key:one",
+        ),
+        (
+            Request::demo("req:two", "grant:one"),
+            "run:one",
+            DEMO_INSTANCE,
+            "key:two",
+        ),
+    ] {
+        assert_eq!(
+            core.invoke_local(&request, run, instance, key, 102),
+            Err(Code::Conflict)
+        );
+    }
+    assert_eq!(core.invoke_demo(&original, 102), Err(Code::Conflict));
+    assert_eq!(core.status().unwrap()["consumed_calls"], 1);
+    assert_eq!(core.status().unwrap()["completed_invocations"], 1);
+    let legacy = Request::demo("req:legacy", "grant:one");
+    core.invoke_demo(&legacy, 102).unwrap();
+    assert_eq!(
+        core.invoke_local(&legacy, "run:two", DEMO_INSTANCE, "key:two", 103),
+        Err(Code::Conflict)
+    );
+    assert_eq!(core.status().unwrap()["consumed_calls"], 2);
+}
+
+#[test]
+fn existing_pilot_database_keeps_its_receipts_when_local_schema_is_added() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let legacy = Request::demo("req:legacy", "grant:legacy");
+    let mut core = Core::open(&path).unwrap();
+    core.bootstrap_demo().unwrap();
+    core.issue_demo_grant(&legacy.grant_id, 100, 30, 2).unwrap();
+    core.invoke_demo(&legacy, 101).unwrap();
+    drop(core);
+
+    let old_schema = rusqlite::Connection::open(&path).unwrap();
+    old_schema
+        .execute_batch("DROP TABLE local_invocation_bindings;")
+        .unwrap();
+    drop(old_schema);
+    assert_eq!(Core::read_status(&path).unwrap()["consumed_calls"], 1);
+
+    let mut core = Core::open(&path).unwrap();
+    assert!(core.invoke_demo(&legacy, 102).unwrap().replayed);
+    core.prepare_local_run("run:local").unwrap();
+    let request = Request::demo("req:local", &legacy.grant_id);
+    core.invoke_local(&request, "run:local", DEMO_INSTANCE, "key:local", 102)
+        .unwrap();
+    assert_eq!(core.status().unwrap()["completed_invocations"], 2);
+}
+
+#[test]
+fn failed_local_commit_leaves_run_queued_and_key_unbound() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::open(&path).unwrap();
+    core.bootstrap_demo().unwrap();
+    core.issue_demo_grant("grant:rollback", 100, 30, 1).unwrap();
+    core.prepare_local_run("run:rollback").unwrap();
+    let request = Request::demo("req:rollback", "grant:rollback");
+
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    sql.execute_batch(
+        "CREATE TRIGGER fail_local_audit BEFORE INSERT ON audit
+         WHEN NEW.action='invocation.complete'
+         BEGIN SELECT RAISE(ABORT, 'injected completion failure'); END;",
+    )
+    .unwrap();
+    assert_eq!(
+        core.invoke_local(&request, "run:rollback", DEMO_INSTANCE, "key:rollback", 101),
+        Err(Code::Internal)
+    );
+    let status = core.status().unwrap();
+    assert_eq!(status["consumed_calls"], 0);
+    assert_eq!(status["completed_invocations"], 0);
+    let snapshot: (String, i64) = sql
+        .query_row(
+            "SELECT status,(SELECT count(*) FROM local_invocation_bindings)
+             FROM runs WHERE id='run:rollback'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(snapshot, ("queued".to_owned(), 0));
+
+    sql.execute_batch("DROP TRIGGER fail_local_audit").unwrap();
+    let receipt = core
+        .invoke_local(&request, "run:rollback", DEMO_INSTANCE, "key:rollback", 102)
+        .unwrap();
+    assert!(!receipt.replayed);
+    let digest: String = sql
+        .query_row(
+            "SELECT arguments_digest FROM local_invocation_bindings
+             WHERE idempotency_key='key:rollback'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        digest,
+        "sha256:cb6a19ae1b5080adb958954fbce7908d1261ce7a8774d84c0d9511fe7f9559d7"
+    );
 }

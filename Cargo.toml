@@ -4,6 +4,7 @@ members = [
   "crates/paos-policy",
   "crates/paos-core",
   "crates/paos-cli",
+  "crates/paos-local",
 ]
 resolver = "2"
 

@@ -76,6 +76,17 @@ CREATE TABLE IF NOT EXISTS invocations (
     result_json TEXT,
     CHECK((status = 'succeeded' AND result_json IS NOT NULL) OR (status <> 'succeeded' AND result_json IS NULL))
 );
+-- Local daemon calls add a distinct durable replay key without changing pilot-1 rows.
+CREATE TABLE IF NOT EXISTS local_invocation_bindings (
+    domain_id TEXT NOT NULL,
+    actor_id TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL,
+    invocation_id TEXT NOT NULL UNIQUE REFERENCES invocations(id),
+    instance_id TEXT NOT NULL,
+    arguments_digest TEXT NOT NULL,
+    PRIMARY KEY(domain_id,actor_id,idempotency_key),
+    FOREIGN KEY(domain_id,actor_id) REFERENCES memberships(domain_id,principal_id)
+);
 CREATE TABLE IF NOT EXISTS audit (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     timestamp INTEGER NOT NULL,
