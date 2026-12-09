@@ -37,9 +37,13 @@ Stop the foreground server with Ctrl+C. Use a fresh demonstration directory for 
 
 ## Recovery test | 恢复测试
 
-The Linux integration suite includes an abrupt shutdown while an admitted invocation is waiting for the SQLite write lock. An independent connection holds the lock, and a concurrent request observes busy dispatch. The test stops the daemon process before releasing the lock, then restarts on the same database. It checks that the interrupted invocation consumed no quota and that an authorized retry commits once. This case covers loss before acquiring the write transaction. The local rollout retains separate evidence for reply loss after commit.
+The Linux integration suite includes an abrupt shutdown while an admitted invocation is waiting for the SQLite write lock. An independent connection holds the lock, and a concurrent request observes busy dispatch. The test stops the daemon process before releasing the lock, then restarts on the same database. It checks that the interrupted invocation consumed no quota and that an authorized retry commits once.
 
-Linux 集成测试包含一种突然退出的情况。已受理调用正在等待 SQLite 写锁，独立连接占有写锁，并发请求观察到派发繁忙。测试在释放写锁前终止后台，再用原数据库启动。检查中断的调用没有扣额，获准重试只提交一次。此用例覆盖获得写事务之前的中断，提交后回执丢失有单独的本地测试证据。
+Linux 集成测试包含一种突然退出的情况。已受理调用正在等待 SQLite 写锁，独立连接占有写锁，并发请求观察到派发繁忙。测试在释放写锁前终止后台，再用原数据库启动。检查中断的调用没有扣额，获准重试只提交一次。
+
+A separate Linux test disables reply delivery on the client socket before sending the request. It confirms that the invocation commits, restarts the daemon, and retries with the same invocation ID and idempotency key. The stored receipt is replayed, quota is consumed once, and the audit log records authorization, completion, and replay in order.
+
+另一项 Linux 测试在发送请求前关闭客户端套接字的接收方向。测试确认调用已提交，重启后台，再以相同调用 ID 和幂等键重试。后台返回已保存的回执，配额只扣一次，审计日志依次记录授权、完成和重放。
 
 ```sh
 cargo test -p paos-local --locked --test local_daemon
