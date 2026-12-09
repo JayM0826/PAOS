@@ -1,7 +1,7 @@
 use serde_json::Value;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 struct Cleanup(PathBuf);
 
@@ -176,16 +176,11 @@ fn committed_reply_can_be_replayed_after_stdout_write_failure() {
     run_json(&["grant", "grant:lost-reply", "120", "1"]);
     let request = ["invoke", "grant:lost-reply", "req:lost-reply"];
 
-    // The descriptor is read-only before the child starts, so the failure
-    // does not depend on the parent winning a race to close a pipe.
-    let sink = dir.join("stdout-sink");
-    let original = b"unchanged";
-    fs::write(&sink, original).unwrap();
-    let failure = command()
-        .args(request)
-        .stdout(Stdio::from(File::open(&sink).unwrap()))
-        .output()
-        .unwrap();
+    // Close the reader before starting the child so writing fails on both
+    // Windows and Unix, without a race to close a running process's pipe.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let failure = command().args(request).stdout(writer).output().unwrap();
     assert_eq!(
         failure.status.code(),
         Some(1),
@@ -195,7 +190,9 @@ fn committed_reply_can_be_replayed_after_stdout_write_failure() {
     let error: Value = serde_json::from_slice(&failure.stderr).unwrap();
     assert_eq!(error["error"], "UNAVAILABLE");
     assert_eq!(error["mode"], "LOCAL_SIMULATION_ONLY");
-    assert_eq!(fs::read(&sink).unwrap(), original);
+    let committed = run_json(&["status"]);
+    assert_eq!(committed["completed_invocations"], 1);
+    assert_eq!(committed["consumed_calls"], 1);
 
     let replay = run_json(&request);
     assert_eq!(replay["invocation_id"], "req:lost-reply");
