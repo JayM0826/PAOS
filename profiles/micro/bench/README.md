@@ -19,6 +19,10 @@ sha256sum -c SHA256SUMS &&
   esptool --chip esp32s3 --port /dev/ttyUSB0 write-flash @flash.args
 ```
 
+The Zephyr archive includes `IMAGE.txt`, which records the ROM-visible segments and the checksum validated by esptool in CI. Zephyr Simple Boot uses a one-byte checksum for those segments and its header declares no appended SHA-256 digest. The ESP32-S3 ROM log may still show `SHA-256 comparison failed` followed by `Attempting to boot anyway...`. Verify the downloaded file against `SHA256SUMS`, then look for the Zephyr boot banner and a sensor reading or explicit driver error in the serial log. [Zephyr build configuration](https://github.com/zephyrproject-rtos/zephyr/blob/v4.5.0/soc/espressif/common/CMakeLists.txt#L64-L77) · [Espressif Simple Boot format](https://developer.espressif.com/blog/2025/06/simple-boot-explained/#image-build)
+
+Zephyr 固件包内的 `IMAGE.txt` 记录了 ROM 可见的镜像段和 CI 中由 esptool 验证的校验值。Zephyr Simple Boot 使用一字节校验，镜像头声明未附加 SHA-256 摘要。ESP32-S3 的 ROM 日志仍可能显示 `SHA-256 comparison failed`，随后显示 `Attempting to boot anyway...`。请先用 `SHA256SUMS` 核对下载的整个镜像，再看串口中是否出现 Zephyr 启动标识，以及温度读数或明确的驱动报错。[Zephyr 构建配置](https://github.com/zephyrproject-rtos/zephyr/blob/v4.5.0/soc/espressif/common/CMakeLists.txt#L64-L77) · [Espressif Simple Boot 格式](https://developer.espressif.com/blog/2025/06/simple-boot-explained/#image-build)
+
 ## Build from source | 从源码构建
 
 With the matching [Zephyr workspace](https://docs.zephyrproject.org/latest/develop/getting_started/index.html) active, run the build from its root. Set `PAOS_ROOT` to the absolute path to your PAOS checkout.
