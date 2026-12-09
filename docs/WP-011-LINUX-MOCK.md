@@ -22,6 +22,12 @@ cargo build --workspace --locked
 python3 tools/verify_linux_quickstart.py
 ```
 
+## Linux pilot measurements | Linux 原型性能记录
+
+The downloadable archive includes `PERFORMANCE.json`, generated against the two binaries in the package on the stated CI runner. Run `python3 measure_linux_pilot.py ./bin` from the extracted archive to repeat it. The workload measures 100 new invocations followed by 100 matching receipt replays, then checks one denial after revocation and verifies that completions and quota charges remain at 100. Wall time includes spawning the client, the socket round trip and decoding its JSON reply. The report includes raw timings, nearest-rank P50/P95/P99 and the daemon process's peak resident memory from Linux `/proc`. CI runs are observations of this sequential workload on shared runners.
+
+下载包附带 `PERFORMANCE.json`，由报告所列的 CI 运行环境使用包内两个程序生成。在解压目录运行 `python3 measure_linux_pilot.py ./bin` 可复测。先测量 100 次首次调用，再重放这 100 份回执，最后验证撤权后重放被拒绝，并核对成功调用和配额扣减均为 100 次。延迟包含启动客户端、套接字往返和解析 JSON 回执。报告保留原始耗时、按最近秩计算的 P50、P95、P99，以及 Linux `/proc` 记录的后台进程峰值常驻内存。CI 结果反映共享运行环境中的这组串行操作。
+
 ## Interactive demo | 交互演示
 
 In a Linux checkout, run the following from the repo root as one unprivileged account. Keep the first terminal open. The command prints the actual socket pathname for the second terminal.
