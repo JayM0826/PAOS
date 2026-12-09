@@ -41,19 +41,24 @@ fn cli_separate_process_smoke() {
     assert!(!invalid.status.success());
     let error: Value = serde_json::from_slice(&invalid.stderr).unwrap();
     assert_eq!(error["error"], "INVALID_ARGUMENT");
-    let uninitialized = run_on(&empty_db, &["audit", "0", "1"]);
-    assert!(!uninitialized.status.success());
-    let error: Value = serde_json::from_slice(&uninitialized.stderr).unwrap();
-    assert_eq!(error["error"], "VERSION_MISMATCH");
-    let empty_discover_db = run_on(&empty_db, &["discover"]);
-    assert!(!empty_discover_db.status.success());
-    let error: Value = serde_json::from_slice(&empty_discover_db.stderr).unwrap();
-    assert_eq!(error["error"], "VERSION_MISMATCH");
-    let empty_status_db = run_on(&empty_db, &["status"]);
-    assert!(!empty_status_db.status.success());
-    let error: Value = serde_json::from_slice(&empty_status_db.stderr).unwrap();
-    assert_eq!(error["error"], "VERSION_MISMATCH");
-    assert_eq!(fs::metadata(&empty_db).unwrap().len(), 0);
+    for args in [
+        &["audit", "0", "1"][..],
+        &["discover"][..],
+        &["status"][..],
+        &["runs", "1"][..],
+        &["run-status", "run:cli"][..],
+        &["grant", "grant:cli", "60", "1"][..],
+        &["invoke", "grant:cli", "req:cli"][..],
+        &["revoke", "grant:cli"][..],
+        &["cancel-run", "run:cli"][..],
+    ] {
+        let output = run_on(&empty_db, args);
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"], "VERSION_MISMATCH", "{args:?}");
+        assert_eq!(fs::metadata(&empty_db).unwrap().len(), 0, "{args:?}");
+    }
+    assert!(run_on(&empty_db, &["init"]).status.success());
     assert!(run(&["init"]).status.success());
     let discover = run(&["discover"]);
     assert!(discover.status.success());

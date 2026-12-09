@@ -63,7 +63,11 @@ fn run(args: &[String]) -> Result<Value> {
         let limit = limit.parse::<u16>().map_err(|_| Code::InvalidArgument)?;
         return Core::read_audit_page(path, after_seq, limit);
     }
-    let mut core = Core::open(path)?;
+    let mut core = if command == "init" {
+        Core::open(path)?
+    } else {
+        Core::open_existing(path)?
+    };
     match (command, &args[2..]) {
         ("init", []) => {
             core.bootstrap_demo()?;
