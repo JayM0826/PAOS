@@ -33,3 +33,14 @@ west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
 The separate workflow checks that the target firmware builds. Hardware runs use an authorized development board and the [board flashing instructions](https://docs.zephyrproject.org/latest/boards/espressif/esp32s3_devkitc/doc/index.html). Report serial observations in [PAOS issue #26](https://github.com/JayM0826/PAOS/issues/26). PAOS pairing and authorization are tracked in [the first-device review](https://github.com/JayM0826/PAOS/pull/25).
 
 独立的自动检查负责核验目标固件构建。实物测试请使用有权刷写的开发板，参考[官方刷写说明](https://docs.zephyrproject.org/latest/boards/espressif/esp32s3_devkitc/doc/index.html)，并将串口记录发到 [PAOS 任务 #26](https://github.com/JayM0826/PAOS/issues/26)。PAOS 配对与授权见[首台设备评审](https://github.com/JayM0826/PAOS/pull/25)。
+
+## ESP-IDF bench | ESP-IDF 台架
+
+The ESP-IDF application uses the same physical wiring and address as the Zephyr bench above, with Espressif's BME280 and I²C components. It logs Celsius samples at one-second intervals and reports sensor initialization or read errors. With ESP-IDF 5.5.6 active, run the following from the PAOS checkout. For a bench report, record which firmware you ran and capture a connected log and a second log after powering off, removing the sensor and restarting. [Espressif BME280 driver](https://components.espressif.com/components/espressif/bme280/versions/0.1.1/readme)
+
+ESP-IDF 台架沿用上面的接线及传感器地址，使用 Espressif 的 BME280 和 I²C 组件。程序每秒记录一次摄氏温度，并报告传感器初始化或读取错误。启用 ESP-IDF 5.5.6 后，在 PAOS 仓库中运行以下命令。提交台架报告时请注明固件版本，分别记录传感器已连接，以及关机拔掉传感器再重启时的日志。[Espressif BME280 驱动](https://components.espressif.com/components/espressif/bme280/versions/0.1.1/readme)
+
+```sh
+idf.py -C profiles/micro/bench/esp-idf set-target esp32s3
+idf.py -C profiles/micro/bench/esp-idf build
+```
