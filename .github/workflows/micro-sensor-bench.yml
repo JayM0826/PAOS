@@ -57,16 +57,21 @@ jobs:
           cp -r modules/hal/espressif/LICENSES "$bundle/LICENSES.hal_espressif"
           python "$GITHUB_WORKSPACE/profiles/micro/bench/flash_args.py" \
             build/zephyr/runners.yaml > "$bundle/flash.args"
+          esptool --chip esp32s3 image-info "$bundle/zephyr.bin" > "$bundle/IMAGE.txt"
+          cat "$bundle/IMAGE.txt"
+          grep -Eq '^Checksum: 0x[[:xdigit:]]+ \(valid\)$' "$bundle/IMAGE.txt"
           {
             printf 'PAOS=%s\n' "$GITHUB_SHA"
             printf 'Zephyr=https://github.com/zephyrproject-rtos/zephyr/tree/%s\n' "$(git -C zephyr rev-parse HEAD)"
             printf 'HAL=https://github.com/zephyrproject-rtos/hal_espressif/tree/%s\n' "$(git -C modules/hal/espressif rev-parse HEAD)"
             printf 'SDK=https://github.com/zephyrproject-rtos/sdk-ng/releases/tag/v1.0.1\n'
             printf 'Board=esp32s3_devkitc/esp32s3/procpu\n'
+            printf 'Flash image bytes=%s\n' "$(stat -c %s "$bundle/zephyr.bin")"
             esptool version
           } > "$bundle/BUILD.txt"
           cd "$bundle"
-          sha256sum zephyr.bin flash.args esp32s3-bme280.overlay zephyr-bme280-fixed-decimals.patch BUILD.txt > SHA256SUMS
+          sha256sum zephyr.bin flash.args esp32s3-bme280.overlay zephyr-bme280-fixed-decimals.patch \
+            BUILD.txt IMAGE.txt > SHA256SUMS
           sha256sum --check SHA256SUMS
       - name: Verify Zephyr sensor reads and initialization faults in emulation
         run: |
