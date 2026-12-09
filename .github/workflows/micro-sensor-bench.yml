@@ -1,0 +1,38 @@
+name: Micro sensor bench build
+on:
+  push:
+    paths:
+      - '.github/workflows/micro-sensor-bench.yml'
+      - 'profiles/micro/bench/**'
+  pull_request:
+    paths:
+      - '.github/workflows/micro-sensor-bench.yml'
+      - 'profiles/micro/bench/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  zephyr-esp32s3-bme280:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the upstream Zephyr sensor sample
+        run: |
+          python -m venv "$RUNNER_TEMP/zephyr-venv"
+          source "$RUNNER_TEMP/zephyr-venv/bin/activate"
+          python -m pip install west
+          west init -m https://github.com/zephyrproject-rtos/zephyr --mr v4.5.0 "$RUNNER_TEMP/zephyr-workspace"
+          cd "$RUNNER_TEMP/zephyr-workspace"
+          west update --narrow -o=--depth=1 hal_espressif
+          west packages pip --install
+          west sdk install --version 1.0.1 --gnu-toolchains xtensa-espressif_esp32s3_zephyr-elf
+          west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
+            -DDTC_OVERLAY_FILE="$GITHUB_WORKSPACE/profiles/micro/bench/esp32s3-bme280.overlay"
+          test -s build/zephyr/zephyr.elf
+          test -s build/zephyr/zephyr.bin
