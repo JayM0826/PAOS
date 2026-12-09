@@ -92,11 +92,26 @@ fn cli_separate_process_smoke() {
     assert!(second.status.success());
     let val: Value = serde_json::from_slice(&second.stdout).unwrap();
     assert_eq!(val["replayed"].as_bool(), Some(true));
-    assert!(run(&["revoke", "grant:cli"]).status.success());
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let lost_revocation = Command::new(env!("CARGO_BIN_EXE_paos"))
+        .arg(&db)
+        .args(["revoke", "grant:cli"])
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert_eq!(lost_revocation.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&lost_revocation.stderr).unwrap();
+    assert_eq!(error["error"], "UNAVAILABLE");
     let denied = run(&["invoke", "grant:cli", "req:cli"]);
     assert!(!denied.status.success());
     let val: Value = serde_json::from_slice(&denied.stderr).unwrap();
     assert_eq!(val["error"].as_str(), Some("REVOKED"));
+    let retry = run(&["revoke", "grant:cli"]);
+    assert!(retry.status.success());
+    let receipt: Value = serde_json::from_slice(&retry.stdout).unwrap();
+    assert_eq!(receipt["grant_id"], "grant:cli");
+    assert_eq!(receipt["status"], "revoked");
     let stat = run(&["status"]);
     let val: Value = serde_json::from_slice(&stat.stdout).unwrap();
     assert_eq!(val["completed_invocations"].as_i64(), Some(1));

@@ -183,13 +183,23 @@ impl Core {
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
         require_demo_operator(&tx)?;
         let changed = db(tx.execute(
-            "UPDATE grants SET revoked=1 WHERE id=?1 AND domain_id=?2 AND issuer_id=?3",
+            "UPDATE grants SET revoked=1
+             WHERE id=?1 AND domain_id=?2 AND issuer_id=?3 AND revoked=0",
             params![id, DOMAIN, ISSUER],
         ))?;
-        if changed != 1 {
-            return Err(Code::NotFound);
+        if changed == 1 {
+            audit(&tx, now, ISSUER, DOMAIN, id, "grant.revoke", "ALLOW")?;
+        } else {
+            let already_revoked = db(tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM grants
+                  WHERE id=?1 AND domain_id=?2 AND issuer_id=?3 AND revoked=1)",
+                params![id, DOMAIN, ISSUER],
+                |row| row.get::<_, bool>(0),
+            ))?;
+            if !already_revoked {
+                return Err(Code::NotFound);
+            }
         }
-        audit(&tx, now, ISSUER, DOMAIN, id, "grant.revoke", "ALLOW")?;
         db(tx.commit())
     }
 
