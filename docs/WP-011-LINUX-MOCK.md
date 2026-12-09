@@ -50,6 +50,10 @@ Stop the foreground server with Ctrl+C. Use a fresh demonstration directory for 
 
 ## Recovery test | 恢复测试
 
+An authenticated request rejected because the dispatch slot is busy receives `RESOURCE_EXHAUSTED` with `retryable: true`. Back off and reuse the same invocation ID and idempotency key. Core still checks the current grant on retry. If a new invocation exceeds its grant quota, it receives `RESOURCE_EXHAUSTED` with `retryable: false`.
+
+已核验连接的请求因派发繁忙被拒绝时，收到 `RESOURCE_EXHAUSTED` 和 `retryable: true`。稍等后可用相同调用 ID 和幂等键重试，Core 会重新检查当前授权。授权配额已用完时，新调用也会收到 `RESOURCE_EXHAUSTED`，此时 `retryable` 为 `false`。
+
 The Linux integration suite includes an abrupt shutdown while an admitted invocation is waiting for the SQLite write lock. An independent connection holds the lock, and a concurrent request observes busy dispatch. The test stops the daemon process before releasing the lock, then restarts on the same database. It checks that the interrupted invocation consumed no quota and that an authorized retry commits once.
 
 Linux 集成测试包含一种突然退出的情况。已受理调用正在等待 SQLite 写锁，独立连接占有写锁，并发请求观察到派发繁忙。测试在释放写锁前终止后台，再用原数据库启动。检查中断的调用没有扣额，获准重试只提交一次。

@@ -264,6 +264,23 @@ fn authorized_invocation_replays_durably_and_denies_after_revocation() {
 
     Core::open(&fixture.db)
         .unwrap()
+        .prepare_local_run("run:over-quota")
+        .unwrap();
+    let mut over_quota = request("msg:linux-over-quota");
+    over_quota["body"]["run_id"] = json!("run:over-quota");
+    over_quota["body"]["invocation_id"] = json!("inv:over-quota");
+    over_quota["body"]["idempotency_key"] = json!("key:over-quota");
+    let denied = {
+        let mut stream = fixture.connect();
+        send(&mut stream, &over_quota);
+        receive(&mut stream).unwrap()
+    };
+    assert_reply_matches(&over_quota, &denied);
+    assert_eq!(denied["body"]["error"]["code"], "RESOURCE_EXHAUSTED");
+    assert_eq!(denied["body"]["error"]["retryable"], false);
+
+    Core::open(&fixture.db)
+        .unwrap()
         .revoke_demo_grant(GRANT_ID, now())
         .unwrap();
     let request_three = request("msg:linux-after-revoke");
@@ -314,6 +331,7 @@ fn invocation_retries_after_daemon_is_killed_before_acquiring_database_writer() 
         let reply = reply.unwrap();
         assert_reply_matches(&requests[refused], &reply);
         assert_eq!(reply["body"]["error"]["code"], "RESOURCE_EXHAUSTED");
+        assert_eq!(reply["body"]["error"]["retryable"], true);
 
         let child = fixture.child.as_mut().unwrap();
         child.kill().unwrap();
