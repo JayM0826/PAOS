@@ -10,7 +10,7 @@ case "$profile" in
   esp-idf)
     failure_end="Returned from app_main()"
     failure_pattern='paos_sensor_bench: sensor_init_failed error=ESP_FAIL'
-    success_end="temperature_c="
+    success_end="main_stack_min_free_bytes="
     sample_pattern='paos_sensor_bench: temperature_c='
     ;;
   zephyr)
@@ -72,7 +72,21 @@ output=$(boot "$success_end" --i2c-dev "$fixture") || {
 printf '[calibrated I2C temperature]\n%s\n' "$output"
 case "$profile" in
   esp-idf)
-    grep -Eq 'paos_sensor_bench: temperature_c=25\.08[[:space:]]*$' <<<"$output"
+    test "$(grep -Ec 'paos_sensor_bench: temperature_c=25\.08[[:space:]]*$' <<<"$output")" -eq 5
+    awk '/paos_sensor_bench: internal_heap_free_bytes=/ {
+           sub(/\r$/, "")
+           for (i = 1; i <= NF; i++) {
+             split($i, field, "=")
+             if (field[2] ~ /^[0-9]+$/) bytes[field[1]] = field[2] + 0
+           }
+           free = bytes["internal_heap_free_bytes"]
+           minimum = bytes["internal_heap_min_free_bytes"]
+           largest_block = bytes["internal_heap_largest_free_block_bytes"]
+           stack_min = bytes["main_stack_min_free_bytes"]
+           if (minimum > 0 && minimum <= free && largest_block > 0 &&
+               largest_block <= free && stack_min > 0) valid++
+         }
+         END { exit (valid != 1) }' <<<"$output"
     ;;
   zephyr)
     awk '/^temp: [0-9]+\.[0-9]+; press:/ {

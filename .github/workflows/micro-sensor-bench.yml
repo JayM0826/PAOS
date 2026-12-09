@@ -126,10 +126,12 @@ jobs:
           test -s "$bench/build/bench-flash.bin"
           test -s "$bench/build/FOOTPRINT.txt"
       - name: Verify ESP-IDF sensor reads and initialization faults in emulation
+        shell: bash
         run: |
           scripts="$GITHUB_WORKSPACE/profiles/micro/bench"
           emulator=$(bash "$scripts/install_esp_emu.sh" "$RUNNER_TEMP/esp-emu")
-          "$scripts/verify_emulated_sensor.sh" esp-idf "$emulator" "$RUNNER_TEMP/esp-idf-bench/build/bench-flash.bin"
+          "$scripts/verify_emulated_sensor.sh" esp-idf "$emulator" "$RUNNER_TEMP/esp-idf-bench/build/bench-flash.bin" \
+            | tee "$RUNNER_TEMP/esp-idf-emulation.log"
       - name: Package the tested ESP-IDF image
         run: |
           bench="$RUNNER_TEMP/esp-idf-bench"
@@ -137,6 +139,10 @@ jobs:
           mkdir -p "$bundle/licenses"
           cp "$bench/build/bench-flash.bin" "$bench/dependencies.lock" "$bench/sdkconfig" "$bundle/"
           cp "$bench/build/FOOTPRINT.txt" "$bundle/"
+          {
+            printf 'Source=esp-emu v1.5.0, BME280 register fixture, after five samples\n'
+            grep -F 'paos_sensor_bench: internal_heap_free_bytes=' "$RUNNER_TEMP/esp-idf-emulation.log"
+          } > "$bundle/RUNTIME.txt"
           cp -r "$bench/build/licenses/esp-idf" "$bundle/licenses/"
           cp LICENSE "$bundle/licenses/PAOS"
           (
