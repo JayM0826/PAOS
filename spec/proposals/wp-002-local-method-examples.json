@@ -1,0 +1,107 @@
+{
+  "status": "proposed",
+  "cases": [
+    {
+      "id": "issue-request",
+      "payload": {
+        "method": "grant.issue",
+        "params": {
+          "idempotency_key": "key:issue-demo",
+          "task_id": "task:demo",
+          "subject_id": "principal:demo-agent",
+          "audience_id": "principal:mock-sensor",
+          "provider_id": "principal:mock-sensor",
+          "capability_id": "cap:mock-temperature",
+          "capability_version": "1.0.0",
+          "ttl_seconds": 300,
+          "max_calls": 1
+        }
+      }
+    },
+    {
+      "id": "issue-result",
+      "payload": {
+        "method": "grant.issue",
+        "result": {
+          "grant_id": "grant:review-demo",
+          "scope": {
+            "task_id": "task:demo",
+            "subject_id": "principal:demo-agent",
+            "audience_id": "principal:mock-sensor",
+            "provider_id": "principal:mock-sensor",
+            "capability_id": "cap:mock-temperature",
+            "capability_version": "1.0.0",
+            "not_before": 1700000000,
+            "expires_at": 1700000300,
+            "max_calls": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "revoke-request",
+      "payload": {
+        "method": "grant.revoke",
+        "params": {
+          "grant_id": "grant:review-demo"
+        }
+      }
+    },
+    {
+      "id": "revoke-result",
+      "payload": {
+        "method": "grant.revoke",
+        "result": {
+          "grant_id": "grant:review-demo",
+          "status": "revoked"
+        }
+      }
+    },
+    {
+      "id": "invoke-request",
+      "payload": {
+        "method": "capability.invoke",
+        "params": {
+          "invocation_id": "inv:review-demo",
+          "idempotency_key": "key:invoke-demo",
+          "run_id": "run:review-demo",
+          "capability_id": "cap:mock-temperature",
+          "instance_id": "instance:mock-temperature",
+          "capability_version": "1.0.0",
+          "grant_id": "grant:review-demo",
+          "arguments": {
+            "unit": "celsius"
+          }
+        }
+      }
+    },
+    {
+      "id": "invoke-result",
+      "payload": {
+        "method": "capability.invoke",
+        "result": {
+          "invocation_id": "inv:review-demo",
+          "run_id": "run:review-demo",
+          "result": {
+            "temperature": 25.3,
+            "unit": "celsius",
+            "simulated": true
+          },
+          "replayed": false
+        }
+      }
+    },
+    {
+      "id": "invoke-error",
+      "payload": {
+        "method": "capability.invoke",
+        "error": {
+          "code": "REVOKED",
+          "message": "The grant was revoked.",
+          "retryable": false,
+          "correlation_id": "corr:review-demo"
+        }
+      }
+    }
+  ]
+}

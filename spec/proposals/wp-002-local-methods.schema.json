@@ -1,0 +1,428 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://paos.example.invalid/schema/proposals/wp-002-local-methods.schema.json",
+  "title": "PAOS WP-002 proposed local method bodies",
+  "description": "Review draft for method-specific body shapes. The outer envelope carries the domain. Authentication, permission, cross-record relationships and transport limits require separate checks.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/issue_request"
+    },
+    {
+      "$ref": "#/$defs/issue_success"
+    },
+    {
+      "$ref": "#/$defs/revoke_request"
+    },
+    {
+      "$ref": "#/$defs/revoke_success"
+    },
+    {
+      "$ref": "#/$defs/invoke_request"
+    },
+    {
+      "$ref": "#/$defs/invoke_success"
+    },
+    {
+      "$ref": "#/$defs/failure"
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "not": {
+        "pattern": "[^A-Za-z0-9:._-]"
+      }
+    },
+    "capability_version": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?(?:-[A-Za-z0-9.-]+)?$",
+      "not": {
+        "pattern": "[^A-Za-z0-9.-]"
+      }
+    },
+    "unix_seconds": {
+      "description": "Proposed UTC Unix seconds within the interoperable integer range.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "max_calls": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "grant_scope": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/id"
+        },
+        "subject_id": {
+          "$ref": "#/$defs/id"
+        },
+        "audience_id": {
+          "$ref": "#/$defs/id"
+        },
+        "provider_id": {
+          "$ref": "#/$defs/id"
+        },
+        "capability_id": {
+          "$ref": "#/$defs/id"
+        },
+        "capability_version": {
+          "$ref": "#/$defs/capability_version"
+        },
+        "not_before": {
+          "$ref": "#/$defs/unix_seconds"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/unix_seconds"
+        },
+        "max_calls": {
+          "$ref": "#/$defs/max_calls"
+        }
+      },
+      "required": [
+        "task_id",
+        "subject_id",
+        "audience_id",
+        "provider_id",
+        "capability_id",
+        "capability_version",
+        "not_before",
+        "expires_at",
+        "max_calls"
+      ],
+      "additionalProperties": false
+    },
+    "reading": {
+      "type": "object",
+      "properties": {
+        "temperature": {
+          "const": 25.3
+        },
+        "unit": {
+          "const": "celsius"
+        },
+        "simulated": {
+          "const": true
+        }
+      },
+      "required": [
+        "temperature",
+        "unit",
+        "simulated"
+      ],
+      "additionalProperties": false
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "enum": [
+            "INVALID_ARGUMENT",
+            "SCHEMA_MISMATCH",
+            "UNAUTHENTICATED",
+            "PERMISSION_DENIED",
+            "REVOKED",
+            "EXPIRED",
+            "STALE_EPOCH",
+            "NOT_FOUND",
+            "UNSUPPORTED",
+            "VERSION_MISMATCH",
+            "UNAVAILABLE",
+            "TIMEOUT",
+            "RESOURCE_EXHAUSTED",
+            "CONFLICT",
+            "STALE_LEASE",
+            "APPROVAL_REQUIRED",
+            "OUTCOME_UNKNOWN",
+            "INTERNAL"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "correlation_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "retryable",
+        "correlation_id"
+      ],
+      "additionalProperties": false
+    },
+    "issue_request": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "grant.issue"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "idempotency_key": {
+              "$ref": "#/$defs/id"
+            },
+            "task_id": {
+              "$ref": "#/$defs/id"
+            },
+            "subject_id": {
+              "$ref": "#/$defs/id"
+            },
+            "audience_id": {
+              "$ref": "#/$defs/id"
+            },
+            "provider_id": {
+              "$ref": "#/$defs/id"
+            },
+            "capability_id": {
+              "$ref": "#/$defs/id"
+            },
+            "capability_version": {
+              "$ref": "#/$defs/capability_version"
+            },
+            "ttl_seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3600
+            },
+            "max_calls": {
+              "$ref": "#/$defs/max_calls"
+            }
+          },
+          "required": [
+            "idempotency_key",
+            "task_id",
+            "subject_id",
+            "audience_id",
+            "provider_id",
+            "capability_id",
+            "capability_version",
+            "ttl_seconds",
+            "max_calls"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    "issue_success": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "grant.issue"
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "grant_id": {
+              "$ref": "#/$defs/id"
+            },
+            "scope": {
+              "$ref": "#/$defs/grant_scope"
+            }
+          },
+          "required": [
+            "grant_id",
+            "scope"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "revoke_request": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "grant.revoke"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "grant_id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "grant_id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    "revoke_success": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "grant.revoke"
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "grant_id": {
+              "$ref": "#/$defs/id"
+            },
+            "status": {
+              "const": "revoked"
+            }
+          },
+          "required": [
+            "grant_id",
+            "status"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "invoke_request": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "capability.invoke"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "invocation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "idempotency_key": {
+              "$ref": "#/$defs/id"
+            },
+            "run_id": {
+              "$ref": "#/$defs/id"
+            },
+            "capability_id": {
+              "$ref": "#/$defs/id"
+            },
+            "instance_id": {
+              "$ref": "#/$defs/id"
+            },
+            "capability_version": {
+              "$ref": "#/$defs/capability_version"
+            },
+            "grant_id": {
+              "$ref": "#/$defs/id"
+            },
+            "arguments": {
+              "type": "object",
+              "properties": {
+                "unit": {
+                  "const": "celsius"
+                }
+              },
+              "required": [
+                "unit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "invocation_id",
+            "idempotency_key",
+            "run_id",
+            "capability_id",
+            "instance_id",
+            "capability_version",
+            "grant_id",
+            "arguments"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    "invoke_success": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "const": "capability.invoke"
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "invocation_id": {
+              "$ref": "#/$defs/id"
+            },
+            "run_id": {
+              "$ref": "#/$defs/id"
+            },
+            "result": {
+              "$ref": "#/$defs/reading"
+            },
+            "replayed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "invocation_id",
+            "run_id",
+            "result",
+            "replayed"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "method",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "failure": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "enum": [
+            "grant.issue",
+            "grant.revoke",
+            "capability.invoke"
+          ]
+        },
+        "error": {
+          "$ref": "#/$defs/error"
+        }
+      },
+      "required": [
+        "method",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
