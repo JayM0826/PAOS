@@ -96,6 +96,8 @@ Expected output from the pilot: first invocation returns `simulated: true`, temp
 
 If stdout fails during a simulated invocation, the CLI reports `UNAVAILABLE` on stderr when available. The invocation may already be committed. With the same still-valid grant, use the same request ID to recover its stored receipt.
 
+To check whether a known run committed without replaying it, run `./target/debug/paos .paos/demo.db run-status run:req:one`. This local operator command returns the run and invocation state without returning the receipt or changing quota or audit.
+
 Read the committed local audit trail after the demo:
 
 ```sh

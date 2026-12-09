@@ -44,6 +44,10 @@ In the second terminal, set `sock` and `db` to the printed absolute paths. The f
 ./target/debug/paos-locald call "$sock" grant:demo run:demo inv:demo key:demo
 ```
 
+With the printed database path, `./target/debug/paos "$db" run-status run:demo` reports the committed state at the time of the query. A preprovisioned run is `queued` with no committed invocation. It can still appear queued while a call is in flight. After the simulated call commits, both states are `succeeded`. The local operator can recover the receipt by retrying the original invocation under an active grant.
+
+使用打印出的数据库路径，运行 `./target/debug/paos "$db" run-status run:demo` 可查看查询时已提交的状态。预置的执行处于 `queued`，没有已提交的调用。调用进行中也可能暂时显示排队。模拟调用提交后，两个状态均为 `succeeded`。授权仍有效时，本机操作者可重试原调用以取回回执。
+
 Stop the foreground server with Ctrl+C. Use a fresh demonstration directory for reruns. Owner-only file permissions protect this proof of concept from other local accounts. Processes sharing the admitted UID can still access that account's files and are in its trust boundary.
 
 用 Ctrl+C 停止前台后台。重新演示时用新的临时目录。目录及文件权限把这一原型限制在指定本机用户范围。同一 UID 下的进程仍能访问该账户的文件，属于同一信任边界。

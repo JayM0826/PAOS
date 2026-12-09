@@ -174,7 +174,9 @@ fn committed_reply_can_be_replayed_after_stdout_write_failure() {
 
     run_json(&["init"]);
     run_json(&["grant", "grant:lost-reply", "120", "1"]);
-    let request = ["invoke", "grant:lost-reply", "req:lost-reply"];
+    let invocation_id = format!("req:{}", "x".repeat(92));
+    let run_id = format!("run:{invocation_id}");
+    let request = ["invoke", "grant:lost-reply", &invocation_id];
 
     // Close the reader before starting the child so writing fails on both
     // Windows and Unix, without a race to close a running process's pipe.
@@ -193,9 +195,27 @@ fn committed_reply_can_be_replayed_after_stdout_write_failure() {
     let committed = run_json(&["status"]);
     assert_eq!(committed["completed_invocations"], 1);
     assert_eq!(committed["consumed_calls"], 1);
+    assert_eq!(
+        run_json(&["run-status", &run_id]),
+        serde_json::json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "run_id": run_id,
+            "run_status": "succeeded",
+            "invocation_id": invocation_id,
+            "invocation_status": "succeeded",
+        })
+    );
+    assert_eq!(run_json(&["status"]), committed);
+    let missing = command()
+        .args(["run-status", "run:absent"])
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&missing.stderr).unwrap();
+    assert_eq!(error["error"], "NOT_FOUND");
 
     let replay = run_json(&request);
-    assert_eq!(replay["invocation_id"], "req:lost-reply");
+    assert_eq!(replay["invocation_id"], invocation_id);
     assert_eq!(replay["replayed"], true);
     assert_eq!(replay["result"]["simulated"], true);
     let status = run_json(&["status"]);
@@ -218,7 +238,7 @@ fn committed_reply_can_be_replayed_after_stdout_write_failure() {
             "invocation.replay"
         ]
     );
-    assert_eq!(events[2]["request_id"], "req:lost-reply");
-    assert_eq!(events[3]["request_id"], "req:lost-reply");
+    assert_eq!(events[2]["request_id"], invocation_id);
+    assert_eq!(events[3]["request_id"], invocation_id);
     assert!(events[2]["seq"].as_u64().unwrap() < events[3]["seq"].as_u64().unwrap());
 }
