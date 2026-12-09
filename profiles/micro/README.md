@@ -2,9 +2,7 @@
 
 **Reserved; not implemented.**
 
-This directory marks a future implementation boundary. Follow the canonical v0.3 spec, ROADMAP and ADRs. Do not advertise a supported feature until real tests demonstrate it. The only current source slice is PILOT-001 under crates/.
-
-The [sensor bench](bench/README.md) builds the upstream Zephyr sample with a board overlay for the first PAOS hardware contribution task.
+Follow the canonical v0.3 spec, roadmap and ADRs. The [sensor bench](bench/README.md) builds ESP-IDF and Zephyr firmware for ESP32-S3 hardware trials. The [first-device review](../../docs/WP-020-FIRST-DEVICE-REVIEW.md) tracks enrollment, authorization and the shared board tests for the Micro SDK.
 
 ---
 
@@ -12,6 +10,4 @@ The [sensor bench](bench/README.md) builds the upstream Zephyr sample with a boa
 
 **预留，尚未实现。**
 
-此目录标记未来实现边界。遵循 v0.3 规范、ROADMAP 与 ADR。实际测试证明之前，不得宣称支持功能。目前唯一源码切片为 `crates/` 下的 PILOT-001。
-
-[传感器台架](bench/README.md)使用板卡配置构建 Zephyr 官方示例，供 PAOS 首个硬件贡献任务复测。
+遵循 v0.3 规范、路线图和 ADR。[传感器台架](bench/README.md)为 ESP32-S3 真机试验构建 ESP-IDF 和 Zephyr 两套固件。[首台设备评审](../../docs/WP-020-FIRST-DEVICE-REVIEW.md)记录 Micro SDK 的设备入网、授权和共享板卡用例。
