@@ -1,5 +1,6 @@
 """Run the documented Linux daemon demo through the built command-line tools."""
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -41,6 +42,34 @@ def wait_for_socket(daemon, socket):
                 return
         time.sleep(0.02)
     raise RuntimeError("daemon socket did not become ready")
+
+
+@contextmanager
+def running_daemon(locald, db, socket):
+    with tempfile.TemporaryFile(mode="w+t", encoding="utf-8", dir=db.parent) as log:
+        daemon = subprocess.Popen(
+            (locald, "serve", db, socket),
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            umask=0o077,
+        )
+        try:
+            wait_for_socket(daemon, socket)
+            yield daemon
+        finally:
+            if daemon.poll() is None:
+                daemon.terminate()
+                try:
+                    daemon.wait(timeout=7)
+                except subprocess.TimeoutExpired:
+                    daemon.kill()
+                    daemon.wait()
+            log.seek(0)
+            if log_text := log.read().strip():
+                print(log_text, file=sys.stderr)
+        require(daemon.returncode == 0, f"daemon shutdown failed ({daemon.returncode})")
+        require(not socket.exists(), "daemon left its socket behind")
 
 
 def verify_audit(cli, db):
@@ -117,48 +146,26 @@ def verify_demo(cli, locald, directory):
     run(cli, db, "grant", "grant:demo", "300", "1")
     call = (locald, "call", socket, "grant:demo", "run:demo", "inv:demo", "key:demo")
 
-    with tempfile.TemporaryFile(mode="w+t", encoding="utf-8", dir=directory) as log:
-        daemon = subprocess.Popen(
-            (locald, "serve", db, socket),
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            umask=0o077,
-        )
-        try:
-            wait_for_socket(daemon, socket)
-            first = run(*call)
-            require(first["result"]["simulated"] is True, "expected a simulated result")
-            require(first["result"]["temperature"] == 25.3, "unexpected temperature")
-            require(first["invocation_id"] == "inv:demo", "unexpected invocation ID")
-            require(first["run_id"] == "run:demo", "unexpected run ID")
-            require(first["replayed"] is False, "first invocation unexpectedly replayed")
-            snapshot = run(cli, db, "run-status", "run:demo")
-            require(snapshot["run_status"] == "succeeded", "run did not complete")
-            require(snapshot["invocation_status"] == "succeeded", "invocation did not complete")
-            require(snapshot["invocation_id"] == first["invocation_id"], "invocation ID differs")
-            require(run(*call) == {**first, "replayed": True}, "stored receipt differs")
-            run(cli, db, "revoke", "grant:demo")
-            require(run(*call, expected=1)["code"] == "REVOKED", "expected REVOKED")
-            status = run(cli, db, "status")
-            require(status["completed_invocations"] == 1, "expected one completion")
-            require(status["consumed_calls"] == 1, "expected one quota charge")
-            verify_audit(cli, db)
-            verify_cancellation(cli, locald, db, socket)
-            verify_run_listing(cli, db)
-        finally:
-            if daemon.poll() is None:
-                daemon.terminate()
-                try:
-                    daemon.wait(timeout=7)
-                except subprocess.TimeoutExpired:
-                    daemon.kill()
-                    daemon.wait()
-            log.seek(0)
-            if log_text := log.read().strip():
-                print(log_text, file=sys.stderr)
-        require(daemon.returncode == 0, f"daemon shutdown failed ({daemon.returncode})")
-        require(not socket.exists(), "daemon left its socket behind")
+    with running_daemon(locald, db, socket):
+        first = run(*call)
+        require(first["result"]["simulated"] is True, "expected a simulated result")
+        require(first["result"]["temperature"] == 25.3, "unexpected temperature")
+        require(first["invocation_id"] == "inv:demo", "unexpected invocation ID")
+        require(first["run_id"] == "run:demo", "unexpected run ID")
+        require(first["replayed"] is False, "first invocation unexpectedly replayed")
+        snapshot = run(cli, db, "run-status", "run:demo")
+        require(snapshot["run_status"] == "succeeded", "run did not complete")
+        require(snapshot["invocation_status"] == "succeeded", "invocation did not complete")
+        require(snapshot["invocation_id"] == first["invocation_id"], "invocation ID differs")
+        require(run(*call) == {**first, "replayed": True}, "stored receipt differs")
+        run(cli, db, "revoke", "grant:demo")
+        require(run(*call, expected=1)["code"] == "REVOKED", "expected REVOKED")
+        status = run(cli, db, "status")
+        require(status["completed_invocations"] == 1, "expected one completion")
+        require(status["consumed_calls"] == 1, "expected one quota charge")
+        verify_audit(cli, db)
+        verify_cancellation(cli, locald, db, socket)
+        verify_run_listing(cli, db)
 
 
 def main():

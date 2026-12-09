@@ -64,7 +64,7 @@ jobs:
           mkdir -p "$bundle/bin" "$bundle/licenses"
           cargo build --workspace --release --locked --target "$PILOT_TARGET"
           install -m 0755 "target/$PILOT_TARGET/release/"{paos,paos-locald} "$bundle/bin/"
-          cp LICENSE Cargo.lock tools/verify_linux_quickstart.py "$bundle/"
+          cp LICENSE Cargo.lock tools/verify_linux_quickstart.py tools/measure_linux_pilot.py "$bundle/"
           cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$bundle/licenses/Rust.html"
           cargo metadata --format-version 1 --locked --filter-platform "$PILOT_TARGET" |
             python3 tools/collect_cargo_notices.py "$bundle/licenses/cargo"
@@ -74,6 +74,8 @@ jobs:
             rustc --version
             cargo --version
           } > "$bundle/BUILD.txt"
+          python3 tools/measure_linux_pilot.py "$bundle/bin" > "$bundle/PERFORMANCE.json"
+          jq 'del(.fresh_invocations.samples_ns, .receipt_replays.samples_ns)' "$bundle/PERFORMANCE.json"
           (
             cd "$bundle"
             find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
