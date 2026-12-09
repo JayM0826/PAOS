@@ -23,17 +23,32 @@ jobs:
       - run: python tools/verify_wp002_proposal.py
       - run: python tools/verify_wp002_envelopes.py
   rust-local-pilot:
-    runs-on: ubuntu-24.04
+    name: rust-local-pilot (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Toolchain / 工具链
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
           channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
           rustup toolchain install "$channel" --profile minimal --component clippy --component rustfmt
+          uname -smr
+          test "$(uname -m)" = "$EXPECTED_ARCH"
           rustup show
-          rustc --version
+          rust_version=$(rustc --version --verbose)
+          printf '%s\n' "$rust_version"
+          test "$(printf '%s\n' "$rust_version" | sed -n 's/^host: //p')" = "${EXPECTED_ARCH}-unknown-linux-gnu"
           cargo --version
       - run: cargo fmt --all -- --check
       - run: cargo test --workspace --locked

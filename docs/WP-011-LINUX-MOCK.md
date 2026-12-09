@@ -4,9 +4,9 @@ The first WP-011 daemon slice runs the built-in temperature simulation on a Unix
 
 ## One-terminal verification | 单终端验证
 
-From the repo root on Linux or WSL2, run the following as an ordinary user. The script creates a private temporary database, runs both built binaries, checks the receipt, replay, quota, revocation and two audit pages, then stops its own daemon and removes the temporary directory. The Ubuntu workflow runs the same script.
+From the repo root on Linux or WSL2, run the following as an ordinary user. The script creates a private temporary database, runs both built binaries, checks the receipt, replay, quota, revocation, audit and cancellation, then stops its own daemon and removes the temporary directory. The Ubuntu workflow runs the same script on x86_64 and ARM64.
 
-在 Linux 或 WSL2 的仓库根目录，用普通账号运行以下命令。脚本会创建私有临时数据库，运行构建好的两个程序，核对回执、重放、配额、撤权与两页审计记录，最后停止本次启动的后台并清理临时目录。Ubuntu 自动检查也运行同一脚本。
+在 Linux 或 WSL2 的仓库根目录，用普通账号运行以下命令。脚本会创建私有临时数据库，运行构建好的两个程序，核对回执、重放、配额、撤权、审计和取消操作，最后停止本次启动的后台并清理临时目录。Ubuntu 自动检查在 x86_64 和 ARM64 上运行同一脚本。
 
 ```sh
 cargo build --workspace --locked
