@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Read, Write};
+use std::net::Shutdown;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
@@ -361,6 +362,66 @@ fn invocation_retries_after_daemon_is_killed_before_acquiring_database_writer() 
     assert_eq!(reply["body"]["result"], receipt);
     assert_eq!(fixture.status()["completed_invocations"], 1);
     assert_eq!(fixture.status()["consumed_calls"], 1);
+}
+
+#[test]
+fn committed_invocation_replays_after_client_loses_socket_reply() {
+    let mut fixture = Fixture::start();
+    let original = request("msg:lost-socket-reply");
+    let mut stream = fixture.connect();
+
+    // Keep the request direction open and disable reply delivery before sending.
+    stream.shutdown(Shutdown::Read).unwrap();
+    send(&mut stream, &original);
+    assert_eq!(stream.read(&mut [0]).unwrap(), 0);
+
+    let deadline = Instant::now() + IO_TIMEOUT;
+    loop {
+        let status = fixture.status();
+        if status["completed_invocations"] == 1 {
+            assert_eq!(status["consumed_calls"], 1);
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "invocation did not commit after the client stopped receiving replies"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    drop(stream);
+    fixture.restart();
+
+    let retry = request("msg:lost-socket-retry");
+    let mut stream = fixture.connect();
+    send(&mut stream, &retry);
+    let reply = receive(&mut stream).unwrap();
+    assert_reply_matches(&retry, &reply);
+    let receipt = &reply["body"]["result"];
+    let invocation_id = &original["body"]["invocation_id"];
+    assert_eq!(&receipt["invocation_id"], invocation_id);
+    assert_eq!(receipt["run_id"], RUN_ID);
+    assert_eq!(receipt["result"]["temperature"], json!(25.3));
+    assert_eq!(receipt["result"]["simulated"], true);
+    assert_eq!(receipt["replayed"], true);
+    assert_eq!(fixture.status()["completed_invocations"], 1);
+    assert_eq!(fixture.status()["consumed_calls"], 1);
+
+    let audit = Core::read_audit_page(&fixture.db, 0, 10).unwrap();
+    let actions: Vec<_> = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| &event["request_id"] == invocation_id)
+        .map(|event| event["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        actions,
+        [
+            "invocation.authorize",
+            "invocation.complete",
+            "invocation.replay"
+        ]
+    );
 }
 
 #[test]
