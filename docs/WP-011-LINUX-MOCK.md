@@ -34,3 +34,13 @@ In the second terminal, set `sock` and `db` to the printed absolute paths. The f
 Stop the foreground server with Ctrl+C. Use a fresh demonstration directory for reruns. Owner-only file permissions protect this proof of concept from other local accounts. Processes sharing the admitted UID can still access that account's files and are in its trust boundary.
 
 用 Ctrl+C 停止前台后台。重新演示时用新的临时目录。目录及文件权限把这一原型限制在指定本机用户范围。同一 UID 下的进程仍能访问该账户的文件，属于同一信任边界。
+
+## Recovery test | 恢复测试
+
+The Linux integration suite includes an abrupt shutdown while an admitted invocation is waiting for the SQLite write lock. An independent connection holds the lock, and a concurrent request observes busy dispatch. The test stops the daemon process before releasing the lock, then restarts on the same database. It checks that the interrupted invocation consumed no quota and that an authorized retry commits once. This case covers loss before acquiring the write transaction. The local rollout retains separate evidence for reply loss after commit.
+
+Linux 集成测试包含一种突然退出的情况。已受理调用正在等待 SQLite 写锁，独立连接占有写锁，并发请求观察到派发繁忙。测试在释放写锁前终止后台，再用原数据库启动。检查中断的调用没有扣额，获准重试只提交一次。此用例覆盖获得写事务之前的中断，提交后回执丢失有单独的本地测试证据。
+
+```sh
+cargo test -p paos-local --locked --test local_daemon
+```

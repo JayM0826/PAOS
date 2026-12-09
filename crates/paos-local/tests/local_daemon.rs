@@ -4,14 +4,17 @@
 use nix::sys::signal::{kill, Signal};
 use nix::unistd::Pid;
 use paos_core::Core;
+use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
+use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -275,6 +278,87 @@ fn authorized_invocation_replays_durably_and_denies_after_revocation() {
         request_three["correlation_id"]
     );
     assert!(denied["body"].get("result").is_none());
+    assert_eq!(fixture.status()["completed_invocations"], 1);
+    assert_eq!(fixture.status()["consumed_calls"], 1);
+}
+
+#[test]
+fn invocation_retries_after_daemon_is_killed_before_acquiring_database_writer() {
+    let mut fixture = Fixture::start();
+    let initial_status = fixture.status();
+    let live_socket = fs::symlink_metadata(&fixture.socket).unwrap();
+    assert!(live_socket.file_type().is_socket());
+
+    let blocker = Connection::open(&fixture.db).unwrap();
+    blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let streams = [fixture.connect(), fixture.connect()];
+    let requests = [request("msg:crash-first"), request("msg:crash-second")];
+    let started = Instant::now();
+    thread::scope(|scope| {
+        let (responses, pending) = mpsc::channel();
+        for (index, (mut stream, request)) in streams.into_iter().zip(&requests).enumerate() {
+            let responses = responses.clone();
+            scope.spawn(move || {
+                send(&mut stream, request);
+                let _ = responses.send((index, receive(&mut stream)));
+            });
+        }
+        drop(responses);
+
+        // The refused request proves its peer owns the dispatch mutex. The
+        // independently held SQLite writer prevents either request from committing.
+        let (refused, reply) = pending
+            .recv_timeout(Duration::from_secs(3))
+            .expect("one request must be refused before SQLite's writer timeout");
+        let reply = reply.unwrap();
+        assert_reply_matches(&requests[refused], &reply);
+        assert_eq!(reply["body"]["error"]["code"], "RESOURCE_EXHAUSTED");
+
+        let child = fixture.child.as_mut().unwrap();
+        child.kill().unwrap();
+        let status = child.wait().unwrap();
+        assert_eq!(status.signal(), Some(Signal::SIGKILL as i32));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        fixture.child = None;
+        let (interrupted, reply) = pending.recv_timeout(IO_TIMEOUT).unwrap();
+        assert_ne!(interrupted, refused);
+        let error = reply.expect_err("the interrupted request must lose its connection");
+        assert!(matches!(
+            error.kind(),
+            io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset
+        ));
+    });
+
+    blocker.execute_batch("ROLLBACK").unwrap();
+    drop(blocker);
+    assert_eq!(fixture.status(), initial_status);
+
+    let stale_socket = fs::symlink_metadata(&fixture.socket).unwrap();
+    assert!(stale_socket.file_type().is_socket());
+    assert_eq!(
+        (stale_socket.dev(), stale_socket.ino(), stale_socket.uid()),
+        (live_socket.dev(), live_socket.ino(), live_socket.uid())
+    );
+    fs::remove_file(&fixture.socket).unwrap();
+    fixture.start_process();
+
+    let retry = request("msg:crash-retry");
+    let mut stream = fixture.connect();
+    send(&mut stream, &retry);
+    let reply = receive(&mut stream).unwrap();
+    assert_reply_matches(&retry, &reply);
+    let mut receipt = reply["body"]["result"].clone();
+    assert_eq!(receipt["invocation_id"], retry["body"]["invocation_id"]);
+    assert_eq!(receipt["run_id"], RUN_ID);
+    assert_eq!(receipt["result"]["temperature"], json!(25.3));
+    assert_eq!(receipt["replayed"], false);
+
+    let replay = request("msg:crash-replay");
+    send(&mut stream, &replay);
+    let reply = receive(&mut stream).unwrap();
+    assert_reply_matches(&replay, &reply);
+    receipt["replayed"] = json!(true);
+    assert_eq!(reply["body"]["result"], receipt);
     assert_eq!(fixture.status()["completed_invocations"], 1);
     assert_eq!(fixture.status()["consumed_calls"], 1);
 }
