@@ -48,6 +48,10 @@ With the printed database path, `./target/debug/paos "$db" run-status run:demo` 
 
 使用打印出的数据库路径，运行 `./target/debug/paos "$db" run-status run:demo` 可查看查询时已提交的状态。预置的执行处于 `queued`，没有已提交的调用。调用进行中也可能暂时显示排队。模拟调用提交后，两个状态均为 `succeeded`。授权仍有效时，本机操作者可重试原调用以取回回执。
 
+To find a run ID, use `./target/debug/paos "$db" runs 20`. The read-only list returns up to 100 entries per page in run ID order. Pass the returned `next_cursor` as the argument after the page size to continue. A null cursor ends the listing. Each page reads current committed state, so start from the first page again to see runs added before your cursor.
+
+要查找执行 ID，可运行 `./target/debug/paos "$db" runs 20`。只读列表按执行 ID 排序，每页最多 100 条。把返回的 `next_cursor` 追加在页大小之后即可继续，游标为 `null` 时已到最后一页。每页读取查询时已提交的状态。如果有新的执行 ID 排在游标之前，从第一页重新查询即可看到它。
+
 To cancel a queued run before dispatch, the local operator can use `./target/debug/paos "$db" cancel-run run:demo`. Cancellation and dispatch compete for the same SQLite writer. If cancellation commits first, the run becomes `canceled` and the daemon rejects dispatch with `CONFLICT`. If the call commits first, cancellation returns `CONFLICT` and the completed run remains available for inspection. Repeating a successful cancellation reports the same state and records just one cancellation event.
 
 本机操作者可用 `./target/debug/paos "$db" cancel-run run:demo` 在派发前取消排队执行。取消与派发使用同一 SQLite 写锁。取消先提交时，执行变为 `canceled`，后台拒绝派发并返回 `CONFLICT`。调用先提交时，取消返回 `CONFLICT`，仍可查询已完成的执行。重复取消返回相同状态，审计只记录一次取消。

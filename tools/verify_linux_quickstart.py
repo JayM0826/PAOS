@@ -89,6 +89,21 @@ def verify_cancellation(cli, locald, db, socket):
     )
 
 
+def verify_run_listing(cli, db):
+    completed = {"run_id": "run:demo", "run_status": "succeeded"}
+    canceled = {"run_id": "run:cancel", "run_status": "canceled"}
+    baseline = run(cli, db, "status")
+    first = run(cli, db, "runs", "1")
+    require(first["runs"] == [canceled], "unexpected first run page")
+    require(first["next_cursor"] == canceled["run_id"], "wrong continuation cursor")
+    last = run(cli, db, "runs", "1", first["next_cursor"])
+    require(last["runs"] == [completed], "unexpected final run page")
+    require(last["next_cursor"] is None, "last page must have no cursor")
+    require(run(cli, db, "runs", "0", expected=1)["error"] == "INVALID_ARGUMENT",
+            "zero page size must be rejected")
+    require(run(cli, db, "status") == baseline, "run listing changed the database state")
+
+
 def verify_demo(cli, locald, directory):
     db = directory / "pilot.db"
     socket = directory / "paos.sock"
@@ -97,6 +112,8 @@ def verify_demo(cli, locald, directory):
     queued = run(cli, db, "run-status", "run:demo")
     require(queued["run_status"] == "queued", "expected a queued run")
     require(queued["invocation_id"] is None, "queued run already has an invocation")
+    require(run(cli, db, "runs", "1")["runs"] ==
+            [{"run_id": "run:demo", "run_status": "queued"}], "queued run missing from list")
     run(cli, db, "grant", "grant:demo", "300", "1")
     call = (locald, "call", socket, "grant:demo", "run:demo", "inv:demo", "key:demo")
 
@@ -128,6 +145,7 @@ def verify_demo(cli, locald, directory):
             require(status["consumed_calls"] == 1, "expected one quota charge")
             verify_audit(cli, db)
             verify_cancellation(cli, locald, db, socket)
+            verify_run_listing(cli, db)
         finally:
             if daemon.poll() is None:
                 daemon.terminate()
@@ -151,7 +169,7 @@ def main():
     require(cli.is_file() and locald.is_file(), "build first with cargo build --workspace --locked")
     with tempfile.TemporaryDirectory(prefix="paos-", dir="/tmp") as directory:
         verify_demo(cli, locald, Path(directory).resolve())
-    print("PASS Linux quickstart: receipt, replay, quota, revocation, audit, cancellation, shutdown")
+    print("PASS Linux quickstart: receipt, replay, quota, revocation, audit, cancellation, runs, shutdown")
 
 
 if __name__ == "__main__":
