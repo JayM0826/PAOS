@@ -92,6 +92,21 @@ jobs:
             --mount "type=bind,source=$bench,target=/work" --workdir /work \
             --mount "type=bind,source=$component_cache,target=/opt/esp/root_managed_components" \
             espressif/idf:v5.5.6@sha256:851f136a2c09cf17c13e952b9975606d7d1050be1480b1fd82c7ea4bce78cfb3 \
-            idf.py build
+            idf.py merge-bin -o /work/build/bench-flash.bin
           test -s "$bench/build/paos_bme280_bench.bin"
           test -s "$bench/build/flash_args"
+          test -s "$bench/build/bench-flash.bin"
+      - name: Boot the ESP-IDF bench with missing and mismatched sensors
+        run: |
+          emulator_dir="$RUNNER_TEMP/esp-emu"
+          mkdir "$emulator_dir"
+          cd "$emulator_dir"
+          archive=esp-emu-1.5.0-x86_64-unknown-linux-gnu.tar.gz
+          curl --fail --silent --show-error --location \
+            "https://github.com/espressif/esp-emulator/releases/download/v1.5.0/$archive" -o "$archive"
+          printf '6913e0dca08023ed0e298499a05ef05518feecfca8c6812ca93ebd9fe5adb9c9  %s\n' "$archive" | sha256sum -c -
+          tar -xzf "$archive"
+          emulator=$(find "$emulator_dir" -type f -name esp-emu -print -quit)
+          test -x "$emulator"
+          "$GITHUB_WORKSPACE/profiles/micro/bench/esp-idf/verify_emulated_faults.sh" \
+            "$emulator" "$RUNNER_TEMP/esp-idf-bench/build/bench-flash.bin"

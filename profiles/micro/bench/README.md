@@ -44,3 +44,7 @@ ESP-IDF 台架沿用上面的接线及传感器地址，使用 Espressif 的 BME
 idf.py -C profiles/micro/bench/esp-idf set-target esp32s3
 idf.py -C profiles/micro/bench/esp-idf build
 ```
+
+CI also boots the ESP-IDF firmware with [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases/tag/v1.5.0). It checks two I²C failure cases: an empty address and a device reporting the wrong chip ID. Each run must log an initialization failure and return from the application without reporting a sample. Physical measurements still use the bench in issue #26.
+
+CI 还使用 [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases/tag/v1.5.0) 启动 ESP-IDF 固件，覆盖 I²C 地址无设备和设备芯片 ID 不匹配两种故障。两次都应记录初始化失败并退出应用，不能输出温度样本。实物测量仍通过任务 #26 采集。
