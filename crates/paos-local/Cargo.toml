@@ -23,3 +23,6 @@ paos-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 time = { version = "0.3.55", features = ["parsing"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rusqlite.workspace = true

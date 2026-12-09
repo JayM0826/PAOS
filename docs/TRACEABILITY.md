@@ -16,6 +16,7 @@ Canonical requirements and tests live in `spec/contract.json` and `spec/tests/ac
 | Status read snapshot | `paos-core/tests/pilot.rs`, `paos-cli/tests/cli.rs` | REQ-018, REQ-038 | Counter consistency while invocations commit; rejects an uninitialized file without writing | Windows Rust passed |
 | Lost local invocation reply | `paos-cli/tests/cli.rs` | REQ-014, REQ-034, REQ-038 | Subprocess stdout write failure after commit, replay on reopen, one quota charge and ordered audit; CTS-014/034 partial | Windows Rust passed |
 | First Linux local daemon | `crates/paos-local`, `paos-core` | REQ-009, REQ-012, REQ-014, REQ-023, REQ-034, REQ-038, REQ-070–072 | Actual client and owner-only Unix socket, kernel UID, request validation, durable scoped receipt; CTS-009/012/014/023/079–082 partial | Ubuntu CI exercised the mock slice |
+| Interrupted writer admission | `crates/paos-local/tests/local_daemon.rs` | REQ-014, REQ-034, REQ-038 | Kill the admitted daemon before SQLite grants the writer. Reopen the same store and retry with one completion and quota charge. | Linux process integration |
 | Contract and layout | `spec/validate.py`, `tools/verify_layout.py` | REQ-039, REQ-040, REQ-041, REQ-063, REQ-078 | both localized doc IDs, 65 fixtures, 89 planned CTS, manifest/include consistency | static only |
 
 The pilot does not implement identity enrollment, full grant delegation, secure sandbox, device/network, durable distributed journal, component lifecycle, storage governance or production security. A successful mock does not prove full requirements. Before expanding work, extract exact per-method IDL, full DTO conversion rules, authorization matrix and failure/recovery tests; link new cases to canonical CTS without changing statuses prematurely.
@@ -49,6 +50,7 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 | 状态快照 | paos-core/tests/pilot.rs、paos-cli/tests/cli.rs | 018、038 | 调用提交期间检查计数一致性，拒绝未初始化文件且不写入 | Windows Rust 通过 |
 | 本地调用应答丢失 | paos-cli/tests/cli.rs | 014、034、038 | 子进程提交后标准输出故障，重开恢复回执，配额只扣一次，审计有序；CTS-014/034 部分 | Windows Rust 通过 |
 | 首个 Linux 本地后台 | crates/paos-local、paos-core | 009、012、014、023、034、038、070–072 | 真实客户端和属主套接字、内核 UID、请求校验、持久限域回执；CTS-009/012/014/023/079–082 部分 | Ubuntu CI 已运行模拟切片 |
+| 等待写锁期间退出 | crates/paos-local/tests/local_daemon.rs | 014、034、038 | SQLite 授予写锁前终止已受理请求的后台，重开原库后重试，只完成和扣额一次 | Linux 子进程集成测试 |
 | 契约/布局 | validate.py/verify_layout.py | 039–041,063,078 | 双语 ID、65 样例、89 CTS、manifest/include | 静态 |
 
 原型没有真实身份、完整授权委托、沙箱、设备/网络、分布式日志、组件生命周期、存储治理或生产安全。扩大范围前提取逐方法 IDL、DTO 转换、权限矩阵、失败恢复测试并关联 CTS，不提前改状态。

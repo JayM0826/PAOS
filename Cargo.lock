@@ -264,6 +264,7 @@ dependencies = [
  "nix",
  "paos-core",
  "paos-types",
+ "rusqlite",
  "serde",
  "serde_json",
  "time",
