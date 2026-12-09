@@ -67,6 +67,11 @@ jobs:
           cd "$bundle"
           sha256sum zephyr.bin flash.args esp32s3-bme280.overlay BUILD.txt > SHA256SUMS
           sha256sum --check SHA256SUMS
+      - name: Verify Zephyr sensor reads and initialization faults in emulation
+        run: |
+          scripts="$GITHUB_WORKSPACE/profiles/micro/bench"
+          emulator=$(bash "$scripts/install_esp_emu.sh" "$RUNNER_TEMP/esp-emu")
+          "$scripts/verify_emulated_sensor.sh" zephyr "$emulator" "$RUNNER_TEMP/paos-sensor-bench/zephyr.bin"
       - name: Upload sensor bench package
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -106,18 +111,9 @@ jobs:
           test -s "$bench/build/bench-flash.bin"
       - name: Verify ESP-IDF sensor reads and initialization faults in emulation
         run: |
-          emulator_dir="$RUNNER_TEMP/esp-emu"
-          mkdir "$emulator_dir"
-          cd "$emulator_dir"
-          archive=esp-emu-1.5.0-x86_64-unknown-linux-gnu.tar.gz
-          curl --fail --silent --show-error --location \
-            "https://github.com/espressif/esp-emulator/releases/download/v1.5.0/$archive" -o "$archive"
-          printf '6913e0dca08023ed0e298499a05ef05518feecfca8c6812ca93ebd9fe5adb9c9  %s\n' "$archive" | sha256sum -c -
-          tar -xzf "$archive"
-          emulator=$(find "$emulator_dir" -type f -name esp-emu -print -quit)
-          test -x "$emulator"
-          "$GITHUB_WORKSPACE/profiles/micro/bench/esp-idf/verify_emulated_sensor.sh" \
-            "$emulator" "$RUNNER_TEMP/esp-idf-bench/build/bench-flash.bin"
+          scripts="$GITHUB_WORKSPACE/profiles/micro/bench"
+          emulator=$(bash "$scripts/install_esp_emu.sh" "$RUNNER_TEMP/esp-emu")
+          "$scripts/verify_emulated_sensor.sh" esp-idf "$emulator" "$RUNNER_TEMP/esp-idf-bench/build/bench-flash.bin"
       - name: Package the tested ESP-IDF image
         run: |
           bench="$RUNNER_TEMP/esp-idf-bench"
