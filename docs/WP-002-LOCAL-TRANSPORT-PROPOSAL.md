@@ -27,11 +27,19 @@ These are proposed ceilings for the pure local mock. Use a monotonic timer for I
 
 Use the existing envelope field names as the starting point for this opt-in profile. Map its request `body` to the inner `params` and its `method` to the method discriminator. The response body carries exactly one of `result` and `error`. Its inner error correlation ID must match the outer one. Check the strict inner shape, protocol and authorized domain before calling Core. The method examples are candidate shapes. The profile handshake, outer mapping and response rules require separate interoperability tests. [Candidate method schema](../spec/proposals/wp-002-local-methods.schema.json) · [Canonical envelope](../spec/schemas/paos-core.schema.json)
 
+The [exchange fixtures](../spec/proposals/wp-002-envelope-examples.json) show a mock invocation request paired with success and revoked responses. Run `python tools/verify_wp002_envelopes.py` to check outer and inner structure, routing direction, method, domain, correlation and receipt binding to the requested invocation and run. This offline check has no socket or runtime identity context.
+
 ## Failure, retry and shutdown
 
 Record distinct message, correlation and logical invocation identities. Reject a reused transport message ID within the session. Review cross-session replay bounds and their persistence before approving the profile. A retry of the pure mock on a newly authenticated connection uses a fresh message ID and the same logical idempotency key and argument binding. Core rechecks current authorization. A confirmed commit survives loss of its reply. A timeout alone establishes neither success nor cancellation. Resolve an unknown commit outcome from durable state. External effects and grant issuance remain out of this safe retry rule until their own recovery behavior is reviewed.
 
 On shutdown, stop accepts, reject new dispatch, discard incomplete requests and allow up to 5 s for the current pure mock to reach a commit or rollback. A terminated connection cannot report success for unconfirmed work. Verify the journal after restart and avoid synthetic receipts. Do not pass file descriptors, open network listeners, or accept traffic from untrusted extension runtimes for this slice.
+
+## Implementation order after review
+
+1. **Establish the local identity boundary.** All processes under the admitted UID share one principal and can access the files that the OS makes writable to that UID. Separate operator and client identities, storage isolation from the caller, and admission of untrusted extensions need their own reviewed deployment model.
+2. **Bind Core to an existing run.** The current CLI creates `run:<request_id>` during invocation and uses the request ID as its retry key. The candidate daemon instead takes a previously created run reference and a separate idempotency key scoped to the verified principal and domain. Define how the operator preprovisions the run and grant. Derive task and domain from persisted state. Store the independent key, invocation ID, instance/version, argument binding and receipt atomically. Review a versioned format and a compatibility or migration decision before reusing a PILOT-001 database.
+3. **Verify dispatch and recovery.** Settle profile negotiation and the treatment of incomplete and late frames. Decide how SQLite's existing 5 s busy timeout interacts with the proposed 2 s frame deadline and 5 s shutdown budget. Distinguish work never admitted from admitted work with an unknown outcome. Verify an authorized receipt, a denied request and reconnection after a lost reply with one durable completion and quota charge before exposing a local daemon entry point.
 
 ## Review gates
 
@@ -71,11 +79,19 @@ On shutdown, stop accepts, reject new dispatch, discard incomplete requests and 
 
 首个配置沿用规范信封的字段名。请求的 `method` 映射到内层方法标签，`body` 映射到内层 `params`。响应消息体只携带 `result` 或 `error` 之一。内层错误关联 ID 须与外层一致。验证方法字段、协议版本和域授权后才调用 Core。方法样例仍是候选结构，profile 握手、外层映射及响应规则须单独验证互操作性。[候选方法 Schema](../spec/proposals/wp-002-local-methods.schema.json) · [规范信封 Schema](../spec/schemas/paos-core.schema.json)
 
+[交换样例](../spec/proposals/wp-002-envelope-examples.json)使用模拟调用请求，分别配对成功与撤权响应。运行 `python tools/verify_wp002_envelopes.py` 核对内外结构、收发方向、方法、域、关联 ID，以及回执与请求的调用和执行记录是否一致。该离线检查没有套接字或运行时身份上下文。
+
 ### 失败、重试与退出
 
 消息标识、关联标识与逻辑调用身份应彼此区分。拒绝同一会话重复消息 ID，跨会话重放窗口及持久性待评审。重新认证后重试纯模拟操作应使用新消息 ID，保留逻辑幂等键及参数绑定，并由 Core 复查当前授权。应答丢失不影响已确认提交，超时本身也不能证明成功或取消。结果未知时查阅持久状态。外部副作用与授权签发的恢复规则获准前，不纳入本地模拟的重试规则。
 
 退出时停止接受连接，拒绝新派发，丢弃未完成请求，并给正在执行的纯模拟操作最多 5 秒完成提交或回滚。已断开的会话不能把未确认操作当成成功。重启后核对日志，不生成虚构回执。本切片不传递文件描述符，不开启网络监听，不接受不可信扩展运行时的请求。
+
+### 评审通过后的实施顺序
+
+1. **建立本地身份边界。** 同一准入 UID 下的进程共享一个主体，也能访问操作系统允许该 UID 写入的文件。区分操作者和客户端、保护存储免受调用者修改，或接纳不可信扩展，都需要另行评审部署模型。
+2. **让 Core 绑定已有执行。** 现有 CLI 在调用时创建 `run:<request_id>`，并用请求 ID 作为重试键。后台方案应接收已有执行引用和独立幂等键，按可信主体及域限定键的作用域。明确本机操作者如何预置执行和授权，从持久记录取得任务与域，并原子保存独立键、调用 ID、实例及版本、参数绑定和回执。复用 PILOT-001 数据库前需评审版本格式及兼容或迁移方案。
+3. **验证派发与恢复。** 确定配置协商，以及不完整和超期帧的处置。确认 SQLite 当前 5 秒写锁等待与候选 2 秒帧期限、5 秒退出预算之间的关系。区分未受理的操作与已受理但结果未知的操作。开放本地后台入口前，验证已授权调用、拒绝的请求，以及回执丢失后重连只保留一次完成和一次扣额。
 
 ### 评审与验证
 

@@ -21,6 +21,7 @@ jobs:
       - run: python tools/verify_layout.py
       - run: python tools/verify_bilingual.py
       - run: python tools/verify_wp002_proposal.py
+      - run: python tools/verify_wp002_envelopes.py
   rust-local-pilot:
     runs-on: ubuntu-24.04
     steps:

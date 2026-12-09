@@ -1,0 +1,141 @@
+{
+  "status": "proposed",
+  "description": "Fictional WP-002 envelope exchanges for structural review. A successful response and a revoked response are alternatives.",
+  "messages": {
+    "invoke-request": {
+      "kind": "envelope",
+      "schema_version": "0.1",
+      "protocol_version": "0.1",
+      "message_type": "request",
+      "id": "msg:review-invoke",
+      "domain_id": "domain:demo",
+      "correlation_id": "corr:review-demo",
+      "sender_id": "principal:demo-agent",
+      "recipient_id": "principal:mock-sensor",
+      "sent_at": "2023-11-14T22:14:00Z",
+      "method": "capability.invoke",
+      "body": {
+        "invocation_id": "inv:review-demo",
+        "idempotency_key": "key:invoke-demo",
+        "run_id": "run:review-demo",
+        "capability_id": "cap:mock-temperature",
+        "instance_id": "instance:mock-temperature",
+        "capability_version": "1.0.0",
+        "grant_id": "grant:review-demo",
+        "arguments": {"unit": "celsius"}
+      }
+    },
+    "invoke-success": {
+      "kind": "envelope",
+      "schema_version": "0.1",
+      "protocol_version": "0.1",
+      "message_type": "response",
+      "id": "msg:review-success",
+      "domain_id": "domain:demo",
+      "correlation_id": "corr:review-demo",
+      "sender_id": "principal:mock-sensor",
+      "recipient_id": "principal:demo-agent",
+      "sent_at": "2023-11-14T22:14:01Z",
+      "method": "capability.invoke",
+      "body": {
+        "result": {
+          "invocation_id": "inv:review-demo",
+          "run_id": "run:review-demo",
+          "result": {"temperature": 25.3, "unit": "celsius", "simulated": true},
+          "replayed": false
+        }
+      }
+    },
+    "invoke-revoked": {
+      "kind": "envelope",
+      "schema_version": "0.1",
+      "protocol_version": "0.1",
+      "message_type": "response",
+      "id": "msg:review-revoked",
+      "domain_id": "domain:demo",
+      "correlation_id": "corr:review-demo",
+      "sender_id": "principal:mock-sensor",
+      "recipient_id": "principal:demo-agent",
+      "sent_at": "2023-11-14T22:14:01Z",
+      "method": "capability.invoke",
+      "body": {
+        "error": {
+          "code": "REVOKED",
+          "message": "The grant was revoked.",
+          "retryable": false,
+          "correlation_id": "corr:review-demo"
+        }
+      }
+    }
+  },
+  "cases": [
+    {"id": "success-exchange", "response": "invoke-success", "expected": "valid"},
+    {"id": "revoked-exchange", "response": "invoke-revoked", "expected": "valid"},
+    {
+      "id": "wrong-receipt-invocation",
+      "response": "invoke-success",
+      "edit": {"target": "response", "path": ["body", "result", "invocation_id"], "value": "inv:other"},
+      "expected": "receipt_binding"
+    },
+    {
+      "id": "wrong-receipt-run",
+      "response": "invoke-success",
+      "edit": {"target": "response", "path": ["body", "result", "run_id"], "value": "run:other"},
+      "expected": "receipt_binding"
+    },
+    {
+      "id": "smuggled-request-actor",
+      "response": "invoke-success",
+      "edit": {"target": "request", "path": ["body", "actor_id"], "value": "principal:demo-operator"},
+      "expected": "request_payload"
+    },
+    {
+      "id": "smuggled-response-method",
+      "response": "invoke-success",
+      "edit": {"target": "response", "path": ["body", "method"], "value": "grant.revoke"},
+      "expected": "response_body"
+    },
+    {
+      "id": "missing-required-outer-field",
+      "response": "invoke-success",
+      "edit": {"target": "request", "path": ["sender_id"]},
+      "expected": "request_envelope"
+    },
+    {
+      "id": "wrong-outer-correlation",
+      "response": "invoke-success",
+      "edit": {"target": "response", "path": ["correlation_id"], "value": "corr:other"},
+      "expected": "correlation"
+    },
+    {
+      "id": "wrong-error-correlation",
+      "response": "invoke-revoked",
+      "edit": {"target": "response", "path": ["body", "error", "correlation_id"], "value": "corr:other"},
+      "expected": "error_correlation"
+    },
+    {
+      "id": "wrong-response-method",
+      "response": "invoke-success",
+      "edit": {"target": "response", "path": ["method"], "value": "grant.revoke"},
+      "expected": "method"
+    },
+    {
+      "id": "wrong-response-direction",
+      "response": "invoke-success",
+      "edit": {"target": "response", "path": ["message_type"], "value": "request"},
+      "expected": "direction"
+    },
+    {
+      "id": "wrong-response-domain",
+      "response": "invoke-success",
+      "edit": {"target": "response", "path": ["domain_id"], "value": "domain:other"},
+      "expected": "domain"
+    },
+    {
+      "id": "wrong-declared-recipient",
+      "response": "invoke-success",
+      "edit": {"target": "response", "path": ["recipient_id"], "value": "principal:other"},
+      "expected": "participants"
+    }
+  ]
+}
