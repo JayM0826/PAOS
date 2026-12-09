@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | run-status <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id>\n\
+Usage: paos <database-path> init | status | run-status <run-id> | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -33,7 +33,7 @@ fn run(args: &[String]) -> Result<Value> {
         ("init" | "status" | "discover", 2)
             | ("grant", 5)
             | ("audit" | "invoke", 4)
-            | ("revoke" | "run-status", 3)
+            | ("revoke" | "run-status" | "cancel-run", 3)
     );
     if !valid || path == ":memory:" {
         return Err(Code::InvalidArgument);
@@ -77,6 +77,10 @@ fn run(args: &[String]) -> Result<Value> {
         ("revoke", [id]) => {
             core.revoke_demo_grant(id, now()?)?;
             Ok(json!({"mode":"LOCAL_SIMULATION_ONLY","grant_id":id,"status":"revoked"}))
+        }
+        ("cancel-run", [id]) => {
+            core.cancel_local_run(id, now()?)?;
+            Ok(json!({"mode":"LOCAL_SIMULATION_ONLY","run_id":id,"run_status":"canceled"}))
         }
         _ => Err(Code::InvalidArgument),
     }

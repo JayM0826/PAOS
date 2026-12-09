@@ -181,17 +181,7 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        let issuer_active: i64 = db(tx.query_row(
-            "SELECT count(*) FROM domains d JOIN memberships m ON m.domain_id=d.id \
-             JOIN principals p ON p.id=m.principal_id \
-             WHERE d.id=?1 AND d.active=1 AND d.issuer_id=?2 \
-             AND m.principal_id=?2 AND m.active=1 AND p.active=1",
-            params![DOMAIN, ISSUER],
-            |r| r.get(0),
-        ))?;
-        if issuer_active != 1 {
-            return Err(Code::PermissionDenied);
-        }
+        require_demo_operator(&tx)?;
         let changed = db(tx.execute(
             "UPDATE grants SET revoked=1 WHERE id=?1 AND domain_id=?2 AND issuer_id=?3",
             params![id, DOMAIN, ISSUER],
@@ -225,6 +215,35 @@ impl Core {
         ))?;
         if changed != 1 {
             return Err(Code::Conflict);
+        }
+        db(tx.commit())
+    }
+
+    /// Cancel an undispatched mock run through the trusted operator path.
+    pub fn cancel_local_run(&mut self, run_id: &str, now: i64) -> Result<()> {
+        if !valid_pilot_run_id(run_id) || now < 0 {
+            return Err(Code::InvalidArgument);
+        }
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        require_demo_operator(&tx)?;
+        let (status, has_invocation): (String, bool) = db(tx
+            .query_row(
+                "SELECT r.status, EXISTS(SELECT 1 FROM invocations i WHERE i.run_id=r.id)
+                 FROM runs r WHERE r.id=?1 AND r.domain_id=?2 AND r.task_id=?3",
+                params![run_id, DOMAIN, TASK],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional())?
+        .ok_or(Code::NotFound)?;
+        match (status.as_str(), has_invocation) {
+            ("queued", false) => {
+                advance_run(&tx, run_id, "queued", "canceled")?;
+                audit(&tx, now, ISSUER, DOMAIN, run_id, "run.cancel", "ALLOW")?;
+            }
+            ("canceled", false) => {}
+            _ => return Err(Code::Conflict),
         }
         db(tx.commit())
     }
@@ -584,8 +603,7 @@ impl Core {
 
     /// Inspect one committed run in the trusted operator's demo task.
     pub fn read_run_status(path: impl AsRef<Path>, run_id: &str) -> Result<Value> {
-        // Direct CLI invocations prefix the original, validated request ID.
-        if !valid_id(run_id) && !run_id.strip_prefix("run:").is_some_and(valid_id) {
+        if !valid_pilot_run_id(run_id) {
             return Err(Code::InvalidArgument);
         }
         let conn = open_pilot_read_only(path)?;
@@ -614,6 +632,27 @@ impl Core {
     /// Local operator inspection of the currently open pilot database.
     pub fn status(&self) -> Result<Value> {
         summarize_status(&self.conn)
+    }
+}
+
+fn valid_pilot_run_id(run_id: &str) -> bool {
+    // The direct CLI prefixes the original, validated request ID.
+    valid_id(run_id) || run_id.strip_prefix("run:").is_some_and(valid_id)
+}
+
+fn require_demo_operator(tx: &Transaction<'_>) -> Result<()> {
+    let issuer_active: i64 = db(tx.query_row(
+        "SELECT count(*) FROM domains d JOIN memberships m ON m.domain_id=d.id \
+         JOIN principals p ON p.id=m.principal_id \
+         WHERE d.id=?1 AND d.active=1 AND d.issuer_id=?2 \
+         AND m.principal_id=?2 AND m.active=1 AND p.active=1",
+        params![DOMAIN, ISSUER],
+        |r| r.get(0),
+    ))?;
+    if issuer_active == 1 {
+        Ok(())
+    } else {
+        Err(Code::PermissionDenied)
     }
 }
 

@@ -594,6 +594,50 @@ fn local_mock_requires_preprovisioned_run_and_replays_after_reopen() {
 }
 
 #[test]
+fn cancellation_and_dispatch_commit_only_one_terminal_outcome() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let run = "run:cancel-race";
+    let req = Request::demo("req:cancel-race", "grant:cancel-race");
+    let mut operator = Core::open(&path).unwrap();
+    operator.bootstrap_demo().unwrap();
+    operator
+        .issue_demo_grant(&req.grant_id, 100, 30, 1)
+        .unwrap();
+    operator.prepare_local_run(run).unwrap();
+    let mut daemon = Core::open(&path).unwrap();
+    let start = std::sync::Barrier::new(2);
+
+    let (canceled, invoked) = std::thread::scope(|scope| {
+        let cancel = scope.spawn(|| {
+            start.wait();
+            operator.cancel_local_run(run, 101)
+        });
+        start.wait();
+        let invoked = daemon.invoke_local(&req, run, DEMO_INSTANCE, "key:cancel-race", 101);
+        (cancel.join().unwrap(), invoked)
+    });
+
+    let snapshot = Core::read_run_status(&path, run).unwrap();
+    let status = Core::read_status(&path).unwrap();
+    match (canceled, invoked) {
+        (Ok(()), Err(Code::Conflict)) => {
+            assert_eq!(snapshot["run_status"], "canceled");
+            assert!(snapshot["invocation_id"].is_null());
+            assert_eq!(status["consumed_calls"], 0);
+            assert_eq!(status["completed_invocations"], 0);
+        }
+        (Err(Code::Conflict), Ok(receipt)) => {
+            assert_eq!(snapshot["run_status"], "succeeded");
+            assert_eq!(snapshot["invocation_id"], receipt.invocation_id);
+            assert_eq!(status["consumed_calls"], 1);
+            assert_eq!(status["completed_invocations"], 1);
+        }
+        outcomes => panic!("unexpected cancellation and invocation outcomes: {outcomes:?}"),
+    }
+}
+
+#[test]
 fn local_mock_rejects_changed_bindings_and_legacy_replays() {
     let mut core = initialized();
     core.issue_demo_grant("grant:one", 100, 30, 3).unwrap();

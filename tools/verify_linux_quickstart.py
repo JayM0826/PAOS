@@ -61,6 +61,34 @@ def verify_audit(cli, db):
     require(second_page[-1]["outcome"] == "REVOKED", "audit did not record revocation denial")
 
 
+def verify_cancellation(cli, locald, db, socket):
+    completed = run(cli, db, "cancel-run", "run:demo", expected=1)
+    require(completed["error"] == "CONFLICT", "cancellation must preserve a completed run")
+    run(locald, "prepare", db, "run:cancel")
+    run(cli, db, "grant", "grant:cancel", "300", "1")
+    args = (cli, db, "cancel-run", "run:cancel")
+    canceled = run(*args)
+    require(canceled["run_status"] == "canceled", "expected a canceled run")
+    require(run(*args) == canceled, "repeated cancellation must return the same state")
+
+    denied = run(locald, "call", socket, "grant:cancel", "run:cancel",
+                 "inv:cancel", "key:cancel", expected=1)
+    require(denied["code"] == "CONFLICT", "canceled run must reject dispatch")
+    snapshot = run(cli, db, "run-status", "run:cancel")
+    require(snapshot["run_status"] == "canceled", "canceled state was lost")
+    require(snapshot["invocation_id"] is None, "canceled run gained an invocation")
+    status = run(cli, db, "status")
+    require(status["completed_invocations"] == 1, "canceled run completed")
+    require(status["consumed_calls"] == 1, "canceled run consumed quota")
+    events = run(cli, db, "audit", "6", "10")["events"]
+    require(
+        [(event["action"], event["request_id"]) for event in events]
+        == [("grant.issue", "grant:cancel"), ("run.cancel", "run:cancel"),
+            ("invocation.deny", "inv:cancel")],
+        f"unexpected cancellation audit: {events}",
+    )
+
+
 def verify_demo(cli, locald, directory):
     db = directory / "pilot.db"
     socket = directory / "paos.sock"
@@ -99,6 +127,7 @@ def verify_demo(cli, locald, directory):
             require(status["completed_invocations"] == 1, "expected one completion")
             require(status["consumed_calls"] == 1, "expected one quota charge")
             verify_audit(cli, db)
+            verify_cancellation(cli, locald, db, socket)
         finally:
             if daemon.poll() is None:
                 daemon.terminate()
@@ -122,7 +151,7 @@ def main():
     require(cli.is_file() and locald.is_file(), "build first with cargo build --workspace --locked")
     with tempfile.TemporaryDirectory(prefix="paos-", dir="/tmp") as directory:
         verify_demo(cli, locald, Path(directory).resolve())
-    print("PASS Linux quickstart: mock receipt, replay, quota, revocation, audit pages, shutdown")
+    print("PASS Linux quickstart: receipt, replay, quota, revocation, audit, cancellation, shutdown")
 
 
 if __name__ == "__main__":
