@@ -1,4 +1,6 @@
 use crate::protocol::{self, InvocationEnvelope, InvocationFailure};
+use nix::errno::Errno;
+use nix::poll::{poll, PollFd, PollFlags};
 use nix::sys::socket::{getsockopt, sockopt};
 use nix::sys::stat::{umask, Mode};
 use nix::unistd::geteuid;
@@ -9,6 +11,7 @@ use std::collections::HashSet;
 use std::error::Error;
 use std::fs;
 use std::io::{self, Read, Write};
+use std::os::fd::AsFd;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -162,7 +165,18 @@ fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
             }
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(20));
+                // Wake as soon as a client connects. The timeout still bounds
+                // how long an idle listener waits to observe a shutdown signal.
+                let mut fds = [PollFd::new(listener.as_fd(), PollFlags::POLLIN)];
+                match poll(&mut fds, 20u16) {
+                    Ok(0) | Err(Errno::EINTR) => {}
+                    Ok(_)
+                        if fds[0]
+                            .revents()
+                            .is_some_and(|flags| flags.contains(PollFlags::POLLIN)) => {}
+                    Ok(_) => return Err(Code::Unavailable.into()),
+                    Err(error) => return Err(error.into()),
+                }
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(error) => return Err(error.into()),
