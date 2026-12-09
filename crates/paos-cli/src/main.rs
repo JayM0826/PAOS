@@ -5,6 +5,7 @@ use paos_core::Core;
 use paos_types::{Code, Request, Result};
 use serde_json::{json, Value};
 use std::env;
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -78,26 +79,34 @@ fn run(args: &[String]) -> Result<Value> {
     }
 }
 
+fn write_stdout(text: &str) -> Result<()> {
+    let mut stdout = io::stdout().lock();
+    writeln!(stdout, "{text}")
+        .and_then(|_| stdout.flush())
+        .map_err(|_| Code::Unavailable)
+}
+
+fn execute(args: &[String]) -> Result<()> {
+    if args.is_empty() || (args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h")) {
+        return write_stdout(USAGE);
+    }
+
+    let result = run(args)?;
+    let response = serde_json::to_string_pretty(&result).map_err(|_| Code::Internal)?;
+    write_stdout(&response)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    if args.is_empty() || (args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h")) {
-        println!("{USAGE}");
-        return ExitCode::SUCCESS;
-    }
-    match run(&args) {
-        Ok(value) => {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&value).expect("JSON value")
-            );
-            ExitCode::SUCCESS
-        }
+    match execute(&args) {
+        Ok(()) => ExitCode::SUCCESS,
         Err(code) => {
-            eprintln!(
+            let _ = writeln!(
+                io::stderr().lock(),
                 "{}",
                 json!({"error":code.as_str(),"mode":"LOCAL_SIMULATION_ONLY"})
             );
-            ExitCode::from(1)
+            ExitCode::FAILURE
         }
     }
 }

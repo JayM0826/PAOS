@@ -16,6 +16,8 @@ The local operator can use `paos <db> discover` to look up the built-in simulate
 
 Use `paos <db> status` to read counts from one SQLite snapshot. The CLI opens an existing pilot database read-only. When replay and revocation overlap, the writer transaction that commits first determines the outcome. Replay first returns the prior receipt without another quota charge. Revocation first rejects the replay. The audit sequence records this order even when wall-clock timestamps are equal.
 
+The mock invoke commits the receipt before the CLI writes its response. A stdout write or flush failure makes the CLI exit unsuccessfully with `UNAVAILABLE` on stderr when available. For this pure mock, the operator can retry the identical request ID and grant. Authorization is checked again before returning the stored receipt without another quota charge. Issuance recovery and external side effects need their own reviewed rules.
+
 The local operator can read committed demo-domain events with `paos <db> audit <after-seq> <limit>`. Start at 0 and advance to the last returned sequence number. The limit is 1–100. A page contains audit metadata and outcomes. The CLI uses a read-only SQLite connection and checks the pilot version on the existing file.
 
 ## Pilot DTO and wire contract
@@ -62,6 +64,8 @@ The local user can inspect or modify the DB, code and clock; this design does no
 本机操作者可以用 `paos <db> discover` 在已初始化的演示库中查找内置模拟传感器。当能力、域、提供者及其成员关系均启用时，命令返回提供者及版本。调用仍需限域授权。
 
 `paos <db> status` 以只读方式打开已有原型库，在同一 SQLite 快照中读取所有计数。重放和撤权并发时，以先提交的写事务为准。重放先提交则返回原回执且不重复扣额，撤权先提交则拒绝重放。时间戳相同时，仍可从审计序号核对提交顺序。
+
+模拟调用先提交回执，再由 CLI 写出响应。标准输出写入或刷新失败时，CLI 以失败状态退出，并在标准错误可用时返回 `UNAVAILABLE`。可用相同请求 ID 与授权重试纯模拟调用，CLI 会重新核对授权，再返回原回执且不重复扣额。授权签发恢复与外部副作用需单独评审。
 
 本机操作者可以用 `paos <db> audit <after-seq> <limit>` 分页读取已提交的演示域审计元数据与结果。从序号 0 开始，后续页传入上页末条序号。每页 1–100 条。CLI 以只读连接读取，并检查已有文件的原型版本。
 

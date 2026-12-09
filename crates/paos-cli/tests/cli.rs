@@ -1,17 +1,20 @@
 use serde_json::Value;
-use std::path::Path;
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+struct Cleanup(PathBuf);
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
 
 #[test]
 fn cli_separate_process_smoke() {
     let dir = std::env::temp_dir().join(format!("paos-cli-smoke-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
-    struct Cleanup(std::path::PathBuf);
-    impl Drop for Cleanup {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
+    fs::create_dir(&dir).unwrap();
     let _cleanup = Cleanup(dir.clone());
     let db = dir.join("pilot.db");
     let run_on = |path: &Path, args: &[&str]| {
@@ -33,7 +36,7 @@ fn cli_separate_process_smoke() {
     assert_eq!(error["error"], "NOT_FOUND");
     assert!(!db.exists());
     let empty_db = dir.join("empty.db");
-    std::fs::File::create(&empty_db).unwrap();
+    File::create(&empty_db).unwrap();
     let invalid = run_on(&empty_db, &["audit", "bad-cursor", "1"]);
     assert!(!invalid.status.success());
     let error: Value = serde_json::from_slice(&invalid.stderr).unwrap();
@@ -50,7 +53,7 @@ fn cli_separate_process_smoke() {
     assert!(!empty_status_db.status.success());
     let error: Value = serde_json::from_slice(&empty_status_db.stderr).unwrap();
     assert_eq!(error["error"], "VERSION_MISMATCH");
-    assert_eq!(std::fs::metadata(&empty_db).unwrap().len(), 0);
+    assert_eq!(fs::metadata(&empty_db).unwrap().len(), 0);
     assert!(run(&["init"]).status.success());
     let discover = run(&["discover"]);
     assert!(discover.status.success());
@@ -146,4 +149,76 @@ fn cli_separate_process_smoke() {
     assert_invalid_audit(&["audit", "0", "-1"]);
     assert_invalid_audit(&["audit", "0", "0"]);
     assert_invalid_audit(&["audit", "0", "101"]);
+}
+
+#[test]
+fn committed_reply_can_be_replayed_after_stdout_write_failure() {
+    let dir = std::env::temp_dir().join(format!("paos-lost-reply-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = Cleanup(dir.clone());
+    let db = dir.join("pilot.db");
+    let command = || {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_paos"));
+        child.arg(&db);
+        child
+    };
+    let run_json = |args: &[&str]| {
+        let output = command().args(args).output().unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    run_json(&["init"]);
+    run_json(&["grant", "grant:lost-reply", "120", "1"]);
+    let request = ["invoke", "grant:lost-reply", "req:lost-reply"];
+
+    // Close the reader before starting the child so writing fails on both
+    // Windows and Unix, without a race to close a running process's pipe.
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let failure = command().args(request).stdout(writer).output().unwrap();
+    assert_eq!(
+        failure.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&failure.stderr)
+    );
+    let error: Value = serde_json::from_slice(&failure.stderr).unwrap();
+    assert_eq!(error["error"], "UNAVAILABLE");
+    assert_eq!(error["mode"], "LOCAL_SIMULATION_ONLY");
+    let committed = run_json(&["status"]);
+    assert_eq!(committed["completed_invocations"], 1);
+    assert_eq!(committed["consumed_calls"], 1);
+
+    let replay = run_json(&request);
+    assert_eq!(replay["invocation_id"], "req:lost-reply");
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["result"]["simulated"], true);
+    let status = run_json(&["status"]);
+    assert_eq!(status["consumed_calls"], 1);
+    assert_eq!(status["completed_invocations"], 1);
+    assert_eq!(status["runs"], 1);
+
+    let audit = run_json(&["audit", "0", "10"]);
+    let events = audit["events"].as_array().unwrap();
+    let actions: Vec<_> = events
+        .iter()
+        .map(|event| event["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        actions,
+        [
+            "grant.issue",
+            "invocation.authorize",
+            "invocation.complete",
+            "invocation.replay"
+        ]
+    );
+    assert_eq!(events[2]["request_id"], "req:lost-reply");
+    assert_eq!(events[3]["request_id"], "req:lost-reply");
+    assert!(events[2]["seq"].as_u64().unwrap() < events[3]["seq"].as_u64().unwrap());
 }
