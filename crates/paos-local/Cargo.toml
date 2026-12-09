@@ -16,7 +16,7 @@ serde_json.workspace = true
 time = { version = "0.3.55", features = ["formatting", "parsing"] }
 paos-core.workspace = true
 ctrlc = { version = "3.5", features = ["termination"] }
-nix = { version = "0.32", features = ["fs", "socket", "user"] }
+nix = { version = "0.32", features = ["fs", "signal", "socket", "user"] }
 
 [dev-dependencies]
 paos-types.workspace = true

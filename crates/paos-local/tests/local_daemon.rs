@@ -1,6 +1,8 @@
 #![cfg(target_os = "linux")]
 #![forbid(unsafe_code)]
 
+use nix::sys::signal::{kill, Signal};
+use nix::unistd::Pid;
 use paos_core::Core;
 use serde_json::{json, Value};
 use std::fs::{self, DirBuilder, OpenOptions};
@@ -69,11 +71,16 @@ impl Fixture {
             String::from_utf8_lossy(&prepared.stderr)
         );
 
-        fixture.child = Some(
+        fixture.start_process();
+        fixture
+    }
+
+    fn start_process(&mut self) {
+        self.child = Some(
             Command::new(env!("CARGO_BIN_EXE_paos-locald"))
                 .arg("serve")
-                .arg(&fixture.db)
-                .arg(&fixture.socket)
+                .arg(&self.db)
+                .arg(&self.socket)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .spawn()
@@ -82,11 +89,11 @@ impl Fixture {
 
         let ready_by = Instant::now() + IO_TIMEOUT;
         loop {
-            let child = fixture.child.as_mut().unwrap();
+            let child = self.child.as_mut().unwrap();
             if let Some(status) = child.try_wait().unwrap() {
                 panic!("daemon exited before accepting connections: {status}");
             }
-            if let Ok(metadata) = fs::symlink_metadata(&fixture.socket) {
+            if let Ok(metadata) = fs::symlink_metadata(&self.socket) {
                 if metadata.permissions().mode() & 0o777 == 0o600 {
                     break;
                 }
@@ -97,7 +104,33 @@ impl Fixture {
             );
             thread::sleep(Duration::from_millis(10));
         }
-        fixture
+    }
+
+    fn restart(&mut self) {
+        let child = self.child.as_mut().unwrap();
+        kill(
+            Pid::from_raw(child.id().try_into().unwrap()),
+            Signal::SIGTERM,
+        )
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(6);
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert!(status.success(), "daemon shutdown failed: {status}");
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "daemon did not stop within its shutdown budget"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        self.child = None;
+        assert!(
+            !self.socket.exists(),
+            "orderly shutdown left the socket behind"
+        );
+        self.start_process();
     }
 
     fn connect(&self) -> UnixStream {
@@ -194,7 +227,7 @@ fn assert_reply_matches(request: &Value, reply: &Value) {
 
 #[test]
 fn authorized_invocation_replays_durably_and_denies_after_revocation() {
-    let fixture = Fixture::start();
+    let mut fixture = Fixture::start();
     let request_one = request("msg:linux-first");
     let first = {
         let mut stream = fixture.connect();
@@ -212,6 +245,7 @@ fn authorized_invocation_replays_durably_and_denies_after_revocation() {
     assert_eq!(receipt["result"]["simulated"], true);
     assert_eq!(receipt["replayed"], false);
 
+    fixture.restart();
     let request_two = request("msg:linux-retry");
     let replay = {
         let mut stream = fixture.connect();
