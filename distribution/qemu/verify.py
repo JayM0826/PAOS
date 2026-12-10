@@ -1,4 +1,4 @@
-"""Check that PAOS state survives both a clean shutdown and a virtual power cut."""
+"""Verify BIOS and UEFI startup, persistent state and virtual power-cut recovery."""
 
 import json
 from pathlib import Path
@@ -13,7 +13,9 @@ def require(condition, message):
 
 def read_boot(path, phase, expected_records, *, interrupted=False):
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    guest_finished = lines.count(f"PAOS_PASS {phase}")
+    guest_phase = phase.removeprefix("uefi-")
+    firmware = "efi" if phase.startswith("uefi-") else "pc"
+    guest_finished = lines.count(f"PAOS_PASS {guest_phase}")
     cut = "PAOS_CUT_READY"
     if interrupted:
         require(guest_finished == 0, f"{phase}: guest shut down before the cut")
@@ -28,10 +30,15 @@ def read_boot(path, phase, expected_records, *, interrupted=False):
     require(not any(line.startswith("PAOS_FAIL ") for line in lines), f"{phase}: guest failed")
     boot_lines = [i for i, line in enumerate(lines) if line.startswith("PAOS_BOOT_ID ")]
     require(len(boot_lines) == 1, f"{phase}: expected one boot ID")
-    if phase in {"first", "recovery"}:
+    require(
+        [line for line in lines if line.startswith("PAOS_FIRMWARE ")]
+        == [f"PAOS_FIRMWARE {firmware}"],
+        f"{phase}: Linux did not detect the expected firmware",
+    )
+    if guest_phase in {"first", "recovery"}:
         require(
-            any("PAOS_GRUB_BOOT" in line for line in lines[:boot_lines[0]]),
-            f"{phase}: no GRUB output before Linux boot",
+            any(f"PAOS_GRUB_BOOT {firmware}" in line for line in lines[:boot_lines[0]]),
+            f"{phase}: missing {firmware} GRUB output before Linux boot",
         )
     boot_id = uuid.UUID(lines[boot_lines[0]].split()[1])
     records = {}
@@ -83,9 +90,10 @@ def verify_pair(evidence, initial, resumed, *, interrupted=False):
 
 
 def verify(evidence):
-    clean = verify_pair(evidence, "first", "recovery")
+    bios = verify_pair(evidence, "first", "recovery")
+    uefi = verify_pair(evidence, "uefi-first", "uefi-recovery")
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", interrupted=True)
-    require(len(set(clean + cut)) == 4, "expected four distinct Linux boots")
+    require(len(set(bios + uefi + cut)) == 6, "expected six distinct Linux boots")
 
 
 if __name__ == "__main__":

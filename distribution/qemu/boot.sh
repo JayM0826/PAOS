@@ -36,7 +36,7 @@ build_image() {
     local module name volume_date
     mkdir -p "$root"
     cp -a "$input/." "$root/"
-    install -d "$root/"{dev,etc,modules,proc,state}
+    install -d "$root/"{dev,etc,modules,proc,state,sys}
     install -m 0755 /bin/busybox "$root/bin/busybox"
     printf 'nobody:x:65534:65534:PAOS lab user:/:/bin/sh\n' > "$root/etc/passwd"
     printf 'nogroup:x:65534:\n' > "$root/etc/group"
@@ -64,14 +64,24 @@ build_image() {
     install -m 0644 "$initramfs" "$media/boot/initramfs.cpio.gz"
     install -m 0644 /usr/local/share/paos/grub.cfg "$media/boot/grub/grub.cfg"
     grub-script-check "$media/boot/grub/grub.cfg"
-    # Generate only the BIOS El Torito image. grub-mkrescue in GRUB 2.12
-    # derives a volume identifier from wall-clock time.
+    # Generate both El Torito entries explicitly. grub-mkrescue in GRUB 2.12
+    # derives its volume identifier from wall-clock time.
     grub-mkimage -O i386-pc-eltorito -p /boot/grub -o "$media/boot/grub/eltorito.img" \
         biosdisk iso9660 normal linux terminal serial echo
+    grub-script-check /usr/local/share/paos/grub-efi.cfg
+    grub-mkimage -O x86_64-efi -p /boot/grub -c /usr/local/share/paos/grub-efi.cfg \
+        -o "$work/BOOTX64.EFI" fat iso9660 normal linux terminal serial echo search search_label
+    touch --date="@$SOURCE_DATE_EPOCH" "$work/BOOTX64.EFI"
+    local esp=$media/boot/grub/efi.img
+    truncate -s 4M "$esp"
+    mformat -i "$esp" -v PAOS_EFI -N 0x50414f53 ::
+    mmd -i "$esp" ::/EFI ::/EFI/BOOT
+    mcopy -m -i "$esp" "$work/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
     volume_date=$(date --date="@$SOURCE_DATE_EPOCH" '+%Y%m%d%H%M%S00')
     xorriso -as mkisofs -r -V PAOS_LAB --modification-date="$volume_date" \
         --set_all_file_dates "$volume_date" -b boot/grub/eltorito.img -c boot/boot.catalog \
-        -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info -o "$output" "$media"
+        -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info \
+        -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -o "$output" "$media"
 }
 
 rebuilt_iso=$scratch/rebuilt.iso
@@ -85,20 +95,21 @@ initramfs=$scratch/first/initramfs.cpio.gz
 } > "$evidence/reproducibility.txt"
 cmp "$initramfs" "$scratch/rebuild/initramfs.cpio.gz"
 cmp "$iso" "$rebuilt_iso"
-printf 'PASS: independent builds produced byte-identical initramfs and BIOS ISO\n' |
+printf 'PASS: independent builds produced byte-identical initramfs and BIOS/UEFI ISO\n' |
     tee -a "$evidence/reproducibility.txt"
 
 disk=$scratch/state.ext4
+uefi_disk=$scratch/uefi-state.ext4
 cut_disk=$scratch/power-cut.ext4
-for image in "$disk" "$cut_disk"; do
+for image in "$disk" "$uefi_disk" "$cut_disk"; do
     truncate -s 64M "$image"
     mkfs.ext4 -q -F "$image"
 done
 {
     printf 'Guest kernel: %s\n' "$release"
-    dpkg-query -W busybox-static grub-pc-bin linux-image-cloud-amd64 "linux-image-$release" qemu-system-x86 xorriso
+    dpkg-query -W busybox-static grub-pc-bin grub-efi-amd64-bin "linux-image-$release" mtools ovmf qemu-system-x86 xorriso
     qemu-system-x86_64 --version
-    sha256sum "$kernel" "$initramfs" "$iso" "$disk" "$cut_disk"
+    sha256sum "$kernel" "$initramfs" "$iso" "$disk" "$uefi_disk" "$cut_disk"
     printf 'Boot ISO bytes: %s\n' "$(stat -c '%s' "$iso")"
 } > "$evidence/inputs.txt"
 dpkg-query -W > "$evidence/container-packages.txt"
@@ -120,7 +131,7 @@ clean_boot() {
     shift 2
     timeout -k 5s 120s "${qemu[@]}" "$@" \
         -drive "file=$image,format=raw,if=virtio,cache=none" 2>&1 | tee "$evidence/$phase.log"
-    grep -Fxq "PAOS_PASS $phase" <(tr -d '\r' < "$evidence/$phase.log")
+    grep -Fxq "PAOS_PASS ${phase#uefi-}" <(tr -d '\r' < "$evidence/$phase.log")
     record_disk "$phase" "$image"
 }
 
@@ -148,7 +159,15 @@ power_cut() {
     record_disk "$phase" "$cut_disk"
 }
 
-clean_boot first "$disk" -boot order=d -cdrom "$iso"
-clean_boot recovery "$disk" -boot order=d -cdrom "$iso"
+optical=(-boot order=d -cdrom "$iso")
+ovmf=/usr/share/OVMF
+vars=$scratch/OVMF_VARS.fd
+cp "$ovmf/OVMF_VARS_4M.fd" "$vars"
+uefi=(-drive "if=pflash,unit=0,format=raw,readonly=on,file=$ovmf/OVMF_CODE_4M.fd"
+      -drive "if=pflash,unit=1,format=raw,file=$vars")
+clean_boot first "$disk" "${optical[@]}"
+clean_boot recovery "$disk" "${optical[@]}"
+clean_boot uefi-first "$uefi_disk" "${uefi[@]}" "${optical[@]}"
+clean_boot uefi-recovery "$uefi_disk" "${uefi[@]}" "${optical[@]}"
 power_cut
 clean_boot recover-after-cut "$cut_disk" "${direct[@]}" -append "$cmdline paos.phase=recover-after-cut"

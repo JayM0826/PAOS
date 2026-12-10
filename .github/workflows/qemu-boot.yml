@@ -48,7 +48,7 @@ jobs:
           } > "$lab/evidence/build.txt"
       - name: Build the disposable QEMU environment
         run: docker build --pull --tag paos-qemu-lab distribution/qemu
-      - name: Boot the BIOS ISO and verify recovery after a virtual power cut
+      - name: Boot the ISO with BIOS and UEFI and verify persistent state
         shell: bash
         run: |
           lab="$RUNNER_TEMP/paos-qemu"

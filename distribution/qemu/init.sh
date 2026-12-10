@@ -8,6 +8,7 @@ export PATH
 # guest account used for the existing local mock.
 mount_guest() {
     busybox mount -t proc proc /proc
+    busybox mount -t sysfs sysfs /sys
     busybox mount -t devtmpfs devtmpfs /dev
     exec </dev/console >/dev/console 2>&1
     while IFS= read -r module; do
@@ -47,6 +48,11 @@ trap on_exit EXIT
 mount_guest
 read -r boot_id < /proc/sys/kernel/random/boot_id
 printf 'PAOS_BOOT_ID %s\n' "$boot_id"
+if [ -d /sys/firmware/efi ]; then
+    printf 'PAOS_FIRMWARE efi\n'
+else
+    printf 'PAOS_FIRMWARE pc\n'
+fi
 read -r cmdline < /proc/cmdline
 phase=${cmdline##* paos.phase=}
 db=/state/paos/pilot.db
