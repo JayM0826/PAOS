@@ -14,4 +14,5 @@ RUN case "$(dpkg --print-architecture)" in \
 COPY boot.sh /usr/local/bin/paos-qemu-boot
 COPY grub.cfg /usr/local/share/paos/grub.cfg
 COPY grub-efi.cfg /usr/local/share/paos/grub-efi.cfg
+COPY grub-slots.cfg /usr/local/share/paos/grub-slots.cfg
 ENTRYPOINT ["bash", "/usr/local/bin/paos-qemu-boot"]

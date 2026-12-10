@@ -1,4 +1,4 @@
-"""Verify BIOS and UEFI startup, persistent state and virtual power-cut recovery."""
+"""Verify QEMU startup, persistent state, power-cut recovery and slot fallback."""
 
 import json
 from pathlib import Path
@@ -16,7 +16,7 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
     guest_phase = phase.removeprefix("uefi-")
     firmware = "efi" if phase.startswith("uefi-") else {"x86_64": "pc", "aarch64": "none"}[arch]
     guest_finished = lines.count(f"PAOS_PASS {guest_phase}")
-    cut = "PAOS_CUT_READY"
+    cut = "PAOS_SLOT_B_FAILED" if phase == "slot-b" else "PAOS_CUT_READY"
     if interrupted:
         require(guest_finished == 0, f"{phase}: guest shut down before the cut")
         require(lines.count(cut) == 1, f"{phase}: no unique cut point")
@@ -43,6 +43,12 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
         require(
             any(f"PAOS_GRUB_BOOT {firmware}" in line for line in lines[:boot_lines[0]]),
             f"{phase}: missing {firmware} GRUB output before Linux boot",
+        )
+    if phase.startswith("slot-"):
+        slot = "B" if phase == "slot-b" else "A"
+        require(
+            any(f"PAOS_SLOT {slot}" in line for line in lines[:boot_lines[0]]),
+            f"{phase}: GRUB did not select slot {slot}",
         )
     boot_id = uuid.UUID(lines[boot_lines[0]].split()[1])
     records = {}
@@ -95,6 +101,57 @@ def verify_pair(evidence, initial, resumed, *, arch, interrupted=False):
     return first_id, recovery_id
 
 
+def verify_slots(evidence, arch):
+    seed_id, seed = read_boot(
+        evidence / "slot-seed.log", "slot-seed",
+        {"receipt", "denial", "audit", "run", "after"}, arch=arch,
+    )
+    trial_id, _ = read_boot(
+        evidence / "slot-b.log", "slot-b", set(), arch=arch, interrupted=True,
+    )
+    resumed_id, resumed = read_boot(
+        evidence / "slot-recovered.log", "slot-recovered",
+        {"before", "denial", "audit", "run", "after"}, arch=arch,
+    )
+    require(
+        (evidence / "slot-request.txt").read_text().splitlines() == ["paos_trial=B"],
+        "B was not requested",
+    )
+    require(
+        (evidence / "slot-request-after.txt").read_text().splitlines() in ([], ["paos_trial="]),
+        "the one-time boot request was not cleared",
+    )
+    payloads = (evidence / "slot-payloads.txt").read_text().splitlines()
+    require(len(payloads) == 2 and payloads[0].split()[0] != payloads[1].split()[0],
+            "the two boot slots have identical payloads")
+    hashes = (evidence / "slot-data-before-after.txt").read_text().splitlines()
+    require(len(hashes) == 2 and hashes[0] == hashes[1], "failed slot changed the data disk")
+    require(resumed["before"] == seed["after"], "slot A did not preserve PAOS counters")
+    require(resumed["run"] == seed["run"], "slot A did not preserve the recorded invocation")
+    require(resumed["run"]["invocation_id"] == seed["receipt"]["invocation_id"], "wrong invocation")
+    require(resumed["run"]["invocation_status"] == "succeeded", "completion was lost")
+    require(
+        seed["denial"]["code"] == resumed["denial"]["code"] == "REVOKED",
+        "slot A failed to preserve revocation across the failed update",
+    )
+    original = seed["audit"]["events"]
+    restored = resumed["audit"]["events"]
+    require(
+        [event["action"] for event in original]
+        == ["grant.issue", "invocation.authorize", "invocation.complete", "grant.revoke", "invocation.deny"],
+        "unexpected pre-trial audit sequence",
+    )
+    require(restored[:-1] == original, "slot A changed the original audit records")
+    require(
+        restored[-1]["action"] == "invocation.deny" and restored[-1]["outcome"] == "REVOKED",
+        "slot A did not log the recovered denial",
+    )
+    for status in (seed["after"], resumed["after"]):
+        require(status["consumed_calls"] == status["completed_invocations"] == 1, "duplicate invocation")
+    print("PASS slot A → failed B → slot A: prior invocation and revocation preserved")
+    return seed_id, trial_id, resumed_id
+
+
 def verify(evidence, arch):
     require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
@@ -102,6 +159,7 @@ def verify(evidence, arch):
     boots = uefi + cut
     if arch == "x86_64":
         boots += verify_pair(evidence, "first", "recovery", arch=arch)
+        boots += verify_slots(evidence, arch)
     require(len(set(boots)) == len(boots), "expected distinct Linux boots")
 
 

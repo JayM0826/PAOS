@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-061 one-time boot fallback, 2026-12-10
+
+In x86_64 BIOS QEMU, GRUB booted A, consumed a one-time request for B and returned to A after B failed before mounting the pilot data. The state disk SHA-256 was unchanged across the failed boot. The last A boot retained the completed invocation, one quota charge and the original audit records. The already revoked grant returned `REVOKED` again. This covers boot fallback and preserved revocation in part of CTS-035. Signature verification, forbidden-version rejection, successful-slot promotion, interrupted update writes and data migration remain open. [Fallback logs and disk checksums](https://github.com/JayM0826/PAOS/actions/runs/48477514765)
+
 ## WP-060 QEMU boot lab, 2026-12-10
 
 An ARM64 runner built two byte-identical 40,763,392-byte ARM64 ISOs. GRUB and Linux reported UEFI in both clean boots, and Linux reported `aarch64` in all four ARM64 boots. The UEFI reboot and direct-boot virtual power cut each recovered the original receipt, preserved one quota charge and denied a later request after revocation. The x86_64 BIOS, UEFI and power-cut checks passed in the same workflow. This extends partial CTS-038 and CTS-049 evidence to ARM64 QEMU. [Both architectures' logs and checksums](https://github.com/JayM0826/PAOS/actions/runs/48475718947)
@@ -38,6 +42,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-10 WP-061 一次性试启动与回滚
+
+在 x86_64 BIOS QEMU 中，GRUB 先启动 A，随后清除 B 的一次性启动请求并尝试启动 B。B 在挂载数据前失败，下一次启动自动回到 A。失败前后数据盘的 SHA-256 一致。最后一次启动仍保留成功调用、一次配额扣减及原有审计记录，已撤销的授权再次返回 `REVOKED`。本实验覆盖 CTS-035 中的部分启动回滚及撤权保留路径。更新签名校验、拒绝不允许的版本、候选槽转正、更新写入途中断电和数据迁移仍待验证。[回滚日志及磁盘校验和](https://github.com/JayM0826/PAOS/actions/runs/48477514765)
 
 ## 2026-12-10 WP-060 QEMU 启动实验
 
