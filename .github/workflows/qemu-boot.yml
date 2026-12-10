@@ -41,7 +41,7 @@ jobs:
           } > "$lab/evidence/build.txt"
       - name: Build the disposable QEMU environment
         run: docker build --pull --tag paos-qemu-lab distribution/qemu
-      - name: Boot twice with persistent guest state
+      - name: Recover persistent guest state after clean shutdown and virtual power cut
         shell: bash
         run: |
           lab="$RUNNER_TEMP/paos-qemu"

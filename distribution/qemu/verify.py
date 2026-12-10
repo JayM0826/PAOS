@@ -1,4 +1,4 @@
-"""Check the guest's two serial transcripts for durable PAOS state."""
+"""Check that PAOS state survives both a clean shutdown and a virtual power cut."""
 
 import json
 from pathlib import Path
@@ -11,9 +11,20 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def read_boot(path, phase, expected_records):
+def read_boot(path, phase, expected_records, *, interrupted=False):
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    require(lines.count(f"PAOS_PASS {phase}") == 1, f"{phase}: guest did not finish")
+    guest_finished = lines.count(f"PAOS_PASS {phase}")
+    cut = "PAOS_CUT_READY"
+    if interrupted:
+        require(guest_finished == 0, f"{phase}: guest shut down before the cut")
+        require(lines.count(cut) == 1, f"{phase}: no unique cut point")
+        require(lines[-1] == "PAOS_HOST_SIGKILL 137", f"{phase}: host did not confirm SIGKILL")
+        require(
+            not any(line.startswith("PAOS_JSON ") for line in lines[lines.index(cut) + 1 :]),
+            f"{phase}: state reported after cut point",
+        )
+    else:
+        require(guest_finished == 1, f"{phase}: guest did not finish")
     require(not any(line.startswith("PAOS_FAIL ") for line in lines), f"{phase}: guest failed")
     boot_ids = [uuid.UUID(line.split()[1]) for line in lines if line.startswith("PAOS_BOOT_ID ")]
     require(len(boot_ids) == 1, f"{phase}: expected one boot ID")
@@ -27,10 +38,12 @@ def read_boot(path, phase, expected_records):
     return boot_ids[0], records
 
 
-def verify(evidence):
-    first_id, first = read_boot(evidence / "first.log", "first", {"receipt", "after"})
+def verify_pair(evidence, initial, resumed, *, interrupted=False):
+    first_id, first = read_boot(
+        evidence / f"{initial}.log", initial, {"receipt", "after"}, interrupted=interrupted
+    )
     recovery_id, recovery = read_boot(
-        evidence / "recovery.log", "recovery", {"before", "receipt", "denial", "audit", "after"}
+        evidence / f"{resumed}.log", resumed, {"before", "receipt", "denial", "audit", "after"}
     )
     require(first_id != recovery_id, "expected two distinct Linux boots")
     receipt = first["receipt"]
@@ -59,7 +72,14 @@ def verify(evidence):
         "unexpected durable audit sequence",
     )
     require(events[-1]["outcome"] == "REVOKED", "audit did not retain denial")
-    print("PASS two QEMU boots with one durable receipt, one quota charge and revocation")
+    print(f"PASS {initial} → {resumed}: one durable receipt, one quota charge and revocation")
+    return first_id, recovery_id
+
+
+def verify(evidence):
+    clean = verify_pair(evidence, "first", "recovery")
+    cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", interrupted=True)
+    require(len(set(clean + cut)) == 4, "expected four distinct Linux boots")
 
 
 if __name__ == "__main__":

@@ -53,19 +53,24 @@ db=/state/paos/pilot.db
 socket=/state/paos/paos.sock
 
 case $phase in
-    first)
+    first|cut-after-commit)
         busybox mkdir /state/paos
         busybox chown 65534:65534 /state/paos
         as_user paos "$db" init
         as_user paos-locald prepare "$db" run:boot
         as_user paos "$db" grant grant:boot 600 1
         ;;
-    recovery)
+    recovery|recover-after-cut)
         status=$(as_user paos "$db" status)
         emit before "$status"
         ;;
     *) exit 1 ;;
 esac
+if [ "$phase" = recover-after-cut ]; then
+    # The abrupt stop can leave the original socket pathname on disk. The
+    # daemon deliberately refuses to unlink it; use a new socket for this boot.
+    socket=/state/paos/paos-recovery.sock
+fi
 
 /bin/setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
     /bin/paos-locald serve "$db" "$socket" &
@@ -80,7 +85,8 @@ test -S "$socket"
 
 receipt=$(call)
 emit receipt "$receipt"
-if [ "$phase" = recovery ]; then
+case $phase in
+recovery|recover-after-cut)
     as_user paos "$db" revoke grant:boot
     denial_status=0
     denial=$(call 2>&1) || denial_status=$?
@@ -88,9 +94,19 @@ if [ "$phase" = recovery ]; then
     emit denial "$denial"
     audit=$(as_user paos "$db" audit 0 20)
     emit audit "$audit"
-fi
+    ;;
+esac
 status=$(as_user paos "$db" status)
 emit after "$status"
+
+if [ "$phase" = cut-after-commit ]; then
+    kill -0 "$daemon"
+    test -s "$db-wal"
+    printf 'PAOS_CUT_READY\n'
+    # No daemon stop, sync or unmount before the host kills this guest.
+    busybox sleep 130
+    exit 1
+fi
 
 kill -TERM "$daemon"
 wait "$daemon"
