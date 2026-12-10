@@ -74,7 +74,7 @@ build_image() {
     touch --date="@$SOURCE_DATE_EPOCH" "$work/BOOTX64.EFI"
     local esp=$media/boot/grub/efi.img
     truncate -s 4M "$esp"
-    mformat -i "$esp" -v PAOS_EFI -N 0x50414f53 ::
+    mformat -i "$esp" -T 8192 -h 16 -s 32 -v PAOS_EFI -N 0x50414f53 ::
     mmd -i "$esp" ::/EFI ::/EFI/BOOT
     mcopy -m -i "$esp" "$work/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
     volume_date=$(date --date="@$SOURCE_DATE_EPOCH" '+%Y%m%d%H%M%S00')
@@ -92,8 +92,10 @@ initramfs=$scratch/first/initramfs.cpio.gz
     printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
     sha256sum "$staged/bin/"{paos,paos-locald} "$rebuilt_stage/bin/"{paos,paos-locald}
     sha256sum "$initramfs" "$scratch/rebuild/initramfs.cpio.gz" "$iso" "$rebuilt_iso"
+    sha256sum "$scratch/"{first,rebuild}/media/boot/grub/efi.img
 } > "$evidence/reproducibility.txt"
 cmp "$initramfs" "$scratch/rebuild/initramfs.cpio.gz"
+cmp "$scratch/"{first,rebuild}/media/boot/grub/efi.img
 cmp "$iso" "$rebuilt_iso"
 printf 'PASS: independent builds produced byte-identical initramfs and BIOS/UEFI ISO\n' |
     tee -a "$evidence/reproducibility.txt"
