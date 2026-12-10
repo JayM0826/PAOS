@@ -65,7 +65,7 @@ build_image() {
     # Generate only the BIOS El Torito image. grub-mkrescue in GRUB 2.12
     # derives a volume identifier from wall-clock time.
     grub-mkimage -O i386-pc-eltorito -p /boot/grub -o "$media/boot/grub/eltorito.img" \
-        biosdisk iso9660 normal linux serial echo
+        biosdisk iso9660 normal linux terminal serial echo
     volume_date=$(date --date="@$SOURCE_DATE_EPOCH" '+%Y%m%d%H%M%S00')
     xorriso -as mkisofs -r -V PAOS_LAB --modification-date="$volume_date" \
         --set_all_file_dates "$volume_date" -b boot/grub/eltorito.img -c boot/boot.catalog \
@@ -73,12 +73,14 @@ build_image() {
 }
 
 iso=${3:-$scratch/paos-bios.iso}
+rebuilt_stage=$4
 rebuilt_iso=$scratch/rebuilt.iso
 build_image "$staged" "$scratch/first" "$iso"
-build_image "$4" "$scratch/rebuild" "$rebuilt_iso"
+build_image "$rebuilt_stage" "$scratch/rebuild" "$rebuilt_iso"
 initramfs=$scratch/first/initramfs.cpio.gz
 {
     printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
+    sha256sum "$staged/bin/"{paos,paos-locald} "$rebuilt_stage/bin/"{paos,paos-locald}
     sha256sum "$initramfs" "$scratch/rebuild/initramfs.cpio.gz" "$iso" "$rebuilt_iso"
 } > "$evidence/reproducibility.txt"
 cmp "$initramfs" "$scratch/rebuild/initramfs.cpio.gz"
