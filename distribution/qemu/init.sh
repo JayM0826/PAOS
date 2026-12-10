@@ -64,6 +64,7 @@ read -r cmdline < /proc/cmdline
 phase=${cmdline##* paos.phase=}
 if [ "$phase" = slot-b ]; then
     # Inject the failure before the slot mounts or writes any PAOS state.
+    test -f /paos-slot-b
     printf 'PAOS_SLOT_B_FAILED\n'
     busybox sleep 130
     exit 1
@@ -80,6 +81,7 @@ if [ "$phase" = auto ]; then
     fi
 fi
 if [ "$phase" = slot-a ]; then
+    test ! -e /paos-slot-b
     if [ -f "$db" ]; then
         phase=slot-recovered
     else

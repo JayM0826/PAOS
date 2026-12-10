@@ -98,6 +98,15 @@ build_image() {
     if [[ $arch == amd64 ]]; then
         if [[ $# == 4 ]]; then
             slot_modules=(ext2 search search_label loadenv test)
+            # Give B a distinct payload while sharing the same locked pilot build.
+            mkdir "$work/trial"
+            touch --date="@$SOURCE_DATE_EPOCH" "$work/trial/paos-slot-b"
+            cp "$initramfs" "$media/boot/slot-b.cpio.gz"
+            (
+                cd "$work/trial"
+                printf 'paos-slot-b\0' |
+                    cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
+            ) | gzip -n >> "$media/boot/slot-b.cpio.gz"
         fi
         grub-mkimage -O i386-pc-eltorito -p /boot/grub -o "$media/boot/grub/eltorito.img" \
             biosdisk iso9660 normal linux terminal serial echo "${slot_modules[@]}"
@@ -204,6 +213,7 @@ slot_rollback() {
     local slot_iso=$scratch/paos-slots.iso slot_disk=$scratch/slot-state.ext4
     local control=$scratch/slot-control.ext2 control_files=$scratch/control
     build_image "$staged" "$scratch/slots" "$slot_iso" /usr/local/share/paos/grub-slots.cfg
+    sha256sum "$scratch/slots/media/boot/"{initramfs,slot-b}.cpio.gz > "$evidence/slot-payloads.txt"
     truncate -s 64M "$slot_disk"
     mkfs.ext4 -q -F "$slot_disk"
     mkdir "$control_files"

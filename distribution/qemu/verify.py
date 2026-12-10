@@ -121,6 +121,9 @@ def verify_slots(evidence, arch):
         (evidence / "slot-request-after.txt").read_text().splitlines() in ([], ["paos_trial="]),
         "the one-time boot request was not cleared",
     )
+    payloads = (evidence / "slot-payloads.txt").read_text().splitlines()
+    require(len(payloads) == 2 and payloads[0].split()[0] != payloads[1].split()[0],
+            "the two boot slots have identical payloads")
     hashes = (evidence / "slot-data-before-after.txt").read_text().splitlines()
     require(len(hashes) == 2 and hashes[0] == hashes[1], "failed slot changed the data disk")
     require(resumed["before"] == seed["after"], "slot A did not preserve PAOS counters")
