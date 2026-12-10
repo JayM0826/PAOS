@@ -4,6 +4,29 @@ umask 022
 export LC_ALL=C TZ=UTC
 : "${SOURCE_DATE_EPOCH:?Set SOURCE_DATE_EPOCH to the source commit timestamp}"
 
+arch=$(dpkg --print-architecture)
+case $arch in
+    amd64)
+        efi_target=x86_64-efi
+        efi_binary=BOOTX64.EFI
+        firmware=/usr/share/OVMF/OVMF_CODE_4M.fd
+        firmware_vars=/usr/share/OVMF/OVMF_VARS_4M.fd
+        console=ttyS0
+        emulator=qemu-system-x86_64
+        machine=(-machine q35)
+        ;;
+    arm64)
+        efi_target=arm64-efi
+        efi_binary=BOOTAA64.EFI
+        firmware=/usr/share/AAVMF/AAVMF_CODE.fd
+        firmware_vars=/usr/share/AAVMF/AAVMF_VARS.fd
+        console=ttyAMA0
+        emulator=qemu-system-aarch64
+        machine=(-machine virt -cpu cortex-a57)
+        ;;
+    *) printf 'Unsupported lab architecture: %s\n' "$arch" >&2; exit 1 ;;
+esac
+
 staged=$1
 evidence=$2
 iso=$3
@@ -26,6 +49,10 @@ kernels=(/boot/vmlinuz-*)
 test "${#kernels[@]}" -eq 1
 kernel=${kernels[0]}
 release=${kernel#/boot/vmlinuz-}
+if [[ $arch == arm64 ]] && gzip -t "$kernel" 2>/dev/null; then
+    gzip -dc "$kernel" > "$scratch/Image"
+    kernel=$scratch/Image
+fi
 for module in virtio_pci virtio_blk ext4; do
     modprobe --set-version "$release" --show-depends "$module"
 done > "$scratch/modules"
@@ -34,6 +61,7 @@ build_image() {
     local input=$1 work=$2 output=$3
     local root=$work/root media=$work/media initramfs=$work/initramfs.cpio.gz
     local module name volume_date
+    local -a bios_entry=()
     mkdir -p "$root"
     cp -a "$input/." "$root/"
     install -d "$root/"{dev,etc,modules,proc,state,sys}
@@ -62,26 +90,29 @@ build_image() {
     install -d "$media/boot/grub"
     install -m 0644 "$kernel" "$media/boot/vmlinuz"
     install -m 0644 "$initramfs" "$media/boot/initramfs.cpio.gz"
-    install -m 0644 /usr/local/share/paos/grub.cfg "$media/boot/grub/grub.cfg"
+    sed "s/@CONSOLE@/$console/g" /usr/local/share/paos/grub.cfg > "$media/boot/grub/grub.cfg"
     grub-script-check "$media/boot/grub/grub.cfg"
-    # Generate both El Torito entries explicitly. grub-mkrescue in GRUB 2.12
+    # Generate El Torito entries explicitly. grub-mkrescue in GRUB 2.12
     # derives its volume identifier from wall-clock time.
-    grub-mkimage -O i386-pc-eltorito -p /boot/grub -o "$media/boot/grub/eltorito.img" \
-        biosdisk iso9660 normal linux terminal serial echo
+    if [[ $arch == amd64 ]]; then
+        grub-mkimage -O i386-pc-eltorito -p /boot/grub -o "$media/boot/grub/eltorito.img" \
+            biosdisk iso9660 normal linux terminal serial echo
+        bios_entry=(-b boot/grub/eltorito.img -no-emul-boot -boot-load-size 4 \
+                    -boot-info-table --grub2-boot-info -eltorito-alt-boot)
+    fi
     grub-script-check /usr/local/share/paos/grub-efi.cfg
-    grub-mkimage -O x86_64-efi -p /boot/grub -c /usr/local/share/paos/grub-efi.cfg \
-        -o "$work/BOOTX64.EFI" fat iso9660 normal linux terminal serial echo search search_label
-    touch --date="@$SOURCE_DATE_EPOCH" "$work/BOOTX64.EFI"
+    grub-mkimage -O "$efi_target" -p /boot/grub -c /usr/local/share/paos/grub-efi.cfg \
+        -o "$work/$efi_binary" fat iso9660 normal linux terminal serial echo search search_label
+    touch --date="@$SOURCE_DATE_EPOCH" "$work/$efi_binary"
     local esp=$media/boot/grub/efi.img
     truncate -s 4M "$esp"
     mformat -i "$esp" -T 8192 -h 16 -s 32 -v PAOS_EFI -N 0x50414f53 ::
     mmd -i "$esp" ::/EFI ::/EFI/BOOT
-    mcopy -m -i "$esp" "$work/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+    mcopy -m -i "$esp" "$work/$efi_binary" "::/EFI/BOOT/$efi_binary"
     volume_date=$(date --date="@$SOURCE_DATE_EPOCH" '+%Y%m%d%H%M%S00')
     xorriso -as mkisofs -r -V PAOS_LAB --modification-date="$volume_date" \
-        --set_all_file_dates "$volume_date" -b boot/grub/eltorito.img -c boot/boot.catalog \
-        -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info \
-        -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -o "$output" "$media"
+        --set_all_file_dates "$volume_date" -c boot/boot.catalog "${bios_entry[@]}" \
+        -e boot/grub/efi.img -no-emul-boot -o "$output" "$media"
 }
 
 rebuilt_iso=$scratch/rebuilt.iso
@@ -97,31 +128,34 @@ initramfs=$scratch/first/initramfs.cpio.gz
 cmp "$initramfs" "$scratch/rebuild/initramfs.cpio.gz"
 cmp "$scratch/"{first,rebuild}/media/boot/grub/efi.img
 cmp "$iso" "$rebuilt_iso"
-printf 'PASS: independent builds produced byte-identical initramfs and BIOS/UEFI ISO\n' |
+printf 'PASS: independent builds produced byte-identical initramfs, EFI image and ISO\n' |
     tee -a "$evidence/reproducibility.txt"
 
-disk=$scratch/state.ext4
 uefi_disk=$scratch/uefi-state.ext4
 cut_disk=$scratch/power-cut.ext4
-for image in "$disk" "$uefi_disk" "$cut_disk"; do
+state_disks=("$uefi_disk" "$cut_disk")
+if [[ $arch == amd64 ]]; then
+    bios_disk=$scratch/bios-state.ext4
+    state_disks+=("$bios_disk")
+fi
+for image in "${state_disks[@]}"; do
     truncate -s 64M "$image"
     mkfs.ext4 -q -F "$image"
 done
 {
     printf 'Guest kernel: %s\n' "$release"
-    dpkg-query -W busybox-static grub-pc-bin grub-efi-amd64-bin "linux-image-$release" mtools ovmf qemu-system-x86 xorriso
-    qemu-system-x86_64 --version
-    sha256sum "$kernel" "$initramfs" "$iso" "$disk" "$uefi_disk" "$cut_disk"
+    "$emulator" --version
+    sha256sum "$kernel" "$initramfs" "$iso" "$firmware" "$firmware_vars" "${state_disks[@]}"
     printf 'Boot ISO bytes: %s\n' "$(stat -c '%s' "$iso")"
 } > "$evidence/inputs.txt"
 dpkg-query -W > "$evidence/container-packages.txt"
 xorriso -indev "$iso" -report_el_torito plain > "$evidence/iso-boot-catalog.txt"
 
-qemu=(qemu-system-x86_64
-    -machine q35 -accel tcg -m 384 -display none -serial stdio -monitor none
+qemu=("$emulator" "${machine[@]}"
+    -accel tcg -m 512 -display none -serial stdio -monitor none
     -nic none -no-reboot)
 direct=(-kernel "$kernel" -initrd "$initramfs")
-cmdline='console=ttyS0 quiet loglevel=3 rdinit=/init panic=-1'
+cmdline="console=$console quiet loglevel=3 rdinit=/init panic=-1"
 
 record_disk() {
     printf '%s ' "$1" >> "$evidence/disk-sha256.txt"
@@ -161,14 +195,19 @@ power_cut() {
     record_disk "$phase" "$cut_disk"
 }
 
-optical=(-boot order=d -cdrom "$iso")
-ovmf=/usr/share/OVMF
-vars=$scratch/OVMF_VARS.fd
-cp "$ovmf/OVMF_VARS_4M.fd" "$vars"
-uefi=(-drive "if=pflash,unit=0,format=raw,readonly=on,file=$ovmf/OVMF_CODE_4M.fd"
+vars=$scratch/firmware-vars.fd
+cp "$firmware_vars" "$vars"
+uefi=(-drive "if=pflash,unit=0,format=raw,readonly=on,file=$firmware"
       -drive "if=pflash,unit=1,format=raw,file=$vars")
-clean_boot first "$disk" "${optical[@]}"
-clean_boot recovery "$disk" "${optical[@]}"
+if [[ $arch == amd64 ]]; then
+    optical=(-boot order=d -cdrom "$iso")
+    clean_boot first "$bios_disk" "${optical[@]}"
+    clean_boot recovery "$bios_disk" "${optical[@]}"
+else
+    optical=(-device virtio-scsi-pci,id=cdcontroller
+             -drive "if=none,media=cdrom,format=raw,readonly=on,id=optical,file=$iso"
+             -device scsi-cd,bus=cdcontroller.0,drive=optical,bootindex=0)
+fi
 clean_boot uefi-first "$uefi_disk" "${uefi[@]}" "${optical[@]}"
 clean_boot uefi-recovery "$uefi_disk" "${uefi[@]}" "${optical[@]}"
 power_cut

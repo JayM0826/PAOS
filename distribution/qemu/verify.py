@@ -11,10 +11,10 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
-def read_boot(path, phase, expected_records, *, interrupted=False):
+def read_boot(path, phase, expected_records, *, arch, interrupted=False):
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     guest_phase = phase.removeprefix("uefi-")
-    firmware = "efi" if phase.startswith("uefi-") else "pc"
+    firmware = "efi" if phase.startswith("uefi-") else {"x86_64": "pc", "aarch64": "none"}[arch]
     guest_finished = lines.count(f"PAOS_PASS {guest_phase}")
     cut = "PAOS_CUT_READY"
     if interrupted:
@@ -30,6 +30,10 @@ def read_boot(path, phase, expected_records, *, interrupted=False):
     require(not any(line.startswith("PAOS_FAIL ") for line in lines), f"{phase}: guest failed")
     boot_lines = [i for i, line in enumerate(lines) if line.startswith("PAOS_BOOT_ID ")]
     require(len(boot_lines) == 1, f"{phase}: expected one boot ID")
+    require(
+        [line for line in lines if line.startswith("PAOS_ARCH ")] == [f"PAOS_ARCH {arch}"],
+        f"{phase}: Linux did not detect the expected architecture",
+    )
     require(
         [line for line in lines if line.startswith("PAOS_FIRMWARE ")]
         == [f"PAOS_FIRMWARE {firmware}"],
@@ -51,12 +55,14 @@ def read_boot(path, phase, expected_records, *, interrupted=False):
     return boot_id, records
 
 
-def verify_pair(evidence, initial, resumed, *, interrupted=False):
+def verify_pair(evidence, initial, resumed, *, arch, interrupted=False):
     first_id, first = read_boot(
-        evidence / f"{initial}.log", initial, {"receipt", "after"}, interrupted=interrupted
+        evidence / f"{initial}.log", initial, {"receipt", "after"},
+        arch=arch, interrupted=interrupted,
     )
     recovery_id, recovery = read_boot(
-        evidence / f"{resumed}.log", resumed, {"before", "receipt", "denial", "audit", "after"}
+        evidence / f"{resumed}.log", resumed, {"before", "receipt", "denial", "audit", "after"},
+        arch=arch,
     )
     require(first_id != recovery_id, "expected two distinct Linux boots")
     receipt = first["receipt"]
@@ -89,12 +95,15 @@ def verify_pair(evidence, initial, resumed, *, interrupted=False):
     return first_id, recovery_id
 
 
-def verify(evidence):
-    bios = verify_pair(evidence, "first", "recovery")
-    uefi = verify_pair(evidence, "uefi-first", "uefi-recovery")
-    cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", interrupted=True)
-    require(len(set(bios + uefi + cut)) == 6, "expected six distinct Linux boots")
+def verify(evidence, arch):
+    require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
+    uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
+    cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
+    boots = uefi + cut
+    if arch == "x86_64":
+        boots += verify_pair(evidence, "first", "recovery", arch=arch)
+    require(len(set(boots)) == len(boots), "expected distinct Linux boots")
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]))
+    verify(Path(sys.argv[1]), sys.argv[2])

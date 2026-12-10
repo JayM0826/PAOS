@@ -48,10 +48,14 @@ trap on_exit EXIT
 mount_guest
 read -r boot_id < /proc/sys/kernel/random/boot_id
 printf 'PAOS_BOOT_ID %s\n' "$boot_id"
+arch=$(busybox uname -m)
+printf 'PAOS_ARCH %s\n' "$arch"
 if [ -d /sys/firmware/efi ]; then
     printf 'PAOS_FIRMWARE efi\n'
-else
+elif [ "$arch" = x86_64 ]; then
     printf 'PAOS_FIRMWARE pc\n'
+else
+    printf 'PAOS_FIRMWARE none\n'
 fi
 read -r cmdline < /proc/cmdline
 phase=${cmdline##* paos.phase=}
