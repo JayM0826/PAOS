@@ -2,6 +2,8 @@
 
 ## WP-060 QEMU boot lab, 2026-12-10
 
+An ARM64 runner built two byte-identical 40,763,392-byte ARM64 ISOs. GRUB and Linux reported UEFI in both clean boots, and Linux reported `aarch64` in all four ARM64 boots. The UEFI reboot and direct-boot virtual power cut each recovered the original receipt, preserved one quota charge and denied a later request after revocation. The x86_64 BIOS, UEFI and power-cut checks passed in the same workflow. This extends partial CTS-038 and CTS-049 evidence to ARM64 QEMU. [Both architectures' logs and checksums](https://github.com/JayM0826/PAOS/actions/runs/48475718947)
+
 One 22,243,328-byte x86_64 ISO booted twice with BIOS and twice with OVMF UEFI. The boot catalog lists both boot entries. GRUB reported the expected platform before Linux, and Linux independently confirmed firmware type. Each firmware path recovered its first receipt and retained one quota charge. The verifier also checked revocation, the audit sequence and the separate power-cut pair. The two builds had byte-identical EFI boot images, initramfs archives and full ISOs. This extends partial CTS-038 evidence. [BIOS and UEFI boot evidence](https://github.com/JayM0826/PAOS/actions/runs/48474117785)
 
 Two locked builds in fresh Cargo output directories yielded identical PAOS executables. Two independent assembly directories then produced byte-identical initramfs and BIOS ISO files. The first ISO passed two BIOS boots and the recovery checks. The same run also passed the direct-boot virtual power-cut pair. The comparison fixed the source timestamp and used one resolved package set. [Rebuild checksums and serial logs](https://github.com/JayM0826/PAOS/actions/runs/48472539733)
@@ -38,6 +40,8 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 # PAOS 研发证据与后续工作
 
 ## 2026-12-10 WP-060 QEMU 启动实验
+
+ARM64 构建机两次生成逐字节一致的 ARM64 ISO，每份 40,763,392 字节。两次正常启动中，GRUB 和 Linux 均报告 UEFI。四次 ARM64 启动的 Linux 均报告 `aarch64`。UEFI 重启和直接启动的虚拟断电实验都恢复了原回执，配额保持扣减一次，撤权后再次调用被拒绝。同一工作流的 x86_64 BIOS、UEFI 和虚拟断电检查也通过。这为 ARM64 QEMU 补充了 CTS-038 和 CTS-049 的部分证据。[双架构日志和校验和](https://github.com/JayM0826/PAOS/actions/runs/48475718947)
 
 同一个 22,243,328 字节的 x86_64 ISO 分别以 BIOS 和 OVMF UEFI 启动两次，引导目录列出两个可启动项。GRUB 在 Linux 启动前报告固件类型，Linux 随后独立核实。两种固件各自恢复首次回执，并维持一次配额扣减。校验程序同时核对撤权、审计顺序及单独的虚拟断电对照。两次构建的 EFI 引导镜像、initramfs 和完整 ISO 均逐字节一致，为 CTS-038 补充证据。[BIOS 与 UEFI 实测](https://github.com/JayM0826/PAOS/actions/runs/48474117785)
 
