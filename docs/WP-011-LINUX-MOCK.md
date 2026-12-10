@@ -81,6 +81,10 @@ Stop the foreground server with Ctrl+C. Use a fresh demonstration directory for 
 
 ## Recovery test | 恢复测试
 
+The daemon accepts up to eight live sessions. If the local client's handshake is closed before completion, such as when every session slot is occupied, it reports `UNAVAILABLE` with `retryable: true`. At that point the client has yet to send an invocation. Wait briefly and retry with the same invocation ID and idempotency key.
+
+后台最多同时接纳八个会话。如果本机客户端在握手完成前遇到连接关闭，例如八个会话都已占满，会报告 `UNAVAILABLE` 和 `retryable: true`。此时客户端还未发送调用。稍等后可沿用同一调用 ID 和幂等键重试。
+
 An authenticated request rejected because the dispatch slot is busy receives `RESOURCE_EXHAUSTED` with `retryable: true`. Back off and reuse the same invocation ID and idempotency key. Core still checks the current grant on retry. If a new invocation exceeds its grant quota, it receives `RESOURCE_EXHAUSTED` with `retryable: false`.
 
 已核验连接的请求因派发繁忙被拒绝时，收到 `RESOURCE_EXHAUSTED` 和 `retryable: true`。稍等后可用相同调用 ID 和幂等键重试，Core 会重新检查当前授权。授权配额已用完时，新调用也会收到 `RESOURCE_EXHAUSTED`，此时 `retryable` 为 `false`。
