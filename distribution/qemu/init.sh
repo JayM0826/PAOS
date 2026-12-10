@@ -52,6 +52,14 @@ phase=${cmdline##* paos.phase=}
 db=/state/paos/pilot.db
 socket=/state/paos/paos.sock
 
+if [ "$phase" = auto ]; then
+    if [ -f "$db" ]; then
+        phase=recovery
+    else
+        phase=first
+    fi
+fi
+
 case $phase in
     first|cut-after-commit)
         busybox mkdir /state/paos

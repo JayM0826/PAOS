@@ -26,8 +26,14 @@ def read_boot(path, phase, expected_records, *, interrupted=False):
     else:
         require(guest_finished == 1, f"{phase}: guest did not finish")
     require(not any(line.startswith("PAOS_FAIL ") for line in lines), f"{phase}: guest failed")
-    boot_ids = [uuid.UUID(line.split()[1]) for line in lines if line.startswith("PAOS_BOOT_ID ")]
-    require(len(boot_ids) == 1, f"{phase}: expected one boot ID")
+    boot_lines = [i for i, line in enumerate(lines) if line.startswith("PAOS_BOOT_ID ")]
+    require(len(boot_lines) == 1, f"{phase}: expected one boot ID")
+    if phase in {"first", "recovery"}:
+        require(
+            any("PAOS_GRUB_BOOT" in line for line in lines[:boot_lines[0]]),
+            f"{phase}: no GRUB output before Linux boot",
+        )
+    boot_id = uuid.UUID(lines[boot_lines[0]].split()[1])
     records = {}
     for line in lines:
         if line.startswith("PAOS_JSON "):
@@ -35,7 +41,7 @@ def read_boot(path, phase, expected_records, *, interrupted=False):
             require(key not in records, f"{phase}: duplicate record {key}")
             records[key] = json.loads(payload)
     require(records.keys() == expected_records, f"{phase}: unexpected records {records.keys()}")
-    return boot_ids[0], records
+    return boot_id, records
 
 
 def verify_pair(evidence, initial, resumed, *, interrupted=False):
