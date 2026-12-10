@@ -2,6 +2,8 @@
 
 ## WP-060 QEMU boot lab, 2026-12-10
 
+One 22,243,328-byte x86_64 ISO booted twice with BIOS and twice with OVMF UEFI. The boot catalog lists both boot entries. GRUB reported the expected platform before Linux, and Linux independently confirmed firmware type. Each firmware path recovered its first receipt and retained one quota charge. The verifier also checked revocation, the audit sequence and the separate power-cut pair. The two builds had byte-identical EFI boot images, initramfs archives and full ISOs. This extends partial CTS-038 evidence. [BIOS and UEFI boot evidence](https://github.com/JayM0826/PAOS/actions/runs/48474117785)
+
 Two locked builds in fresh Cargo output directories yielded identical PAOS executables. Two independent assembly directories then produced byte-identical initramfs and BIOS ISO files. The first ISO passed two BIOS boots and the recovery checks. The same run also passed the direct-boot virtual power-cut pair. The comparison fixed the source timestamp and used one resolved package set. [Rebuild checksums and serial logs](https://github.com/JayM0826/PAOS/actions/runs/48472539733)
 
 The BIOS firmware booted the same 22,640,640-byte ISO twice from a virtual optical drive. The El Torito catalog reported a bootable BIOS entry, and both serial transcripts showed GRUB before the Linux boot ID. The first boot wrote the receipt to a separate ext4 disk and the second recovered it with one quota charge. The direct-boot virtual power-cut case passed in the same workflow. This adds bootable-media evidence to CTS-038. [BIOS ISO evidence](https://github.com/JayM0826/PAOS/actions/runs/48471242812)
@@ -36,6 +38,8 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 # PAOS 研发证据与后续工作
 
 ## 2026-12-10 WP-060 QEMU 启动实验
+
+同一个 22,243,328 字节的 x86_64 ISO 分别以 BIOS 和 OVMF UEFI 启动两次，引导目录列出两个可启动项。GRUB 在 Linux 启动前报告固件类型，Linux 随后独立核实。两种固件各自恢复首次回执，并维持一次配额扣减。校验程序同时核对撤权、审计顺序及单独的虚拟断电对照。两次构建的 EFI 引导镜像、initramfs 和完整 ISO 均逐字节一致，为 CTS-038 补充证据。[BIOS 与 UEFI 实测](https://github.com/JayM0826/PAOS/actions/runs/48474117785)
 
 两次从空 Cargo 输出目录编译，所得 PAOS 程序一致。再用两个独立工作目录组装镜像，所得 initramfs 和 BIOS ISO 均逐字节相同。第一份 ISO 两次经 BIOS 启动并通过恢复校验，同一工作流也通过直接启动的虚拟断电对照。比较使用固定源码时间戳和同一组已解析的软件包。[两次构建校验和及串口日志](https://github.com/JayM0826/PAOS/actions/runs/48472539733)
 

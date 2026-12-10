@@ -48,7 +48,7 @@ jobs:
           } > "$lab/evidence/build.txt"
       - name: Build the disposable QEMU environment
         run: docker build --pull --tag paos-qemu-lab distribution/qemu
-      - name: Boot the BIOS ISO and verify recovery after a virtual power cut
+      - name: Boot the ISO with BIOS and UEFI and verify persistent state
         shell: bash
         run: |
           lab="$RUNNER_TEMP/paos-qemu"
@@ -60,8 +60,8 @@ jobs:
             --mount "type=bind,source=$lab/rebuilt-root,target=/rebuilt,readonly" \
             --mount "type=bind,source=$lab/evidence,target=/evidence" \
             --mount "type=bind,source=$lab/images,target=/images" \
-            paos-qemu-lab /staged /evidence /images/paos-bios.iso /rebuilt
-          test -s "$lab/images/paos-bios.iso"
+            paos-qemu-lab /staged /evidence /images/paos-x86_64.iso /rebuilt
+          test -s "$lab/images/paos-x86_64.iso"
           python3 distribution/qemu/verify.py "$lab/evidence" | tee "$lab/evidence/result.txt"
       - name: Upload serial logs and build evidence
         if: always()
