@@ -31,6 +31,9 @@ jobs:
         shell: bash
         run: |
           lab="$RUNNER_TEMP/paos-qemu"
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          export SOURCE_DATE_EPOCH
+          printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
           mkdir -p "$lab/root" "$lab/rebuilt-root" "$lab/evidence" "$lab/images"
           cargo build --workspace --release --locked --target x86_64-unknown-linux-gnu
           bash distribution/qemu/stage.sh target/x86_64-unknown-linux-gnu/release "$lab/root"
@@ -40,6 +43,8 @@ jobs:
             printf 'Source=%s\n' "$GITHUB_SHA"
             rustc --version
             cargo --version
+            cc --version
+            ldd --version
           } > "$lab/evidence/build.txt"
       - name: Build the disposable QEMU environment
         run: docker build --pull --tag paos-qemu-lab distribution/qemu
@@ -47,8 +52,6 @@ jobs:
         shell: bash
         run: |
           lab="$RUNNER_TEMP/paos-qemu"
-          SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
-          export SOURCE_DATE_EPOCH
           docker image inspect --format '{{.Id}}' paos-qemu-lab > "$lab/evidence/environment-image.txt"
           docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop=ALL \
             --security-opt no-new-privileges \

@@ -6,6 +6,8 @@ export LC_ALL=C TZ=UTC
 
 staged=$1
 evidence=$2
+iso=$3
+rebuilt_stage=$4
 scratch=$(mktemp -d)
 guest_pid=
 cleanup() {
@@ -72,8 +74,6 @@ build_image() {
         -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info -o "$output" "$media"
 }
 
-iso=${3:-$scratch/paos-bios.iso}
-rebuilt_stage=$4
 rebuilt_iso=$scratch/rebuilt.iso
 build_image "$staged" "$scratch/first" "$iso"
 build_image "$rebuilt_stage" "$scratch/rebuild" "$rebuilt_iso"
@@ -101,6 +101,7 @@ done
     sha256sum "$kernel" "$initramfs" "$iso" "$disk" "$cut_disk"
     printf 'Boot ISO bytes: %s\n' "$(stat -c '%s' "$iso")"
 } > "$evidence/inputs.txt"
+dpkg-query -W > "$evidence/container-packages.txt"
 xorriso -indev "$iso" -report_el_torito plain > "$evidence/iso-boot-catalog.txt"
 
 qemu=(qemu-system-x86_64

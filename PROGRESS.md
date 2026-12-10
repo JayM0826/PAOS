@@ -2,6 +2,8 @@
 
 ## WP-060 QEMU boot lab, 2026-12-10
 
+Two locked builds in fresh Cargo output directories yielded identical PAOS executables. Two independent assembly directories then produced byte-identical initramfs and BIOS ISO files. The first ISO passed two BIOS boots and the recovery checks. The same run also passed the direct-boot virtual power-cut pair. The comparison fixed the source timestamp and used one resolved package set. [Rebuild checksums and serial logs](https://github.com/JayM0826/PAOS/actions/runs/48472539733)
+
 The BIOS firmware booted the same 22,640,640-byte ISO twice from a virtual optical drive. The El Torito catalog reported a bootable BIOS entry, and both serial transcripts showed GRUB before the Linux boot ID. The first boot wrote the receipt to a separate ext4 disk and the second recovered it with one quota charge. The direct-boot virtual power-cut case passed in the same workflow. This adds bootable-media evidence to CTS-038. [BIOS ISO evidence](https://github.com/JayM0826/PAOS/actions/runs/48471242812)
 
 On a fresh virtual disk, the guest returned the receipt and signaled that the daemon was still running with a nonempty SQLite WAL. The host sent SIGKILL to QEMU and checked exit status 137 before booting with the same disk. The verifier confirmed four distinct boot IDs across the clean and interrupted cases, identical receipt contents after replay, one quota charge, revocation and all six audit events. This is post-commit virtual interruption evidence for REQ-045 and part of CTS-049. Interruption before commit, near-full storage under interruption and physical power-loss testing are still open. [Virtual power-cut evidence](https://github.com/JayM0826/PAOS/actions/runs/48440037976)
@@ -34,6 +36,8 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 # PAOS 研发证据与后续工作
 
 ## 2026-12-10 WP-060 QEMU 启动实验
+
+两次从空 Cargo 输出目录编译，所得 PAOS 程序一致。再用两个独立工作目录组装镜像，所得 initramfs 和 BIOS ISO 均逐字节相同。第一份 ISO 两次经 BIOS 启动并通过恢复校验，同一工作流也通过直接启动的虚拟断电对照。比较使用固定源码时间戳和同一组已解析的软件包。[两次构建校验和及串口日志](https://github.com/JayM0826/PAOS/actions/runs/48472539733)
 
 BIOS 从虚拟光驱两次引导同一个 22,640,640 字节的 ISO。El Torito 引导目录列出可启动的 BIOS 项，两次串口日志均先记录 GRUB，再记录 Linux 启动 ID。首次运行将回执写入独立的 ext4 磁盘，第二次从该盘恢复原回执，配额只扣一次。同一工作流的直接启动虚拟断电对照也通过，为 CTS-038 补充了可引导介质的证据。[BIOS ISO 实测](https://github.com/JayM0826/PAOS/actions/runs/48471242812)
 
