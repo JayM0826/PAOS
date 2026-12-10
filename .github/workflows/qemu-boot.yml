@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           lab="$RUNNER_TEMP/paos-qemu"
-          mkdir -p "$lab/root" "$lab/evidence"
+          mkdir -p "$lab/root" "$lab/evidence" "$lab/images"
           cargo build --workspace --release --locked --target x86_64-unknown-linux-gnu
           bash distribution/qemu/stage.sh target/x86_64-unknown-linux-gnu/release "$lab/root"
           {
@@ -41,7 +41,7 @@ jobs:
           } > "$lab/evidence/build.txt"
       - name: Build the disposable QEMU environment
         run: docker build --pull --tag paos-qemu-lab distribution/qemu
-      - name: Recover persistent guest state after clean shutdown and virtual power cut
+      - name: Boot the BIOS ISO and verify recovery after a virtual power cut
         shell: bash
         run: |
           lab="$RUNNER_TEMP/paos-qemu"
@@ -50,7 +50,9 @@ jobs:
             --security-opt no-new-privileges \
             --mount "type=bind,source=$lab/root,target=/staged,readonly" \
             --mount "type=bind,source=$lab/evidence,target=/evidence" \
-            paos-qemu-lab /staged /evidence
+            --mount "type=bind,source=$lab/images,target=/images" \
+            paos-qemu-lab /staged /evidence /images/paos-bios.iso
+          test -s "$lab/images/paos-bios.iso"
           python3 distribution/qemu/verify.py "$lab/evidence" | tee "$lab/evidence/result.txt"
       - name: Upload serial logs and build evidence
         if: always()
