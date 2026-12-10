@@ -59,9 +59,10 @@ done > "$scratch/modules"
 awk '$1 == "insmod" && !seen[$2]++ {print $2}' "$scratch/modules" > "$scratch/module-paths"
 build_image() {
     local input=$1 work=$2 output=$3
+    local grub_config=${4:-/usr/local/share/paos/grub.cfg}
     local root=$work/root media=$work/media initramfs=$work/initramfs.cpio.gz
     local module name volume_date
-    local -a bios_entry=()
+    local -a bios_entry=() slot_modules=()
     mkdir -p "$root"
     cp -a "$input/." "$root/"
     install -d "$root/"{dev,etc,modules,proc,state,sys}
@@ -90,13 +91,16 @@ build_image() {
     install -d "$media/boot/grub"
     install -m 0644 "$kernel" "$media/boot/vmlinuz"
     install -m 0644 "$initramfs" "$media/boot/initramfs.cpio.gz"
-    sed "s/@CONSOLE@/$console/g" /usr/local/share/paos/grub.cfg > "$media/boot/grub/grub.cfg"
+    sed "s/@CONSOLE@/$console/g" "$grub_config" > "$media/boot/grub/grub.cfg"
     grub-script-check "$media/boot/grub/grub.cfg"
     # Generate El Torito entries explicitly. grub-mkrescue in GRUB 2.12
     # derives its volume identifier from wall-clock time.
     if [[ $arch == amd64 ]]; then
+        if [[ $# == 4 ]]; then
+            slot_modules=(ext2 search search_label loadenv test)
+        fi
         grub-mkimage -O i386-pc-eltorito -p /boot/grub -o "$media/boot/grub/eltorito.img" \
-            biosdisk iso9660 normal linux terminal serial echo
+            biosdisk iso9660 normal linux terminal serial echo "${slot_modules[@]}"
         bios_entry=(-b boot/grub/eltorito.img -no-emul-boot -boot-load-size 4 \
                     -boot-info-table --grub2-boot-info -eltorito-alt-boot)
     fi
@@ -171,13 +175,14 @@ clean_boot() {
     record_disk "$phase" "$image"
 }
 
-power_cut() {
-    local phase=cut-after-commit log=$evidence/cut-after-commit.log
+hard_stop() {
+    local phase=$1 image=$2 marker=$3
+    shift 3
+    local log=$evidence/$phase.log
     local deadline=$((SECONDS + 120)) exit_status=0
-    "${qemu[@]}" "${direct[@]}" -append "$cmdline paos.phase=$phase" \
-        -drive "file=$cut_disk,format=raw,if=virtio,cache=none" > "$log" 2>&1 </dev/null &
+    "${qemu[@]}" "$@" -drive "file=$image,format=raw,if=virtio,cache=none" > "$log" 2>&1 </dev/null &
     guest_pid=$!
-    while ! grep -Eq '^PAOS_CUT_READY[[:space:]]*$' "$log"; do
+    while ! grep -Eq "^${marker}[[:space:]]*$" "$log"; do
         if ! kill -0 "$guest_pid" || (( SECONDS >= deadline )); then
             cat "$log"
             printf 'Guest did not reach the cut point\n' >&2
@@ -185,14 +190,40 @@ power_cut() {
         fi
         sleep 0.05
     done
-    # Kill this QEMU child while the guest still has the writer and filesystem open.
+    # Only this disposable QEMU child is stopped at the test's cut point.
     kill -KILL "$guest_pid"
     wait "$guest_pid" 2>/dev/null || exit_status=$?
     guest_pid=
     test "$exit_status" -eq 137
     printf 'PAOS_HOST_SIGKILL %s\n' "$exit_status" >> "$log"
     cat "$log"
-    record_disk "$phase" "$cut_disk"
+    record_disk "$phase" "$image"
+}
+
+slot_rollback() {
+    local slot_iso=$scratch/paos-slots.iso slot_disk=$scratch/slot-state.ext4
+    local control=$scratch/slot-control.ext2 control_files=$scratch/control
+    build_image "$staged" "$scratch/slots" "$slot_iso" /usr/local/share/paos/grub-slots.cfg
+    truncate -s 64M "$slot_disk"
+    mkfs.ext4 -q -F "$slot_disk"
+    mkdir "$control_files"
+    grub-editenv "$control_files/grubenv" create
+    truncate -s 8M "$control"
+    mkfs.ext2 -q -F -L PAOS_BOOTCTRL -d "$control_files" "$control"
+    # The IDE control disk is distinct from the guest's /dev/vda data disk.
+    local -a slot_boot=(-boot order=d -cdrom "$slot_iso"
+                        -drive "if=ide,index=0,format=raw,cache=none,file=$control")
+    clean_boot slot-seed "$slot_disk" "${slot_boot[@]}"
+
+    grub-editenv "$control_files/grubenv" set paos_trial=B
+    mkfs.ext2 -q -F -L PAOS_BOOTCTRL -d "$control_files" "$control"
+    grub-editenv "$control_files/grubenv" list > "$evidence/slot-request.txt"
+    sha256sum "$slot_disk" > "$evidence/slot-data-before-after.txt"
+    hard_stop slot-b "$slot_disk" PAOS_SLOT_B_FAILED "${slot_boot[@]}"
+    sha256sum "$slot_disk" >> "$evidence/slot-data-before-after.txt"
+    debugfs -R "dump /grubenv $scratch/after-grubenv" "$control"
+    grub-editenv "$scratch/after-grubenv" list > "$evidence/slot-request-after.txt"
+    clean_boot slot-recovered "$slot_disk" "${slot_boot[@]}"
 }
 
 vars=$scratch/firmware-vars.fd
@@ -210,5 +241,9 @@ else
 fi
 clean_boot uefi-first "$uefi_disk" "${uefi[@]}" "${optical[@]}"
 clean_boot uefi-recovery "$uefi_disk" "${uefi[@]}" "${optical[@]}"
-power_cut
+hard_stop cut-after-commit "$cut_disk" PAOS_CUT_READY "${direct[@]}" \
+    -append "$cmdline paos.phase=cut-after-commit"
 clean_boot recover-after-cut "$cut_disk" "${direct[@]}" -append "$cmdline paos.phase=recover-after-cut"
+if [[ $arch == amd64 ]]; then
+    slot_rollback
+fi

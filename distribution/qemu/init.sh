@@ -6,11 +6,14 @@ export PATH
 
 # PID 1 mounts guest filesystems. Every PAOS command runs as the same ordinary
 # guest account used for the existing local mock.
-mount_guest() {
+mount_system() {
     busybox mount -t proc proc /proc
     busybox mount -t sysfs sysfs /sys
     busybox mount -t devtmpfs devtmpfs /dev
     exec </dev/console >/dev/console 2>&1
+}
+
+mount_state() {
     while IFS= read -r module; do
         busybox insmod "$module"
     done < /modules/order
@@ -45,7 +48,7 @@ on_exit() {
 }
 trap on_exit EXIT
 
-mount_guest
+mount_system
 read -r boot_id < /proc/sys/kernel/random/boot_id
 printf 'PAOS_BOOT_ID %s\n' "$boot_id"
 arch=$(busybox uname -m)
@@ -59,6 +62,13 @@ else
 fi
 read -r cmdline < /proc/cmdline
 phase=${cmdline##* paos.phase=}
+if [ "$phase" = slot-b ]; then
+    # Inject the failure before the slot mounts or writes any PAOS state.
+    printf 'PAOS_SLOT_B_FAILED\n'
+    busybox sleep 130
+    exit 1
+fi
+mount_state
 db=/state/paos/pilot.db
 socket=/state/paos/paos.sock
 
@@ -69,16 +79,23 @@ if [ "$phase" = auto ]; then
         phase=first
     fi
 fi
+if [ "$phase" = slot-a ]; then
+    if [ -f "$db" ]; then
+        phase=slot-recovered
+    else
+        phase=slot-seed
+    fi
+fi
 
 case $phase in
-    first|cut-after-commit)
+    first|cut-after-commit|slot-seed)
         busybox mkdir /state/paos
         busybox chown 65534:65534 /state/paos
         as_user paos "$db" init
         as_user paos-locald prepare "$db" run:boot
         as_user paos "$db" grant grant:boot 600 1
         ;;
-    recovery|recover-after-cut)
+    recovery|recover-after-cut|slot-recovered)
         status=$(as_user paos "$db" status)
         emit before "$status"
         ;;
@@ -101,18 +118,28 @@ while [ ! -S "$socket" ] && [ "$tries" -lt 50 ]; do
 done
 test -S "$socket"
 
-receipt=$(call)
-emit receipt "$receipt"
+if [ "$phase" != slot-recovered ]; then
+    receipt=$(call)
+    emit receipt "$receipt"
+fi
 case $phase in
-recovery|recover-after-cut)
-    as_user paos "$db" revoke grant:boot
-    denial_status=0
-    denial=$(call 2>&1) || denial_status=$?
-    test "$denial_status" -eq 1
-    emit denial "$denial"
-    audit=$(as_user paos "$db" audit 0 20)
-    emit audit "$audit"
-    ;;
+    recovery|recover-after-cut|slot-seed|slot-recovered)
+        if [ "$phase" != slot-recovered ]; then
+            as_user paos "$db" revoke grant:boot
+        fi
+        denial_status=0
+        denial=$(call 2>&1) || denial_status=$?
+        test "$denial_status" -eq 1
+        emit denial "$denial"
+        audit=$(as_user paos "$db" audit 0 20)
+        emit audit "$audit"
+        ;;
+esac
+case $phase in
+    slot-seed|slot-recovered)
+        run=$(as_user paos "$db" run-status run:boot)
+        emit run "$run"
+        ;;
 esac
 status=$(as_user paos "$db" status)
 emit after "$status"
