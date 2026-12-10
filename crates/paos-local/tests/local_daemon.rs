@@ -580,6 +580,52 @@ fn invalid_routes_and_administrative_methods_never_dispatch() {
 }
 
 #[test]
+fn saturated_connections_retry_after_an_oversize_frame_releases_a_slot() {
+    let fixture = Fixture::start();
+    let mut sessions: Vec<_> = (0..8).map(|_| fixture.connect()).collect();
+
+    let denied = fixture.client_command().output().unwrap();
+    assert_eq!(denied.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&denied.stderr).unwrap_or_else(|cause| {
+        panic!(
+            "expected retryable JSON, got {cause}: {}",
+            String::from_utf8_lossy(&denied.stderr)
+        )
+    });
+    assert_eq!(error["code"], "UNAVAILABLE");
+    assert_eq!(error["retryable"], true);
+    assert_eq!(fixture.status()["consumed_calls"], 0);
+
+    let mut oversize = sessions.pop().unwrap();
+    let prefix = u32::try_from(PREFIX_BOUND + 1).unwrap().to_be_bytes();
+    oversize.write_all(&prefix).unwrap();
+    let error = receive(&mut oversize).expect_err("oversize frame must close the session");
+    assert!(matches!(
+        error.kind(),
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset
+    ));
+    assert_eq!(fixture.status()["completed_invocations"], 0);
+
+    let retry_by = Instant::now() + IO_TIMEOUT;
+    let receipt = loop {
+        let attempt = fixture.client_command().output().unwrap();
+        if attempt.status.success() {
+            break serde_json::from_slice::<Value>(&attempt.stdout).unwrap();
+        }
+        let error: Value = serde_json::from_slice(&attempt.stderr).unwrap();
+        assert_eq!(error["code"], "UNAVAILABLE");
+        assert_eq!(error["retryable"], true);
+        assert!(Instant::now() < retry_by, "daemon did not release the slot");
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(receipt["invocation_id"], "inv:client-test");
+    assert_eq!(receipt["replayed"], false);
+    let completed = fixture.status();
+    assert_eq!(completed["completed_invocations"], 1);
+    assert_eq!(completed["consumed_calls"], 1);
+}
+
+#[test]
 fn operator_client_gets_retryable_error_when_sqlite_writer_times_out() {
     let fixture = Fixture::start();
     let before = fixture.status();

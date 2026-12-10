@@ -360,8 +360,31 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
         "kind":"hello", "profile":PROFILE, "protocol_version":"0.1",
         "required_features":["capability.invoke"]
     });
-    write_frame(&stream, &serde_json::to_vec(&hello)?, expires)?;
-    let ack = read_frame(&stream, Instant::now() + FRAME_TIME)?;
+    let hello = serde_json::to_vec(&hello)?;
+    let ack = match write_frame(&stream, &hello, expires)
+        .and_then(|()| read_frame(&stream, Instant::now() + FRAME_TIME))
+    {
+        Ok(ack) => ack,
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::UnexpectedEof
+                    | io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::TimedOut
+                    | io::ErrorKind::WouldBlock
+            ) =>
+        {
+            let result = json!({
+                "code": Code::Unavailable.as_str(),
+                "message": "The local handshake did not complete. Back off and retry.",
+                "retryable": true,
+            });
+            writeln!(io::stderr().lock(), "{result}")?;
+            return Ok(ExitCode::FAILURE);
+        }
+        Err(error) => return Err(error.into()),
+    };
     protocol::verify_ack(&ack)?;
     let now = OffsetDateTime::now_utc();
     let nonce = now.unix_timestamp_nanos();
