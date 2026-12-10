@@ -9,6 +9,7 @@ export PATH
 mount_guest() {
     busybox mount -t proc proc /proc
     busybox mount -t devtmpfs devtmpfs /dev
+    exec </dev/console >/dev/console 2>&1
     while IFS= read -r module; do
         busybox insmod "$module"
     done < /modules/order
@@ -59,7 +60,8 @@ case $phase in
         as_user paos "$db" grant grant:boot 600 1
         ;;
     recovery)
-        emit before "$(as_user paos "$db" status)"
+        status=$(as_user paos "$db" status)
+        emit before "$status"
         ;;
     *) exit 1 ;;
 esac

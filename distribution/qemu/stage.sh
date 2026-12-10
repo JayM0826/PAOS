@@ -15,6 +15,8 @@ if [[ $libs == *'not found'* ]]; then
     printf '%s\n' "$libs" >&2
     exit 1
 fi
-mapfile -t paths < <(awk '/=> \// {print $3} /^[[:space:]]*\// {print $1}' <<<"$libs" | sort -u)
+mapfile -t paths < <(
+    awk '/=> \// {print $3} /^[[:space:]]*\/[^[:space:]]+[[:space:]]+\(/ {print $1}' <<<"$libs" | sort -u
+)
 test "${#paths[@]}" -gt 0
 cp -L --parents -- "${paths[@]}" "$root/"
