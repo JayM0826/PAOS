@@ -28,6 +28,7 @@ while IFS= read -r module; do
     name=${module##*/}
     case $name in
         *.ko.zst) zstd -q -d -c "$module" > "$root/modules/${name%.zst}"; name=${name%.zst} ;;
+        *.ko.xz) xz -d -c "$module" > "$root/modules/${name%.xz}"; name=${name%.xz} ;;
         *.ko) cp -- "$module" "$root/modules/$name" ;;
         *) printf 'Unsupported kernel module format: %s\n' "$name" >&2; exit 1 ;;
     esac
