@@ -27,17 +27,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build and stage the locked PAOS pilot
+      - name: Build and stage the locked PAOS pilot twice
         shell: bash
         run: |
           lab="$RUNNER_TEMP/paos-qemu"
-          mkdir -p "$lab/root" "$lab/evidence" "$lab/images"
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          export SOURCE_DATE_EPOCH
+          printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
+          mkdir -p "$lab/root" "$lab/rebuilt-root" "$lab/evidence" "$lab/images"
           cargo build --workspace --release --locked --target x86_64-unknown-linux-gnu
           bash distribution/qemu/stage.sh target/x86_64-unknown-linux-gnu/release "$lab/root"
+          CARGO_TARGET_DIR="$lab/rebuilt-target" cargo build --workspace --release --locked --target x86_64-unknown-linux-gnu
+          bash distribution/qemu/stage.sh "$lab/rebuilt-target/x86_64-unknown-linux-gnu/release" "$lab/rebuilt-root"
           {
             printf 'Source=%s\n' "$GITHUB_SHA"
             rustc --version
             cargo --version
+            cc --version
+            ldd --version
           } > "$lab/evidence/build.txt"
       - name: Build the disposable QEMU environment
         run: docker build --pull --tag paos-qemu-lab distribution/qemu
@@ -48,10 +55,12 @@ jobs:
           docker image inspect --format '{{.Id}}' paos-qemu-lab > "$lab/evidence/environment-image.txt"
           docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop=ALL \
             --security-opt no-new-privileges \
+            --env SOURCE_DATE_EPOCH \
             --mount "type=bind,source=$lab/root,target=/staged,readonly" \
+            --mount "type=bind,source=$lab/rebuilt-root,target=/rebuilt,readonly" \
             --mount "type=bind,source=$lab/evidence,target=/evidence" \
             --mount "type=bind,source=$lab/images,target=/images" \
-            paos-qemu-lab /staged /evidence /images/paos-bios.iso
+            paos-qemu-lab /staged /evidence /images/paos-bios.iso /rebuilt
           test -s "$lab/images/paos-bios.iso"
           python3 distribution/qemu/verify.py "$lab/evidence" | tee "$lab/evidence/result.txt"
       - name: Upload serial logs and build evidence
