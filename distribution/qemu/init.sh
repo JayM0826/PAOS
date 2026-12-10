@@ -23,7 +23,8 @@ mount_guest() {
 }
 
 as_user() {
-    setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs "$@"
+    # The absolute path selects util-linux over BusyBox ash's built-in applet.
+    /bin/setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs "$@"
 }
 
 emit() {
@@ -66,7 +67,7 @@ case $phase in
     *) exit 1 ;;
 esac
 
-setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+/bin/setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
     /bin/paos-locald serve "$db" "$socket" &
 daemon=$!
 tries=0
