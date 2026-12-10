@@ -2,6 +2,8 @@
 
 ## WP-060 QEMU boot lab, 2026-12-10
 
+On a fresh virtual disk, the guest returned the receipt and signaled that the daemon was still running with a nonempty SQLite WAL. The host sent SIGKILL to QEMU and checked exit status 137 before booting with the same disk. The verifier confirmed four distinct boot IDs across the clean and interrupted cases, identical receipt contents after replay, one quota charge, revocation and all six audit events. This is post-commit virtual interruption evidence for REQ-045 and part of CTS-049. Interruption before commit, near-full storage under interruption and physical power-loss testing are still open. [Virtual power-cut evidence](https://github.com/JayM0826/PAOS/actions/runs/48440037976)
+
 QEMU 10.0.13 started two x86_64 guests with distinct Linux boot IDs using the Debian 6.12.121 cloud kernel and a BusyBox initramfs. The first boot wrote the simulated receipt to ext4 and shut down cleanly. The second boot used the same disk, recovered the identical receipt with the replay flag set, retained one completed invocation and one quota charge, and rejected the next call after revocation. The host verifier checked all six audit events. The workflow archived both serial logs and hashes for the kernel, initramfs and state disk. This is partial CTS-038 evidence for REQ-038 and REQ-039. G6 still requires a distributable image, update and rollback, abrupt power-loss recovery, ARM and security review. [Lab instructions](distribution/README.md) · [Verified run and artifact](https://github.com/JayM0826/PAOS/actions/runs/48438733830)
 
 ## Developer preview baseline, 2026-12-08
@@ -30,6 +32,8 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 # PAOS 研发证据与后续工作
 
 ## 2026-12-10 WP-060 QEMU 启动实验
+
+在一块新建的虚拟磁盘上，虚拟机先返回回执，再在后台进程仍运行且 SQLite WAL 非空时发出就绪信号。宿主向 QEMU 发送 SIGKILL，核对退出状态 137 后用同一块磁盘启动新虚拟机。校验程序核对了正常关机和异常中断两组共四个不同的启动 ID，并确认重放回执内容一致、配额只扣一次、撤权成功及六条审计事件完整。该结果为 REQ-045 和 CTS-049 提供提交后虚拟中断的部分证据。提交前中断、接近满盘时中断及物理断电仍待测试。[虚拟断电实测](https://github.com/JayM0826/PAOS/actions/runs/48440037976)
 
 QEMU 10.0.13 使用 Debian 6.12.121 云内核和 BusyBox initramfs 两次启动 x86_64 虚拟机，取得不同的 Linux 启动 ID。第一次启动把模拟回执写入 ext4 后正常关机。第二次复用同一磁盘，取回内容一致且标记为重放的回执，成功调用和配额扣减均维持一次，撤权后的请求被拒绝。宿主机检查程序核对了六条审计事件。工作流保存两次串口日志以及内核、initramfs 和状态磁盘的校验和。该实验为 REQ-038 和 REQ-039 提供部分 CTS-038 证据。G6 还须验证可分发镜像、更新与回滚、意外断电恢复和 ARM，并完成安全审查。[实验说明](distribution/README.md) · [实测日志和证据文件](https://github.com/JayM0826/PAOS/actions/runs/48438733830)
 
