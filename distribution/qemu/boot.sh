@@ -4,7 +4,15 @@ set -euo pipefail
 staged=$1
 evidence=$2
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+guest_pid=
+cleanup() {
+    if [[ -n $guest_pid ]]; then
+        kill -KILL "$guest_pid" 2>/dev/null || true
+        wait "$guest_pid" 2>/dev/null || true
+    fi
+    rm -rf -- "$scratch"
+}
+trap cleanup EXIT
 root=$scratch/root
 mkdir -p "$root" "$evidence"
 cp -a "$staged/." "$root/"
@@ -42,22 +50,61 @@ initramfs=$scratch/initramfs.cpio.gz
 ) | gzip -n > "$initramfs"
 
 disk=$scratch/state.ext4
-truncate -s 64M "$disk"
-mkfs.ext4 -q -F "$disk"
+cut_disk=$scratch/power-cut.ext4
+for image in "$disk" "$cut_disk"; do
+    truncate -s 64M "$image"
+    mkfs.ext4 -q -F "$image"
+done
 {
     printf 'Guest kernel: %s\n' "$release"
     dpkg-query -W busybox-static linux-image-cloud-amd64 "linux-image-$release" qemu-system-x86
     qemu-system-x86_64 --version
-    sha256sum "$kernel" "$initramfs" "$disk"
+    sha256sum "$kernel" "$initramfs" "$disk" "$cut_disk"
 } > "$evidence/inputs.txt"
 
-for phase in first recovery; do
-    timeout -k 5s 120s qemu-system-x86_64 \
-        -machine q35 -accel tcg -m 384 -display none -serial stdio -monitor none \
-        -nic none -no-reboot -kernel "$kernel" -initrd "$initramfs" \
-        -append "console=ttyS0 quiet loglevel=3 rdinit=/init panic=-1 paos.phase=$phase" \
-        -drive "file=$disk,format=raw,if=virtio,cache=none" 2>&1 | tee "$evidence/$phase.log"
+qemu=(qemu-system-x86_64
+    -machine q35 -accel tcg -m 384 -display none -serial stdio -monitor none
+    -nic none -no-reboot -kernel "$kernel" -initrd "$initramfs")
+cmdline='console=ttyS0 quiet loglevel=3 rdinit=/init panic=-1'
+
+record_disk() {
+    printf '%s ' "$1" >> "$evidence/disk-sha256.txt"
+    sha256sum "$2" >> "$evidence/disk-sha256.txt"
+}
+
+clean_boot() {
+    local phase=$1 image=$2
+    timeout -k 5s 120s "${qemu[@]}" -append "$cmdline paos.phase=$phase" \
+        -drive "file=$image,format=raw,if=virtio,cache=none" 2>&1 | tee "$evidence/$phase.log"
     grep -Fxq "PAOS_PASS $phase" <(tr -d '\r' < "$evidence/$phase.log")
-    printf '%s ' "$phase" >> "$evidence/disk-sha256.txt"
-    sha256sum "$disk" >> "$evidence/disk-sha256.txt"
-done
+    record_disk "$phase" "$image"
+}
+
+power_cut() {
+    local phase=cut-after-commit log=$evidence/cut-after-commit.log
+    local deadline=$((SECONDS + 120)) exit_status=0
+    "${qemu[@]}" -append "$cmdline paos.phase=$phase" \
+        -drive "file=$cut_disk,format=raw,if=virtio,cache=none" > "$log" 2>&1 </dev/null &
+    guest_pid=$!
+    while ! grep -Eq '^PAOS_CUT_READY[[:space:]]*$' "$log"; do
+        if ! kill -0 "$guest_pid" || (( SECONDS >= deadline )); then
+            cat "$log"
+            printf 'Guest did not reach the cut point\n' >&2
+            return 1
+        fi
+        sleep 0.05
+    done
+    # Kill this QEMU child while the guest still has the writer and filesystem open.
+    kill -KILL "$guest_pid"
+    wait "$guest_pid" 2>/dev/null || exit_status=$?
+    guest_pid=
+    test "$exit_status" -eq 137
+    printf 'PAOS_HOST_SIGKILL %s\n' "$exit_status" >> "$log"
+    cat "$log"
+    record_disk "$phase" "$cut_disk"
+}
+
+clean_boot first "$disk"
+clean_boot recovery "$disk"
+power_cut
+clean_boot recover-after-cut "$cut_disk"
