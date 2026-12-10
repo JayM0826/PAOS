@@ -23,7 +23,7 @@ mount_guest() {
 }
 
 as_user() {
-    busybox chpst -u nobody:nogroup "$@"
+    setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs "$@"
 }
 
 emit() {
@@ -66,7 +66,8 @@ case $phase in
     *) exit 1 ;;
 esac
 
-busybox chpst -u nobody:nogroup /bin/paos-locald serve "$db" "$socket" &
+setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+    /bin/paos-locald serve "$db" "$socket" &
 daemon=$!
 tries=0
 while [ ! -S "$socket" ] && [ "$tries" -lt 50 ]; do
