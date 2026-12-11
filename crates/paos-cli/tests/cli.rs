@@ -51,6 +51,33 @@ fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
     assert_eq!(run(&db, &["snapshot-info"], 1)["error"], "VERSION_MISMATCH");
 
     run(&db, &["revoke", "grant:before-snapshot"], 0);
+    let live = run(&db, &["run-history", "run:req:recorded", "1"], 0);
+    assert_eq!(live["source"], "active");
+    assert_eq!(live["invocation"]["grant_revoked"], true);
+    assert_eq!(live["invocation"]["reading"]["temperature"], 25.3);
+    assert_eq!(live["events"][0]["action"], "invocation.authorize");
+    assert_eq!(live["next_cursor"], 2);
+    let archived = run(&snapshot, &["run-history", "run:req:recorded", "1", "2"], 0);
+    assert_eq!(archived["source"], "snapshot");
+    assert_eq!(archived["invocation"]["grant_revoked"], false);
+    assert_eq!(
+        archived["invocation"]["reading"],
+        live["invocation"]["reading"]
+    );
+    assert_eq!(archived["events"][0]["action"], "invocation.complete");
+    assert!(archived["next_cursor"].is_null());
+    assert_eq!(
+        run(&snapshot, &["run-history", "run:missed", "1"], 1)["error"],
+        "NOT_FOUND"
+    );
+    assert_eq!(
+        run(
+            &snapshot,
+            &["run-history", "run:req:recorded", "1", "-1"],
+            1
+        )["error"],
+        "INVALID_ARGUMENT"
+    );
     let newer = dir.join("newer.sqlite");
     let newer_path = newer.to_str().unwrap();
     run(&db, &["snapshot", newer_path], 0);

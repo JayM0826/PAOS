@@ -20,6 +20,8 @@ The mock invoke commits the receipt before the CLI writes its response. A stdout
 
 The local operator can read committed demo-domain events with `paos <db> audit <after-seq> <limit>`. Start at 0 and advance to the last returned sequence number. The limit is 1–100. A page contains audit metadata and outcomes. The CLI uses a read-only SQLite connection and checks the pilot version on the existing file.
 
+Use `paos <db-or-snapshot> run-history <run-id> <limit> [after-seq]` to see a run status, its saved simulated reading, the recorded grant revocation state and the linked audit events. Start with no cursor, then pass the returned `next_cursor` until it is null. Each page reads one SQLite transaction. The local operator can inspect a receipt after revocation. A later invocation replay still requires current authorization. History links recorded authorization, completion, replay and cancellation events to the saved run. General audit contains denied requests, which can lack a reliable run association. `source` identifies whether the grant state comes from the active database or the [exported snapshot](WP-042-LOCAL-SNAPSHOT.md).
+
 ## Pilot DTO and wire contract
 
 The types `Request`, `Context`, `Grant`, `Reading`, `Receipt` are **internal pilot DTOs**. `Request` is a typed call object, not an envelope; `Context` is derived from fixed local database state and injected simulation time, not client claims; `Grant` is a single capability/task projection of the richer v0.2 grant. `Reading` intentionally includes `simulated`, and is not the spec fixture sensor output contract. `pilot/schema.sql` is a proposed internal schema. Do not serialize these records as a production v0.2 protocol. Full schema generation and conversion are G0/G1 work. Unknown/unsupported features are not enabled by this pilot.
@@ -68,6 +70,8 @@ The local user can inspect or modify the DB, code and clock; this design does no
 模拟调用先提交回执，再由 CLI 写出响应。标准输出写入或刷新失败时，CLI 以失败状态退出，并在标准错误可用时返回 `UNAVAILABLE`。可用相同请求 ID 与授权重试纯模拟调用，CLI 会重新核对授权，再返回原回执且不重复扣额。授权签发恢复与外部副作用需单独评审。
 
 本机操作者可以用 `paos <db> audit <after-seq> <limit>` 分页读取已提交的演示域审计元数据与结果。从序号 0 开始，后续页传入上页末条序号。每页 1–100 条。CLI 以只读连接读取，并检查已有文件的原型版本。
+
+使用 `paos <db-or-snapshot> run-history <run-id> <limit> [after-seq]` 查看运行状态、保存的模拟读数、记录中的撤权状态及关联审计。首次查询省略游标，之后传入上一页的 `next_cursor`，直到它为 null。每页在同一个 SQLite 事务内读取。撤权后，本机操作者仍可查看历史回执。重放调用仍须通过当前授权检查。运行历史关联已记录的授权、完成、重放和取消事件。拒绝请求可能缺少可靠的运行关联，可在通用审计中查看。`source` 标明撤权状态来自活动库还是[导出的快照](WP-042-LOCAL-SNAPSHOT.md)。
 
 ## DTO 与 wire
 Request/Context/Grant/Reading/Receipt 是内部 pilot DTO。Request 不是 envelope；Context 来自固定本地 DB 和注入模拟时间，不信客户端声明；Grant 是丰富 v0.2 Grant 的单能力/任务投影。Reading 含 simulated，并非规范传感器样例契约。pilot/schema.sql 是内部方案，不得作为生产 v0.2 wire。完整 Schema 生成/转换属于 G0/G1；未知/不支持功能不开启。

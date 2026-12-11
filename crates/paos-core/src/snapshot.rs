@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const SNAPSHOT_VERSION: &str = "pilot-snapshot-1";
+pub(super) const SNAPSHOT_VERSION: &str = "pilot-snapshot-1";
 
 struct StagingDirectory(PathBuf);
 
