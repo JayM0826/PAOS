@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-061 interruption during inactive-slot staging
+
+The x86_64 BIOS lab cuts power after the guest flushes the first MiB of the B initramfs to a temporary path. The verifier compares the on-disk prefix with the source, checks that no trial was armed, compares the PAOS data disk before and after the cut, and checks A's invocation, quota, revocation and audit after reboot. The existing failed and healthy trials load complete B bytes from the writable slot disk. This exercises one interruption point for CTS-035. [Change and CI evidence](https://github.com/JayM0826/PAOS/pull/56) · [Signed admission and forbidden-version review](https://github.com/JayM0826/PAOS/pull/57)
+
 ## WP-030 TypeScript client and two-way replacement
 
 The Node.js client uses the existing native CLI in the same-account pilot. The download-bundle check exercises both Python → TypeScript → native and TypeScript → Python → native on separate databases. Each path checks a missing grant, bilingual receipt replay, exactly one quota charge and completion, complete audit history, and denial after persistent revocation. Clients are removed and the daemon restarted at each handoff. [Change and CI evidence](https://github.com/JayM0826/PAOS/pull/55). Independent Harness identities, managed runtime installation and isolation remain open. REQ-067 remains partially exercised.
@@ -58,6 +62,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## WP-061 候选槽写入中断
+
+x86_64 BIOS 虚拟机把 B 槽 initramfs 的开头 1 MiB 写入临时路径并刷盘后，由宿主切断虚拟电源。校验程序比较落盘数据和候选镜像开头，核对试启动未设置、断电前后 PAOS 数据盘一致，以及 A 重启后的原调用、配额、撤权和审计。原有失败和健康试启动实验持续验证从可写槽磁盘加载完整 B。该实验覆盖 CTS-035 的一个中断点。[变更和 CI 证据](https://github.com/JayM0826/PAOS/pull/56) · [签名准入和禁用版本评审](https://github.com/JayM0826/PAOS/pull/57)
 
 ## WP-030 TypeScript 客户端与双向切换
 
