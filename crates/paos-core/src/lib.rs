@@ -102,6 +102,30 @@ fn enable_wal(conn: &Connection) -> Result<()> {
     }
 }
 
+fn prepare_store(
+    conn: &mut Connection,
+    allow_empty: bool,
+    seed_demo: bool,
+) -> Result<Transaction<'_>> {
+    db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    db(conn.pragma_update(None, "foreign_keys", "ON"))?;
+    // Check the format before persisting WAL mode in the file.
+    check_pilot_version(conn, allow_empty)?;
+    enable_wal(conn)?;
+    db(conn.pragma_update(None, "synchronous", "FULL"))?;
+    let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+    // Another pilot process could have initialized the database in the meantime.
+    let initialized = check_pilot_version(&tx, allow_empty)?;
+    db(tx.execute_batch(SCHEMA))?;
+    if !initialized {
+        db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
+    }
+    if seed_demo {
+        db(tx.execute_batch(SEED))?;
+    }
+    Ok(tx)
+}
+
 impl Core {
     /// Open only a user-owned, trusted development database. No secret material.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
@@ -125,23 +149,7 @@ impl Core {
     fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags, seed_demo: bool) -> Result<Self> {
         let allow_empty = flags.contains(OpenFlags::SQLITE_OPEN_CREATE);
         let mut conn = db(Connection::open_with_flags(path, flags))?;
-        db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
-        db(conn.pragma_update(None, "foreign_keys", "ON"))?;
-        // Check the format before persisting WAL mode in the file.
-        check_pilot_version(&conn, allow_empty)?;
-        enable_wal(&conn)?;
-        db(conn.pragma_update(None, "synchronous", "FULL"))?;
-        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
-        // Another pilot process could have initialized the database in the meantime.
-        let initialized = check_pilot_version(&tx, allow_empty)?;
-        db(tx.execute_batch(SCHEMA))?;
-        if !initialized {
-            db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
-        }
-        if seed_demo {
-            db(tx.execute_batch(SEED))?;
-        }
-        db(tx.commit())?;
+        db(prepare_store(&mut conn, allow_empty, seed_demo)?.commit())?;
         Ok(Self { conn })
     }
 
@@ -871,3 +879,5 @@ mod tests {
 
 #[cfg(test)]
 mod capacity_tests;
+#[cfg(test)]
+mod migration_tests;

@@ -21,6 +21,7 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
             "slot-b": "PAOS_SLOT_B_FAILED",
             "slot-write-cut": "PAOS_SLOT_WRITE_CUT_READY",
             "cut-after-commit": "PAOS_CUT_READY",
+            "migration-cut": "PAOS_MIGRATION_COMMIT_PENDING",
         }[phase]
         require(guest_finished == 0, f"{phase}: guest shut down before the cut")
         require(lines.count(cut) == 1, f"{phase}: no unique cut point")
@@ -232,7 +233,7 @@ def verify_slots(evidence, arch):
     return seed_id, cut_id, write_recovered_id, trial_id, resumed_id, confirmed_id, default_id
 
 
-def verify_database_upgrade(evidence, arch):
+def verify_database_upgrade(evidence, arch, *, migration_cut):
     builds = (evidence / "migration-builds.txt").read_text().splitlines()
     old_binary, new_binary, old_image, new_image = (line.split()[0] for line in builds)
     require(old_binary != new_binary and old_image != new_image, "migration used the same build twice")
@@ -285,11 +286,29 @@ def verify_database_upgrade(evidence, arch):
             "legacy receipt changed during upgrade or rollback")
     require(recovered["current_receipt"] == {**fresh, "replayed": True},
             "current receipt or binding did not survive rollback")
+    if migration_cut:
+        cut_id, cut = read_boot(
+            evidence / "migration-cut.log", "migration-cut",
+            {"build", "before", "audit"}, arch=arch, interrupted=True,
+        )
+        unchanged_log = evidence / "migration-unchanged.log"
+        unchanged_id, unchanged = read_boot(
+            unchanged_log, "migration-unchanged", common | {"before"}, arch=arch,
+        )
+        require(unchanged_log.read_text().splitlines().count("PAOS_MIGRATION_LEGACY_SCHEMA") == 1,
+                "the post-cut probe did not confirm the legacy schema")
+        require(cut["build"] == unchanged["build"] == "current", "wrong migration probe image")
+        require(cut["before"] == unchanged["before"] == unchanged["after"] == upgrade["before"] == seed["after"],
+                "the interrupted migration changed durable status")
+        require(cut["audit"] == unchanged["audit"] == seed["audit"],
+                "the interrupted migration changed durable audit records")
+        boots.extend((cut_id, unchanged_id))
+        print("PASS power cut before migration commit: prior schema and state recovered, upgrade retry succeeded")
     print("PASS booted historical → current → historical → current: both receipts, quota and revocations preserved")
     return tuple(boots)
 
 
-def verify(evidence, arch, *, database_upgrade=False):
+def verify(evidence, arch, *, database_upgrade=False, migration_cut=False):
     require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
@@ -298,11 +317,14 @@ def verify(evidence, arch, *, database_upgrade=False):
         boots += verify_pair(evidence, "first", "recovery", arch=arch)
         boots += verify_slots(evidence, arch)
     if database_upgrade:
-        boots += verify_database_upgrade(evidence, arch)
+        boots += verify_database_upgrade(evidence, arch, migration_cut=migration_cut)
     require(len(set(boots)) == len(boots), "expected distinct Linux boots")
 
 
 if __name__ == "__main__":
-    require(sys.argv[3:] in ([], ["--database-upgrade"]),
-            "usage: verify.py EVIDENCE ARCH [--database-upgrade]")
-    verify(Path(sys.argv[1]), sys.argv[2], database_upgrade="--database-upgrade" in sys.argv[3:])
+    options = sys.argv[3:]
+    require(len(sys.argv) >= 3 and options in
+            ([], ["--database-upgrade"], ["--database-upgrade", "--migration-cut"]),
+            "usage: verify.py EVIDENCE ARCH [--database-upgrade [--migration-cut]]")
+    verify(Path(sys.argv[1]), sys.argv[2], database_upgrade="--database-upgrade" in options,
+           migration_cut="--migration-cut" in options)
