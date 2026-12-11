@@ -4,14 +4,29 @@ on:
     paths:
       - '.github/workflows/micro-sensor-bench.yml'
       - 'profiles/micro/bench/**'
+      - 'sdk/c/**'
   pull_request:
     paths:
       - '.github/workflows/micro-sensor-bench.yml'
       - 'profiles/micro/bench/**'
+      - 'sdk/c/**'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  micro-temperature-sdk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the shared C temperature result
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
+            -fsanitize=undefined -fno-sanitize-recover=all -I sdk/c \
+            sdk/c/micro_temperature.c sdk/c/tests/micro_temperature_test.c \
+            -o "$RUNNER_TEMP/paos-micro-temperature-test"
+          "$RUNNER_TEMP/paos-micro-temperature-test"
   zephyr-esp32s3-bme280:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -49,7 +64,8 @@ jobs:
           build_log="$RUNNER_TEMP/zephyr-build.log"
           west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
             -DDTC_OVERLAY_FILE="$bench/esp32s3-bme280.overlay" \
-            -DEXTRA_CONF_FILE="$bench/zephyr-runtime.conf" | tee "$build_log"
+            -DEXTRA_CONF_FILE="$bench/zephyr-runtime.conf" \
+            -DPAOS_MICRO_SDK="$GITHUB_WORKSPACE/sdk/c" | tee "$build_log"
           test -s build/zephyr/zephyr.elf
           test -s build/zephyr/zephyr.bin
           bundle="$RUNNER_TEMP/paos-sensor-bench"
@@ -64,6 +80,8 @@ jobs:
           cp zephyr/LICENSE "$bundle/LICENSE.zephyr"
           cp modules/hal/espressif/LICENSE "$bundle/LICENSE.hal_espressif"
           cp -r modules/hal/espressif/LICENSES "$bundle/LICENSES.hal_espressif"
+          cp "$GITHUB_WORKSPACE/LICENSE" "$bundle/LICENSE.paos"
+          cp "$GITHUB_WORKSPACE/NOTICE" "$bundle/NOTICE.paos"
           python "$GITHUB_WORKSPACE/profiles/micro/bench/flash_args.py" \
             build/zephyr/runners.yaml > "$bundle/flash.args"
           esptool --chip esp32s3 image-info "$bundle/zephyr.bin" > "$bundle/IMAGE.txt"
@@ -80,7 +98,7 @@ jobs:
           } > "$bundle/BUILD.txt"
           cd "$bundle"
           sha256sum zephyr.bin flash.args esp32s3-bme280.overlay zephyr-bme280-bench.patch zephyr-runtime.conf \
-            BUILD.txt IMAGE.txt FOOTPRINT.txt > SHA256SUMS
+            BUILD.txt IMAGE.txt FOOTPRINT.txt LICENSE.paos NOTICE.paos > SHA256SUMS
           sha256sum --check SHA256SUMS
       - name: Verify Zephyr sensor reads and initialization faults in emulation
         shell: bash
@@ -94,7 +112,8 @@ jobs:
             printf 'Source=esp-emu v1.5.0, BME280 register fixture, after five samples\n'
             grep -F 'paos_memory: libc_heap_free_bytes=' "$RUNNER_TEMP/zephyr-emulation.log"
           } > RUNTIME.txt
-          sha256sum RUNTIME.txt >> SHA256SUMS
+          grep -F 'paos_micro_temperature status=' "$RUNNER_TEMP/zephyr-emulation.log" > MICRO-RESULTS.txt
+          sha256sum RUNTIME.txt MICRO-RESULTS.txt >> SHA256SUMS
           sha256sum --check --quiet SHA256SUMS
       - name: Upload sensor bench package
         if: github.event_name != 'pull_request'
@@ -121,9 +140,10 @@ jobs:
           mkdir "$component_cache"
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e IDF_TARGET=esp32s3 \
             --mount "type=bind,source=$bench,target=/work" --workdir /work \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/sdk/c,target=/paos-sdk,readonly" \
             --mount "type=bind,source=$component_cache,target=/opt/esp/root_managed_components" \
             "$ESP_IDF_IMAGE" bash -euc '
-              idf.py merge-bin -f raw --flash-offset 0x0 -o /work/build/bench-flash.bin
+              idf.py -D PAOS_MICRO_SDK=/paos-sdk merge-bin -f raw --flash-offset 0x0 -o /work/build/bench-flash.bin
               idf.py size > /work/build/FOOTPRINT.txt
               cat /work/build/FOOTPRINT.txt
               mkdir -p /work/build/licenses/esp-idf
@@ -154,8 +174,10 @@ jobs:
             printf 'Source=esp-emu v1.5.0, BME280 register fixture, after five samples\n'
             grep -F 'paos_sensor_bench: internal_heap_free_bytes=' "$RUNNER_TEMP/esp-idf-emulation.log"
           } > "$bundle/RUNTIME.txt"
+          grep -F 'paos_micro_temperature status=' "$RUNNER_TEMP/esp-idf-emulation.log" > "$bundle/MICRO-RESULTS.txt"
           cp -r "$bench/build/licenses/esp-idf" "$bundle/licenses/"
           cp LICENSE "$bundle/licenses/PAOS"
+          cp NOTICE "$bundle/licenses/PAOS-NOTICE"
           (
             cd "$bench"
             find managed_components -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' \) \

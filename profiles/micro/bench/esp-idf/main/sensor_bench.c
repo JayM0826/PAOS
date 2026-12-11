@@ -6,8 +6,24 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "i2c_bus.h"
+#include "micro_temperature.h"
+
+#include <inttypes.h>
 
 static const char *const TAG = "paos_sensor_bench";
+
+static bool report_temperature(bool available, double celsius)
+{
+    const struct paos_micro_temperature sample = paos_micro_bme280_temperature(available, celsius);
+    const char *status = paos_micro_temperature_status_name(sample.status);
+    if (sample.status != PAOS_MICRO_TEMPERATURE_OK) {
+        ESP_LOGW(TAG, "paos_micro_temperature status=%s", status);
+        return false;
+    }
+    ESP_LOGI(TAG, "paos_micro_temperature status=%s centi_celsius=%" PRId32,
+             status, sample.centi_celsius);
+    return true;
+}
 
 static void report_memory(void)
 {
@@ -33,12 +49,14 @@ void app_main(void)
     };
     i2c_bus_handle_t bus = i2c_bus_create(I2C_NUM_0, &config);
     if (bus == NULL) {
+        report_temperature(false, 0.0);
         ESP_LOGE(TAG, "i2c_init_failed");
         return;
     }
 
     bme280_handle_t sensor = bme280_create(bus, BME280_I2C_ADDRESS_DEFAULT);
     if (sensor == NULL) {
+        report_temperature(false, 0.0);
         ESP_LOGE(TAG, "sensor_handle_failed");
         i2c_bus_delete(&bus);
         return;
@@ -46,6 +64,7 @@ void app_main(void)
 
     esp_err_t error = bme280_default_init(sensor);
     if (error != ESP_OK) {
+        report_temperature(false, 0.0);
         ESP_LOGE(TAG, "sensor_init_failed error=%s", esp_err_to_name(error));
         bme280_delete(&sensor);
         i2c_bus_delete(&bus);
@@ -57,12 +76,15 @@ void app_main(void)
         float temperature;
         error = bme280_read_temperature(sensor, &temperature);
         if (error == ESP_OK) {
-            ESP_LOGI(TAG, "temperature_c=%.2f", (double)temperature);
-            if (++successful_reads == 5) {
-                report_memory();
-                successful_reads = 0;
+            if (report_temperature(true, (double)temperature)) {
+                ESP_LOGI(TAG, "temperature_c=%.2f", (double)temperature);
+                if (++successful_reads == 5) {
+                    report_memory();
+                    successful_reads = 0;
+                }
             }
         } else {
+            report_temperature(false, 0.0);
             ESP_LOGE(TAG, "sensor_read_failed error=%s", esp_err_to_name(error));
         }
         vTaskDelay(pdMS_TO_TICKS(1000));
