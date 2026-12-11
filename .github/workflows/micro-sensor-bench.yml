@@ -80,6 +80,8 @@ jobs:
           cp zephyr/LICENSE "$bundle/LICENSE.zephyr"
           cp modules/hal/espressif/LICENSE "$bundle/LICENSE.hal_espressif"
           cp -r modules/hal/espressif/LICENSES "$bundle/LICENSES.hal_espressif"
+          cp "$GITHUB_WORKSPACE/LICENSE" "$bundle/LICENSE.paos"
+          cp "$GITHUB_WORKSPACE/NOTICE" "$bundle/NOTICE.paos"
           python "$GITHUB_WORKSPACE/profiles/micro/bench/flash_args.py" \
             build/zephyr/runners.yaml > "$bundle/flash.args"
           esptool --chip esp32s3 image-info "$bundle/zephyr.bin" > "$bundle/IMAGE.txt"
@@ -96,7 +98,7 @@ jobs:
           } > "$bundle/BUILD.txt"
           cd "$bundle"
           sha256sum zephyr.bin flash.args esp32s3-bme280.overlay zephyr-bme280-bench.patch zephyr-runtime.conf \
-            BUILD.txt IMAGE.txt FOOTPRINT.txt > SHA256SUMS
+            BUILD.txt IMAGE.txt FOOTPRINT.txt LICENSE.paos NOTICE.paos > SHA256SUMS
           sha256sum --check SHA256SUMS
       - name: Verify Zephyr sensor reads and initialization faults in emulation
         shell: bash
@@ -110,7 +112,8 @@ jobs:
             printf 'Source=esp-emu v1.5.0, BME280 register fixture, after five samples\n'
             grep -F 'paos_memory: libc_heap_free_bytes=' "$RUNNER_TEMP/zephyr-emulation.log"
           } > RUNTIME.txt
-          sha256sum RUNTIME.txt >> SHA256SUMS
+          grep -F 'paos_micro_temperature status=' "$RUNNER_TEMP/zephyr-emulation.log" > MICRO-RESULTS.txt
+          sha256sum RUNTIME.txt MICRO-RESULTS.txt >> SHA256SUMS
           sha256sum --check --quiet SHA256SUMS
       - name: Upload sensor bench package
         if: github.event_name != 'pull_request'
@@ -171,8 +174,10 @@ jobs:
             printf 'Source=esp-emu v1.5.0, BME280 register fixture, after five samples\n'
             grep -F 'paos_sensor_bench: internal_heap_free_bytes=' "$RUNNER_TEMP/esp-idf-emulation.log"
           } > "$bundle/RUNTIME.txt"
+          grep -F 'paos_micro_temperature status=' "$RUNNER_TEMP/esp-idf-emulation.log" > "$bundle/MICRO-RESULTS.txt"
           cp -r "$bench/build/licenses/esp-idf" "$bundle/licenses/"
           cp LICENSE "$bundle/licenses/PAOS"
+          cp NOTICE "$bundle/licenses/PAOS-NOTICE"
           (
             cd "$bench"
             find managed_components -type f \( -iname 'license*' -o -iname 'notice*' -o -iname 'copying*' \) \

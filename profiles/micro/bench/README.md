@@ -65,9 +65,9 @@ CI boots both images with the same I²C fixtures in [Espressif esp-emu](https://
 
 CI 使用 [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases/tag/v1.5.0) 和同一套 I²C 测试数据启动两种固件。地址无设备或芯片 ID 不受支持时，两种固件都应记录初始化失败，且不输出样本。实物测量仍通过任务 #26 采集。
 
-Both builds link the [same C SDK source](../../../sdk/README.md). They emit `paos_micro_temperature status=OK centi_celsius=2508` for each of five calibrated reads. An absent sensor or unsupported chip ID emits `UNAVAILABLE`. A responding sensor with a compensated reading below −40 °C emits `INVALID_READING`. The emulator checks that failed reads carry no temperature field.
+Both builds link the [same C SDK source](../../../sdk/README.md). They emit `paos_micro_temperature status=OK centi_celsius=2508` for each of five calibrated reads. An absent sensor or unsupported chip ID emits `UNAVAILABLE`. A responding sensor with a compensated reading below −40 °C emits `INVALID_READING`. The emulator checks that failed reads carry no temperature field. Both archives include the verified serial records in `MICRO-RESULTS.txt`.
 
-两个固件链接[同一份 C SDK 源码](../../../sdk/README.md)。五次有效校准读数均输出 `paos_micro_temperature status=OK centi_celsius=2508`。没有传感器或芯片 ID 不受支持时输出 `UNAVAILABLE`。传感器有响应但温度补偿值低于 −40 °C 时输出 `INVALID_READING`。仿真检查失败记录中没有温度字段。
+两个固件链接[同一份 C SDK 源码](../../../sdk/README.md)。五次有效校准读数均输出 `paos_micro_temperature status=OK centi_celsius=2508`。没有传感器或芯片 ID 不受支持时输出 `UNAVAILABLE`。传感器有响应但温度补偿值低于 −40 °C 时输出 `INVALID_READING`。仿真检查失败记录中没有温度字段。两个固件包都用 `MICRO-RESULTS.txt` 保存通过验证的串口记录。
 
 For the successful read, the emulator exposes a BME280 chip ID, fixed calibration words, and raw temperature and pressure registers over I²C. The first ESP-IDF sample must read `temperature_c=25.08`, and the first Zephyr sample must round to 25.08 °C. This checks temperature compensation and the serial output against a known input. [Bosch BME280 datasheet, Appendix A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
 
