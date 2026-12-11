@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import json
+import re
 import os
 from pathlib import Path
 import stat
@@ -161,6 +162,20 @@ def verify_run_history(cli, db, first_receipt):
             "archived history differs from its source")
     denied = run(cli, archive, "invoke", "grant:demo", "inv:demo", expected=1)
     require(denied["error"] == "VERSION_MISMATCH", "the history archive opened as a live store")
+    for database, source in ((db, "active"), (archive, "snapshot")):
+        command = subprocess.run(
+            (cli, database, "task-center"), text=True, capture_output=True, timeout=10, check=True,
+        )
+        embedded = re.search(r'<script id="paos-data" type="application/json">(.*?)</script>', command.stdout)
+        require(embedded is not None, "the Task Center export did not embed saved records")
+        data = json.loads(embedded[1])
+        require(data["source"] == source, "wrong source in the Task Center")
+        require([record["run_id"] for record in data["runs"]] == ["run:cancel", "run:demo"],
+                "the Task Center did not export both runs")
+        completed = data["runs"][1]
+        require(completed["invocation"] == first["invocation"], "the Task Center lost the saved result")
+        require([event["seq"] for event in completed["events"]] == ["2", "3", "4"],
+                "the Task Center omitted or changed history")
     require(run(cli, db, "status") == baseline, "history inspection changed the database")
 
 

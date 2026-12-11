@@ -43,6 +43,7 @@ Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/iss
 | `pilot/` | Shared local SQL schema, fictional seed and 21 policy vectors |
 | `tools/` | Independently executable Python oracle, SQL smoke and source-layout verification |
 | `adapters/`, `distribution/` | [Offline assistant lab](adapters/README.md) and [independent boot lab](distribution/README.md) |
+| `applications/task-center/` | [Offline Task Center](applications/task-center/README.md) for saved runs, receipts and audit history |
 | `platform/`, `profiles/`, `sdk/`, `components/`, `cts/` | Platform, device profiles, SDK, component and acceptance work |
 | `.github/` | Read-only CI and proposed contribution templates |
 
