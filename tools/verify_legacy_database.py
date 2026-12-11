@@ -62,6 +62,9 @@ def verify(legacy, current, directory):
     require(run(legacy, db, "status") == upgraded, "legacy binary could not read migrated state")
     require(run(legacy, *active) == {**receipt, "replayed": True}, "legacy rollback changed its receipt")
     require(run(legacy, *denied, expected=1)["error"] == "REVOKED", "legacy rollback restored a grant")
+    with running_daemon(locald, db, socket):
+        require(run(*call) == {**daemon_receipt, "replayed": True},
+                "legacy rollback changed the new daemon receipt or binding")
     run(legacy, db, "revoke", "grant:new")
 
     with running_daemon(locald, db, socket):
@@ -74,7 +77,7 @@ def verify(legacy, current, directory):
     require(actions == [
         ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"),
         ("grant.issue", "ALLOW"), ("invocation.authorize", "ALLOW"), ("invocation.complete", "SIMULATED"),
-        ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"),
+        ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"), ("invocation.replay", "ALLOW"),
         ("grant.revoke", "ALLOW"), ("invocation.deny", "REVOKED"),
     ], f"unexpected post-migration audit history: {actions}")
     final = run(cli, db, "status")
