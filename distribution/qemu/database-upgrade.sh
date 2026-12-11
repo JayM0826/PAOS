@@ -22,6 +22,11 @@ emit_revoked() {
     emit denial "$denied"
 }
 
+migration_probe() {
+    as_user busybox env PAOS_QEMU_MIGRATION_DB="$db" PAOS_QEMU_MIGRATION_MODE="$1" \
+        /bin/paos-migration-probe --ignored --exact migration_tests::qemu_schema_migration --nocapture
+}
+
 run_database_upgrade() {
     case $phase in
         migration-seed|migration-return)
@@ -29,7 +34,7 @@ run_database_upgrade() {
             test ! -e /bin/paos-locald
             emit build "\"$revision\""
             ;;
-        migration-upgrade|migration-recover)
+        migration-cut|migration-unchanged|migration-upgrade|migration-recover)
             test ! -e /paos-legacy-revision
             emit build '"current"'
             ;;
@@ -47,6 +52,14 @@ run_database_upgrade() {
             emit_command legacy_receipt legacy_receipt
             as_user paos "$db" grant grant:revoked 600 1
             as_user paos "$db" revoke grant:revoked
+            ;;
+        migration-cut)
+            emit_command audit as_user paos "$db" audit 0 30
+            migration_probe hold-commit
+            return 1
+            ;;
+        migration-unchanged)
+            migration_probe check-legacy
             ;;
         migration-upgrade)
             start_daemon

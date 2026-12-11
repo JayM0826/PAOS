@@ -32,6 +32,7 @@ evidence=$2
 iso=$3
 rebuilt_stage=$4
 legacy_stage=${5:-}
+probe_stage=${6:-}
 scratch=$(mktemp -d)
 guest_pid=
 cleanup() {
@@ -316,6 +317,22 @@ if [[ -n $legacy_stage ]]; then
         > "$evidence/migration-builds.txt"
     legacy_direct=(-kernel "$kernel" -initrd "$legacy_initramfs")
     clean_boot migration-seed "$migration_disk" "${legacy_direct[@]}" -append "$cmdline paos.phase=migration-seed"
+    if [[ -n $probe_stage ]]; then
+        mkdir -p "$scratch/migration-fixture/bin"
+        cp "$probe_stage/paos-migration-probe" "$scratch/migration-fixture/bin/"
+        probe_initramfs=$scratch/migration-probe.cpio.gz
+        cp "$initramfs" "$probe_initramfs"
+        (
+            cd "$scratch/migration-fixture"
+            printf 'bin/paos-migration-probe\0' |
+                cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
+        ) | gzip -n >> "$probe_initramfs"
+        probe_direct=(-kernel "$kernel" -initrd "$probe_initramfs")
+        hard_stop migration-cut "$migration_disk" PAOS_MIGRATION_COMMIT_PENDING \
+            "${probe_direct[@]}" -append "$cmdline paos.phase=migration-cut"
+        clean_boot migration-unchanged "$migration_disk" "${probe_direct[@]}" \
+            -append "$cmdline paos.phase=migration-unchanged"
+    fi
     clean_boot migration-upgrade "$migration_disk" "${direct[@]}" -append "$cmdline paos.phase=migration-upgrade"
     clean_boot migration-return "$migration_disk" "${legacy_direct[@]}" -append "$cmdline paos.phase=migration-return"
     clean_boot migration-recover "$migration_disk" "${direct[@]}" -append "$cmdline paos.phase=migration-recover"

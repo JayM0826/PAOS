@@ -61,6 +61,10 @@ jobs:
             --release --locked --target "$target" --package paos-cli
           bash distribution/qemu/stage.sh "$lab/legacy-target/$target/release" "$lab/legacy-root" \
             "$(git -C legacy-pilot rev-parse HEAD)"
+          probe=$(cargo test --release --locked --target "$target" --package paos-core --lib \
+            --no-run --message-format=json |
+            jq -er 'select(.reason == "compiler-artifact" and .target.name == "paos_core" and .profile.test) | .executable')
+          install -D -m 0755 "$probe" "$lab/probe/paos-migration-probe"
           {
             printf 'Source=%s\n' "$GITHUB_SHA"
             rustc --version
@@ -83,11 +87,12 @@ jobs:
             --mount "type=bind,source=$lab/root,target=/staged,readonly" \
             --mount "type=bind,source=$lab/rebuilt-root,target=/rebuilt,readonly" \
             --mount "type=bind,source=$lab/legacy-root,target=/legacy,readonly" \
+            --mount "type=bind,source=$lab/probe,target=/probe,readonly" \
             --mount "type=bind,source=$lab/evidence,target=/evidence" \
             --mount "type=bind,source=$lab/images,target=/images" \
-            paos-qemu-lab /staged /evidence "/images/paos-$PAOS_ARCH.iso" /rebuilt /legacy
+            paos-qemu-lab /staged /evidence "/images/paos-$PAOS_ARCH.iso" /rebuilt /legacy /probe
           test -s "$lab/images/paos-$PAOS_ARCH.iso"
-          python3 distribution/qemu/verify.py "$lab/evidence" "$PAOS_ARCH" --database-upgrade |
+          python3 distribution/qemu/verify.py "$lab/evidence" "$PAOS_ARCH" --database-upgrade --migration-cut |
             tee "$lab/evidence/result.txt"
       - name: Upload serial logs and build evidence
         if: always()
