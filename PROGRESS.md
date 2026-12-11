@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-030 offline Python client
+
+The extracted Linux pilot bundle ran the Python client on x86_64 and ARM64. The test rejected an unsupported prompt locally and a missing grant in Core, then obtained the same simulated temperature receipt from English and Chinese prompts. It removed its deployed adapter, restarted the daemon and recovered the receipt with the native client. The total remained one completion and one quota charge. Revocation rejected the next call, and the audit retained all eight events. This exercises part of REQ-067 with the existing same-account operator boundary. [Linux bundle tests](https://github.com/JayM0826/PAOS/actions/runs/48720973585)
+
 ## WP-012 process interruption before SQLite commit
 
 The Core regression forces SQLite to write uncommitted WAL frames and stops a child process in the SQLite commit callback. Reopening preserved the prior receipt, quota and audit events, and the interrupted run remained queued. Retrying committed it once, while subsequent replay used that receipt without charging quota again. The targeted test passed on Windows. This covers a local process interruption path of CTS-049. Guest-wide pre-commit power loss and interruptions under near-full storage remain separate tests.
@@ -50,6 +54,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## WP-030 离线 Python 客户端
+
+解压后的 Linux 试点下载包在 x86_64 与 ARM64 上运行了 Python 客户端。实验在客户端拒绝未知问句，由 Core 拒绝缺失授权的请求，随后用中英文问句取回同一份模拟温度回执。移除本次部署的适配器并重启后台后，原生客户端仍能取回回执。成功调用和配额扣减均为一次。撤权后的请求被拒绝，审计保留八条事件。本次在现有同账户操作者范围内验证 REQ-067 的一部分。[Linux 下载包测试](https://github.com/JayM0826/PAOS/actions/runs/48720973585)
 
 ## WP-012 SQLite 提交前进程中断
 

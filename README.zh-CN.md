@@ -42,7 +42,8 @@ PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。�
 | `crates/paos-core/`, `crates/paos-cli/` | SQLite 模拟能力、任务/执行/调用、审计、重放及撤权 CLI |
 | `pilot/` | 共享 SQL、虚构初始化数据、21 条策略向量 |
 | `tools/` | 独立 Python oracle、SQL 冒烟、源码布局校验 |
-| `platform/`, `profiles/`, `sdk/`, `adapters/`, `components/`, `distribution/`, `cts/` | 预留扩展边界，尚未实现 |
+| `adapters/`, `distribution/` | [离线助手实验](adapters/README.md)和[独立启动实验](distribution/README.md) |
+| `platform/`, `profiles/`, `sdk/`, `components/`, `cts/` | 平台、设备配置、SDK、组件和验收 |
 | `.github/` | 只读 CI、贡献模板草案 |
 | `localization/` | 机器文件的双语阅读说明和 89 条 CTS 对照，不改变机器数据 |
 

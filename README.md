@@ -42,7 +42,8 @@ Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/iss
 | `crates/paos-core/`, `crates/paos-cli/` | SQLite-backed mock capability, task/run/invocation, audit, replay and revocation CLI |
 | `pilot/` | Shared local SQL schema, fictional seed and 21 policy vectors |
 | `tools/` | Independently executable Python oracle, SQL smoke and source-layout verification |
-| `platform/`, `profiles/`, `sdk/`, `adapters/`, `components/`, `distribution/`, `cts/` | Reserved extension boundaries with explicit TODO/readmes; not implemented |
+| `adapters/`, `distribution/` | [Offline assistant lab](adapters/README.md) and [independent boot lab](distribution/README.md) |
+| `platform/`, `profiles/`, `sdk/`, `components/`, `cts/` | Platform, device profiles, SDK, component and acceptance work |
 | `.github/` | Read-only CI and proposed contribution templates |
 
 ## Quick start
