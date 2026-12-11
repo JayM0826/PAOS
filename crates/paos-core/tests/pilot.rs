@@ -90,16 +90,28 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
     )
     .unwrap();
     core.revoke_demo_grant("grant:z", 102).unwrap();
+    core.prepare_local_run("run:queued").unwrap();
+    core.prepare_local_run("run:canceled").unwrap();
+    core.cancel_local_run("run:canceled", 103).unwrap();
+    core.prepare_local_run("run:complete-later").unwrap();
     Core::create_snapshot(&source, &older).unwrap();
     // A new grant sorts before the established one and should be permitted.
-    core.issue_demo_grant("grant:a", 103, 60, 1).unwrap();
+    core.issue_demo_grant("grant:a", 104, 60, 1).unwrap();
+    core.invoke_local(
+        &Request::demo("inv:complete-later", "grant:a"),
+        "run:complete-later",
+        DEMO_INSTANCE,
+        "key:complete-later",
+        105,
+    )
+    .unwrap();
     Core::create_snapshot(&source, &newer).unwrap();
     let initial = std::fs::read(&newer).unwrap();
 
     let result = Core::compare_snapshots(&older, &newer).unwrap();
     assert_eq!(result["continuous"], true);
-    assert_eq!(result["baseline_audit_watermark"], 4);
-    assert_eq!(result["candidate_audit_watermark"], 5);
+    assert_eq!(result["baseline_audit_watermark"], 5);
+    assert_eq!(result["candidate_audit_watermark"], 8);
     assert_eq!(std::fs::read(&newer).unwrap(), initial);
     assert_eq!(
         Core::compare_snapshots(&newer, &older).unwrap()["continuous"],
@@ -131,6 +143,14 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
             "replay_bindings",
             "DELETE FROM local_invocation_bindings WHERE invocation_id='inv:z'",
         ),
+        (
+            "task_ownership",
+            "UPDATE tasks SET owner_id='principal:demo-agent' WHERE id='task:demo'",
+        ),
+        (
+            "run_lifecycle",
+            "UPDATE runs SET status='queued' WHERE id='run:canceled'",
+        ),
     ] {
         let target = scratch.0.join(format!("{check}.sqlite"));
         std::fs::copy(&newer, &target).unwrap();
@@ -141,7 +161,7 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
         let result = Core::compare_snapshots(&older, &target).unwrap();
         assert_eq!(result["continuous"], false, "{check} was not rejected");
         let checks = result["checks"].as_object().unwrap();
-        assert_eq!(checks.len(), 5);
+        assert_eq!(checks.len(), 7);
         for (name, pass) in checks {
             assert_eq!(
                 *pass,
@@ -150,6 +170,16 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
             );
         }
     }
+
+    let missing_run = scratch.0.join("missing-run.sqlite");
+    std::fs::copy(&newer, &missing_run).unwrap();
+    Connection::open(&missing_run)
+        .unwrap()
+        .execute("DELETE FROM runs WHERE id='run:queued'", [])
+        .unwrap();
+    let missing = Core::compare_snapshots(&older, &missing_run).unwrap();
+    assert_eq!(missing["continuous"], false);
+    assert_eq!(missing["checks"]["run_lifecycle"], false);
 }
 
 #[test]

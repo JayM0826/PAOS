@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-042 task and run continuity before recovery
+
+The local snapshot comparison now checks task ownership and the lifecycle of each previously recorded run. A regression using exported pilot snapshots detected a changed owner, a missing queued run, and a canceled run returned to the queue while the previously verified audit, grant, receipt and replay checks remained independent. A queued run completing between the two exports passed. This extends the read-only preflight for REQ-027 and REQ-019. [Commands and scope](docs/WP-042-LOCAL-SNAPSHOT.md)
+
 ## WP-061 interruption during inactive-slot staging
 
 The x86_64 BIOS lab cuts power after the guest flushes the first MiB of the B initramfs to a temporary path. The verifier compares the on-disk prefix with the source, checks that no trial was armed, compares the PAOS data disk before and after the cut, and checks A's invocation, quota, revocation and audit after reboot. The existing failed and healthy trials load complete B bytes from the writable slot disk. This exercises one interruption point for CTS-035. [Change and CI evidence](https://github.com/JayM0826/PAOS/pull/56) · [Signed admission and forbidden-version review](https://github.com/JayM0826/PAOS/pull/57)
@@ -62,6 +66,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## WP-042 恢复前核对任务和运行的连续性
+
+本地快照比较现在检查任务归属和已有运行的生命周期。使用试点导出的快照回归测试，发现了任务归属改变、排队运行丢失、已取消运行退回排队三种差异。原有审计、授权、回执和重放绑定各项仍独立通过核验；在两次导出之间正常完成的排队运行也通过比较。当前覆盖 REQ-027 和 REQ-019 的本地只读预检环节。[命令与适用范围](docs/WP-042-LOCAL-SNAPSHOT.md)
 
 ## WP-061 候选槽写入中断
 

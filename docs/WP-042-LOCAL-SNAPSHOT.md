@@ -21,7 +21,7 @@ Compare a known baseline snapshot with a candidate from the same pilot.
 paos baseline.sqlite snapshot-compare candidate.sqlite
 ```
 
-The report checks that the candidate retains the baseline audit prefix, domain epochs and terms, grant bindings and quota, prior revocations, completed receipts and replay bindings. It shows each check and both audit watermarks. When both files are valid snapshots, the command prints JSON to standard output and exits 0 for continuity or 1 for divergence. File or format errors produce the normal JSON error on standard error. The command uses read-only SQLite transactions. The comparison assumes an independently trusted baseline and exercises local checks before any future restore.
+The report checks that the candidate retains the baseline audit prefix, domain epochs and terms, grant bindings and quota, prior revocations, task ownership, run history, completed receipts and replay bindings. A run can advance through the pilot lifecycle between snapshots. A previously canceled run must stay canceled, and a queued run must still be present. It shows each check and both audit watermarks. When both files are valid snapshots, the command prints JSON to standard output and exits 0 for continuity or 1 for divergence. File or format errors produce the normal JSON error on standard error. The command uses read-only SQLite transactions. The comparison assumes an independently trusted baseline and exercises local checks before any future restore.
 
 ---
 
@@ -48,4 +48,4 @@ paos pilot-checkpoint.sqlite snapshot-info
 paos baseline.sqlite snapshot-compare candidate.sqlite
 ```
 
-报告检查候选快照是否保留基准的审计前缀、域安全纪元和任期、授权绑定和配额、既有撤权、已完成回执及重放绑定，并显示各项结果及两份快照的最后审计序号。两个文件均为有效快照时，命令向标准输出写入 JSON，连续退出码为 0，有差异为 1。文件或格式错误仍向标准错误输出正常的 JSON 错误。比较全程使用 SQLite 只读事务，前提是基准快照可信。本次覆盖未来恢复流程的本地核验环节。
+报告检查候选快照是否保留基准的审计前缀、域安全纪元和任期、授权绑定和配额、既有撤权、任务归属、运行记录、已完成回执及重放绑定。运行可在两次快照之间按试点状态机推进。已取消的运行须保持取消，已排队的运行仍须有记录。报告显示各项结果及两份快照的最后审计序号。两个文件均为有效快照时，命令向标准输出写入 JSON，连续退出码为 0，有差异为 1。文件或格式错误仍向标准错误输出正常的 JSON 错误。比较全程使用 SQLite 只读事务，前提是基准快照可信。本次覆盖未来恢复流程的本地核验环节。
