@@ -36,6 +36,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5afe9c6d8f441269bc3c197099b3279987e5dfaa
+          path: legacy-pilot
+          persist-credentials: false
       - name: Build and stage the locked PAOS pilot twice
         shell: bash
         env:
@@ -52,6 +57,10 @@ jobs:
           bash distribution/qemu/stage.sh "target/$target/release" "$lab/root"
           CARGO_TARGET_DIR="$lab/rebuilt-target" cargo build --workspace --release --locked --target "$target"
           bash distribution/qemu/stage.sh "$lab/rebuilt-target/$target/release" "$lab/rebuilt-root"
+          CARGO_TARGET_DIR="$lab/legacy-target" cargo build --manifest-path legacy-pilot/Cargo.toml \
+            --release --locked --target "$target" --package paos-cli
+          bash distribution/qemu/stage.sh "$lab/legacy-target/$target/release" "$lab/legacy-root" \
+            "$(git -C legacy-pilot rev-parse HEAD)"
           {
             printf 'Source=%s\n' "$GITHUB_SHA"
             rustc --version
@@ -73,11 +82,13 @@ jobs:
             --env SOURCE_DATE_EPOCH \
             --mount "type=bind,source=$lab/root,target=/staged,readonly" \
             --mount "type=bind,source=$lab/rebuilt-root,target=/rebuilt,readonly" \
+            --mount "type=bind,source=$lab/legacy-root,target=/legacy,readonly" \
             --mount "type=bind,source=$lab/evidence,target=/evidence" \
             --mount "type=bind,source=$lab/images,target=/images" \
-            paos-qemu-lab /staged /evidence "/images/paos-$PAOS_ARCH.iso" /rebuilt
+            paos-qemu-lab /staged /evidence "/images/paos-$PAOS_ARCH.iso" /rebuilt /legacy
           test -s "$lab/images/paos-$PAOS_ARCH.iso"
-          python3 distribution/qemu/verify.py "$lab/evidence" "$PAOS_ARCH" | tee "$lab/evidence/result.txt"
+          python3 distribution/qemu/verify.py "$lab/evidence" "$PAOS_ARCH" --database-upgrade |
+            tee "$lab/evidence/result.txt"
       - name: Upload serial logs and build evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

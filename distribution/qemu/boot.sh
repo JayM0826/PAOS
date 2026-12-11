@@ -31,6 +31,7 @@ staged=$1
 evidence=$2
 iso=$3
 rebuilt_stage=$4
+legacy_stage=${5:-}
 scratch=$(mktemp -d)
 guest_pid=
 cleanup() {
@@ -304,4 +305,18 @@ hard_stop cut-after-commit "$cut_disk" PAOS_CUT_READY "${direct[@]}" \
 clean_boot recover-after-cut "$cut_disk" "${direct[@]}" -append "$cmdline paos.phase=recover-after-cut"
 if [[ $arch == amd64 ]]; then
     exercise_slots
+fi
+if [[ -n $legacy_stage ]]; then
+    build_image "$legacy_stage" "$scratch/legacy" "$scratch/legacy.iso"
+    legacy_initramfs=$scratch/legacy/initramfs.cpio.gz
+    migration_disk=$scratch/migration.ext4
+    truncate -s 64M "$migration_disk"
+    mkfs.ext4 -q -F "$migration_disk"
+    sha256sum "$legacy_stage/bin/paos" "$staged/bin/paos" "$legacy_initramfs" "$initramfs" \
+        > "$evidence/migration-builds.txt"
+    legacy_direct=(-kernel "$kernel" -initrd "$legacy_initramfs")
+    clean_boot migration-seed "$migration_disk" "${legacy_direct[@]}" -append "$cmdline paos.phase=migration-seed"
+    clean_boot migration-upgrade "$migration_disk" "${direct[@]}" -append "$cmdline paos.phase=migration-upgrade"
+    clean_boot migration-return "$migration_disk" "${legacy_direct[@]}" -append "$cmdline paos.phase=migration-return"
+    clean_boot migration-recover "$migration_disk" "${direct[@]}" -append "$cmdline paos.phase=migration-recover"
 fi

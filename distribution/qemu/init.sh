@@ -41,6 +41,25 @@ call() {
     as_user paos-locald call "$socket" grant:boot run:boot inv:boot key:boot
 }
 
+start_daemon() {
+    /bin/setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+        /bin/paos-locald serve "$db" "$socket" &
+    daemon=$!
+    tries=0
+    while [ ! -S "$socket" ] && [ "$tries" -lt 50 ]; do
+        kill -0 "$daemon"
+        busybox sleep 0.1
+        tries=$((tries + 1))
+    done
+    test -S "$socket"
+}
+
+stop_daemon() {
+    kill -TERM "$daemon"
+    wait "$daemon"
+    test ! -e "$socket"
+}
+
 mount_boot_control() {
     tries=0
     while [ ! -b /dev/sda ] && [ "$tries" -lt 50 ]; do
@@ -114,6 +133,17 @@ mount_state
 db=/state/paos/pilot.db
 socket=/state/paos/paos.sock
 
+case $phase in
+    migration-*)
+        . /database-upgrade.sh
+        run_database_upgrade
+        busybox sync
+        busybox umount /state
+        printf 'PAOS_PASS %s\n' "$phase"
+        exit 0
+        ;;
+esac
+
 if [ "$phase" = auto ]; then
     if [ -f "$db" ]; then
         phase=recovery
@@ -150,16 +180,7 @@ if [ "$phase" = recover-after-cut ]; then
     socket=/state/paos/paos-recovery.sock
 fi
 
-/bin/setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
-    /bin/paos-locald serve "$db" "$socket" &
-daemon=$!
-tries=0
-while [ ! -S "$socket" ] && [ "$tries" -lt 50 ]; do
-    kill -0 "$daemon"
-    busybox sleep 0.1
-    tries=$((tries + 1))
-done
-test -S "$socket"
+start_daemon
 
 case $phase in
     first|recovery|cut-after-commit|recover-after-cut|slot-seed)
@@ -200,9 +221,7 @@ if [ "$phase" = cut-after-commit ]; then
     exit 1
 fi
 
-kill -TERM "$daemon"
-wait "$daemon"
-test ! -e "$socket"
+stop_daemon
 busybox sync
 busybox umount /state
 if [ "$phase" = slot-confirm ]; then

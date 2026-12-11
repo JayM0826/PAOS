@@ -232,7 +232,64 @@ def verify_slots(evidence, arch):
     return seed_id, cut_id, write_recovered_id, trial_id, resumed_id, confirmed_id, default_id
 
 
-def verify(evidence, arch):
+def verify_database_upgrade(evidence, arch):
+    builds = (evidence / "migration-builds.txt").read_text().splitlines()
+    old_binary, new_binary, old_image, new_image = (line.split()[0] for line in builds)
+    require(old_binary != new_binary and old_image != new_image, "migration used the same build twice")
+    common = {"build", "audit", "after"}
+    cases = [
+        ("migration-seed", {"legacy_receipt"}, 1, 1, [
+            ("grant.issue", "ALLOW"), ("invocation.authorize", "ALLOW"),
+            ("invocation.complete", "SIMULATED"), ("grant.issue", "ALLOW"), ("grant.revoke", "ALLOW"),
+        ]),
+        ("migration-upgrade", {"before", "legacy_receipt", "current_receipt", "denial"}, 2, 1, [
+            ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"),
+            ("grant.issue", "ALLOW"), ("invocation.authorize", "ALLOW"), ("invocation.complete", "SIMULATED"),
+        ]),
+        ("migration-return", {"before", "legacy_receipt", "denial"}, 2, 2, [
+            ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"), ("grant.revoke", "ALLOW"),
+        ]),
+        ("migration-recover", {"before", "current_receipt", "denial"}, 2, 2, [
+            ("invocation.deny", "REVOKED"), ("invocation.replay", "ALLOW"),
+        ]),
+    ]
+    historical = "5afe9c6d8f441269bc3c197099b3279987e5dfaa"
+    boots = []
+    records = []
+    prior_events = []
+    for phase, fields, completions, revoked, actions in cases:
+        boot, record = read_boot(evidence / f"{phase}.log", phase, common | fields, arch=arch)
+        boots.append(boot)
+        expected_build = historical if phase in {"migration-seed", "migration-return"} else "current"
+        require(record["build"] == expected_build, f"{phase}: wrong boot image")
+        if records:
+            require(record["before"] == records[-1]["after"], f"{phase}: storage changed across reboot")
+        records.append(record)
+        events = record["audit"]["events"]
+        require(events[:len(prior_events)] == prior_events, f"{phase}: earlier audit records changed")
+        require([(event["action"], event["outcome"]) for event in events[len(prior_events):]] == actions,
+                f"{phase}: unexpected audit changes")
+        status = record["after"]
+        require(status["completed_invocations"] == status["consumed_calls"] == completions,
+                f"{phase}: completion or quota changed unexpectedly")
+        require(status["revoked_grants"] == revoked, f"{phase}: wrong number of revoked grants")
+        if "denial" in fields:
+            require(record["denial"]["error"] == "REVOKED", f"{phase}: revoked grant was accepted")
+        prior_events = events
+
+    seed, upgrade, rollback, recovered = records
+    original = seed["legacy_receipt"]
+    fresh = upgrade["current_receipt"]
+    require(not original["replayed"] and not fresh["replayed"], "the seed receipts must be fresh")
+    require(upgrade["legacy_receipt"] == rollback["legacy_receipt"] == {**original, "replayed": True},
+            "legacy receipt changed during upgrade or rollback")
+    require(recovered["current_receipt"] == {**fresh, "replayed": True},
+            "current receipt or binding did not survive rollback")
+    print("PASS booted historical → current → historical → current: both receipts, quota and revocations preserved")
+    return tuple(boots)
+
+
+def verify(evidence, arch, *, database_upgrade=False):
     require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
@@ -240,8 +297,12 @@ def verify(evidence, arch):
     if arch == "x86_64":
         boots += verify_pair(evidence, "first", "recovery", arch=arch)
         boots += verify_slots(evidence, arch)
+    if database_upgrade:
+        boots += verify_database_upgrade(evidence, arch)
     require(len(set(boots)) == len(boots), "expected distinct Linux boots")
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]), sys.argv[2])
+    require(sys.argv[3:] in ([], ["--database-upgrade"]),
+            "usage: verify.py EVIDENCE ARCH [--database-upgrade]")
+    verify(Path(sys.argv[1]), sys.argv[2], database_upgrade="--database-upgrade" in sys.argv[3:])
