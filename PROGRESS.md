@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-012 process interruption before SQLite commit
+
+The Core regression forces SQLite to write uncommitted WAL frames and stops a child process in the SQLite commit callback. Reopening preserved the prior receipt, quota and audit events, and the interrupted run remained queued. Retrying committed it once, while subsequent replay used that receipt without charging quota again. The targeted test passed on Windows. This covers a local process interruption path of CTS-049. Guest-wide pre-commit power loss and interruptions under near-full storage remain separate tests.
+
 ## WP-061 healthy trial confirmation, 2026-12-11
 
 After the failure and fallback sequence, a second B trial checked the original completed invocation, one quota charge, revocation and orderly daemon shutdown before writing its confirmation to the control disk. The next guest booted B with an empty one-time request. The control disk had the same SHA-256 before and after the default B boot, and the audit preserved every earlier event. The fixture uses distinct boot payloads built from the same pilot version. [Confirmation and reboot evidence](https://github.com/JayM0826/PAOS/actions/runs/48479432181)
@@ -46,6 +50,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## WP-012 SQLite 提交前进程中断
+
+核心回归测试先让 SQLite 写入未提交的 WAL 数据，再在提交回调中强制结束子进程。重开数据库后，原回执、配额及审计事件完整，受影响任务仍在队列。重试只提交一次，后续重放复用回执且不重复扣额。该用例已在 Windows 通过，覆盖 CTS-049 的本地进程中断路径。提交前整机断电和接近满盘时中断仍需单独测试。
 
 ## 2026-12-11 WP-061 健康候选槽确认
 
