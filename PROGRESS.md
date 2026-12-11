@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-061 healthy trial confirmation, 2026-12-11
+
+After the failure and fallback sequence, a second B trial checked the original completed invocation, one quota charge, revocation and orderly daemon shutdown before writing its confirmation to the control disk. The next guest booted B with an empty one-time request. The control disk had the same SHA-256 before and after the default B boot, and the audit preserved every earlier event. The fixture uses distinct boot payloads built from the same pilot version. [Confirmation and reboot evidence](https://github.com/JayM0826/PAOS/actions/runs/48479432181)
+
 ## WP-061 one-time boot fallback, 2026-12-10
 
 In x86_64 BIOS QEMU, GRUB booted A, consumed a one-time request for B and returned to A after B failed before mounting the pilot data. The state disk SHA-256 was unchanged across the failed boot. The last A boot retained the completed invocation, one quota charge and the original audit records. The already revoked grant returned `REVOKED` again. This covers boot fallback and preserved revocation in part of CTS-035. Signature verification, forbidden-version rejection, successful-slot promotion, interrupted update writes and data migration remain open. [Fallback logs and disk checksums](https://github.com/JayM0826/PAOS/actions/runs/48477514765)
@@ -42,6 +46,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-11 WP-061 健康候选槽确认
+
+故障回退之后，第二次试启动 B 核对了原调用、一次配额扣减、撤权和后台正常退出，再把确认写入控制盘。下一次启动时，一次性请求为空，虚拟机依然默认进入 B。默认启动前后的控制盘 SHA-256 一致，审计保留了之前的所有事件。两个启动槽使用同一版本原型构建的不同启动文件。[确认与重启实测](https://github.com/JayM0826/PAOS/actions/runs/48479432181)
 
 ## 2026-12-10 WP-061 一次性试启动与回滚
 

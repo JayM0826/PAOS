@@ -62,8 +62,18 @@ build_image() {
     local grub_config=${4:-/usr/local/share/paos/grub.cfg}
     local root=$work/root media=$work/media initramfs=$work/initramfs.cpio.gz
     local module name volume_date
+    local module_paths=$scratch/module-paths
     local -a bios_entry=() slot_modules=()
     mkdir -p "$root"
+    if [[ $# == 4 ]]; then
+        # Only the slot fixture mounts the auxiliary Q35 SATA disk in Linux.
+        module_paths=$work/module-paths
+        {
+            cat "$scratch/modules"
+            modprobe --set-version "$release" --show-depends ahci
+            modprobe --set-version "$release" --show-depends sd_mod
+        } | awk '$1 == "insmod" && !seen[$2]++ {print $2}' > "$module_paths"
+    fi
     cp -a "$input/." "$root/"
     install -d "$root/"{dev,etc,modules,proc,state,sys}
     install -m 0755 /bin/busybox "$root/bin/busybox"
@@ -79,7 +89,7 @@ build_image() {
             *) printf 'Unsupported kernel module format: %s\n' "$name" >&2; return 1 ;;
         esac
         printf '/modules/%s\n' "$name"
-    done < "$scratch/module-paths" > "$root/modules/order"
+    done < "$module_paths" > "$root/modules/order"
 
     find "$root" -exec touch --no-dereference --date="@$SOURCE_DATE_EPOCH" {} +
     (
@@ -209,7 +219,7 @@ hard_stop() {
     record_disk "$phase" "$image"
 }
 
-slot_rollback() {
+exercise_slots() {
     local slot_iso=$scratch/paos-slots.iso slot_disk=$scratch/slot-state.ext4
     local control=$scratch/slot-control.ext2 control_files=$scratch/control
     build_image "$staged" "$scratch/slots" "$slot_iso" /usr/local/share/paos/grub-slots.cfg
@@ -234,6 +244,17 @@ slot_rollback() {
     debugfs -R "dump /grubenv $scratch/after-grubenv" "$control"
     grub-editenv "$scratch/after-grubenv" list > "$evidence/slot-request-after.txt"
     clean_boot slot-recovered "$slot_disk" "${slot_boot[@]}"
+
+    # Retry B without the injected failure, on the same PAOS data disk.
+    touch "$control_files/exercise-success"
+    mkfs.ext2 -q -F -L PAOS_BOOTCTRL -d "$control_files" "$control"
+    clean_boot slot-confirm "$slot_disk" "${slot_boot[@]}"
+    debugfs -R "dump /paos-b-active $evidence/slot-active.txt" "$control"
+    debugfs -R "dump /grubenv $scratch/confirmed-grubenv" "$control"
+    grub-editenv "$scratch/confirmed-grubenv" list > "$evidence/slot-confirmed-request.txt"
+    sha256sum "$control" > "$evidence/slot-control-before-after.txt"
+    clean_boot slot-default "$slot_disk" "${slot_boot[@]}"
+    sha256sum "$control" >> "$evidence/slot-control-before-after.txt"
 }
 
 vars=$scratch/firmware-vars.fd
@@ -255,5 +276,5 @@ hard_stop cut-after-commit "$cut_disk" PAOS_CUT_READY "${direct[@]}" \
     -append "$cmdline paos.phase=cut-after-commit"
 clean_boot recover-after-cut "$cut_disk" "${direct[@]}" -append "$cmdline paos.phase=recover-after-cut"
 if [[ $arch == amd64 ]]; then
-    slot_rollback
+    exercise_slots
 fi

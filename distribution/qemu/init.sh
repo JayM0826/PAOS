@@ -39,6 +39,26 @@ call() {
     as_user paos-locald call "$socket" grant:boot run:boot inv:boot key:boot
 }
 
+confirm_slot() {
+    # Only the disposable fixture uses this control disk. Flush a temporary
+    # marker before making it visible under the name GRUB reads.
+    tries=0
+    while [ ! -b /dev/sda ] && [ "$tries" -lt 50 ]; do
+        busybox sleep 0.1
+        tries=$((tries + 1))
+    done
+    busybox mkdir /boot-control
+    busybox mount -t ext4 /dev/sda /boot-control
+    test -f /boot-control/exercise-success
+    test ! -e /boot-control/paos-b-active
+    printf 'B\n' > /boot-control/.paos-b-active.tmp
+    busybox sync
+    busybox mv /boot-control/.paos-b-active.tmp /boot-control/paos-b-active
+    busybox sync
+    busybox umount /boot-control
+    printf 'PAOS_SLOT_CONFIRMED B\n'
+}
+
 on_exit() {
     rc=$?
     if [ "$rc" -ne 0 ]; then
@@ -97,7 +117,7 @@ case $phase in
         as_user paos-locald prepare "$db" run:boot
         as_user paos "$db" grant grant:boot 600 1
         ;;
-    recovery|recover-after-cut|slot-recovered)
+    recovery|recover-after-cut|slot-recovered|slot-confirm|slot-default)
         status=$(as_user paos "$db" status)
         emit before "$status"
         ;;
@@ -120,15 +140,19 @@ while [ ! -S "$socket" ] && [ "$tries" -lt 50 ]; do
 done
 test -S "$socket"
 
-if [ "$phase" != slot-recovered ]; then
-    receipt=$(call)
-    emit receipt "$receipt"
-fi
 case $phase in
-    recovery|recover-after-cut|slot-seed|slot-recovered)
-        if [ "$phase" != slot-recovered ]; then
-            as_user paos "$db" revoke grant:boot
-        fi
+    first|recovery|cut-after-commit|recover-after-cut|slot-seed)
+        receipt=$(call)
+        emit receipt "$receipt"
+        ;;
+esac
+case $phase in
+    recovery|recover-after-cut|slot-seed)
+        as_user paos "$db" revoke grant:boot
+        ;;
+esac
+case $phase in
+    recovery|recover-after-cut|slot-seed|slot-recovered|slot-confirm|slot-default)
         denial_status=0
         denial=$(call 2>&1) || denial_status=$?
         test "$denial_status" -eq 1
@@ -138,7 +162,7 @@ case $phase in
         ;;
 esac
 case $phase in
-    slot-seed|slot-recovered)
+    slot-seed|slot-recovered|slot-confirm|slot-default)
         run=$(as_user paos "$db" run-status run:boot)
         emit run "$run"
         ;;
@@ -160,4 +184,14 @@ wait "$daemon"
 test ! -e "$socket"
 busybox sync
 busybox umount /state
+if [ "$phase" = slot-confirm ]; then
+    test -f /paos-slot-b
+    printf '%s\n' "$denial" | busybox grep -Eq '"code"[[:space:]]*:[[:space:]]*"REVOKED"'
+    printf '%s\n' "$run" | busybox grep -Eq '"invocation_status"[[:space:]]*:[[:space:]]*"succeeded"'
+    printf '%s\n' "$status" | busybox grep -Eq '"consumed_calls"[[:space:]]*:[[:space:]]*1[[:space:]]*[,}]'
+    confirm_slot
+fi
+if [ "$phase" = slot-default ]; then
+    test -f /paos-slot-b
+fi
 printf 'PAOS_PASS %s\n' "$phase"

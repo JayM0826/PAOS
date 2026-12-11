@@ -1,4 +1,4 @@
-"""Verify QEMU startup, persistent state, power-cut recovery and slot fallback."""
+"""Verify QEMU startup, state recovery and trial boot outcomes."""
 
 import json
 from pathlib import Path
@@ -45,7 +45,7 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
             f"{phase}: missing {firmware} GRUB output before Linux boot",
         )
     if phase.startswith("slot-"):
-        slot = "B" if phase == "slot-b" else "A"
+        slot = "B" if phase in {"slot-b", "slot-confirm", "slot-default"} else "A"
         require(
             any(f"PAOS_SLOT {slot}" in line for line in lines[:boot_lines[0]]),
             f"{phase}: GRUB did not select slot {slot}",
@@ -149,7 +149,45 @@ def verify_slots(evidence, arch):
     for status in (seed["after"], resumed["after"]):
         require(status["consumed_calls"] == status["completed_invocations"] == 1, "duplicate invocation")
     print("PASS slot A → failed B → slot A: prior invocation and revocation preserved")
-    return seed_id, trial_id, resumed_id
+    confirmed_id, confirmed = read_boot(
+        evidence / "slot-confirm.log", "slot-confirm",
+        {"before", "denial", "audit", "run", "after"}, arch=arch,
+    )
+    default_id, default = read_boot(
+        evidence / "slot-default.log", "slot-default",
+        {"before", "denial", "audit", "run", "after"}, arch=arch,
+    )
+    require(
+        (evidence / "slot-confirm.log").read_text().splitlines().count("PAOS_SLOT_CONFIRMED B") == 1,
+        "guest did not confirm B",
+    )
+    require(
+        (evidence / "slot-active.txt").read_text().splitlines() == ["B"],
+        "the guest did not persist its default slot selection",
+    )
+    require(
+        (evidence / "slot-confirmed-request.txt").read_text().splitlines() in ([], ["paos_trial="]),
+        "default B was still a one-time request",
+    )
+    control_hashes = (evidence / "slot-control-before-after.txt").read_text().splitlines()
+    require(
+        len(control_hashes) == 2 and control_hashes[0] == control_hashes[1],
+        "booting the confirmed default modified its boot-control disk",
+    )
+    for prior, current in ((resumed, confirmed), (confirmed, default)):
+        require(current["before"] == prior["after"], "B did not preserve earlier PAOS state")
+        require(current["run"] == seed["run"], "B changed the existing invocation")
+        require(current["denial"]["code"] == "REVOKED", "B did not preserve revocation")
+        events = current["audit"]["events"]
+        require(events[:-1] == prior["audit"]["events"], "B changed earlier audit records")
+        require(
+            events[-1]["action"] == "invocation.deny" and events[-1]["outcome"] == "REVOKED",
+            "B did not log the denial",
+        )
+        status = current["after"]
+        require(status["consumed_calls"] == status["completed_invocations"] == 1, "duplicate invocation")
+    print("PASS healthy trial B → default B: confirmation and prior PAOS state persisted")
+    return seed_id, trial_id, resumed_id, confirmed_id, default_id
 
 
 def verify(evidence, arch):
