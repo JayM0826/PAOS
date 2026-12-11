@@ -51,6 +51,27 @@ fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
     assert_eq!(run(&db, &["snapshot-info"], 1)["error"], "VERSION_MISMATCH");
 
     run(&db, &["revoke", "grant:before-snapshot"], 0);
+    let newer = dir.join("newer.sqlite");
+    let newer_path = newer.to_str().unwrap();
+    run(&db, &["snapshot", newer_path], 0);
+    let forward = run(&snapshot, &["snapshot-compare", newer_path], 0);
+    assert_eq!(forward["continuous"], true);
+    assert_eq!(forward["candidate_audit_watermark"], 4);
+    let backwards = Command::new(env!("CARGO_BIN_EXE_paos"))
+        .arg(&newer)
+        .args(["snapshot-compare", path])
+        .output()
+        .unwrap();
+    assert_eq!(backwards.status.code(), Some(1));
+    assert!(backwards.stderr.is_empty());
+    let divergence: Value = serde_json::from_slice(&backwards.stdout).unwrap();
+    assert_eq!(divergence["continuous"], false);
+    assert_eq!(divergence["checks"]["audit_prefix"], false);
+    assert_eq!(divergence["checks"]["grant_quota_and_revocation"], false);
+    assert_eq!(
+        run(&snapshot, &["snapshot-compare", db.to_str().unwrap()], 1)["error"],
+        "VERSION_MISMATCH"
+    );
     for args in [
         &["status"][..],
         &["invoke", "grant:before-snapshot", "req:unspent"][..],

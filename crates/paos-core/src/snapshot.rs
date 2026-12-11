@@ -2,8 +2,9 @@ use super::{
     check_pilot_version, db, open_pilot_read_only, status_counts, Core, DB_BUSY_TIMEOUT, DB_VERSION,
 };
 use paos_types::{Code, Result};
-use rusqlite::{Connection, OpenFlags, TransactionBehavior};
+use rusqlite::{types::FromSql, Connection, OpenFlags, Row, TransactionBehavior};
 use serde_json::{json, Value};
+use std::cmp::Ordering;
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -115,33 +116,187 @@ impl Core {
 
     /// Read the format, SQLite integrity and committed counters without activation.
     pub fn inspect_snapshot(path: impl AsRef<Path>) -> Result<Value> {
-        let mut conn = db(Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY,
-        ))?;
-        db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+        let mut conn = open_snapshot_reader(path)?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
-        check_pilot_version(&tx, false, SNAPSHOT_VERSION)?;
-        let integrity: String =
-            db(tx.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0)))?;
-        if integrity != "ok" {
-            return Err(Code::Internal);
-        }
-        let audit_watermark: i64 = db(tx.query_row(
-            "SELECT coalesce(max(seq),0) FROM audit",
-            [],
-            |row| row.get(0),
-        ))?;
+        validate_snapshot(&tx)?;
+        let audit_watermark = audit_watermark(&tx)?;
         let status = status_counts(&tx)?;
         db(tx.commit())?;
         Ok(json!({
             "format": SNAPSHOT_VERSION,
             "source_format": DB_VERSION,
             "audit_watermark": audit_watermark,
-            "integrity": integrity,
+            "integrity": "ok",
             "status": status,
         }))
     }
+
+    /// Compare two inspection snapshots without advancing authority.
+    pub fn compare_snapshots(
+        baseline: impl AsRef<Path>,
+        candidate: impl AsRef<Path>,
+    ) -> Result<Value> {
+        let mut baseline = open_snapshot_reader(baseline)?;
+        let mut candidate = open_snapshot_reader(candidate)?;
+        let prior = db(baseline.transaction_with_behavior(TransactionBehavior::Deferred))?;
+        let next = db(candidate.transaction_with_behavior(TransactionBehavior::Deferred))?;
+        validate_snapshot(&prior)?;
+        validate_snapshot(&next)?;
+        let audit = retained_rows::<i64>(
+            &prior, &next,
+            "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome FROM audit ORDER BY seq",
+            RowCoverage::Prefix, same_row,
+        )?;
+        let domains = retained_rows::<String>(
+            &prior,
+            &next,
+            "SELECT id,epoch,term FROM domains ORDER BY id",
+            RowCoverage::Subset,
+            nondecreasing_pair,
+        )?;
+        let grants = retained_rows::<String>(
+            &prior,
+            &next,
+            "SELECT id,calls,revoked,domain_id,issuer_id,subject_id,audience_id,capability_id,
+                    capability_version,task_id,epoch,term,not_before,expires_at,max_calls
+             FROM grants ORDER BY id",
+            RowCoverage::Subset,
+            |before, after| Ok(nondecreasing_pair(before, after)? && same_fields(before, after, 3)?),
+        )?;
+        let receipts = retained_rows::<String>(
+            &prior,
+            &next,
+            "SELECT id,domain_id,run_id,task_id,actor_id,grant_id,capability_id,
+                    capability_version,unit,result_json
+             FROM invocations WHERE status='succeeded' ORDER BY id",
+            RowCoverage::Subset,
+            same_row,
+        )?;
+        let bindings = retained_bindings(&prior, &next)?;
+        let summary = json!({
+            "format": SNAPSHOT_VERSION,
+            "baseline_audit_watermark": audit_watermark(&prior)?,
+            "candidate_audit_watermark": audit_watermark(&next)?,
+            "continuous": audit && domains && grants && receipts && bindings,
+            "checks": {
+                "audit_prefix": audit,
+                "domain_epochs_and_terms": domains,
+                "grant_quota_and_revocation": grants,
+                "completed_receipts": receipts,
+                "replay_bindings": bindings,
+            },
+        });
+        db(prior.commit())?;
+        db(next.commit())?;
+        Ok(summary)
+    }
+}
+
+fn open_snapshot_reader(path: impl AsRef<Path>) -> Result<Connection> {
+    let conn = db(Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ))?;
+    db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    Ok(conn)
+}
+
+fn validate_snapshot(conn: &Connection) -> Result<()> {
+    check_pilot_version(conn, false, SNAPSHOT_VERSION)?;
+    let integrity: String = db(conn.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0)))?;
+    if integrity != "ok" {
+        return Err(Code::Internal);
+    }
+    Ok(())
+}
+
+fn audit_watermark(conn: &Connection) -> Result<i64> {
+    db(
+        conn.query_row("SELECT coalesce(max(seq),0) FROM audit", [], |row| {
+            row.get(0)
+        }),
+    )
+}
+
+fn retained_bindings(prior: &Connection, next: &Connection) -> Result<bool> {
+    let has_table = |conn: &Connection| {
+        db(conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema
+                           WHERE type='table' AND name='local_invocation_bindings')",
+            [],
+            |row| row.get::<_, bool>(0),
+        ))
+    };
+    if !has_table(prior)? {
+        return Ok(true);
+    }
+    if !has_table(next)? {
+        let empty: bool = db(prior.query_row(
+            "SELECT NOT EXISTS(SELECT 1 FROM local_invocation_bindings)",
+            [],
+            |row| row.get(0),
+        ))?;
+        return Ok(empty);
+    }
+    retained_rows::<String>(
+        prior,
+        next,
+        "SELECT invocation_id,domain_id,actor_id,idempotency_key,instance_id,arguments_digest
+         FROM local_invocation_bindings ORDER BY invocation_id",
+        RowCoverage::Subset,
+        same_row,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum RowCoverage {
+    Prefix,
+    Subset,
+}
+
+fn retained_rows<K: FromSql + Ord>(
+    prior: &Connection,
+    next: &Connection,
+    query: &str,
+    coverage: RowCoverage,
+    preserves: impl Fn(&Row<'_>, &Row<'_>) -> rusqlite::Result<bool>,
+) -> Result<bool> {
+    let mut prior_statement = db(prior.prepare(query))?;
+    let mut next_statement = db(next.prepare(query))?;
+    let mut prior_rows = db(prior_statement.query([]))?;
+    let mut next_rows = db(next_statement.query([]))?;
+    while let Some(before) = db(prior_rows.next())? {
+        let key: K = db(before.get(0))?;
+        loop {
+            let Some(after) = db(next_rows.next())? else {
+                return Ok(false);
+            };
+            match db(after.get::<_, K>(0))?.cmp(&key) {
+                Ordering::Less if matches!(coverage, RowCoverage::Subset) => continue,
+                Ordering::Equal if db(preserves(before, after))? => break,
+                _ => return Ok(false),
+            }
+        }
+    }
+    Ok(true)
+}
+
+fn same_fields(before: &Row<'_>, after: &Row<'_>, start: usize) -> rusqlite::Result<bool> {
+    for index in start..before.as_ref().column_count() {
+        if before.get_ref(index)? != after.get_ref(index)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn same_row(before: &Row<'_>, after: &Row<'_>) -> rusqlite::Result<bool> {
+    same_fields(before, after, 1)
+}
+
+fn nondecreasing_pair(before: &Row<'_>, after: &Row<'_>) -> rusqlite::Result<bool> {
+    Ok(after.get::<_, i64>(1)? >= before.get::<_, i64>(1)?
+        && after.get::<_, i64>(2)? >= before.get::<_, i64>(2)?)
 }
 
 fn io_code(error: io::Error) -> Code {
