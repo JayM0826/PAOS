@@ -32,6 +32,94 @@ fn initialized() -> Core {
 }
 
 #[test]
+fn snapshot_comparison_detects_independent_continuity_failures() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let source = scratch.db();
+    let older = scratch.0.join("older.sqlite");
+    let newer = scratch.0.join("newer.sqlite");
+    let mut core = Core::initialize_demo(&source).unwrap();
+    {
+        let fixture = Connection::open(&source).unwrap();
+        fixture
+            .execute("UPDATE domains SET epoch=2,term=2", [])
+            .unwrap();
+    }
+    core.issue_demo_grant("grant:z", 100, 60, 2).unwrap();
+    core.prepare_local_run("run:z").unwrap();
+    core.invoke_local(
+        &Request::demo("inv:z", "grant:z"),
+        "run:z",
+        DEMO_INSTANCE,
+        "key:z",
+        101,
+    )
+    .unwrap();
+    core.revoke_demo_grant("grant:z", 102).unwrap();
+    Core::create_snapshot(&source, &older).unwrap();
+    // A new grant sorts before the established one and should be permitted.
+    core.issue_demo_grant("grant:a", 103, 60, 1).unwrap();
+    Core::create_snapshot(&source, &newer).unwrap();
+    let initial = std::fs::read(&newer).unwrap();
+
+    let result = Core::compare_snapshots(&older, &newer).unwrap();
+    assert_eq!(result["continuous"], true);
+    assert_eq!(result["baseline_audit_watermark"], 4);
+    assert_eq!(result["candidate_audit_watermark"], 5);
+    assert_eq!(std::fs::read(&newer).unwrap(), initial);
+    assert_eq!(
+        Core::compare_snapshots(&newer, &older).unwrap()["continuous"],
+        false
+    );
+    assert_eq!(
+        Core::compare_snapshots(&newer, &source),
+        Err(Code::VersionMismatch)
+    );
+
+    for (check, mutation) in [
+        (
+            "audit_prefix",
+            "DROP TRIGGER audit_no_update; UPDATE audit SET timestamp=timestamp+1 WHERE seq=1",
+        ),
+        (
+            "domain_epochs_and_terms",
+            "UPDATE domains SET epoch=1,term=1",
+        ),
+        (
+            "grant_quota_and_revocation",
+            "UPDATE grants SET revoked=0,calls=0 WHERE id='grant:z'",
+        ),
+        (
+            "completed_receipts",
+            "UPDATE invocations SET result_json='{}' WHERE id='inv:z'",
+        ),
+        (
+            "replay_bindings",
+            "DELETE FROM local_invocation_bindings WHERE invocation_id='inv:z'",
+        ),
+    ] {
+        let target = scratch.0.join(format!("{check}.sqlite"));
+        std::fs::copy(&newer, &target).unwrap();
+        {
+            let fixture = Connection::open(&target).unwrap();
+            fixture.execute_batch(mutation).unwrap();
+        }
+        let result = Core::compare_snapshots(&older, &target).unwrap();
+        assert_eq!(result["continuous"], false, "{check} was not rejected");
+        let checks = result["checks"].as_object().unwrap();
+        assert_eq!(checks.len(), 5);
+        for (name, pass) in checks {
+            assert_eq!(
+                *pass,
+                name != check,
+                "unexpected result for {name} after {check}"
+            );
+        }
+    }
+}
+
+#[test]
 fn snapshot_includes_committed_wal_and_ignores_an_in_progress_write() {
     use rusqlite::{Connection, OpenFlags, TransactionBehavior};
 

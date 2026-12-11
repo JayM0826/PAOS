@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -33,7 +33,10 @@ fn run(args: &[String]) -> Result<Value> {
         ("init" | "status" | "discover" | "snapshot-info", 2)
             | ("grant", 5)
             | ("audit" | "invoke", 4)
-            | ("revoke" | "run-status" | "cancel-run" | "snapshot", 3)
+            | (
+                "revoke" | "run-status" | "cancel-run" | "snapshot" | "snapshot-compare",
+                3
+            )
             | ("runs", 3 | 4)
     );
     if !valid || path == ":memory:" {
@@ -51,6 +54,12 @@ fn run(args: &[String]) -> Result<Value> {
     }
     if let ("snapshot", [destination]) = (command, &args[2..]) {
         return Core::create_snapshot(path, destination);
+    }
+    if let ("snapshot-compare", [candidate]) = (command, &args[2..]) {
+        if !Path::new(candidate).is_file() {
+            return Err(Code::NotFound);
+        }
+        return Core::compare_snapshots(path, candidate);
     }
     if command == "discover" {
         return Core::discover(path);
@@ -103,20 +112,25 @@ fn write_stdout(text: &str) -> Result<()> {
         .map_err(|_| Code::Unavailable)
 }
 
-fn execute(args: &[String]) -> Result<()> {
+fn execute(args: &[String]) -> Result<ExitCode> {
     if args.is_empty() || (args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h")) {
-        return write_stdout(USAGE);
+        write_stdout(USAGE)?;
+        return Ok(ExitCode::SUCCESS);
     }
 
     let result = run(args)?;
     let response = serde_json::to_string_pretty(&result).map_err(|_| Code::Internal)?;
-    write_stdout(&response)
+    write_stdout(&response)?;
+    if args[1] == "snapshot-compare" && result["continuous"] != true {
+        return Ok(ExitCode::FAILURE);
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     match execute(&args) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(status) => status,
         Err(code) => {
             let _ = writeln!(
                 io::stderr().lock(),
