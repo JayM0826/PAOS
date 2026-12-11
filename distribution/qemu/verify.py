@@ -129,7 +129,10 @@ def verify_slot_write(evidence, arch, seed):
     before, after = (evidence / "slot-write-data-before-after.txt").read_text().splitlines()
     require(before == after, "interrupted staging wrote to the PAOS data disk")
     require(recovered["run"] == seed["run"], "previous invocation changed after interrupted staging")
-    require(recovered["before"] == recovered["after"] == seed["after"], "PAOS counters changed")
+    require(recovered["before"] == seed["after"], "PAOS counters changed during staging")
+    require(recovered["after"] == {
+        **recovered["before"], "audit_records": recovered["before"]["audit_records"] + 1,
+    }, "the recovery probe should add only its denial audit record")
     require(recovered["denial"]["code"] == "REVOKED", "revocation was lost after interrupted staging")
     events = recovered["audit"]["events"]
     require(events[:-1] == seed["audit"]["events"], "interrupted staging changed earlier audit records")
