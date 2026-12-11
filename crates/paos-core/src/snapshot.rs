@@ -1,7 +1,7 @@
 use super::{
     check_pilot_version, db, open_pilot_read_only, status_counts, Core, DB_BUSY_TIMEOUT, DB_VERSION,
 };
-use paos_types::{Code, Result};
+use paos_types::{transition, Code, Result};
 use rusqlite::{types::FromSql, Connection, OpenFlags, Row, TransactionBehavior};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
@@ -163,6 +163,30 @@ impl Core {
             RowCoverage::Subset,
             |before, after| Ok(nondecreasing_pair(before, after)? && same_fields(before, after, 3)?),
         )?;
+        let tasks = retained_rows::<String>(
+            &prior,
+            &next,
+            "SELECT id,domain_id,owner_id FROM tasks ORDER BY id",
+            RowCoverage::Subset,
+            same_row,
+        )?;
+        let runs = retained_rows::<String>(
+            &prior,
+            &next,
+            "SELECT id,task_id,domain_id,status FROM runs ORDER BY id",
+            RowCoverage::Subset,
+            |before, after| {
+                let from: String = before.get(3)?;
+                let to: String = after.get(3)?;
+                // Snapshots can span the pilot's atomic queued -> running -> terminal write.
+                let advances = from == to
+                    || transition("run", &from, &to).is_ok()
+                    || (from == "queued" && transition("run", "running", &to).is_ok());
+                Ok(advances
+                    && before.get_ref(1)? == after.get_ref(1)?
+                    && before.get_ref(2)? == after.get_ref(2)?)
+            },
+        )?;
         let receipts = retained_rows::<String>(
             &prior,
             &next,
@@ -177,11 +201,13 @@ impl Core {
             "format": SNAPSHOT_VERSION,
             "baseline_audit_watermark": audit_watermark(&prior)?,
             "candidate_audit_watermark": audit_watermark(&next)?,
-            "continuous": audit && domains && grants && receipts && bindings,
+            "continuous": audit && domains && grants && tasks && runs && receipts && bindings,
             "checks": {
                 "audit_prefix": audit,
                 "domain_epochs_and_terms": domains,
                 "grant_quota_and_revocation": grants,
+                "task_ownership": tasks,
+                "run_lifecycle": runs,
                 "completed_receipts": receipts,
                 "replay_bindings": bindings,
             },
