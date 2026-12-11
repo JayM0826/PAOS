@@ -13,7 +13,7 @@ from verify_linux_quickstart import require, run, running_daemon
 def verify(bin_dir, ordered_adapters, directory):
     cli, locald = bin_dir / "paos", bin_dir / "paos-locald"
     db, socket = directory / "pilot.db", directory / "paos.sock"
-    directory.mkdir()
+    directory.mkdir(mode=0o700)
     installed = [
         (runtime, Path(shutil.copyfile(source, directory / source.name)))
         for runtime, source in ordered_adapters
