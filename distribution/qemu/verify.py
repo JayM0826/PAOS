@@ -16,8 +16,12 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
     guest_phase = phase.removeprefix("uefi-")
     firmware = "efi" if phase.startswith("uefi-") else {"x86_64": "pc", "aarch64": "none"}[arch]
     guest_finished = lines.count(f"PAOS_PASS {guest_phase}")
-    cut = "PAOS_SLOT_B_FAILED" if phase == "slot-b" else "PAOS_CUT_READY"
     if interrupted:
+        cut = {
+            "slot-b": "PAOS_SLOT_B_FAILED",
+            "slot-write-cut": "PAOS_SLOT_WRITE_CUT_READY",
+            "cut-after-commit": "PAOS_CUT_READY",
+        }[phase]
         require(guest_finished == 0, f"{phase}: guest shut down before the cut")
         require(lines.count(cut) == 1, f"{phase}: no unique cut point")
         require(lines[-1] == "PAOS_HOST_SIGKILL 137", f"{phase}: host did not confirm SIGKILL")
@@ -101,11 +105,46 @@ def verify_pair(evidence, initial, resumed, *, arch, interrupted=False):
     return first_id, recovery_id
 
 
+def verify_slot_write(evidence, arch, seed):
+    cut_id, _ = read_boot(
+        evidence / "slot-write-cut.log", "slot-write-cut", set(), arch=arch, interrupted=True,
+    )
+    recovered_id, recovered = read_boot(
+        evidence / "slot-write-recovered.log", "slot-write-recovered",
+        {"before", "denial", "audit", "run", "after"}, arch=arch,
+    )
+    sizes, partial_hash, prefix_hash = (evidence / "slot-write-payload.txt").read_text().splitlines()
+    partial_size, candidate_size = map(int, sizes.split())
+    require(partial_size == 1024 * 1024 < candidate_size, "expected the first MiB of a larger candidate")
+    require(partial_hash.split()[0] == prefix_hash.split()[0], "partial slot bytes differ from the candidate")
+    entries = {
+        line.split("/")[5] for line in (evidence / "slot-write-directory.txt").read_text().splitlines()
+        if line.startswith("/")
+    }
+    require("slot-b.cpio.gz.partial" in entries, "staged file is missing after the cut")
+    require(entries.isdisjoint({"slot-b.cpio.gz", "paos-b-active", "exercise-write-cut"}),
+            "interrupted staging published a candidate or left the write fixture armed")
+    require((evidence / "slot-write-request.txt").read_text().splitlines() == [],
+            "interrupted staging armed the trial")
+    before, after = (evidence / "slot-write-data-before-after.txt").read_text().splitlines()
+    require(before == after, "interrupted staging wrote to the PAOS data disk")
+    require(recovered["run"] == seed["run"], "previous invocation changed after interrupted staging")
+    require(recovered["before"] == recovered["after"] == seed["after"], "PAOS counters changed")
+    require(recovered["denial"]["code"] == "REVOKED", "revocation was lost after interrupted staging")
+    events = recovered["audit"]["events"]
+    require(events[:-1] == seed["audit"]["events"], "interrupted staging changed earlier audit records")
+    require(events[-1]["action"] == "invocation.deny" and events[-1]["outcome"] == "REVOKED",
+            "recovery did not audit the revoked grant")
+    print("PASS interrupted B payload write: partial bytes persisted, A retained its invocation and revocation")
+    return cut_id, recovered_id, recovered
+
+
 def verify_slots(evidence, arch):
     seed_id, seed = read_boot(
         evidence / "slot-seed.log", "slot-seed",
         {"receipt", "denial", "audit", "run", "after"}, arch=arch,
     )
+    cut_id, write_recovered_id, write_recovered = verify_slot_write(evidence, arch, seed)
     trial_id, _ = read_boot(
         evidence / "slot-b.log", "slot-b", set(), arch=arch, interrupted=True,
     )
@@ -126,7 +165,7 @@ def verify_slots(evidence, arch):
             "the two boot slots have identical payloads")
     hashes = (evidence / "slot-data-before-after.txt").read_text().splitlines()
     require(len(hashes) == 2 and hashes[0] == hashes[1], "failed slot changed the data disk")
-    require(resumed["before"] == seed["after"], "slot A did not preserve PAOS counters")
+    require(resumed["before"] == write_recovered["after"], "slot A did not preserve PAOS counters")
     require(resumed["run"] == seed["run"], "slot A did not preserve the recorded invocation")
     require(resumed["run"]["invocation_id"] == seed["receipt"]["invocation_id"], "wrong invocation")
     require(resumed["run"]["invocation_status"] == "succeeded", "completion was lost")
@@ -141,7 +180,7 @@ def verify_slots(evidence, arch):
         == ["grant.issue", "invocation.authorize", "invocation.complete", "grant.revoke", "invocation.deny"],
         "unexpected pre-trial audit sequence",
     )
-    require(restored[:-1] == original, "slot A changed the original audit records")
+    require(restored[:-1] == write_recovered["audit"]["events"], "slot A changed the original audit records")
     require(
         restored[-1]["action"] == "invocation.deny" and restored[-1]["outcome"] == "REVOKED",
         "slot A did not log the recovered denial",
@@ -187,7 +226,7 @@ def verify_slots(evidence, arch):
         status = current["after"]
         require(status["consumed_calls"] == status["completed_invocations"] == 1, "duplicate invocation")
     print("PASS healthy trial B → default B: confirmation and prior PAOS state persisted")
-    return seed_id, trial_id, resumed_id, confirmed_id, default_id
+    return seed_id, cut_id, write_recovered_id, trial_id, resumed_id, confirmed_id, default_id
 
 
 def verify(evidence, arch):
