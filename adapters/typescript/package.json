@@ -1,0 +1,12 @@
+{
+  "name": "paos-operator-assistant",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "check": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "typescript": "5.9.3"
+  }
+}
