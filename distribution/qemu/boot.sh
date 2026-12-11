@@ -158,7 +158,8 @@ printf 'PASS: independent builds produced byte-identical initramfs, EFI image an
 
 uefi_disk=$scratch/uefi-state.ext4
 cut_disk=$scratch/power-cut.ext4
-state_disks=("$uefi_disk" "$cut_disk")
+full_disk=$scratch/full-storage.ext4
+state_disks=("$uefi_disk" "$cut_disk" "$full_disk")
 if [[ $arch == amd64 ]]; then
     bios_disk=$scratch/bios-state.ext4
     state_disks+=("$bios_disk")
@@ -304,6 +305,9 @@ clean_boot uefi-recovery "$uefi_disk" "${uefi[@]}" "${optical[@]}"
 hard_stop cut-after-commit "$cut_disk" PAOS_CUT_READY "${direct[@]}" \
     -append "$cmdline paos.phase=cut-after-commit"
 clean_boot recover-after-cut "$cut_disk" "${direct[@]}" -append "$cmdline paos.phase=recover-after-cut"
+hard_stop full-disk-cut "$full_disk" PAOS_FULL_DISK_CUT_READY "${direct[@]}" \
+    -append "$cmdline paos.phase=full-disk-cut"
+clean_boot full-disk-recovery "$full_disk" "${direct[@]}" -append "$cmdline paos.phase=full-disk-recovery"
 if [[ $arch == amd64 ]]; then
     exercise_slots
 fi

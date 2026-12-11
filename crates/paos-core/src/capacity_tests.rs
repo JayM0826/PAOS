@@ -75,7 +75,7 @@ fn sqlite_capacity_failure_preserves_committed_receipts_and_allows_retry() {
             "key:capacity",
             102
         ),
-        Err(Code::Internal)
+        Err(Code::ResourceExhausted)
     );
     drop(core);
 

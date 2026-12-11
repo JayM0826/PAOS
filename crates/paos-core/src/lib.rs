@@ -41,7 +41,10 @@ pub struct Core {
 }
 
 fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
-    value.map_err(|_| Code::Internal)
+    value.map_err(|error| match error.sqlite_error_code() {
+        Some(ErrorCode::DiskFull) => Code::ResourceExhausted,
+        _ => Code::Internal,
+    })
 }
 
 fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> Result<bool> {
