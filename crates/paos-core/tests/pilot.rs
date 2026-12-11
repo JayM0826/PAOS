@@ -32,6 +32,71 @@ fn initialized() -> Core {
 }
 
 #[test]
+fn snapshot_includes_committed_wal_and_ignores_an_in_progress_write() {
+    use rusqlite::{Connection, OpenFlags, TransactionBehavior};
+
+    let scratch = Scratch::new();
+    let db = scratch.db();
+    let exported = scratch.0.join("export.sqlite");
+    let mut core = Core::initialize_demo(&db).unwrap();
+    core.issue_demo_grant("grant:export", 100, 60, 2).unwrap();
+    let receipt = core
+        .invoke_demo(&Request::demo("req:export", "grant:export"), 101)
+        .unwrap();
+    core.revoke_demo_grant("grant:export", 102).unwrap();
+    let baseline = core.status().unwrap();
+    assert!(
+        std::fs::metadata(scratch.0.join("pilot.db-wal"))
+            .unwrap()
+            .len()
+            > 32
+    );
+
+    let mut writer = Connection::open(&db).unwrap();
+    let tx = writer
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    tx.execute("UPDATE grants SET revoked=0 WHERE id='grant:export'", [])
+        .unwrap();
+
+    let summary = Core::create_snapshot(&db, &exported).unwrap();
+    assert_eq!(summary["status"], baseline);
+    assert_eq!(summary["audit_watermark"], 4);
+    assert_eq!(summary["status"]["revoked_grants"], 1);
+    assert_eq!(summary["status"]["consumed_calls"], 1);
+    let copy = Connection::open_with_flags(&exported, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let result_json: String = copy
+        .query_row(
+            "SELECT result_json FROM invocations WHERE id='req:export'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&result_json).unwrap(),
+        serde_json::to_value(receipt.result).unwrap()
+    );
+    let last_action: String = copy
+        .query_row("SELECT action FROM audit WHERE seq=4", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(last_action, "grant.revoke");
+    assert!(matches!(
+        Core::open_existing(&exported),
+        Err(Code::VersionMismatch)
+    ));
+    tx.rollback().unwrap();
+    assert_eq!(core.status().unwrap(), baseline);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(exported).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+}
+
+#[test]
 fn durable_replay_revoke_and_reopen() {
     let scratch = Scratch::new();
     let req = Request::demo("req:1", "grant:1");

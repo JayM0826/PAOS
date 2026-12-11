@@ -12,6 +12,81 @@ impl Drop for Cleanup {
 }
 
 #[test]
+fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
+    let dir = std::env::temp_dir().join(format!("paos-cli-snapshot-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = Cleanup(dir.clone());
+    let db = dir.join("pilot.db");
+    let snapshot = dir.join("pilot snapshot.sqlite");
+    let path = snapshot.to_str().unwrap();
+    let reserved = dir.join("already-present");
+    fs::write(&reserved, "original").unwrap();
+    let run = |db: &Path, args: &[&str], expected| {
+        let output = Command::new(env!("CARGO_BIN_EXE_paos"))
+            .arg(db)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(expected), "{args:?}: {output:?}");
+        let bytes = if expected == 0 {
+            &output.stdout
+        } else {
+            &output.stderr
+        };
+        serde_json::from_slice::<Value>(bytes).unwrap()
+    };
+    run(&db, &["init"], 0);
+    run(&db, &["grant", "grant:before-snapshot", "120", "2"], 0);
+    run(&db, &["invoke", "grant:before-snapshot", "req:recorded"], 0);
+    let original = run(&db, &["status"], 0);
+    assert_eq!(original["consumed_calls"], 1);
+
+    let summary = run(&db, &["snapshot", path], 0);
+    assert_eq!(summary["format"], "pilot-snapshot-1");
+    assert_eq!(summary["source_format"], "pilot-1");
+    assert_eq!(summary["integrity"], "ok");
+    assert_eq!(summary["audit_watermark"], 3);
+    assert_eq!(summary["status"], original);
+    assert_eq!(run(&snapshot, &["snapshot-info"], 0), summary);
+    assert_eq!(run(&db, &["snapshot-info"], 1)["error"], "VERSION_MISMATCH");
+
+    run(&db, &["revoke", "grant:before-snapshot"], 0);
+    for args in [
+        &["status"][..],
+        &["invoke", "grant:before-snapshot", "req:unspent"][..],
+        &["init"][..],
+    ] {
+        assert_eq!(run(&snapshot, args, 1)["error"], "VERSION_MISMATCH");
+    }
+    assert_eq!(run(&db, &["snapshot", path], 1)["error"], "CONFLICT");
+    assert_eq!(
+        run(&db, &["snapshot", reserved.to_str().unwrap()], 1)["error"],
+        "CONFLICT"
+    );
+    assert_eq!(fs::read_to_string(reserved).unwrap(), "original");
+    let sidecar = dir.join("unrelated.sqlite-WAL");
+    assert_eq!(
+        run(&db, &["snapshot", sidecar.to_str().unwrap()], 1)["error"],
+        "INVALID_ARGUMENT"
+    );
+    assert!(!sidecar.exists());
+    assert_eq!(run(&snapshot, &["snapshot-info"], 0), summary);
+    let missing_parent = dir.join("missing").join("snapshot.sqlite");
+    assert_eq!(
+        run(&db, &["snapshot", missing_parent.to_str().unwrap()], 1)["error"],
+        "NOT_FOUND"
+    );
+    assert!(!missing_parent.exists());
+    assert!(!fs::read_dir(&dir).unwrap().any(|entry| {
+        entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".paos-snapshot-")
+    }));
+}
+
+#[test]
 fn cli_separate_process_smoke() {
     let dir = std::env::temp_dir().join(format!("paos-cli-smoke-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
