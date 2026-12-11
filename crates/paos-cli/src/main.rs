@@ -1,6 +1,7 @@
 //! Local-only development CLI. All outputs are explicitly simulated.
 #![forbid(unsafe_code)]
 
+mod plan;
 mod task_center;
 
 use paos_core::Core;
@@ -13,7 +14,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -36,7 +37,12 @@ fn run(args: &[String]) -> Result<Value> {
             | ("grant", 5)
             | ("audit" | "invoke", 4)
             | (
-                "revoke" | "run-status" | "cancel-run" | "snapshot" | "snapshot-compare",
+                "revoke"
+                    | "run-status"
+                    | "cancel-run"
+                    | "snapshot"
+                    | "snapshot-compare"
+                    | "run-plan",
                 3
             )
             | ("runs", 3 | 4)
@@ -51,6 +57,9 @@ fn run(args: &[String]) -> Result<Value> {
     }
     if command == "status" {
         return Core::read_status(path);
+    }
+    if let ("run-plan", [file]) = (command, &args[2..]) {
+        return plan::run(Path::new(path), Path::new(file));
     }
     if command == "snapshot-info" {
         return Core::inspect_snapshot(path);
@@ -146,7 +155,12 @@ fn execute(args: &[String]) -> Result<ExitCode> {
     let result = run(args)?;
     let response = serde_json::to_string_pretty(&result).map_err(|_| Code::Internal)?;
     write_stdout(&response)?;
-    if args[1] == "snapshot-compare" && result["continuous"] != true {
+    let rejected = match args[1].as_str() {
+        "snapshot-compare" => result["continuous"] != true,
+        "run-plan" => result["status"] == "stopped",
+        _ => false,
+    };
+    if rejected {
         return Ok(ExitCode::FAILURE);
     }
     Ok(ExitCode::SUCCESS)

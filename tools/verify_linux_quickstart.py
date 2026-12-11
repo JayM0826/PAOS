@@ -179,6 +179,39 @@ def verify_run_history(cli, db, first_receipt):
     require(run(cli, db, "status") == baseline, "history inspection changed the database")
 
 
+def verify_plan(cli, directory):
+    db = directory / "plan-demo.db"
+    plan = directory / "plan-demo.json"
+    plan.write_text(json.dumps({
+        "format": "paos-local-plan-1",
+        "steps": [
+            {"invocation_id": "inv:plan-first", "grant_id": "grant:plan-first"},
+            {"invocation_id": "inv:plan-last", "grant_id": "grant:plan-last"},
+        ],
+    }), encoding="utf-8")
+    run(cli, db, "init")
+    run(cli, db, "grant", "grant:plan-first", "300", "1")
+    first = subprocess.run(
+        (cli, db, "run-plan", plan), text=True, capture_output=True, timeout=10, check=False,
+    )
+    require(first.returncode == 1 and not first.stderr, "expected the plan to stop with a report")
+    stopped = json.loads(first.stdout)
+    require(stopped["status"] == "stopped" and stopped["failed"]["step"] == 2
+            and stopped["failed"]["code"] == "PERMISSION_DENIED", "unexpected plan failure")
+    receipt, = stopped["completed"]
+    require(receipt["invocation_id"] == "inv:plan-first" and not receipt["replayed"],
+            "plan did not keep the first result")
+    run(cli, db, "grant", "grant:plan-last", "300", "1")
+    resumed = run(cli, db, "run-plan", plan)
+    require(resumed["status"] == "succeeded", "the resumed plan did not finish")
+    require(resumed["completed"][0] == {**receipt, "replayed": True}, "plan lost its first receipt")
+    require(resumed["completed"][1]["invocation_id"] == "inv:plan-last"
+            and not resumed["completed"][1]["replayed"], "the remaining step did not complete")
+    status = run(cli, db, "status")
+    require(status["completed_invocations"] == status["consumed_calls"] == 2,
+            "the resumed plan duplicated a charge or completion")
+
+
 def verify_demo(cli, locald, directory):
     db = directory / "pilot.db"
     socket = directory / "paos.sock"
@@ -222,8 +255,10 @@ def main():
     cli, locald = bin_dir / "paos", bin_dir / "paos-locald"
     require(cli.is_file() and locald.is_file(), "build first with cargo build --workspace --locked")
     with tempfile.TemporaryDirectory(prefix="paos-", dir="/tmp") as directory:
-        verify_demo(cli, locald, Path(directory).resolve())
-    print("PASS Linux quickstart: receipt, replay, quota, revocation, audit, cancellation, run history in live and archived stores, shutdown")
+        root = Path(directory).resolve()
+        verify_demo(cli, locald, root)
+        verify_plan(cli, root)
+    print("PASS Linux quickstart: daemon lifecycle, run history and deterministic plan resume")
 
 
 if __name__ == "__main__":
