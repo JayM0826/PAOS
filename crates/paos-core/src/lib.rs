@@ -3,6 +3,7 @@
 //! against the OS account that owns the database.
 #![forbid(unsafe_code)]
 
+mod history;
 mod snapshot;
 
 use paos_policy::{authorize, require_new_call};
@@ -619,19 +620,7 @@ impl Core {
             "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome
              FROM audit WHERE seq>?1 AND domain_id=?2 ORDER BY seq LIMIT ?3",
         ))?;
-        let rows = db(
-            statement.query_map(params![after_seq, DOMAIN, limit], |row| {
-                Ok(json!({
-                    "seq": row.get::<_, i64>(0)?,
-                    "timestamp": row.get::<_, i64>(1)?,
-                    "actor_id": row.get::<_, String>(2)?,
-                    "domain_id": row.get::<_, String>(3)?,
-                    "request_id": row.get::<_, String>(4)?,
-                    "action": row.get::<_, String>(5)?,
-                    "outcome": row.get::<_, String>(6)?,
-                }))
-            }),
-        )?;
+        let rows = db(statement.query_map(params![after_seq, DOMAIN, limit], audit_event))?;
         let events = db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
         Ok(json!({"mode": "LOCAL_SIMULATION_ONLY", "events": events}))
     }
@@ -707,6 +696,18 @@ impl Core {
 fn valid_pilot_run_id(run_id: &str) -> bool {
     // The direct CLI prefixes the original, validated request ID.
     valid_id(run_id) || run_id.strip_prefix("run:").is_some_and(valid_id)
+}
+
+fn audit_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+    Ok(json!({
+        "seq": row.get::<_, i64>(0)?,
+        "timestamp": row.get::<_, i64>(1)?,
+        "actor_id": row.get::<_, String>(2)?,
+        "domain_id": row.get::<_, String>(3)?,
+        "request_id": row.get::<_, String>(4)?,
+        "action": row.get::<_, String>(5)?,
+        "outcome": row.get::<_, String>(6)?,
+    }))
 }
 
 fn require_demo_operator(tx: &Transaction<'_>) -> Result<()> {

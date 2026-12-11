@@ -133,6 +133,37 @@ def verify_run_listing(cli, db):
     require(run(cli, db, "status") == baseline, "run listing changed the database state")
 
 
+def verify_run_history(cli, db, first_receipt):
+    baseline = run(cli, db, "status")
+    first = run(cli, db, "run-history", "run:demo", "2")
+    require(first["source"] == "active", "expected a live history view")
+    require(first["run_status"] == "succeeded", "history lost the completed run")
+    require(first["invocation"] == {
+        "id": first_receipt["invocation_id"], "status": "succeeded", "grant_id": "grant:demo",
+        "grant_revoked": True, "reading": first_receipt["result"],
+    }, "history did not return the saved receipt or current revocation")
+    require([(event["seq"], event["action"]) for event in first["events"]] ==
+            [(2, "invocation.authorize"), (3, "invocation.complete")], "wrong first history page")
+    require(first["next_cursor"] == 3, "wrong history continuation cursor")
+    tail = run(cli, db, "run-history", "run:demo", "2", str(first["next_cursor"]))
+    require([event["action"] for event in tail["events"]] == ["invocation.replay"],
+            "unrelated or unattributed events entered the history")
+    require(tail["next_cursor"] is None, "the history has no more events")
+    canceled = run(cli, db, "run-history", "run:cancel", "2")
+    require(canceled["run_status"] == "canceled" and canceled["invocation"] is None,
+            "canceled run has an unexpected invocation")
+    require([event["action"] for event in canceled["events"]] == ["run.cancel"],
+            "canceled run did not retain its cancellation event")
+
+    archive = db.with_name("history.sqlite")
+    run(cli, db, "snapshot", archive)
+    require(run(cli, archive, "run-history", "run:demo", "2") == {**first, "source": "snapshot"},
+            "archived history differs from its source")
+    denied = run(cli, archive, "invoke", "grant:demo", "inv:demo", expected=1)
+    require(denied["error"] == "VERSION_MISMATCH", "the history archive opened as a live store")
+    require(run(cli, db, "status") == baseline, "history inspection changed the database")
+
+
 def verify_demo(cli, locald, directory):
     db = directory / "pilot.db"
     socket = directory / "paos.sock"
@@ -166,6 +197,7 @@ def verify_demo(cli, locald, directory):
         verify_audit(cli, db)
         verify_cancellation(cli, locald, db, socket)
         verify_run_listing(cli, db)
+        verify_run_history(cli, db, first)
 
 
 def main():
@@ -176,7 +208,7 @@ def main():
     require(cli.is_file() and locald.is_file(), "build first with cargo build --workspace --locked")
     with tempfile.TemporaryDirectory(prefix="paos-", dir="/tmp") as directory:
         verify_demo(cli, locald, Path(directory).resolve())
-    print("PASS Linux quickstart: receipt, replay, quota, revocation, audit, cancellation, runs, shutdown")
+    print("PASS Linux quickstart: receipt, replay, quota, revocation, audit, cancellation, run history in live and archived stores, shutdown")
 
 
 if __name__ == "__main__":
