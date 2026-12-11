@@ -1,13 +1,16 @@
 use super::*;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::thread;
+use std::time::Instant;
 
-struct CapacityTestDir(PathBuf);
+struct StorageTestDir(PathBuf);
 
-impl CapacityTestDir {
+impl StorageTestDir {
     fn new() -> Self {
         let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
         let path = std::env::temp_dir().join(format!(
-            "paos-capacity-{}-{}",
+            "paos-storage-{}-{}",
             std::process::id(),
             timestamp.as_nanos()
         ));
@@ -16,7 +19,7 @@ impl CapacityTestDir {
     }
 }
 
-impl Drop for CapacityTestDir {
+impl Drop for StorageTestDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
@@ -24,7 +27,7 @@ impl Drop for CapacityTestDir {
 
 #[test]
 fn sqlite_capacity_failure_preserves_committed_receipts_and_allows_retry() {
-    let dir = CapacityTestDir::new();
+    let dir = StorageTestDir::new();
     let path = dir.0.join("pilot.db");
     let mut core = Core::open(&path).unwrap();
     core.bootstrap_demo().unwrap();
@@ -109,6 +112,145 @@ fn sqlite_capacity_failure_preserves_committed_receipts_and_allows_retry() {
         )
         .unwrap();
     assert!(!retry.replayed);
+    assert_eq!(core.status().unwrap()["completed_invocations"], 2);
+    assert_eq!(core.status().unwrap()["consumed_calls"], 2);
+}
+
+// Reap the test writer even if an observation fails before the planned kill.
+struct TestWriter(Child);
+
+impl Drop for TestWriter {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn wait_at_commit(path: &Path) -> ! {
+    let mut core = Core::open_existing(path).unwrap();
+    core.conn
+        .execute_batch(
+            "PRAGMA cache_size=8; PRAGMA cache_spill=ON; PRAGMA wal_checkpoint(TRUNCATE);",
+        )
+        .unwrap();
+    let ready = path.with_extension("commit-ready");
+    core.conn
+        .commit_hook(Some(move || {
+            if std::fs::File::create(&ready).is_ok() {
+                // The parent kills the process here, before SQLite finishes
+                // committing, with no Rust or SQLite cleanup in the child.
+                thread::sleep(Duration::from_secs(30));
+            }
+            true
+        }))
+        .unwrap();
+    let request = Request::demo("req:cut", "grant:cut");
+    let result = core.invoke_local(&request, "run:cut", DEMO_INSTANCE, "key:cut", 102);
+    panic!("writer returned before the parent stopped it: {result:?}");
+}
+
+#[test]
+fn killed_writer_discards_uncommitted_wal_frames() {
+    const WRITER_DB: &str = "PAOS_STORAGE_TEST_WRITER_DB";
+    if let Some(path) = std::env::var_os(WRITER_DB) {
+        wait_at_commit(Path::new(&path));
+    }
+
+    let dir = StorageTestDir::new();
+    let path = dir.0.join("pilot.db");
+    let mut core = Core::open(&path).unwrap();
+    core.bootstrap_demo().unwrap();
+    core.issue_demo_grant("grant:cut", 100, 30, 2).unwrap();
+    core.prepare_local_run("run:first").unwrap();
+    core.prepare_local_run("run:cut").unwrap();
+    let first = Request::demo("req:first", "grant:cut");
+    let mut original = core
+        .invoke_local(&first, "run:first", DEMO_INSTANCE, "key:first", 101)
+        .unwrap();
+    let baseline = core.status().unwrap();
+    let audit = Core::read_audit_page(&path, 0, 10).unwrap();
+    let queued = Core::read_run_status(&path, "run:cut").unwrap();
+    assert_eq!(queued["run_status"], "queued");
+
+    // Force the transaction to spill frames to the WAL while it adds the
+    // completion record, so this exercises recovery from a dirty WAL.
+    core.conn
+        .execute_batch(
+            "CREATE TABLE test_spill(payload BLOB);
+             CREATE TRIGGER test_spill_audit BEFORE INSERT ON audit
+             WHEN NEW.request_id='req:cut' AND NEW.action='invocation.complete'
+             BEGIN INSERT INTO test_spill VALUES (zeroblob(1048576)); END;",
+        )
+        .unwrap();
+    drop(core);
+
+    let mut writer = TestWriter(
+        Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "capacity_tests::killed_writer_discards_uncommitted_wal_frames",
+            ])
+            .env(WRITER_DB, &path)
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !path.with_extension("commit-ready").exists() {
+        assert!(
+            writer.0.try_wait().unwrap().is_none(),
+            "writer exited before commit"
+        );
+        assert!(
+            Instant::now() < deadline,
+            "writer did not reach the commit hook"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    // A WAL header is 32 bytes. The child starts with a truncated WAL.
+    let wal_bytes = std::fs::metadata(dir.0.join("pilot.db-wal")).unwrap().len();
+    assert!(
+        wal_bytes > 32,
+        "the test did not write uncommitted WAL frames"
+    );
+    writer.0.kill().unwrap();
+    let exit_status = writer.0.wait().unwrap();
+    assert!(!exit_status.success());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(exit_status.signal(), Some(9)); // SIGKILL
+    }
+
+    assert_eq!(Core::read_status(&path).unwrap(), baseline);
+    assert_eq!(Core::read_audit_page(&path, 0, 10).unwrap(), audit);
+    assert_eq!(Core::read_run_status(&path, "run:cut").unwrap(), queued);
+    let mut core = Core::open_existing(&path).unwrap();
+    let spill_rows: u32 = core
+        .conn
+        .query_row("SELECT count(*) FROM test_spill", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(spill_rows, 0);
+    core.conn
+        .execute_batch("DROP TRIGGER test_spill_audit; DROP TABLE test_spill;")
+        .unwrap();
+
+    original.replayed = true;
+    assert_eq!(
+        core.invoke_local(&first, "run:first", DEMO_INSTANCE, "key:first", 103)
+            .unwrap(),
+        original
+    );
+    let request = Request::demo("req:cut", "grant:cut");
+    let mut receipt = core
+        .invoke_local(&request, "run:cut", DEMO_INSTANCE, "key:cut", 104)
+        .unwrap();
+    assert!(!receipt.replayed);
+    receipt.replayed = true;
+    assert_eq!(
+        core.invoke_local(&request, "run:cut", DEMO_INSTANCE, "key:cut", 105)
+            .unwrap(),
+        receipt
+    );
     assert_eq!(core.status().unwrap()["completed_invocations"], 2);
     assert_eq!(core.status().unwrap()["consumed_calls"], 2);
 }

@@ -14,7 +14,7 @@ The [QEMU workflow](../.github/workflows/qemu-boot.yml) has the exact build and 
 
 The workflow compiles the locked PAOS binaries in two fresh Cargo target directories. It also rebuilds the initramfs, EFI FAT boot image and ISO in separate work directories, using the source commit time for both builds. It compares each pair byte-for-byte before booting and records both sets of checksums. The comparison uses the same resolved host and container packages for both builds.
 
-These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). Signed updates, forbidden-version rejection, interruption while writing an update, and data migration still need evidence. Pending storage cases include interruption before commit and nearly full storage. Physical power loss and ARM boards require hardware tests. A distributable image, repeatable package resolution across environments and security review are open work under G6.
+These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). Signed updates, forbidden-version rejection, interruption while writing an update, and data migration still need evidence. Pending storage cases include guest-wide power loss before commit and interruption on nearly full storage. Physical power loss and ARM boards require hardware tests. A distributable image, repeatable package resolution across environments and security review are open work under G6.
 
 ---
 
@@ -34,4 +34,4 @@ WP-061 使用单独的 x86_64 BIOS 镜像测试启动回滚。A 槽启动后保�
 
 工作流在两个新建的 Cargo 目标目录分别编译锁定依赖的 PAOS 程序，再用两个独立工作目录生成 initramfs、EFI FAT 引导镜像和完整 ISO，均使用源码提交时间。启动前逐字节比对每一对文件，并保存两组校验和。两次构建使用同一组已解析的宿主机和容器软件包。
 
-这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。签名更新、拒绝不允许的版本、更新写入途中断电和数据迁移仍需验证。存储实验还要覆盖提交前中断和接近满盘的情况。物理断电和 ARM 板仍需实物测试。可分发镜像、跨环境复现依赖解析及安全审查仍属于 G6 后续工作。
+这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。签名更新、拒绝不允许的版本、更新写入途中断电和数据迁移仍需验证。存储实验还要覆盖提交前虚拟机整机断电，以及接近满盘时中断。物理断电和 ARM 板仍需实物测试。可分发镜像、跨环境复现依赖解析及安全审查仍属于 G6 后续工作。
