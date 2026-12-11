@@ -65,6 +65,7 @@ jobs:
           cargo build --workspace --release --locked --target "$PILOT_TARGET"
           install -m 0755 "target/$PILOT_TARGET/release/"{paos,paos-locald} "$bundle/bin/"
           cp LICENSE Cargo.lock tools/verify_linux_quickstart.py tools/measure_linux_pilot.py "$bundle/"
+          cp adapters/python/paos_assistant.py tools/verify_offline_assistant.py "$bundle/"
           cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$bundle/licenses/Rust.html"
           cargo metadata --format-version 1 --locked --filter-platform "$PILOT_TARGET" |
             python3 tools/collect_cargo_notices.py "$bundle/licenses/cargo"
@@ -86,6 +87,7 @@ jobs:
           cd "$extracted/$bundle_name"
           sha256sum --check --quiet SHA256SUMS
           python3 verify_linux_quickstart.py ./bin
+          python3 -B verify_offline_assistant.py ./bin ./paos_assistant.py
       - name: Upload the verified Linux pilot
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
