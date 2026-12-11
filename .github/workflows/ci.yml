@@ -54,6 +54,18 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - uses: actions/checkout@v4
+        with:
+          ref: 5afe9c6d8f441269bc3c197099b3279987e5dfaa
+          path: legacy-pilot
+          persist-credentials: false
+      - name: Verify migration and rollback against the historical pilot
+        shell: bash
+        run: |
+          set -euo pipefail
+          legacy="$RUNNER_TEMP/paos-legacy-target"
+          cargo build --manifest-path legacy-pilot/Cargo.toml --locked --package paos-cli --target-dir "$legacy"
+          python3 -B tools/verify_legacy_database.py "$legacy/debug/paos" target/debug
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

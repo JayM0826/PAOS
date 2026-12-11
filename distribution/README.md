@@ -16,7 +16,9 @@ The [QEMU workflow](../.github/workflows/qemu-boot.yml) has the exact build and 
 
 The workflow compiles the locked PAOS binaries in two fresh Cargo target directories. It also rebuilds the initramfs, EFI FAT boot image and ISO in separate work directories, using the source commit time for both builds. It compares each pair byte-for-byte before booting and records both sets of checksums. The comparison uses the same resolved host and container packages for both builds.
 
-These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The write cut is before candidate publication. Signed admission, forbidden-version rejection, interruption at later publication points and data migration still need evidence. Pending storage cases include guest-wide power loss before database commit and interruption on nearly full storage. Physical power loss and ARM boards require hardware tests. A distributable image, repeatable package resolution across environments and security review are open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
+The [Linux pilot CI](../.github/workflows/ci.yml) also exercises one real cross-build data migration on both architectures. It compiles the archived CLI from `5afe9c6`, creates state in its original `pilot-1` format, then opens that same database using the current daemon. The verifier checks that the new binding table is added and the old domain, grant, run, invocation and audit records remain identical. It returns to the old CLI, replays a legacy receipt and revokes a grant issued by the new build. The current daemon then checks that the revocation persists and the quota is unchanged. The archived executable runs only in the disposable test environment.
+
+These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The write cut is before candidate publication. Signed admission, forbidden-version rejection, interruption at later publication points and migration from booted update images still need evidence. Pending storage cases include guest-wide power loss before database commit and interruption on nearly full storage. Physical power loss and ARM boards require hardware tests. A distributable image, repeatable package resolution across environments and security review are open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
 
 ---
 
@@ -38,4 +40,6 @@ WP-061 使用单独的 x86_64 BIOS 镜像测试启动回滚。A 槽启动后保�
 
 工作流在两个新建的 Cargo 目标目录分别编译锁定依赖的 PAOS 程序，再用两个独立工作目录生成 initramfs、EFI FAT 引导镜像和完整 ISO，均使用源码提交时间。启动前逐字节比对每一对文件，并保存两组校验和。两次构建使用同一组已解析的宿主机和容器软件包。
 
-这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。断电点设在候选镜像发布之前。签名准入、拒绝禁用版本、候选发布后续阶段中断及数据迁移仍需验证。存储实验还要覆盖数据库提交前虚拟机整机断电，以及接近满盘时中断。物理断电和 ARM 板仍需实物测试。可分发镜像、跨环境复现依赖解析及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)
+[Linux 试点 CI](../.github/workflows/ci.yml) 在两个架构上验证一次实际的跨版本数据迁移。它从 `5afe9c6` 编译历史命令行，创建原始 `pilot-1` 数据，再由当前后台打开同一个数据库。校验确认新增调用绑定表，原域、授权、运行、调用和审计逐项一致。切回旧版后，重放旧回执并撤销新版发放的授权，再启动当前后台确认撤权有效且配额不变。历史程序只在临时测试环境运行。
+
+这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。断电点设在候选镜像发布之前。签名准入、拒绝禁用版本、候选发布后续阶段中断及启动更新镜像后的数据迁移仍需验证。存储实验还要覆盖数据库提交前虚拟机整机断电，以及接近满盘时中断。物理断电和 ARM 板仍需实物测试。可分发镜像、跨环境复现依赖解析及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)
