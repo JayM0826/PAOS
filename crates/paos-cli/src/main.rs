@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id>\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -30,10 +30,10 @@ fn run(args: &[String]) -> Result<Value> {
     };
     let valid = matches!(
         (command, args.len()),
-        ("init" | "status" | "discover", 2)
+        ("init" | "status" | "discover" | "snapshot-info", 2)
             | ("grant", 5)
             | ("audit" | "invoke", 4)
-            | ("revoke" | "run-status" | "cancel-run", 3)
+            | ("revoke" | "run-status" | "cancel-run" | "snapshot", 3)
             | ("runs", 3 | 4)
     );
     if !valid || path == ":memory:" {
@@ -45,6 +45,12 @@ fn run(args: &[String]) -> Result<Value> {
     }
     if command == "status" {
         return Core::read_status(path);
+    }
+    if command == "snapshot-info" {
+        return Core::inspect_snapshot(path);
+    }
+    if let ("snapshot", [destination]) = (command, &args[2..]) {
+        return Core::create_snapshot(path, destination);
     }
     if command == "discover" {
         return Core::discover(path);

@@ -3,6 +3,8 @@
 //! against the OS account that owns the database.
 #![forbid(unsafe_code)]
 
+mod snapshot;
+
 use paos_policy::{authorize, require_new_call};
 use paos_types::{
     transition, valid_id, Code, Context, Grant, Reading, Receipt, Request, Result, ACTOR,
@@ -41,7 +43,7 @@ fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
     value.map_err(|_| Code::Internal)
 }
 
-fn check_pilot_version(conn: &Connection, allow_empty: bool) -> Result<bool> {
+fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> Result<bool> {
     let (objects, metadata): (i64, i64) = db(conn.query_row(
         "SELECT count(*), count(CASE WHEN type='table' AND name='metadata' THEN 1 END)
          FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'",
@@ -61,7 +63,7 @@ fn check_pilot_version(conn: &Connection, allow_empty: bool) -> Result<bool> {
             |row| row.get(0),
         )
         .optional())?;
-    if version.as_deref() != Some(DB_VERSION) {
+    if version.as_deref() != Some(expected) {
         return Err(Code::VersionMismatch);
     }
     Ok(true)
@@ -73,7 +75,7 @@ fn open_pilot_read_only(path: impl AsRef<Path>) -> Result<Connection> {
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
-    check_pilot_version(&conn, false)?;
+    check_pilot_version(&conn, false, DB_VERSION)?;
     Ok(conn)
 }
 
@@ -110,12 +112,12 @@ fn prepare_store(
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
     db(conn.pragma_update(None, "foreign_keys", "ON"))?;
     // Check the format before persisting WAL mode in the file.
-    check_pilot_version(conn, allow_empty)?;
+    check_pilot_version(conn, allow_empty, DB_VERSION)?;
     enable_wal(conn)?;
     db(conn.pragma_update(None, "synchronous", "FULL"))?;
     let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
     // Another pilot process could have initialized the database in the meantime.
-    let initialized = check_pilot_version(&tx, allow_empty)?;
+    let initialized = check_pilot_version(&tx, allow_empty, DB_VERSION)?;
     db(tx.execute_batch(SCHEMA))?;
     if !initialized {
         db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
@@ -730,8 +732,14 @@ fn summarize_status(conn: &Connection) -> Result<Value> {
         conn,
         TransactionBehavior::Deferred,
     ))?;
-    let count = |query: &str| db(tx.query_row(query, [], |row| row.get::<_, i64>(0)));
-    let status = json!({
+    let status = status_counts(&tx)?;
+    db(tx.commit())?;
+    Ok(status)
+}
+
+fn status_counts(conn: &Connection) -> Result<Value> {
+    let count = |query: &str| db(conn.query_row(query, [], |row| row.get::<_, i64>(0)));
+    Ok(json!({
         "mode": "LOCAL_SIMULATION_ONLY",
         "grants": count("SELECT count(*) FROM grants")?,
         "revoked_grants": count("SELECT count(*) FROM grants WHERE revoked=1")?,
@@ -739,9 +747,7 @@ fn summarize_status(conn: &Connection) -> Result<Value> {
         "runs": count("SELECT count(*) FROM runs")?,
         "completed_invocations": count("SELECT count(*) FROM invocations WHERE status='succeeded'")?,
         "audit_records": count("SELECT count(*) FROM audit")?,
-    });
-    db(tx.commit())?;
-    Ok(status)
+    }))
 }
 
 fn load_context(tx: &Transaction<'_>, now: i64) -> Result<Context> {
