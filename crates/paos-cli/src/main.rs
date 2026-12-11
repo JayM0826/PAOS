@@ -1,6 +1,8 @@
 //! Local-only development CLI. All outputs are explicitly simulated.
 #![forbid(unsafe_code)]
 
+mod task_center;
+
 use paos_core::Core;
 use paos_types::{Code, Request, Result};
 use serde_json::{json, Value};
@@ -11,7 +13,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -127,6 +129,20 @@ fn execute(args: &[String]) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
 
+    match args {
+        [path, command, after @ ..] if command == "task-center" => {
+            if after.len() > 1 || path == ":memory:" {
+                return Err(Code::InvalidArgument);
+            }
+            if !Path::new(path).is_file() {
+                return Err(Code::NotFound);
+            }
+            let page = Core::read_task_center(path, after.first().map(String::as_str))?;
+            write_stdout(&task_center::render(page)?)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        _ => {}
+    }
     let result = run(args)?;
     let response = serde_json::to_string_pretty(&result).map_err(|_| Code::Internal)?;
     write_stdout(&response)?;

@@ -32,6 +32,39 @@ fn initialized() -> Core {
 }
 
 #[test]
+fn task_center_bounds_runs_and_events_with_resumable_cursors() {
+    let scratch = Scratch::new();
+    let db = scratch.db();
+    let mut core = Core::initialize_demo(&db).unwrap();
+    for number in 0..=100 {
+        core.prepare_local_run(&format!("run:{number:03}")).unwrap();
+    }
+    core.issue_demo_grant("grant:center", 100, 60, 1).unwrap();
+    let request = Request::demo("inv:center", "grant:center");
+    for _ in 0..=20 {
+        core.invoke_local(&request, "run:000", DEMO_INSTANCE, "key:center", 101)
+            .unwrap();
+    }
+    let first = Core::read_task_center(&db, None).unwrap();
+    assert_eq!(first["source"], "active");
+    let runs = first["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 100);
+    assert_eq!(first["next_cursor"], "run:099");
+    let events = runs[0]["events"].as_array().unwrap();
+    assert_eq!(runs[0]["run_id"], "run:000");
+    assert_eq!(events.len(), 20);
+    assert_eq!(events[0]["action"], "invocation.authorize");
+    assert_eq!(runs[0]["next_cursor"], events[19]["seq"]);
+
+    let next = Core::read_task_center(&db, first["next_cursor"].as_str()).unwrap();
+    let next_runs = next["runs"].as_array().unwrap();
+    assert_eq!(next_runs.len(), 1);
+    assert_eq!(next_runs[0]["run_id"], "run:100");
+    assert!(next["next_cursor"].is_null());
+    assert_eq!(core.status().unwrap()["consumed_calls"], 1);
+}
+
+#[test]
 fn snapshot_comparison_detects_independent_continuity_failures() {
     use rusqlite::Connection;
 

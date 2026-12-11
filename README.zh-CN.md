@@ -43,6 +43,7 @@ PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。�
 | `pilot/` | 共享 SQL、虚构初始化数据、21 条策略向量 |
 | `tools/` | 独立 Python oracle、SQL 冒烟、源码布局校验 |
 | `adapters/`, `distribution/` | [离线助手实验](adapters/README.md)和[独立启动实验](distribution/README.md) |
+| `applications/task-center/` | [离线任务中心](applications/task-center/README.md)，用于查看已保存的运行、回执和审计 |
 | `platform/`, `profiles/`, `sdk/`, `components/`, `cts/` | 平台、设备配置、SDK、组件和验收 |
 | `.github/` | 只读 CI、贡献模板草案 |
 | `localization/` | 机器文件的双语阅读说明和 89 条 CTS 对照，不改变机器数据 |

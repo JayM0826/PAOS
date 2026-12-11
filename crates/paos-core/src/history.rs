@@ -50,87 +50,137 @@ impl Core {
         if !valid_pilot_run_id(run_id) || after_seq < 0 || !(1..=100).contains(&limit) {
             return Err(Code::InvalidArgument);
         }
-        let mut conn = db(Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY,
-        ))?;
-        db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+        let mut conn = history_reader(path)?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
-        let source = match check_pilot_version(&tx, false, DB_VERSION) {
-            Ok(_) => "active",
-            Err(Code::VersionMismatch) => {
-                check_pilot_version(&tx, false, SNAPSHOT_VERSION)?;
-                "snapshot"
-            }
-            Err(code) => return Err(code),
-        };
+        let source = history_source(&tx)?;
+        let mut history = run_history(&tx, run_id, after_seq, limit)?;
+        history["source"] = json!(source);
+        history["mode"] = json!("LOCAL_SIMULATION_ONLY");
+        db(tx.commit())?;
+        Ok(history)
+    }
 
-        let (status, invocation) = db(tx
-            .query_row(
-                "SELECT r.status,i.id,i.status,i.grant_id,g.revoked,i.result_json
+    /// Capture one bounded page of run histories in a single read transaction.
+    pub fn read_task_center(path: impl AsRef<Path>, after: Option<&str>) -> Result<Value> {
+        const RUN_LIMIT: u16 = 100;
+        const EVENT_LIMIT: u16 = 20;
+        if after.is_some_and(|id| !valid_pilot_run_id(id)) {
+            return Err(Code::InvalidArgument);
+        }
+        let mut conn = history_reader(path)?;
+        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
+        let source = history_source(&tx)?;
+        let mut ids = {
+            let mut statement = db(tx.prepare(
+                "SELECT id FROM runs WHERE domain_id=?1 AND task_id=?2 AND id>?3
+                 ORDER BY id LIMIT ?4",
+            ))?;
+            let rows = db(statement.query_map(
+                params![DOMAIN, TASK, after.unwrap_or(""), i64::from(RUN_LIMIT) + 1],
+                |row| row.get::<_, String>(0),
+            ))?;
+            db(rows.collect::<rusqlite::Result<Vec<_>>>())?
+        };
+        let run_limit = usize::from(RUN_LIMIT);
+        let next_cursor = (ids.len() > run_limit).then(|| ids[run_limit - 1].clone());
+        ids.truncate(run_limit);
+        let runs = ids
+            .iter()
+            .map(|id| run_history(&tx, id, 0, EVENT_LIMIT))
+            .collect::<Result<Vec<_>>>()?;
+        db(tx.commit())?;
+        Ok(json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "source": source,
+            "runs": runs,
+            "next_cursor": next_cursor,
+        }))
+    }
+}
+
+fn history_reader(path: impl AsRef<Path>) -> Result<Connection> {
+    let conn = db(Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ))?;
+    db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    Ok(conn)
+}
+
+fn history_source(conn: &Connection) -> Result<&'static str> {
+    match check_pilot_version(conn, false, DB_VERSION) {
+        Ok(_) => Ok("active"),
+        Err(Code::VersionMismatch) => {
+            check_pilot_version(conn, false, SNAPSHOT_VERSION)?;
+            Ok("snapshot")
+        }
+        Err(code) => Err(code),
+    }
+}
+
+fn run_history(conn: &Connection, run_id: &str, after_seq: i64, limit: u16) -> Result<Value> {
+    let (status, invocation) = db(conn
+        .query_row(
+            "SELECT r.status,i.id,i.status,i.grant_id,g.revoked,i.result_json
                  FROM runs r
                  LEFT JOIN invocations i ON i.run_id=r.id AND i.domain_id=r.domain_id
                      AND i.task_id=r.task_id AND i.actor_id=?4
                  LEFT JOIN grants g ON g.id=i.grant_id AND g.domain_id=i.domain_id
                  WHERE r.id=?1 AND r.domain_id=?2 AND r.task_id=?3",
-                params![run_id, DOMAIN, TASK, ACTOR],
-                |row| {
-                    let invocation = match row.get::<_, Option<String>>(1)? {
-                        Some(id) => Some(Invocation {
-                            id,
-                            status: row.get(2)?,
-                            grant_id: row.get(3)?,
-                            revoked: row.get(4)?,
-                            result_json: row.get(5)?,
-                        }),
-                        None => None,
-                    };
-                    Ok((row.get::<_, String>(0)?, invocation))
-                },
-            )
-            .optional())?
-        .ok_or(Code::NotFound)?;
+            params![run_id, DOMAIN, TASK, ACTOR],
+            |row| {
+                let invocation = match row.get::<_, Option<String>>(1)? {
+                    Some(id) => Some(Invocation {
+                        id,
+                        status: row.get(2)?,
+                        grant_id: row.get(3)?,
+                        revoked: row.get(4)?,
+                        result_json: row.get(5)?,
+                    }),
+                    None => None,
+                };
+                Ok((row.get::<_, String>(0)?, invocation))
+            },
+        )
+        .optional())?
+    .ok_or(Code::NotFound)?;
 
-        // Denials record a caller-supplied request ID, which is insufficient
-        // to attribute a rejected request to this specific persisted run.
-        let mut events = {
-            let mut statement = db(tx.prepare(
-                "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome
+    // Denials record a caller-supplied request ID, which is insufficient
+    // to attribute a rejected request to this specific persisted run.
+    let mut events = {
+        let mut statement = db(conn.prepare(
+            "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome
                  FROM audit WHERE seq>?1 AND domain_id=?2 AND (
                    (request_id=?3 AND actor_id=?4 AND action='run.cancel') OR
                    (request_id=?5 AND actor_id=?6 AND
                     action IN ('invocation.authorize','invocation.complete','invocation.replay'))
                  )
                  ORDER BY seq LIMIT ?7",
-            ))?;
-            let request_id = invocation.as_ref().map(|entry| entry.id.as_str());
-            let rows = db(statement.query_map(
-                params![
-                    after_seq,
-                    DOMAIN,
-                    run_id,
-                    ISSUER,
-                    request_id,
-                    ACTOR,
-                    i64::from(limit) + 1
-                ],
-                audit_event,
-            ))?;
-            db(rows.collect::<rusqlite::Result<Vec<_>>>())?
-        };
-        let limit = usize::from(limit);
-        let next_cursor = (events.len() > limit).then(|| events[limit - 1]["seq"].clone());
-        events.truncate(limit);
-        let invocation = invocation.as_ref().map(Invocation::view).transpose()?;
-        db(tx.commit())?;
-        Ok(json!({
-            "mode": "LOCAL_SIMULATION_ONLY",
-            "source": source,
-            "run_id": run_id,
-            "run_status": status,
-            "invocation": invocation,
-            "events": events,
-            "next_cursor": next_cursor,
-        }))
-    }
+        ))?;
+        let request_id = invocation.as_ref().map(|entry| entry.id.as_str());
+        let rows = db(statement.query_map(
+            params![
+                after_seq,
+                DOMAIN,
+                run_id,
+                ISSUER,
+                request_id,
+                ACTOR,
+                i64::from(limit) + 1
+            ],
+            audit_event,
+        ))?;
+        db(rows.collect::<rusqlite::Result<Vec<_>>>())?
+    };
+    let limit = usize::from(limit);
+    let next_cursor = (events.len() > limit).then(|| events[limit - 1]["seq"].clone());
+    events.truncate(limit);
+    let invocation = invocation.as_ref().map(Invocation::view).transpose()?;
+    Ok(json!({
+        "run_id": run_id,
+        "run_status": status,
+        "invocation": invocation,
+        "events": events,
+        "next_cursor": next_cursor,
+    }))
 }
