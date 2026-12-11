@@ -13,11 +13,13 @@ mount_system() {
     exec </dev/console >/dev/console 2>&1
 }
 
-mount_state() {
+load_storage_modules() {
     while IFS= read -r module; do
         busybox insmod "$module"
     done < /modules/order
+}
 
+mount_state() {
     tries=0
     while [ ! -b /dev/vda ] && [ "$tries" -lt 50 ]; do
         busybox sleep 0.1
@@ -39,9 +41,7 @@ call() {
     as_user paos-locald call "$socket" grant:boot run:boot inv:boot key:boot
 }
 
-confirm_slot() {
-    # Only the disposable fixture uses this control disk. Flush a temporary
-    # marker before making it visible under the name GRUB reads.
+mount_boot_control() {
     tries=0
     while [ ! -b /dev/sda ] && [ "$tries" -lt 50 ]; do
         busybox sleep 0.1
@@ -49,6 +49,12 @@ confirm_slot() {
     done
     busybox mkdir /boot-control
     busybox mount -t ext4 /dev/sda /boot-control
+}
+
+confirm_slot() {
+    # Only the disposable fixture uses this control disk. Flush a temporary
+    # marker before making it visible under the name GRUB reads.
+    mount_boot_control
     test -f /boot-control/exercise-success
     test ! -e /boot-control/paos-b-active
     printf 'B\n' > /boot-control/.paos-b-active.tmp
@@ -89,6 +95,21 @@ if [ "$phase" = slot-b ]; then
     busybox sleep 130
     exit 1
 fi
+load_storage_modules
+if [ "$phase" = slot-write-cut ]; then
+    test ! -e /paos-slot-b
+    mount_boot_control
+    test -b /dev/vdb
+    test ! -e /boot-control/slot-b.cpio.gz
+    test ! -e /boot-control/slot-b.cpio.gz.partial
+    busybox rm /boot-control/exercise-write-cut
+    busybox dd if=/dev/vdb of=/boot-control/slot-b.cpio.gz.partial bs=65536 count=16
+    busybox sync
+    printf 'PAOS_SLOT_WRITE_CUT_READY\n'
+    # Stop the VM before publication and while the boot-control disk is mounted.
+    busybox sleep 130
+    exit 1
+fi
 mount_state
 db=/state/paos/pilot.db
 socket=/state/paos/paos.sock
@@ -117,7 +138,7 @@ case $phase in
         as_user paos-locald prepare "$db" run:boot
         as_user paos "$db" grant grant:boot 600 1
         ;;
-    recovery|recover-after-cut|slot-recovered|slot-confirm|slot-default)
+    recovery|recover-after-cut|slot-write-recovered|slot-recovered|slot-confirm|slot-default)
         status=$(as_user paos "$db" status)
         emit before "$status"
         ;;
@@ -152,7 +173,7 @@ case $phase in
         ;;
 esac
 case $phase in
-    recovery|recover-after-cut|slot-seed|slot-recovered|slot-confirm|slot-default)
+    recovery|recover-after-cut|slot-seed|slot-write-recovered|slot-recovered|slot-confirm|slot-default)
         denial_status=0
         denial=$(call 2>&1) || denial_status=$?
         test "$denial_status" -eq 1
@@ -162,7 +183,7 @@ case $phase in
         ;;
 esac
 case $phase in
-    slot-seed|slot-recovered|slot-confirm|slot-default)
+    slot-seed|slot-write-recovered|slot-recovered|slot-confirm|slot-default)
         run=$(as_user paos "$db" run-status run:boot)
         emit run "$run"
         ;;

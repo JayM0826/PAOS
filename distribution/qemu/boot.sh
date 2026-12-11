@@ -199,7 +199,7 @@ hard_stop() {
     shift 3
     local log=$evidence/$phase.log
     local deadline=$((SECONDS + 120)) exit_status=0
-    "${qemu[@]}" "$@" -drive "file=$image,format=raw,if=virtio,cache=none" > "$log" 2>&1 </dev/null &
+    "${qemu[@]}" -drive "file=$image,format=raw,if=virtio,index=0,cache=none" "$@" > "$log" 2>&1 </dev/null &
     guest_pid=$!
     while ! grep -Eq "^${marker}[[:space:]]*$" "$log"; do
         if ! kill -0 "$guest_pid" || (( SECONDS >= deadline )); then
@@ -222,19 +222,46 @@ hard_stop() {
 exercise_slots() {
     local slot_iso=$scratch/paos-slots.iso slot_disk=$scratch/slot-state.ext4
     local control=$scratch/slot-control.ext2 control_files=$scratch/control
+    local candidate=$scratch/slots/media/boot/slot-b.cpio.gz source=$scratch/slot-source.raw
+    local candidate_size partial_size
     build_image "$staged" "$scratch/slots" "$slot_iso" /usr/local/share/paos/grub-slots.cfg
     sha256sum "$scratch/slots/media/boot/"{initramfs,slot-b}.cpio.gz > "$evidence/slot-payloads.txt"
     truncate -s 64M "$slot_disk"
     mkfs.ext4 -q -F "$slot_disk"
     mkdir "$control_files"
     grub-editenv "$control_files/grubenv" create
-    truncate -s 8M "$control"
+    truncate -s 64M "$control"
     mkfs.ext2 -q -F -L PAOS_BOOTCTRL -d "$control_files" "$control"
     # The IDE control disk is distinct from the guest's /dev/vda data disk.
     local -a slot_boot=(-boot order=d -cdrom "$slot_iso"
                         -drive "if=ide,index=0,format=raw,cache=none,file=$control")
     clean_boot slot-seed "$slot_disk" "${slot_boot[@]}"
 
+    # Present the known test candidate as a read-only block device for the
+    # guest to begin staging. Neither the partial filename nor the write-cut
+    # marker is a boot selection request.
+    candidate_size=$(stat -c '%s' "$candidate")
+    cp "$candidate" "$source"
+    truncate -s "$(( (candidate_size + 511) / 512 * 512 ))" "$source"
+    touch "$control_files/exercise-write-cut"
+    mkfs.ext2 -q -F -L PAOS_BOOTCTRL -d "$control_files" "$control"
+    rm "$control_files/exercise-write-cut"
+    sha256sum "$slot_disk" > "$evidence/slot-write-data-before-after.txt"
+    hard_stop slot-write-cut "$slot_disk" PAOS_SLOT_WRITE_CUT_READY "${slot_boot[@]}" \
+        -drive "file=$source,format=raw,if=virtio,index=1,readonly=on"
+    sha256sum "$slot_disk" >> "$evidence/slot-write-data-before-after.txt"
+    debugfs -R 'ls -p /' "$control" > "$evidence/slot-write-directory.txt"
+    debugfs -R "dump /slot-b.cpio.gz.partial $scratch/partial" "$control"
+    debugfs -R "dump /grubenv $scratch/write-cut-grubenv" "$control"
+    grub-editenv "$scratch/write-cut-grubenv" list > "$evidence/slot-write-request.txt"
+    partial_size=$(stat -c '%s' "$scratch/partial")
+    printf '%s %s\n' "$partial_size" "$candidate_size" > "$evidence/slot-write-payload.txt"
+    sha256sum "$scratch/partial" >> "$evidence/slot-write-payload.txt"
+    head -c "$partial_size" "$candidate" | sha256sum >> "$evidence/slot-write-payload.txt"
+    clean_boot slot-write-recovered "$slot_disk" "${slot_boot[@]}"
+
+    # Seed a complete candidate from the host for the existing trial fixtures.
+    cp "$candidate" "$control_files/slot-b.cpio.gz"
     grub-editenv "$control_files/grubenv" set paos_trial=B
     mkfs.ext2 -q -F -L PAOS_BOOTCTRL -d "$control_files" "$control"
     grub-editenv "$control_files/grubenv" list > "$evidence/slot-request.txt"
