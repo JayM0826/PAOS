@@ -21,9 +21,11 @@ for en,zh in paired.items():
     assert re.search(r'[\u4e00-\u9fff]',(root/zh).read_text(encoding="utf-8")), zh
 excluded=set(paired)|set(paired.values())
 local_dirs = {'.git', '.paos', '.venv', 'target'}
+typescript_dependencies = root / "adapters/typescript/node_modules"
 mds = [
     p for p in root.rglob('*.md')
     if p.relative_to(root).parts[0] not in local_dirs
+    and not p.is_relative_to(typescript_dependencies)
     and p.relative_to(root).as_posix() not in excluded
 ]
 for p in mds:

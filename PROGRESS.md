@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-030 TypeScript client and two-way replacement
+
+The Node.js client uses the existing native CLI in the same-account pilot. The download-bundle check exercises both Python → TypeScript → native and TypeScript → Python → native on separate databases. Each path checks a missing grant, bilingual receipt replay, exactly one quota charge and completion, complete audit history, and denial after persistent revocation. Clients are removed and the daemon restarted at each handoff. [Change and CI evidence](https://github.com/JayM0826/PAOS/pull/55). Independent Harness identities, managed runtime installation and isolation remain open. REQ-067 remains partially exercised.
+
 ## WP-030 offline Python client
 
 The extracted Linux pilot bundle ran the Python client on x86_64 and ARM64. The test rejected an unsupported prompt locally and a missing grant in Core, then obtained the same simulated temperature receipt from English and Chinese prompts. It removed its deployed adapter, restarted the daemon and recovered the receipt with the native client. The total remained one completion and one quota charge. Revocation rejected the next call, and the audit retained all eight events. This exercises part of REQ-067 with the existing same-account operator boundary. [Linux bundle tests](https://github.com/JayM0826/PAOS/actions/runs/48720973585)
@@ -54,6 +58,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## WP-030 TypeScript 客户端与双向切换
+
+Node.js 客户端沿用当前同账户原型的原生命令。下载包在两个独立数据库上分别测试 Python → TypeScript → 原生和 TypeScript → Python → 原生。两个顺序都检查缺失授权、中英文重放同一回执、仅一次配额扣减和完成、完整审计，以及持久化撤权后拒绝调用。每次交接都移除当前客户端并重启后台。[变更和 CI 证据](https://github.com/JayM0826/PAOS/pull/55)。独立 Harness 身份、受控运行时安装及隔离仍待实现。本次覆盖 REQ-067 的一部分。
 
 ## WP-030 离线 Python 客户端
 

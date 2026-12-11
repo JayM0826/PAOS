@@ -62,7 +62,9 @@ def verify(bin_dir, ordered_adapters, directory):
 
     with running_daemon(locald, db, socket):
         require(run(*native) == {**first, "replayed": True}, "native client could not recover receipt")
-        run(cli, db, "revoke", "grant:assistant")
+
+    run(cli, db, "revoke", "grant:assistant")
+    with running_daemon(locald, db, socket):
         require(run(*native, expected=1)["code"] == "REVOKED", "revocation did not block native retry")
         status = run(cli, db, "status")
         require(status["consumed_calls"] == 1, "expected one quota charge")
