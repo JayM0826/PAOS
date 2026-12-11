@@ -242,6 +242,7 @@ version = "0.1.0"
 dependencies = [
  "paos-core",
  "paos-types",
+ "serde",
  "serde_json",
 ]
 

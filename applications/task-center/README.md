@@ -2,6 +2,8 @@
 
 Export a page from an existing pilot database or [backup snapshot](../../docs/WP-042-LOCAL-SNAPSHOT.md) and open the HTML file in a browser.
 
+The [local plan example](../../docs/WP-030-LOCAL-PLANS.md) creates runs to explore in the Task Center.
+
 ```sh
 paos pilot.db task-center > task-center.html
 paos pilot-checkpoint.sqlite task-center > archive.html
@@ -16,6 +18,8 @@ The export reads up to 100 runs in run ID order and the first 20 linked events p
 # PAOS 离线任务中心
 
 从已有试点数据库或[备份快照](../../docs/WP-042-LOCAL-SNAPSHOT.md)导出页面，然后用浏览器打开 HTML 文件。
+
+可以运行[本地计划示例](../../docs/WP-030-LOCAL-PLANS.md)，在任务中心查看生成的运行记录。
 
 ```sh
 paos pilot.db task-center > task-center.html

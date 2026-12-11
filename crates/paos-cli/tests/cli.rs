@@ -12,6 +12,84 @@ impl Drop for Cleanup {
 }
 
 #[test]
+fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
+    let dir = std::env::temp_dir().join(format!("paos-cli-plan-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = Cleanup(dir.clone());
+    let database = dir.join("pilot.db");
+    let manifest = dir.join("test plan.json");
+    let manifest_path = manifest.to_str().unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_paos"))
+            .arg(&database)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let stdout = |args: &[&str], code| {
+        let output = run(args);
+        assert_eq!(output.status.code(), Some(code), "{args:?}: {output:?}");
+        assert!(output.stderr.is_empty(), "{args:?}: {output:?}");
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    stdout(&["init"], 0);
+    stdout(&["grant", "grant:first", "120", "1"], 0);
+    stdout(&["grant", "grant:last", "120", "1"], 0);
+    let plan = serde_json::json!({
+        "format": "paos-local-plan-1",
+        "steps": [
+            {"invocation_id": "inv:first", "grant_id": "grant:first"},
+            {"invocation_id": "inv:middle", "grant_id": "grant:middle"},
+            {"invocation_id": "inv:last", "grant_id": "grant:last"},
+        ]
+    });
+    let mut invalid = plan.clone();
+    invalid["steps"][2]["invocation_id"] = invalid["steps"][0]["invocation_id"].clone();
+    fs::write(&manifest, invalid.to_string()).unwrap();
+    let bad = run(&["run-plan", manifest_path]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bad.stderr).unwrap()["error"],
+        "INVALID_ARGUMENT"
+    );
+    assert_eq!(stdout(&["status"], 0)["consumed_calls"], 0);
+
+    fs::write(&manifest, plan.to_string()).unwrap();
+    let stopped = stdout(&["run-plan", manifest_path], 1);
+    let first = &stopped["completed"][0];
+    assert_eq!(stopped["status"], "stopped");
+    assert_eq!(first["invocation_id"], "inv:first");
+    assert_eq!(first["replayed"], false);
+    assert_eq!(stopped["completed"].as_array().unwrap().len(), 1);
+    assert_eq!(stopped["failed"]["step"], 2);
+    assert_eq!(stopped["failed"]["code"], "PERMISSION_DENIED");
+    assert_eq!(stdout(&["status"], 0)["consumed_calls"], 1);
+
+    stdout(&["grant", "grant:middle", "120", "1"], 0);
+    let resumed = stdout(&["run-plan", manifest_path], 0);
+    assert_eq!(resumed["status"], "succeeded");
+    assert!(resumed["failed"].is_null());
+    let receipts = resumed["completed"].as_array().unwrap();
+    let mut replay = first.clone();
+    replay["replayed"] = Value::Bool(true);
+    assert_eq!(receipts[0], replay);
+    assert_eq!(receipts[1]["invocation_id"], "inv:middle");
+    assert_eq!(receipts[1]["replayed"], false);
+    assert_eq!(receipts[2]["invocation_id"], "inv:last");
+    assert_eq!(receipts[2]["replayed"], false);
+    let status = stdout(&["status"], 0);
+    assert_eq!(status["consumed_calls"], 3);
+    assert_eq!(status["completed_invocations"], 3);
+
+    stdout(&["revoke", "grant:first"], 0);
+    let revoked = stdout(&["run-plan", manifest_path], 1);
+    assert!(revoked["completed"].as_array().unwrap().is_empty());
+    assert_eq!(revoked["failed"]["step"], 1);
+    assert_eq!(revoked["failed"]["code"], "REVOKED");
+    assert_eq!(stdout(&["status"], 0)["consumed_calls"], 3);
+}
+
+#[test]
 fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
     let dir = std::env::temp_dir().join(format!("paos-cli-snapshot-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
