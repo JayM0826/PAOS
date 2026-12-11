@@ -4,14 +4,29 @@ on:
     paths:
       - '.github/workflows/micro-sensor-bench.yml'
       - 'profiles/micro/bench/**'
+      - 'sdk/c/**'
   pull_request:
     paths:
       - '.github/workflows/micro-sensor-bench.yml'
       - 'profiles/micro/bench/**'
+      - 'sdk/c/**'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  micro-temperature-sdk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the shared C temperature result
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
+            -fsanitize=undefined -fno-sanitize-recover=all -I sdk/c \
+            sdk/c/micro_temperature.c sdk/c/tests/micro_temperature_test.c \
+            -o "$RUNNER_TEMP/paos-micro-temperature-test"
+          "$RUNNER_TEMP/paos-micro-temperature-test"
   zephyr-esp32s3-bme280:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -49,7 +64,8 @@ jobs:
           build_log="$RUNNER_TEMP/zephyr-build.log"
           west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
             -DDTC_OVERLAY_FILE="$bench/esp32s3-bme280.overlay" \
-            -DEXTRA_CONF_FILE="$bench/zephyr-runtime.conf" | tee "$build_log"
+            -DEXTRA_CONF_FILE="$bench/zephyr-runtime.conf" \
+            -DPAOS_MICRO_SDK="$GITHUB_WORKSPACE/sdk/c" | tee "$build_log"
           test -s build/zephyr/zephyr.elf
           test -s build/zephyr/zephyr.bin
           bundle="$RUNNER_TEMP/paos-sensor-bench"
@@ -121,9 +137,10 @@ jobs:
           mkdir "$component_cache"
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e IDF_TARGET=esp32s3 \
             --mount "type=bind,source=$bench,target=/work" --workdir /work \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/sdk/c,target=/paos-sdk,readonly" \
             --mount "type=bind,source=$component_cache,target=/opt/esp/root_managed_components" \
             "$ESP_IDF_IMAGE" bash -euc '
-              idf.py merge-bin -f raw --flash-offset 0x0 -o /work/build/bench-flash.bin
+              idf.py -D PAOS_MICRO_SDK=/paos-sdk merge-bin -f raw --flash-offset 0x0 -o /work/build/bench-flash.bin
               idf.py size > /work/build/FOOTPRINT.txt
               cat /work/build/FOOTPRINT.txt
               mkdir -p /work/build/licenses/esp-idf

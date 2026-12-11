@@ -43,7 +43,8 @@ check_fault() {
   printf '[%s]\n%s\n' "$label" "$output"
   grep -Fq "$failure_end" <<<"$output"
   grep -Eq "$failure_pattern" <<<"$output"
-  if grep -Eq "$sample_pattern" <<<"$output"; then
+  test "$(grep -Ec 'paos_micro_temperature status=UNAVAILABLE[[:space:]]*$' <<<"$output")" -eq 1
+  if grep -Eq "$sample_pattern|paos_micro_temperature.*centi_celsius=" <<<"$output"; then
     printf '%s produced an unexpected temperature\n' "$label" >&2
     return 1
   fi
@@ -65,11 +66,27 @@ fixture+=",reg=0x96=0x8c,reg=0x98=0xf9,reg=0x99=0xff,reg=0x9a=0x8c"
 fixture+=",reg=0x9b=0x3c,reg=0x9c=0xf8,reg=0x9d=0xc6,reg=0x9e=0x70,reg=0x9f=0x17"
 fixture+=",reg=0xf7=0x65,reg=0xf8=0x5a,reg=0xf9=0xc0"
 
+# The same calibration with raw 300000 yields about -44.36 C, below the
+# BME280's operating range. The device responds but must not emit a reading.
+invalid_fixture=${fixture/reg=0xfa=0x7e,reg=0xfb=0xed/reg=0xfa=0x49,reg=0xfb=0x3e}
+output=$(boot "paos_micro_temperature status=INVALID_READING" --i2c-dev "$invalid_fixture") || {
+  printf '%s\n' "$output" >&2
+  exit 1
+}
+printf '[driver sample outside operating range]\n%s\n' "$output"
+test "$(grep -Ec 'paos_micro_temperature status=INVALID_READING[[:space:]]*$' <<<"$output")" -eq 1
+if grep -Eq "$sample_pattern|paos_micro_temperature.*centi_celsius=" <<<"$output"; then
+  printf 'out-of-range fixture produced an unexpected reading\n' >&2
+  exit 1
+fi
+
 output=$(boot "$success_end" --i2c-dev "$fixture") || {
   printf '%s\n' "$output" >&2
   exit 1
 }
 printf '[calibrated I2C temperature]\n%s\n' "$output"
+test "$(grep -Ec 'paos_micro_temperature status=OK centi_celsius=2508[[:space:]]*$' <<<"$output")" -eq 5
+test "$(grep -c 'paos_micro_temperature status=' <<<"$output")" -eq 5
 case "$profile" in
   esp-idf)
     test "$(grep -Ec 'paos_sensor_bench: temperature_c=25\.08[[:space:]]*$' <<<"$output")" -eq 5

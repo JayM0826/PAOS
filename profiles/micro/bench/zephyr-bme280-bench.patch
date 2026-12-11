@@ -1,13 +1,67 @@
+diff --git a/samples/sensor/bme280/CMakeLists.txt b/samples/sensor/bme280/CMakeLists.txt
+index 11f6c07..eb8ccaf 100644
+--- a/samples/sensor/bme280/CMakeLists.txt
++++ b/samples/sensor/bme280/CMakeLists.txt
+@@ -6,3 +6,9 @@ project(bme280)
+ 
+ FILE(GLOB app_sources src/*.c)
+ target_sources(app PRIVATE ${app_sources})
++
++if(NOT DEFINED PAOS_MICRO_SDK)
++  message(FATAL_ERROR "Set PAOS_MICRO_SDK to the PAOS sdk/c directory")
++endif()
++target_sources(app PRIVATE "${PAOS_MICRO_SDK}/micro_temperature.c")
++target_include_directories(app PRIVATE "${PAOS_MICRO_SDK}")
 diff --git a/samples/sensor/bme280/src/main.c b/samples/sensor/bme280/src/main.c
+index 433339c..04503aa 100644
 --- a/samples/sensor/bme280/src/main.c
 +++ b/samples/sensor/bme280/src/main.c
-@@ -6,4 +6,5 @@
+@@ -5,6 +5,11 @@
+  * SPDX-License-Identifier: Apache-2.0
   */
  
++#include <errno.h>
++#include <inttypes.h>
++#include <math.h>
 +#include <sys_malloc.h>
++#include "micro_temperature.h"
  #include <zephyr/kernel.h>
  #include <zephyr/device.h>
-@@ -46,4 +47,21 @@
+ #include <zephyr/devicetree.h>
+@@ -26,15 +31,31 @@ SENSOR_DT_READ_IODEV(iodev, DT_COMPAT_GET_ANY_STATUS_OKAY(bosch_bme280),
+ 
+ RTIO_DEFINE(ctx, 1, 1);
+ 
++static bool report_temperature(bool available, double celsius)
++{
++	const struct paos_micro_temperature sample = paos_micro_bme280_temperature(available, celsius);
++	const char *status = paos_micro_temperature_status_name(sample.status);
++
++	if (sample.status != PAOS_MICRO_TEMPERATURE_OK) {
++		printk("paos_micro_temperature status=%s\n", status);
++		return false;
++	}
++	printk("paos_micro_temperature status=%s centi_celsius=%" PRId32 "\n",
++	       status, sample.centi_celsius);
++	return true;
++}
++
+ static const struct device *check_bme280_device(void)
+ {
+ 	if (dev == NULL) {
+ 		/* No such node, or the node does not have status "okay". */
++		report_temperature(false, 0.0);
+ 		printk("\nError: no device found.\n");
+ 		return NULL;
+ 	}
+ 
+ 	if (!device_is_ready(dev)) {
++		report_temperature(false, 0.0);
+ 		printk("\nError: Device \"%s\" is not ready; "
+ 		       "check the driver initialization logs for errors.\n",
+ 		       dev->name);
+@@ -45,6 +66,23 @@ static const struct device *check_bme280_device(void)
+ 	return dev;
  }
  
 +static void report_memory(void)
@@ -29,14 +83,54 @@ diff --git a/samples/sensor/bme280/src/main.c b/samples/sensor/bme280/src/main.c
 +
  int main(void)
  {
-@@ -53,4 +71,6 @@
+ 	const struct device *dev = check_bme280_device();
+@@ -53,12 +91,15 @@ int main(void)
  		return 0;
  	}
-+
-+	unsigned int successful_reads = 0;
  
++	unsigned int successful_reads = 0;
++
  	while (1) {
-@@ -94,9 +114,13 @@
+ 		uint8_t buf[128];
+ 
+ 		int rc = sensor_read(&iodev, &ctx, buf, 128);
+ 
+ 		if (rc != 0) {
++			report_temperature(false, 0.0);
+ 			printk("%s: sensor_read() failed: %d\n", dev->name, rc);
+ 			return rc;
+ 		}
+@@ -68,6 +109,7 @@ int main(void)
+ 		rc = sensor_get_decoder(dev, &decoder);
+ 
+ 		if (rc != 0) {
++			report_temperature(false, 0.0);
+ 			printk("%s: sensor_get_decode() failed: %d\n", dev->name, rc);
+ 			return rc;
+ 		}
+@@ -75,9 +117,19 @@ int main(void)
+ 		uint32_t temp_fit = 0;
+ 		struct sensor_q31_data temp_data = {0};
+ 
+-		decoder->decode(buf,
++		rc = decoder->decode(buf,
+ 			(struct sensor_chan_spec) {SENSOR_CHAN_AMBIENT_TEMP, 0},
+ 			&temp_fit, 1, &temp_data);
++		if (rc != 1) {
++			report_temperature(false, 0.0);
++			printk("%s: temperature decode returned %d\n", dev->name, rc);
++			return -EIO;
++		}
++		if (!report_temperature(true, ldexp((double)temp_data.readings[0].temperature,
++						   temp_data.shift - 31))) {
++			k_sleep(K_MSEC(1000));
++			continue;
++		}
+ 
+ 		uint32_t press_fit = 0;
+ 		struct sensor_q31_data press_data = {0};
+@@ -93,11 +145,15 @@ int main(void)
+ 				(struct sensor_chan_spec) {SENSOR_CHAN_HUMIDITY, 0},
  				&hum_fit, 1, &hum_data);
  
 -		printk("temp: %s%d.%d; press: %s%d.%d; humidity: %s%d.%d\n",
@@ -51,3 +145,4 @@ diff --git a/samples/sensor/bme280/src/main.c b/samples/sensor/bme280/src/main.c
 +		}
  		k_sleep(K_MSEC(1000));
  	}
+ 	return 0;
