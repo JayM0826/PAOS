@@ -13,6 +13,7 @@ const MAX_BYTES: u64 = 32 * 1024;
 struct Plan {
     format: String,
     plan_id: Option<String>,
+    not_before_utc: Option<i64>,
     steps: Vec<LocalPlanStep>,
 }
 
@@ -33,7 +34,9 @@ fn read_plan(path: &Path) -> Result<Plan> {
     if plan.format != LOCAL_PLAN_FORMAT {
         return Err(Code::VersionMismatch);
     }
-    if plan.plan_id.as_deref().is_some_and(|id| !valid_id(id)) {
+    if plan.plan_id.as_deref().is_some_and(|id| !valid_id(id))
+        || (plan.plan_id.is_none() && plan.not_before_utc.is_some())
+    {
         return Err(Code::InvalidArgument);
     }
     validate_local_plan(&plan.steps)?;
@@ -52,7 +55,7 @@ pub fn run(database: &Path, path: &Path) -> Result<Value> {
     let plan = read_plan(path)?;
     let mut core = Core::open_existing(database)?;
     if let Some(id) = &plan.plan_id {
-        core.bind_local_plan(id, &plan.steps, super::now()?)?;
+        core.bind_local_plan_with_start(id, &plan.steps, plan.not_before_utc, super::now()?)?;
     }
     Ok(execute(&mut core, plan.plan_id.as_deref(), &plan.steps))
 }
@@ -60,7 +63,12 @@ pub fn run(database: &Path, path: &Path) -> Result<Value> {
 pub fn stage(database: &Path, path: &Path) -> Result<Value> {
     let plan = read_plan(path)?;
     let id = plan.plan_id.ok_or(Code::InvalidArgument)?;
-    Core::open_existing(database)?.bind_local_plan(&id, &plan.steps, super::now()?)?;
+    Core::open_existing(database)?.bind_local_plan_with_start(
+        &id,
+        &plan.steps,
+        plan.not_before_utc,
+        super::now()?,
+    )?;
     Ok(json!({
         "format": LOCAL_PLAN_FORMAT,
         "mode": "LOCAL_SIMULATION_ONLY",

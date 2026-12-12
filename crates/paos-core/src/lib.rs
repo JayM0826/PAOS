@@ -401,10 +401,10 @@ impl Core {
                 }
                 _ => Code::Internal,
             })?;
-        if let Some((id, index)) = plan {
-            plans::verify_plan_step(&tx, id, index, req)?;
-        }
         let now = clock()?;
+        if let Some((id, index)) = plan {
+            plans::verify_plan_step(&tx, id, index, req, now)?;
+        }
         let ctx = load_context(&tx, now)?;
         let grant = load_grant(&tx, &req.grant_id)?;
         let outcome = grant
