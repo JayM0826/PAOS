@@ -57,6 +57,18 @@ pub fn run(database: &Path, path: &Path) -> Result<Value> {
     Ok(execute(&mut core, plan.plan_id.as_deref(), &plan.steps))
 }
 
+pub fn stage(database: &Path, path: &Path) -> Result<Value> {
+    let plan = read_plan(path)?;
+    let id = plan.plan_id.ok_or(Code::InvalidArgument)?;
+    Core::open_existing(database)?.bind_local_plan(&id, &plan.steps, super::now()?)?;
+    Ok(json!({
+        "format": LOCAL_PLAN_FORMAT,
+        "mode": "LOCAL_SIMULATION_ONLY",
+        "plan_id": id,
+        "status": "saved",
+    }))
+}
+
 pub fn resume(database: &Path, id: &str) -> Result<Value> {
     if !valid_id(id) {
         return Err(Code::InvalidArgument);

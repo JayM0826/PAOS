@@ -47,12 +47,14 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     let mut invalid = plan.clone();
     invalid["steps"][2]["invocation_id"] = invalid["steps"][0]["invocation_id"].clone();
     fs::write(&manifest, invalid.to_string()).unwrap();
-    let bad = run(&["run-plan", manifest_path]);
-    assert_eq!(bad.status.code(), Some(1));
-    assert_eq!(
-        serde_json::from_slice::<Value>(&bad.stderr).unwrap()["error"],
-        "INVALID_ARGUMENT"
-    );
+    for command in ["run-plan", "stage-plan"] {
+        let bad = run(&[command, manifest_path]);
+        assert_eq!(bad.status.code(), Some(1));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&bad.stderr).unwrap()["error"],
+            "INVALID_ARGUMENT"
+        );
+    }
     assert_eq!(stdout(&["status"], 0)["consumed_calls"], 0);
     for command in ["plan-status", "resume-plan"] {
         let unknown = run(&[command, "plan:office"]);
@@ -63,8 +65,35 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
         );
     }
 
+    let mut anonymous = plan.clone();
+    anonymous.as_object_mut().unwrap().remove("plan_id");
+    fs::write(&manifest, anonymous.to_string()).unwrap();
+    let unnamed = run(&["stage-plan", manifest_path]);
+    assert_eq!(unnamed.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&unnamed.stderr).unwrap()["error"],
+        "INVALID_ARGUMENT"
+    );
     fs::write(&manifest, plan.to_string()).unwrap();
-    let stopped = stdout(&["run-plan", manifest_path], 1);
+    let baseline = stdout(&["status"], 0);
+    for _ in 0..2 {
+        let saved = stdout(&["stage-plan", manifest_path], 0);
+        assert_eq!(saved["status"], "saved");
+        assert_eq!(saved["plan_id"], "plan:office");
+    }
+    let state = stdout(&["status"], 0);
+    assert_eq!(state["runs"], 0);
+    assert_eq!(state["completed_invocations"], 0);
+    assert_eq!(state["consumed_calls"], 0);
+    assert_eq!(
+        state["audit_records"],
+        baseline["audit_records"].as_i64().unwrap() + 1
+    );
+    let prepared = stdout(&["plan-status", "plan:office"], 0);
+    assert_eq!(prepared["steps"], plan["steps"]);
+    assert_eq!(prepared["confirmed_steps"], 0);
+    assert_eq!(prepared["next_step"], 1);
+    let stopped = stdout(&["resume-plan", "plan:office"], 1);
     assert_eq!(stopped["plan_id"], "plan:office");
     let first = &stopped["completed"][0];
     assert_eq!(stopped["status"], "stopped");

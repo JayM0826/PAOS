@@ -179,10 +179,12 @@ impl Core {
             return Err(Code::NotFound);
         }
         let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
-        let mut status = plan_summary(&tx, id, &definition)?;
+        let plan = saved_plan(&definition)?;
+        let mut status = plan_summary(&tx, id, &plan)?;
         status["format"] = json!(LOCAL_PLAN_FORMAT);
         status["mode"] = json!("LOCAL_SIMULATION_ONLY");
         status["source"] = json!(source);
+        status["steps"] = json!(plan.steps());
         db(tx.commit())?;
         Ok(status)
     }
@@ -209,13 +211,12 @@ pub(super) fn plan_page(
     entries.truncate(limit);
     let summaries = entries
         .iter()
-        .map(|(id, definition)| plan_summary(conn, id, definition))
+        .map(|(id, definition)| plan_summary(conn, id, &saved_plan(definition)?))
         .collect::<Result<Vec<_>>>()?;
     Ok((summaries, next))
 }
 
-fn plan_summary(conn: &Connection, id: &str, definition: &str) -> Result<Value> {
-    let plan = saved_plan(definition)?;
+fn plan_summary(conn: &Connection, id: &str, plan: &SavedPlan) -> Result<Value> {
     let steps = plan.steps();
     let confirmed_steps = confirmed_count(conn, steps)?;
     let original = serde_json::to_vec(steps).map_err(|_| Code::Internal)?;

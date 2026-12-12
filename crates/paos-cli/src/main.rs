@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | resume-plan <plan-id> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -44,6 +44,7 @@ fn run(args: &[String]) -> Result<Value> {
                     | "snapshot"
                     | "snapshot-compare"
                     | "run-plan"
+                    | "stage-plan"
                     | "resume-plan"
                     | "plan-status",
                 3
@@ -63,6 +64,9 @@ fn run(args: &[String]) -> Result<Value> {
     }
     if let ("run-plan", [file]) = (command, &args[2..]) {
         return plan::run(Path::new(path), Path::new(file));
+    }
+    if let ("stage-plan", [file]) = (command, &args[2..]) {
+        return plan::stage(Path::new(path), Path::new(file));
     }
     if let ("resume-plan", [id]) = (command, &args[2..]) {
         return plan::resume(Path::new(path), id);
