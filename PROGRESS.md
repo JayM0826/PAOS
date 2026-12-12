@@ -12,6 +12,10 @@ The CLI streams the complete demo-domain audit history as a versioned JSON docum
 
 `audit-export` now reads either the active pilot database or a pilot snapshot after checking its version and SQLite integrity, and includes the source in its versioned JSON. The CLI regression compares the snapshot's three earlier events with the active database after revocation, which has four events. A damaged snapshot is rejected before any export bytes are written. On Windows, formatting, `cargo test --workspace --locked` (49 active tests passed, 2 QEMU-only tests ignored), build and workspace Clippy passed. Specification, independent pilot oracle, layout and bilingual static checks passed. Linux-only daemon process integration tests were not run on Windows. GitHub spec/oracle, Rust and QEMU boot checks passed on x86_64 and ARM64 ([spec/Rust CI](https://github.com/JayM0826/PAOS/actions/runs/48953208745), [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48953208756)); [PR #84](https://github.com/JayM0826/PAOS/pull/84) is merged. The 89 system CTS remain `not_run`. The export remains a local pilot format, not full REQ-034 access/retention controls or tamper evidence.
 
+## WP-002 method review checklist, 2026-12-12
+
+Expanded the bilingual review worksheet with five explicit decisions before freezing the shared method contract: canonical grant mapping, trusted consent evidence, the same-UID identity/storage assumption, time and retry rules, and per-method error mapping. This is review preparation only; the approved mock capability remains unchanged and grant administration stays disabled over the daemon. WP-002 verification tools pass structural checks; they do not test live identity, consent or authorization. Maintainer review remains open. [Review issue #2](https://github.com/JayM0826/PAOS/issues/2) · [Transport proposal](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)
+
 ## WP-030 foreground plan watcher, 2026-12-12
 
 The operator-started `watch-due` command now checks saved plans on a bounded interval, dispatches due batches, and retries blocked plans on later passes. The Linux bundle verifier confirmed due-time enforcement, denial without a grant, a later retry after the operator supplied the grant, and safe continuation after restarting the watcher. The exact verifier passed on x86_64 and ARM64 in CI. This remains a foreground local pilot, not an installed operating-system service; the mock temperature capability is still its only operation. The 89 system CTS remain `not_run`. [PR #77](https://github.com/JayM0826/PAOS/pull/77) · [CI](https://github.com/JayM0826/PAOS/actions/runs/48930418679) · [QEMU](https://github.com/JayM0826/PAOS/actions/runs/48930418676)
@@ -94,6 +98,10 @@ CLI 现在可从同一个只读 SQLite 快照中逐条流式导出固定演示�
 ## 2026-12-12 WP-012 从已验证快照导出审计
 
 `audit-export` 现在既能读取活动 pilot 数据库，也能读取经版本和 SQLite 完整性检查的 pilot 快照，并在带版本的 JSON 中标明来源。CLI 回归用例对比了快照中撤权前的 3 条记录与撤权后活动库中的 4 条记录；人为损坏的快照会在写出任何导出字节前被拒绝。Windows 上格式检查、`cargo test --workspace --locked`（49 项活动测试通过、2 项 QEMU 专用测试忽略）、构建和 workspace Clippy 均通过；规范、独立 pilot oracle、布局及双语静态检查也通过。Windows 未运行 Linux 专用后台进程集成测试。GitHub x86_64 和 ARM64 的规范/oracle、Rust、QEMU 启动检查均通过（[规范/Rust CI](https://github.com/JayM0826/PAOS/actions/runs/48953208745)、[QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48953208756)）；[PR #84](https://github.com/JayM0826/PAOS/pull/84) 已合并。89 项系统 CTS 仍为 `not_run`。此导出仍是本地原型格式，不是完整 REQ-034 访问/保留控制或防篡改证据。
+
+## 2026-12-12 WP-002 方法评审清单
+
+在双语评审工作表中明确了冻结共享方法契约前的五项决定：规范授权记录映射、可信同意证据、同 UID 身份/存储假设、时间与重试规则，以及逐方法错误码映射。这仅用于准备评审；已批准的模拟能力保持不变，后台仍不开放授权管理。WP-002 校验器只检查结构，不验证运行时身份、同意或授权。维护者评审仍待进行。[评审 Issue #2](https://github.com/JayM0826/PAOS/issues/2) · [传输提案](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)
 
 ## 2026-12-12 WP-030 前台计划调度
 
