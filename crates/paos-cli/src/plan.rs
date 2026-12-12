@@ -1,28 +1,19 @@
-use paos_core::Core;
+use paos_core::{validate_local_plan, Core, LocalPlanStep, LOCAL_PLAN_FORMAT};
 use paos_types::{valid_id, Code, Request, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::HashSet;
 use std::fs::File;
 use std::io::{ErrorKind, Read};
 use std::path::Path;
 
-const FORMAT: &str = "paos-local-plan-1";
 const MAX_BYTES: u64 = 32 * 1024;
-const MAX_STEPS: usize = 25;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Plan {
     format: String,
-    steps: Vec<Step>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Step {
-    invocation_id: String,
-    grant_id: String,
+    plan_id: Option<String>,
+    steps: Vec<LocalPlanStep>,
 }
 
 fn read_plan(path: &Path) -> Result<Plan> {
@@ -39,20 +30,13 @@ fn read_plan(path: &Path) -> Result<Plan> {
     }
     let json = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
     let plan: Plan = serde_json::from_slice(json).map_err(|_| Code::InvalidArgument)?;
-    if plan.format != FORMAT {
+    if plan.format != LOCAL_PLAN_FORMAT {
         return Err(Code::VersionMismatch);
     }
-    if !(1..=MAX_STEPS).contains(&plan.steps.len()) {
+    if plan.plan_id.as_deref().is_some_and(|id| !valid_id(id)) {
         return Err(Code::InvalidArgument);
     }
-    let mut ids = HashSet::with_capacity(plan.steps.len());
-    if !plan.steps.iter().all(|step| {
-        valid_id(&step.invocation_id)
-            && valid_id(&step.grant_id)
-            && ids.insert(step.invocation_id.as_str())
-    }) {
-        return Err(Code::InvalidArgument);
-    }
+    validate_local_plan(&plan.steps)?;
     Ok(plan)
 }
 
@@ -67,6 +51,9 @@ fn plan_io(error: std::io::Error) -> Code {
 pub fn run(database: &Path, path: &Path) -> Result<Value> {
     let plan = read_plan(path)?;
     let mut core = Core::open_existing(database)?;
+    if let Some(id) = &plan.plan_id {
+        core.bind_local_plan(id, &plan.steps, super::now()?)?;
+    }
     let mut completed = Vec::with_capacity(plan.steps.len());
     let mut failed = None;
     for (index, step) in plan.steps.iter().enumerate() {
@@ -84,11 +71,15 @@ pub fn run(database: &Path, path: &Path) -> Result<Value> {
             }
         }
     }
-    Ok(json!({
-        "format": FORMAT,
+    let mut report = json!({
+        "format": LOCAL_PLAN_FORMAT,
         "mode": "LOCAL_SIMULATION_ONLY",
         "status": if failed.is_some() { "stopped" } else { "succeeded" },
         "completed": completed,
         "failed": failed,
-    }))
+    });
+    if let Some(id) = plan.plan_id {
+        report["plan_id"] = json!(id);
+    }
+    Ok(report)
 }

@@ -1,0 +1,131 @@
+use super::{audit, db, history, require_demo_operator, Core};
+use paos_types::{valid_id, Code, Request, Result, DOMAIN, ISSUER};
+use rusqlite::{params, OptionalExtension, TransactionBehavior};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+use std::path::Path;
+
+pub const LOCAL_PLAN_FORMAT: &str = "paos-local-plan-1";
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalPlanStep {
+    pub invocation_id: String,
+    pub grant_id: String,
+}
+
+pub fn validate_local_plan(steps: &[LocalPlanStep]) -> Result<()> {
+    if !(1..=25).contains(&steps.len()) {
+        return Err(Code::InvalidArgument);
+    }
+    let mut ids = HashSet::with_capacity(steps.len());
+    if !steps.iter().all(|step| {
+        valid_id(&step.invocation_id)
+            && valid_id(&step.grant_id)
+            && ids.insert(step.invocation_id.as_str())
+    }) {
+        return Err(Code::InvalidArgument);
+    }
+    Ok(())
+}
+
+impl Core {
+    /// Bind a plan ID to its complete ordered definition before running any steps.
+    pub fn bind_local_plan(&mut self, id: &str, steps: &[LocalPlanStep], now: i64) -> Result<()> {
+        if !valid_id(id) || now < 0 {
+            return Err(Code::InvalidArgument);
+        }
+        validate_local_plan(steps)?;
+        let definition = serde_json::to_string(steps).map_err(|_| Code::Internal)?;
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        require_demo_operator(&tx)?;
+        let existing = db(tx
+            .query_row(
+                "SELECT definition FROM local_plans WHERE id=?1",
+                [id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional())?;
+        match existing {
+            Some(bound) if bound == definition => {}
+            Some(_) => return Err(Code::Conflict),
+            None => {
+                db(tx.execute(
+                    "INSERT INTO local_plans VALUES (?1,?2)",
+                    params![id, definition],
+                ))?;
+                audit(&tx, now, ISSUER, DOMAIN, id, "plan.bind", "ALLOW")?;
+            }
+        }
+        db(tx.commit())
+    }
+
+    /// Track the confirmed prefix directly from committed invocation rows.
+    pub fn read_local_plan_status(path: impl AsRef<Path>, id: &str) -> Result<Value> {
+        if !valid_id(id) {
+            return Err(Code::InvalidArgument);
+        }
+        let mut conn = history::history_reader(path)?;
+        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
+        let source = history::history_source(&tx)?;
+        if !super::snapshot::has_table(&tx, "local_plans")? {
+            return Err(Code::NotFound);
+        }
+        let definition = db(tx
+            .query_row(
+                "SELECT definition FROM local_plans WHERE id=?1",
+                [id],
+                |row| row.get::<_, String>(0),
+            )
+            .optional())?
+        .ok_or(Code::NotFound)?;
+        let steps: Vec<LocalPlanStep> =
+            serde_json::from_str(&definition).map_err(|_| Code::Internal)?;
+        validate_local_plan(&steps).map_err(|_| Code::Internal)?;
+        let mut confirmed_steps = 0;
+        {
+            let mut check = db(tx.prepare(
+                "SELECT EXISTS(SELECT 1 FROM invocations i JOIN runs r ON r.id=i.run_id
+                 WHERE i.id=?1 AND i.grant_id=?2 AND i.domain_id=?3 AND i.actor_id=?4
+                   AND i.capability_id=?5 AND i.capability_version=?6 AND i.task_id=?7 AND i.unit=?8
+                   AND i.run_id='run:' || i.id AND i.status='succeeded' AND r.status='succeeded'
+                   AND NOT EXISTS(SELECT 1 FROM local_invocation_bindings b WHERE b.invocation_id=i.id))",
+            ))?;
+            for step in &steps {
+                let r = Request::demo(&step.invocation_id, &step.grant_id);
+                let committed: bool = db(check.query_row(
+                    params![
+                        r.id,
+                        r.grant_id,
+                        r.domain_id,
+                        r.actor_id,
+                        r.capability_id,
+                        r.capability_version,
+                        r.task_id,
+                        r.unit
+                    ],
+                    |row| row.get(0),
+                ))?;
+                if !committed {
+                    break;
+                }
+                confirmed_steps += 1;
+            }
+        }
+        db(tx.commit())?;
+        Ok(json!({
+            "format": LOCAL_PLAN_FORMAT,
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "source": source,
+            "plan_id": id,
+            "definition_sha256": format!("{:x}", Sha256::digest(definition.as_bytes())),
+            "step_count": steps.len(),
+            "confirmed_steps": confirmed_steps,
+            "next_step": (confirmed_steps < steps.len()).then_some(confirmed_steps + 1),
+        }))
+    }
+}

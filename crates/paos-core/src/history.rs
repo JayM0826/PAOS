@@ -98,7 +98,7 @@ impl Core {
     }
 }
 
-fn history_reader(path: impl AsRef<Path>) -> Result<Connection> {
+pub(super) fn history_reader(path: impl AsRef<Path>) -> Result<Connection> {
     let conn = db(Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -107,7 +107,7 @@ fn history_reader(path: impl AsRef<Path>) -> Result<Connection> {
     Ok(conn)
 }
 
-fn history_source(conn: &Connection) -> Result<&'static str> {
+pub(super) fn history_source(conn: &Connection) -> Result<&'static str> {
     match check_pilot_version(conn, false, DB_VERSION) {
         Ok(_) => Ok("active"),
         Err(Code::VersionMismatch) => {

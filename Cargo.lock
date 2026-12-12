@@ -253,6 +253,7 @@ dependencies = [
  "paos-policy",
  "paos-types",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
 ]

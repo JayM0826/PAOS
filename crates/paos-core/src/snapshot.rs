@@ -196,12 +196,24 @@ impl Core {
             RowCoverage::Subset,
             same_row,
         )?;
-        let bindings = retained_bindings(&prior, &next)?;
+        let bindings = retained_optional_table(
+            &prior,
+            &next,
+            "local_invocation_bindings",
+            "SELECT invocation_id,domain_id,actor_id,idempotency_key,instance_id,arguments_digest
+             FROM local_invocation_bindings ORDER BY invocation_id",
+        )?;
+        let plans = retained_optional_table(
+            &prior,
+            &next,
+            "local_plans",
+            "SELECT id,definition FROM local_plans ORDER BY id",
+        )?;
         let summary = json!({
             "format": SNAPSHOT_VERSION,
             "baseline_audit_watermark": audit_watermark(&prior)?,
             "candidate_audit_watermark": audit_watermark(&next)?,
-            "continuous": audit && domains && grants && tasks && runs && receipts && bindings,
+            "continuous": audit && domains && grants && tasks && runs && receipts && bindings && plans,
             "checks": {
                 "audit_prefix": audit,
                 "domain_epochs_and_terms": domains,
@@ -210,6 +222,7 @@ impl Core {
                 "run_lifecycle": runs,
                 "completed_receipts": receipts,
                 "replay_bindings": bindings,
+                "local_plans": plans,
             },
         });
         db(prior.commit())?;
@@ -244,34 +257,28 @@ fn audit_watermark(conn: &Connection) -> Result<i64> {
     )
 }
 
-fn retained_bindings(prior: &Connection, next: &Connection) -> Result<bool> {
-    let has_table = |conn: &Connection| {
-        db(conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_schema
-                           WHERE type='table' AND name='local_invocation_bindings')",
-            [],
-            |row| row.get::<_, bool>(0),
-        ))
-    };
-    if !has_table(prior)? {
+pub(super) fn has_table(conn: &Connection, table: &str) -> Result<bool> {
+    db(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
+        [table],
+        |row| row.get(0),
+    ))
+}
+
+fn retained_optional_table(
+    prior: &Connection,
+    next: &Connection,
+    table: &str,
+    select: &str,
+) -> Result<bool> {
+    if !has_table(prior, table)? {
         return Ok(true);
     }
-    if !has_table(next)? {
-        let empty: bool = db(prior.query_row(
-            "SELECT NOT EXISTS(SELECT 1 FROM local_invocation_bindings)",
-            [],
-            |row| row.get(0),
-        ))?;
-        return Ok(empty);
+    if !has_table(next, table)? {
+        let mut statement = db(prior.prepare(select))?;
+        return Ok(db(db(statement.query([]))?.next())?.is_none());
     }
-    retained_rows::<String>(
-        prior,
-        next,
-        "SELECT invocation_id,domain_id,actor_id,idempotency_key,instance_id,arguments_digest
-         FROM local_invocation_bindings ORDER BY invocation_id",
-        RowCoverage::Subset,
-        same_row,
-    )
+    retained_rows::<String>(prior, next, select, RowCoverage::Subset, same_row)
 }
 
 #[derive(Clone, Copy)]

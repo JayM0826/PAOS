@@ -96,6 +96,10 @@ CREATE TABLE IF NOT EXISTS audit (
     action TEXT NOT NULL,
     outcome TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS local_plans (
+    id TEXT PRIMARY KEY,
+    definition TEXT NOT NULL CHECK(length(definition) BETWEEN 1 AND 32768)
+);
 -- Append-only at this API/SQL layer. This is not tamper-proof against a DB owner.
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit
 BEGIN SELECT RAISE(ABORT,'audit is append-only'); END;
