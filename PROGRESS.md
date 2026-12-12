@@ -4,6 +4,10 @@
 
 Core now commits audit outcomes for valid-ID grant issue/revoke denials, including duplicate issue (`CONFLICT`), revoking an absent grant (`NOT_FOUND`), and an inactive operator (`PERMISSION_DENIED`). A regression checks the exact events and confirms grant state is unchanged. On Windows, `cargo test -p paos-core --locked` passed 4 unit and 23 integration tests, with two QEMU-only cases ignored. `cargo test --workspace --locked` passed all active workspace suites (48 passed, 2 ignored). The Linux-only daemon process suite does not run on Windows; Linux CI remains the cross-platform check. Invalid input and storage failures can still prevent durable audit. This is partial REQ-034 evidence, not a completed system CTS.
 
+## WP-012 storage reserve review proposal, 2026-12-12
+
+The current SQLite `max_page_count` test proves rollback after an injected `SQLITE_FULL`; it does not reserve host filesystem blocks or prove recovery from `ENOSPC`. A bilingual proposal for a same-filesystem reserve, degraded state, crash ordering and Linux near-full evidence is open for maintainer review. No storage implementation or CTS status changed. [Design review](docs/WP-012-STORAGE-RESERVE-REVIEW.md)
+
 ## WP-012 complete local audit export, 2026-12-12
 
 The CLI streams the complete demo-domain audit history as a versioned JSON document from one read-only SQLite snapshot. Streaming keeps memory use bounded by one event and does not write to the database. On Windows, `cargo test --workspace --locked` passed 48 active tests (2 QEMU-only cases ignored), workspace Clippy passed, and the specification, independent pilot oracle, layout and bilingual checks passed. GitHub CI passed the Rust suite, build, Clippy, pilot bundle and QEMU boot experiments on x86_64 and ARM64. Windows still cannot run the Linux-only daemon process integration tests. The export contains only pilot event fields; full REQ-034 access/retention controls and tamper-evident digests remain unimplemented. [PR #82](https://github.com/JayM0826/PAOS/pull/82) · [Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48949987878) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48949988024)
@@ -82,6 +86,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ## 2026-12-12 WP-012 授权管理拒绝审计
 
 Core 现在会在同一事务中记录合法 ID 的授权签发/撤销拒绝结果，包括重复签发（`CONFLICT`）、撤销不存在的授权（`NOT_FOUND`）及操作者失效（`PERMISSION_DENIED`）。回归用例核对了审计内容，并确认授权状态没有改变。Windows 上 `cargo test -p paos-core --locked` 通过 4 个单元测试和 23 个集成测试，两个 QEMU 专用用例按条件忽略。`cargo test --workspace --locked` 的全部适用套件通过（48 通过、2 忽略）。Linux 专用后台进程集成测试不会在 Windows 上运行，Linux CI 负责对应平台验证。非法输入和存储故障仍可能无法持久写入审计。这是 REQ-034 的部分证据，不代表系统 CTS 完成。
+
+## 2026-12-12 WP-012 存储预留评审提案
+
+现有 SQLite `max_page_count` 用例只证明注入 `SQLITE_FULL` 后事务回滚，并未预留宿主文件系统块，也未证明 `ENOSPC` 恢复。现有中英文提案请维护者评审同文件系统预留、降级状态、崩溃顺序和 Linux 满盘证据。尚未实现存储功能，也未改变 CTS 状态。[设计评审](docs/WP-012-STORAGE-RESERVE-REVIEW.md)
 
 ## 2026-12-12 WP-012 本地完整审计导出
 
