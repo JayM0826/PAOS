@@ -1,4 +1,12 @@
 # PAOS development evidence and remaining work
+## WP-060 hosted runner provenance, 2026-12-12
+
+The QEMU workflow now records the source commit, target/machine architecture, hosted runner OS/image identifiers, kernel, and versions for the host tools used to build and verify the ISO. The verifier checks the record, source and architecture consistency, and exact base-image/snapshot lock before accepting boot evidence. GitHub Actions passed the spec/oracle and Rust/pilot jobs on x86_64 and ARM64 and QEMU build/boot/persistent-state jobs on x86_64 and aarch64 ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/49005066580) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49005066560)). git diff --check passed. This is per-run provenance, not a pin of the hosted runner image; all 89 canonical CTS remain not_run. [PR #107](https://github.com/JayM0826/PAOS/pull/107)
+
+## WP-060 托管 runner 来源记录，2026-12-12
+
+QEMU 工作流现在会记录源码提交、目标/机器架构、托管 runner 的操作系统/镜像标识、内核，以及构建和验证 ISO 所用宿主工具的版本。校验器会检查来源记录、源码与架构一致性，以及基础镜像/软件包快照锁，符合后才接受启动证据。GitHub Actions 的规范/试点校验与 Rust 任务已在 x86_64、ARM64 通过；QEMU 构建、启动和状态持久化任务已在 x86_64、aarch64 通过（[Rust/试点 CI](https://github.com/JayM0826/PAOS/actions/runs/49005066580) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49005066560)）。git diff --check 通过。这是每次运行的环境来源记录，并未固定托管 runner 镜像；89 项规范 CTS 仍全部为 not_run。[PR #107](https://github.com/JayM0826/PAOS/pull/107)
+
 ## WP-060 pinned QEMU builder inputs, 2026-12-12
 
 The QEMU container builder pins the multi-architecture Debian Trixie image by index digest and resolves packages from the fixed Debian snapshot 20261123T000000Z. CI records both lock inputs and the installed package versions. Snapshot downloads use HTTP because TLS certificate validation fails in the pinned builder; APT signature and package-hash verification remain enabled. GitHub Actions passed the Rust/pilot checks and the QEMU build/boot/persistent-state jobs on x86_64 and ARM64 ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/49002124694) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49002125267)). git diff --check passed. The container inputs are pinned; the hosted runner image is still mutable. This is G6 build-input evidence, not a distributable image or full-system validation; all 89 canonical CTS remain not_run. [PR #106](https://github.com/JayM0826/PAOS/pull/106)

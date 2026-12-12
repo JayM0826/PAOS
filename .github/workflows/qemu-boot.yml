@@ -72,6 +72,7 @@ jobs:
             cc --version
             ldd --version
           } > "$lab/evidence/build.txt"
+          bash distribution/qemu/record-host.sh "$lab/evidence"
       - name: Build the disposable QEMU environment
         run: docker build --pull --tag paos-qemu-lab distribution/qemu
       - name: Boot the ISO and verify persistent state
