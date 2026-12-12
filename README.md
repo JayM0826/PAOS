@@ -8,7 +8,7 @@ PAOS is a project to build a personal agent operating system around a simple con
 
 That vision starts with a single, testable promise. A local agent gets permission to read a simulated sensor once. It can retry the same request without spending another call. Revoke the grant, and even replay is denied. Help us make each step observable, repeatable, and worthy of the next one.
 
-PAOS v0.3 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. A separate Linux daemon verifies the connecting OS account for this mock. Independent service identities, device integration and model connectors are roadmap work. Experimental x86_64 and ARM64 images boot the pilot and recover its persisted state in QEMU. [Independent boot lab](distribution/README.md)
+PAOS v0.3 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. A separate Linux daemon checks the kernel-reported UID for this mock; processes running under that same UID share one local principal and file-access boundary. Independent service identities, device integration and model connectors are roadmap work. Experimental x86_64 and ARM64 images boot the pilot and recover its persisted state in QEMU. [Independent boot lab](distribution/README.md)
 
 ## Why start with a temperature fixture?
 
@@ -118,7 +118,7 @@ To export the complete demo-domain audit history as JSON, run `./target/debug/pa
 
 ### Linux local daemon
 
-The WP-011 experiment runs the simulated temperature capability in a separate Linux process. Use the local operator CLI to manage grants and the daemon client to invoke the capability over its private socket. [Linux demo](docs/WP-011-LINUX-MOCK.md)
+The WP-011 experiment runs the simulated temperature capability in a separate Linux process. Use the local operator CLI to manage grants and the daemon client to invoke the capability over its private socket. The socket verifies the connecting process's kernel-reported UID; processes with the same UID are treated as the same local principal, not isolated from one another. The proposal for separate daemon and client accounts is still under review in [PR #11](https://github.com/JayM0826/PAOS/pull/11). [Linux demo](docs/WP-011-LINUX-MOCK.md)
 
 ## Start developing with an AI agent
 
