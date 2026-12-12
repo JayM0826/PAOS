@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-001 fresh CLI lifecycle smoke, 2026-12-12
+
+On main `84051dd`, I exercised the built CLI against a newly created local database on Windows x86_64 GNU with rustc 1.100.1. Discovery returned the mock temperature capability. An explicit grant allowed one invocation returning `simulated: true` and 25.3 °C; the same request replayed the stored receipt, and status remained at one completed invocation and one consumed call. Audit pages returned contiguous sequences 1–2 and 3–4. After revocation, another invocation returned `REVOKED` with exit code 1. This is a native Windows CLI smoke, not the Linux daemon suite or a completed CTS. All 89 canonical system CTS remain `not_run`.
+
 ## WP-001 workspace revalidation, 2026-12-12
 
 At main commit `8828a4c`, native Windows GNU with rustc/cargo 1.100.1 passed `cargo fmt --all -- --check`, `cargo test --workspace --locked` (49 passed, 2 QEMU-only cases ignored), `cargo build --workspace --locked`, and workspace Clippy with warnings denied. The spec validator, independent Python/SQLite pilot oracle, layout verifier, and bilingual structure verifier also passed; they explicitly leave all 89 system CTS cases `not_run`. The same commit passed GitHub CI on x86_64 and ARM64, including the Rust test/build/Clippy jobs and Linux pilot bundle verification. This records a healthy starter-kit baseline, not completion of G0/G1 or the full system. [GitHub CI run](https://github.com/JayM0826/PAOS/actions/runs/48960103364)
@@ -94,6 +98,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-12 WP-001 全新数据库 CLI 生命周期冒烟
+
+在 main `84051dd` 上，使用 rustc 1.100.1、x86_64 Windows GNU 对新建本地数据库运行 CLI。能力发现返回模拟温度能力；显式授权后首次调用返回 `simulated: true` 和 25.3°C。相同请求重放既有回执，状态仍为一次已完成调用、一次配额扣减。审计分页连续返回序号 1–2 和 3–4。撤权后再次调用返回 `REVOKED`，退出码为 1。这是 Windows 原生 CLI 冒烟，不等于 Linux 后台套件或完整 CTS 通过。89 项规范系统 CTS 仍全部为 `not_run`。
 
 ## 2026-12-12 WP-001 工作区复核
 
