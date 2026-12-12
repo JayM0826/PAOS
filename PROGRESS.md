@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-001 workspace revalidation, 2026-12-12
+
+At main commit `8828a4c`, native Windows GNU with rustc/cargo 1.100.1 passed `cargo fmt --all -- --check`, `cargo test --workspace --locked` (49 passed, 2 QEMU-only cases ignored), `cargo build --workspace --locked`, and workspace Clippy with warnings denied. The spec validator, independent Python/SQLite pilot oracle, layout verifier, and bilingual structure verifier also passed; they explicitly leave all 89 system CTS cases `not_run`. The same commit passed GitHub CI on x86_64 and ARM64, including the Rust test/build/Clippy jobs and Linux pilot bundle verification. This records a healthy starter-kit baseline, not completion of G0/G1 or the full system. [GitHub CI run](https://github.com/JayM0826/PAOS/actions/runs/48960103364)
+
 ## WP-011 idle-session shutdown, 2026-12-12
 
 SIGINT/SIGTERM now closes accepted session sockets after stopping the listener, waking idle workers instead of making them race the same five-second timeout as the shutdown drain budget. A Linux process regression holds an authenticated session idle, sends SIGTERM, requires clean exit in under two seconds, and checks that the socket is removed. Formatting and all 11 `paos-local` unit tests passed on Windows; the Linux-only process suite is excluded there. GitHub CI passed the Linux daemon suite on x86_64 and ARM64, and the x86_64 log confirms `shutdown_closes_idle_sessions_before_the_read_timeout` passed. The spec/oracle and QEMU CI checks also passed. This does not change the same-UID trust boundary or grant rules and is lifecycle evidence only; WP-011 and all 89 system CTS remain incomplete. [PR #88](https://github.com/JayM0826/PAOS/pull/88) · [Linux Rust CI](https://github.com/JayM0826/PAOS/actions/runs/48957455191) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48957455171)
@@ -90,6 +94,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-12 WP-001 工作区复核
+
+在 main 提交 `8828a4c` 上，Windows GNU 环境使用 rustc/cargo 1.100.1 执行格式检查、`cargo test --workspace --locked`（49 项通过，2 项 QEMU 专用用例忽略）、workspace 构建和零警告 Clippy，全部通过。规范校验、独立 Python/SQLite pilot oracle、布局检查和双语结构检查也通过；校验结果明确标记全部 89 项系统 CTS 为 `not_run`。同一提交的 GitHub CI 在 x86_64 和 ARM64 上通过 Rust 测试/构建/Clippy，以及 Linux pilot 下载包验证。这说明 Starter Kit 基线健康，不代表 G0/G1 或完整系统已完成。[GitHub CI 运行记录](https://github.com/JayM0826/PAOS/actions/runs/48960103364)
 
 ## 2026-12-12 WP-011 空闲会话退出
 
