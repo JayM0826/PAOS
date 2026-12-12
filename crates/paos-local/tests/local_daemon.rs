@@ -785,6 +785,47 @@ fn operator_client_calls_the_background_process() {
 }
 
 #[test]
+fn operator_client_reports_missing_daemon_as_structured_retryable_error() {
+    let fixture = Fixture::prepare();
+    let output = fixture.client_command().output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], "UNAVAILABLE");
+    assert_eq!(error["retryable"], true);
+    assert!(error["correlation_id"]
+        .as_str()
+        .unwrap()
+        .starts_with("corr:client-"));
+    assert!(error["message"].as_str().unwrap().len() > 1);
+    assert_eq!(error.as_object().unwrap().len(), 4);
+}
+
+#[test]
+fn operator_client_reports_retryable_handshake_failure_with_correlation_id() {
+    let fixture = Fixture::prepare();
+    let listener = std::os::unix::net::UnixListener::bind(&fixture.socket).unwrap();
+    fs::set_permissions(&fixture.socket, fs::Permissions::from_mode(0o600)).unwrap();
+    let peer = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let hello = receive(&mut stream).unwrap();
+        assert_eq!(hello["kind"], "hello");
+        // Drop the admitted connection without completing the handshake.
+    });
+
+    let output = fixture.client_command().output().unwrap();
+    peer.join().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], "UNAVAILABLE");
+    assert_eq!(error["retryable"], true);
+    assert!(error["correlation_id"]
+        .as_str()
+        .unwrap()
+        .starts_with("corr:client-"));
+    assert_eq!(error.as_object().unwrap().len(), 4);
+}
+
+#[test]
 fn startup_leaves_an_occupied_socket_path_untouched() {
     let mut fixture = Fixture::prepare();
     let marker = b"stand-in for an existing operator file\n";
