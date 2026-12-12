@@ -54,12 +54,14 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
         "INVALID_ARGUMENT"
     );
     assert_eq!(stdout(&["status"], 0)["consumed_calls"], 0);
-    let unknown = run(&["plan-status", "plan:office"]);
-    assert_eq!(unknown.status.code(), Some(1));
-    assert_eq!(
-        serde_json::from_slice::<Value>(&unknown.stderr).unwrap()["error"],
-        "NOT_FOUND"
-    );
+    for command in ["plan-status", "resume-plan"] {
+        let unknown = run(&[command, "plan:office"]);
+        assert_eq!(unknown.status.code(), Some(1));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&unknown.stderr).unwrap()["error"],
+            "NOT_FOUND"
+        );
+    }
 
     fs::write(&manifest, plan.to_string()).unwrap();
     let stopped = stdout(&["run-plan", manifest_path], 1);
@@ -92,10 +94,16 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     let snapshot = dir.join("partial.sqlite");
     stdout(&["snapshot", snapshot.to_str().unwrap()], 0);
     fs::write(&manifest, serde_json::to_string_pretty(&plan).unwrap()).unwrap();
+    let reformatted = stdout(&["run-plan", manifest_path], 1);
+    assert_eq!(reformatted["failed"], stopped["failed"]);
+    fs::remove_file(&manifest).unwrap();
+    let retry_without_grant = stdout(&["resume-plan", "plan:office"], 1);
+    assert_eq!(retry_without_grant["failed"], stopped["failed"]);
 
     stdout(&["grant", "grant:middle", "120", "1"], 0);
-    let resumed = stdout(&["run-plan", manifest_path], 0);
+    let resumed = stdout(&["resume-plan", "plan:office"], 0);
     assert_eq!(resumed["status"], "succeeded");
+    assert_eq!(resumed["plan_id"], "plan:office");
     assert!(resumed["failed"].is_null());
     let receipts = resumed["completed"].as_array().unwrap();
     let mut replay = first.clone();
@@ -122,9 +130,21 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     assert_eq!(archived["source"], "snapshot");
     archived["source"] = Value::String("active".into());
     assert_eq!(archived, partial);
+    let snapshot_bytes = fs::read(&snapshot).unwrap();
+    let blocked_snapshot = Command::new(env!("CARGO_BIN_EXE_paos"))
+        .arg(&snapshot)
+        .args(["resume-plan", "plan:office"])
+        .output()
+        .unwrap();
+    assert_eq!(blocked_snapshot.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&blocked_snapshot.stderr).unwrap()["error"],
+        "VERSION_MISMATCH"
+    );
+    assert_eq!(fs::read(&snapshot).unwrap(), snapshot_bytes);
 
     stdout(&["revoke", "grant:first"], 0);
-    let revoked = stdout(&["run-plan", manifest_path], 1);
+    let revoked = stdout(&["resume-plan", "plan:office"], 1);
     assert!(revoked["completed"].as_array().unwrap().is_empty());
     assert_eq!(revoked["failed"]["step"], 1);
     assert_eq!(revoked["failed"]["code"], "REVOKED");

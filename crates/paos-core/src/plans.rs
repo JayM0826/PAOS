@@ -1,6 +1,6 @@
 use super::{audit, db, history, require_demo_operator, Core};
 use paos_types::{valid_id, Code, Request, Result, DOMAIN, ISSUER};
-use rusqlite::{params, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -31,6 +31,22 @@ pub fn validate_local_plan(steps: &[LocalPlanStep]) -> Result<()> {
     Ok(())
 }
 
+fn saved_definition(conn: &Connection, id: &str) -> Result<Option<String>> {
+    db(conn
+        .query_row(
+            "SELECT definition FROM local_plans WHERE id=?1",
+            [id],
+            |row| row.get(0),
+        )
+        .optional())
+}
+
+fn saved_steps(definition: &str) -> Result<Vec<LocalPlanStep>> {
+    let steps: Vec<LocalPlanStep> = serde_json::from_str(definition).map_err(|_| Code::Internal)?;
+    validate_local_plan(&steps).map_err(|_| Code::Internal)?;
+    Ok(steps)
+}
+
 impl Core {
     /// Bind a plan ID to its complete ordered definition before running any steps.
     pub fn bind_local_plan(&mut self, id: &str, steps: &[LocalPlanStep], now: i64) -> Result<()> {
@@ -43,13 +59,7 @@ impl Core {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
         require_demo_operator(&tx)?;
-        let existing = db(tx
-            .query_row(
-                "SELECT definition FROM local_plans WHERE id=?1",
-                [id],
-                |row| row.get::<_, String>(0),
-            )
-            .optional())?;
+        let existing = saved_definition(&tx, id)?;
         match existing {
             Some(bound) if bound == definition => {}
             Some(_) => return Err(Code::Conflict),
@@ -64,6 +74,21 @@ impl Core {
         db(tx.commit())
     }
 
+    /// Load the bound steps for explicit execution by the current pilot operator.
+    pub fn load_local_plan(&mut self, id: &str) -> Result<Vec<LocalPlanStep>> {
+        if !valid_id(id) {
+            return Err(Code::InvalidArgument);
+        }
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Deferred))?;
+        require_demo_operator(&tx)?;
+        let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
+        let steps = saved_steps(&definition)?;
+        db(tx.commit())?;
+        Ok(steps)
+    }
+
     /// Track the confirmed prefix directly from committed invocation rows.
     pub fn read_local_plan_status(path: impl AsRef<Path>, id: &str) -> Result<Value> {
         if !valid_id(id) {
@@ -75,17 +100,8 @@ impl Core {
         if !super::snapshot::has_table(&tx, "local_plans")? {
             return Err(Code::NotFound);
         }
-        let definition = db(tx
-            .query_row(
-                "SELECT definition FROM local_plans WHERE id=?1",
-                [id],
-                |row| row.get::<_, String>(0),
-            )
-            .optional())?
-        .ok_or(Code::NotFound)?;
-        let steps: Vec<LocalPlanStep> =
-            serde_json::from_str(&definition).map_err(|_| Code::Internal)?;
-        validate_local_plan(&steps).map_err(|_| Code::Internal)?;
+        let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
+        let steps = saved_steps(&definition)?;
         let mut confirmed_steps = 0;
         {
             let mut check = db(tx.prepare(

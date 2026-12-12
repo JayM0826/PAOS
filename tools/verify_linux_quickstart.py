@@ -179,16 +179,20 @@ def verify_run_history(cli, db, first_receipt):
     require(run(cli, db, "status") == baseline, "history inspection changed the database")
 
 
-def verify_plan(cli, directory):
-    db = directory / "plan-demo.db"
-    plan = directory / "plan-demo.json"
-    plan.write_text(json.dumps({
+def verify_plan(cli, directory, name=None):
+    basename = "anonymous-plan" if name is None else "saved-plan"
+    db = directory / f"{basename}.db"
+    plan = directory / f"{basename}.json"
+    definition = {
         "format": "paos-local-plan-1",
         "steps": [
             {"invocation_id": "inv:plan-first", "grant_id": "grant:plan-first"},
             {"invocation_id": "inv:plan-last", "grant_id": "grant:plan-last"},
         ],
-    }), encoding="utf-8")
+    }
+    if name is not None:
+        definition["plan_id"] = name
+    plan.write_text(json.dumps(definition), encoding="utf-8")
     run(cli, db, "init")
     run(cli, db, "grant", "grant:plan-first", "300", "1")
     first = subprocess.run(
@@ -202,7 +206,15 @@ def verify_plan(cli, directory):
     require(receipt["invocation_id"] == "inv:plan-first" and not receipt["replayed"],
             "plan did not keep the first result")
     run(cli, db, "grant", "grant:plan-last", "300", "1")
-    resumed = run(cli, db, "run-plan", plan)
+    if name is None:
+        resumed = run(cli, db, "run-plan", plan)
+    else:
+        plan.unlink()
+        progress = run(cli, db, "plan-status", name)
+        require(progress["confirmed_steps"] == 1 and progress["next_step"] == 2,
+                "saved plan lost its progress")
+        resumed = run(cli, db, "resume-plan", name)
+        require(resumed["plan_id"] == name, "the wrong saved plan was resumed")
     require(resumed["status"] == "succeeded", "the resumed plan did not finish")
     require(resumed["completed"][0] == {**receipt, "replayed": True}, "plan lost its first receipt")
     require(resumed["completed"][1]["invocation_id"] == "inv:plan-last"
@@ -258,6 +270,7 @@ def main():
         root = Path(directory).resolve()
         verify_demo(cli, locald, root)
         verify_plan(cli, root)
+        verify_plan(cli, root, "plan:demo")
     print("PASS Linux quickstart: daemon lifecycle, run history and deterministic plan resume")
 
 

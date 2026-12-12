@@ -54,9 +54,22 @@ pub fn run(database: &Path, path: &Path) -> Result<Value> {
     if let Some(id) = &plan.plan_id {
         core.bind_local_plan(id, &plan.steps, super::now()?)?;
     }
-    let mut completed = Vec::with_capacity(plan.steps.len());
+    Ok(execute(&mut core, plan.plan_id.as_deref(), &plan.steps))
+}
+
+pub fn resume(database: &Path, id: &str) -> Result<Value> {
+    if !valid_id(id) {
+        return Err(Code::InvalidArgument);
+    }
+    let mut core = Core::open_existing(database)?;
+    let steps = core.load_local_plan(id)?;
+    Ok(execute(&mut core, Some(id), &steps))
+}
+
+fn execute(core: &mut Core, plan_id: Option<&str>, steps: &[LocalPlanStep]) -> Value {
+    let mut completed = Vec::with_capacity(steps.len());
     let mut failed = None;
-    for (index, step) in plan.steps.iter().enumerate() {
+    for (index, step) in steps.iter().enumerate() {
         let request = Request::demo(&step.invocation_id, &step.grant_id);
         match super::now().and_then(|now| core.invoke_demo(&request, now)) {
             Ok(receipt) => completed.push(receipt),
@@ -78,8 +91,8 @@ pub fn run(database: &Path, path: &Path) -> Result<Value> {
         "completed": completed,
         "failed": failed,
     });
-    if let Some(id) = plan.plan_id {
+    if let Some(id) = plan_id {
         report["plan_id"] = json!(id);
     }
-    Ok(report)
+    report
 }
