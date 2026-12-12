@@ -235,6 +235,68 @@ def verify_plan(cli, directory, name=None):
             "the resumed plan duplicated a charge or completion")
 
 
+def verify_plan_watcher(cli, directory):
+    db = directory / "watcher.db"
+    manifest = directory / "watcher.json"
+    run(cli, db, "init")
+
+    def stage(name, due):
+        manifest.write_text(json.dumps({
+            "format": "paos-local-plan-1", "plan_id": f"plan:{name}", "not_before_utc": due,
+            "steps": [{"invocation_id": f"inv:{name}", "grant_id": f"grant:{name}"}],
+        }), encoding="utf-8")
+        run(cli, db, "stage-plan", manifest)
+
+    @contextmanager
+    def watcher(name):
+        log = directory / f"watch-{name}.jsonl"
+        with log.open("wb") as output, subprocess.Popen(
+            [cli, db, "watch-due", "5", "2"], stdout=output, stderr=subprocess.PIPE,
+        ) as child:
+            def records(count, last_status=None):
+                deadline = time.monotonic() + 18
+                while time.monotonic() < deadline:
+                    require(child.poll() is None, "plan watcher exited early")
+                    lines = log.read_bytes().split(b"\n")[:-1]
+                    if len(lines) >= count:
+                        entries = [json.loads(line) for line in lines]
+                        if last_status is None or entries[-1]["status"] == last_status:
+                            return entries
+                    time.sleep(0.05)
+                raise RuntimeError(f"plan watcher did not emit {count} complete rows")
+
+            try:
+                require(records(1)[0]["status"] == "watching", "plan watcher did not start")
+                yield records
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                child.wait(timeout=5)
+
+    with watcher("first") as records:
+        due = int(time.time()) + 2
+        stage("waited", due)
+        blocked = records(2)[1]
+        require(blocked["evaluated_at_utc"] >= due and blocked["status"] == "stopped",
+                "the watcher did not wait for the due time")
+        require(blocked["plans"][0]["failed"]["code"] == "PERMISSION_DENIED",
+                "the watcher accepted a missing grant")
+        require(run(cli, db, "status")["consumed_calls"] == 0, "denial consumed quota")
+        run(cli, db, "grant", "grant:waited", "90", "1")
+        resumed = records(3, "succeeded")[-1]
+        require(resumed["plans"][0]["status"] == "succeeded", "the watcher did not retry")
+    stage("after-restart", int(time.time()))
+    run(cli, db, "grant", "grant:after-restart", "90", "1")
+    with watcher("restart") as records:
+        restarted = records(2)[1]
+        require([result["plan_id"] for result in restarted["plans"]] == ["plan:after-restart"],
+                "the restarted watcher attempted the completed plan again")
+    status = run(cli, db, "status")
+    require(status["completed_invocations"] == status["consumed_calls"] == 2,
+            "watcher restart did not preserve the intended two completions")
+    print("PASS foreground plan watcher: due time, denial, retry and restart")
+
+
 def verify_demo(cli, locald, directory):
     db = directory / "pilot.db"
     socket = directory / "paos.sock"
@@ -282,6 +344,7 @@ def main():
         verify_demo(cli, locald, root)
         verify_plan(cli, root)
         verify_plan(cli, root, "plan:demo")
+        verify_plan_watcher(cli, root)
     print("PASS Linux quickstart: daemon lifecycle, run history and deterministic plan resume")
 
 
