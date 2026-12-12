@@ -2,7 +2,7 @@ use super::{
     audit_event, check_pilot_version, db, snapshot::SNAPSHOT_VERSION, valid_pilot_run_id, Core,
     DB_BUSY_TIMEOUT, DB_VERSION,
 };
-use paos_types::{Code, Reading, Result, ACTOR, DOMAIN, ISSUER, TASK};
+use paos_types::{valid_id, Code, Reading, Result, ACTOR, DOMAIN, ISSUER, TASK};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -62,9 +62,20 @@ impl Core {
 
     /// Capture one bounded page of run histories in a single read transaction.
     pub fn read_task_center(path: impl AsRef<Path>, after: Option<&str>) -> Result<Value> {
+        Self::read_task_center_page(path, after, None)
+    }
+
+    /// Capture run histories and saved plan progress in one read transaction.
+    pub fn read_task_center_page(
+        path: impl AsRef<Path>,
+        after_run: Option<&str>,
+        after_plan: Option<&str>,
+    ) -> Result<Value> {
         const RUN_LIMIT: u16 = 100;
         const EVENT_LIMIT: u16 = 20;
-        if after.is_some_and(|id| !valid_pilot_run_id(id)) {
+        if after_run.is_some_and(|id| !valid_pilot_run_id(id))
+            || after_plan.is_some_and(|id| !valid_id(id))
+        {
             return Err(Code::InvalidArgument);
         }
         let mut conn = history_reader(path)?;
@@ -76,7 +87,12 @@ impl Core {
                  ORDER BY id LIMIT ?4",
             ))?;
             let rows = db(statement.query_map(
-                params![DOMAIN, TASK, after.unwrap_or(""), i64::from(RUN_LIMIT) + 1],
+                params![
+                    DOMAIN,
+                    TASK,
+                    after_run.unwrap_or(""),
+                    i64::from(RUN_LIMIT) + 1
+                ],
                 |row| row.get::<_, String>(0),
             ))?;
             db(rows.collect::<rusqlite::Result<Vec<_>>>())?
@@ -88,12 +104,15 @@ impl Core {
             .iter()
             .map(|id| run_history(&tx, id, 0, EVENT_LIMIT))
             .collect::<Result<Vec<_>>>()?;
+        let (plans, next_plan_cursor) = super::plans::plan_page(&tx, after_plan)?;
         db(tx.commit())?;
         Ok(json!({
             "mode": "LOCAL_SIMULATION_ONLY",
             "source": source,
             "runs": runs,
             "next_cursor": next_cursor,
+            "plans": plans,
+            "next_plan_cursor": next_plan_cursor,
         }))
     }
 }

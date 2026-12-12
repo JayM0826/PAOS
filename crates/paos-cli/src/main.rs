@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | resume-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | resume-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -148,13 +148,19 @@ fn execute(args: &[String]) -> Result<ExitCode> {
 
     match args {
         [path, command, after @ ..] if command == "task-center" => {
-            if after.len() > 1 || path == ":memory:" {
+            let (after_run, after_plan) = match after {
+                [] => (None, None),
+                [run_id] if run_id != "--after-plan" => (Some(run_id.as_str()), None),
+                [flag, plan_id] if flag == "--after-plan" => (None, Some(plan_id.as_str())),
+                _ => return Err(Code::InvalidArgument),
+            };
+            if path == ":memory:" {
                 return Err(Code::InvalidArgument);
             }
             if !Path::new(path).is_file() {
                 return Err(Code::NotFound);
             }
-            let page = Core::read_task_center(path, after.first().map(String::as_str))?;
+            let page = Core::read_task_center_page(path, after_run, after_plan)?;
             write_stdout(&task_center::render(page)?)?;
             return Ok(ExitCode::SUCCESS);
         }

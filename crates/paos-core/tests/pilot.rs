@@ -38,6 +38,15 @@ fn task_center_bounds_runs_and_events_with_resumable_cursors() {
     let mut core = Core::initialize_demo(&db).unwrap();
     for number in 0..=100 {
         core.prepare_local_run(&format!("run:{number:03}")).unwrap();
+        core.bind_local_plan(
+            &format!("plan:{number:03}"),
+            &[paos_core::LocalPlanStep {
+                invocation_id: "inv:center".into(),
+                grant_id: "grant:center".into(),
+            }],
+            99,
+        )
+        .unwrap();
     }
     core.issue_demo_grant("grant:center", 100, 60, 1).unwrap();
     let request = Request::demo("inv:center", "grant:center");
@@ -50,6 +59,12 @@ fn task_center_bounds_runs_and_events_with_resumable_cursors() {
     let runs = first["runs"].as_array().unwrap();
     assert_eq!(runs.len(), 100);
     assert_eq!(first["next_cursor"], "run:099");
+    let plans = first["plans"].as_array().unwrap();
+    assert_eq!(plans.len(), 100);
+    assert_eq!(plans[0]["plan_id"], "plan:000");
+    assert_eq!(plans[0]["confirmed_steps"], 0);
+    assert_eq!(plans[0]["next_step"], 1);
+    assert_eq!(first["next_plan_cursor"], "plan:099");
     let events = runs[0]["events"].as_array().unwrap();
     assert_eq!(runs[0]["run_id"], "run:000");
     assert_eq!(events.len(), 20);
@@ -61,6 +76,12 @@ fn task_center_bounds_runs_and_events_with_resumable_cursors() {
     assert_eq!(next_runs.len(), 1);
     assert_eq!(next_runs[0]["run_id"], "run:100");
     assert!(next["next_cursor"].is_null());
+    let plan_page =
+        Core::read_task_center_page(&db, None, first["next_plan_cursor"].as_str()).unwrap();
+    assert_eq!(plan_page["plans"].as_array().unwrap().len(), 1);
+    assert_eq!(plan_page["plans"][0]["plan_id"], "plan:100");
+    assert!(plan_page["next_plan_cursor"].is_null());
+    assert_eq!(plan_page["next_cursor"], "run:099");
     assert_eq!(core.status().unwrap()["consumed_calls"], 1);
 }
 

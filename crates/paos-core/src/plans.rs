@@ -101,47 +101,78 @@ impl Core {
             return Err(Code::NotFound);
         }
         let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
-        let steps = saved_steps(&definition)?;
-        let mut confirmed_steps = 0;
-        {
-            let mut check = db(tx.prepare(
+        let mut status = plan_summary(&tx, id, &definition)?;
+        status["format"] = json!(LOCAL_PLAN_FORMAT);
+        status["mode"] = json!("LOCAL_SIMULATION_ONLY");
+        status["source"] = json!(source);
+        db(tx.commit())?;
+        Ok(status)
+    }
+}
+
+pub(super) fn plan_page(
+    conn: &Connection,
+    after: Option<&str>,
+) -> Result<(Vec<Value>, Option<String>)> {
+    const LIMIT: u16 = 100;
+    if !super::snapshot::has_table(conn, "local_plans")? {
+        return Ok((Vec::new(), None));
+    }
+    let mut query =
+        db(conn.prepare("SELECT id,definition FROM local_plans WHERE id>?1 ORDER BY id LIMIT ?2"))?;
+    let entries = db(
+        query.query_map(params![after.unwrap_or(""), LIMIT + 1], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        }),
+    )?;
+    let mut entries = db(entries.collect::<rusqlite::Result<Vec<_>>>())?;
+    let limit = usize::from(LIMIT);
+    let next = (entries.len() > limit).then(|| entries[limit - 1].0.clone());
+    entries.truncate(limit);
+    let summaries = entries
+        .iter()
+        .map(|(id, definition)| plan_summary(conn, id, definition))
+        .collect::<Result<Vec<_>>>()?;
+    Ok((summaries, next))
+}
+
+fn plan_summary(conn: &Connection, id: &str, definition: &str) -> Result<Value> {
+    let steps = saved_steps(definition)?;
+    let mut confirmed_steps = 0;
+    {
+        let mut check = db(conn.prepare(
                 "SELECT EXISTS(SELECT 1 FROM invocations i JOIN runs r ON r.id=i.run_id
                  WHERE i.id=?1 AND i.grant_id=?2 AND i.domain_id=?3 AND i.actor_id=?4
                    AND i.capability_id=?5 AND i.capability_version=?6 AND i.task_id=?7 AND i.unit=?8
                    AND i.run_id='run:' || i.id AND i.status='succeeded' AND r.status='succeeded'
                    AND NOT EXISTS(SELECT 1 FROM local_invocation_bindings b WHERE b.invocation_id=i.id))",
             ))?;
-            for step in &steps {
-                let r = Request::demo(&step.invocation_id, &step.grant_id);
-                let committed: bool = db(check.query_row(
-                    params![
-                        r.id,
-                        r.grant_id,
-                        r.domain_id,
-                        r.actor_id,
-                        r.capability_id,
-                        r.capability_version,
-                        r.task_id,
-                        r.unit
-                    ],
-                    |row| row.get(0),
-                ))?;
-                if !committed {
-                    break;
-                }
-                confirmed_steps += 1;
+        for step in &steps {
+            let r = Request::demo(&step.invocation_id, &step.grant_id);
+            let committed: bool = db(check.query_row(
+                params![
+                    r.id,
+                    r.grant_id,
+                    r.domain_id,
+                    r.actor_id,
+                    r.capability_id,
+                    r.capability_version,
+                    r.task_id,
+                    r.unit
+                ],
+                |row| row.get(0),
+            ))?;
+            if !committed {
+                break;
             }
+            confirmed_steps += 1;
         }
-        db(tx.commit())?;
-        Ok(json!({
-            "format": LOCAL_PLAN_FORMAT,
-            "mode": "LOCAL_SIMULATION_ONLY",
-            "source": source,
-            "plan_id": id,
-            "definition_sha256": format!("{:x}", Sha256::digest(definition.as_bytes())),
-            "step_count": steps.len(),
-            "confirmed_steps": confirmed_steps,
-            "next_step": (confirmed_steps < steps.len()).then_some(confirmed_steps + 1),
-        }))
     }
+    Ok(json!({
+        "plan_id": id,
+        "definition_sha256": format!("{:x}", Sha256::digest(definition.as_bytes())),
+        "step_count": steps.len(),
+        "confirmed_steps": confirmed_steps,
+        "next_step": (confirmed_steps < steps.len()).then_some(confirmed_steps + 1),
+    }))
 }
