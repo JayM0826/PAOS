@@ -197,13 +197,19 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        let context = load_context(&tx, now)?;
+        let context = match load_context(&tx, now) {
+            Ok(context) => context,
+            Err(Code::PermissionDenied) => {
+                return deny_admin(tx, now, id, "grant.issue", Code::PermissionDenied);
+            }
+            Err(code) => return Err(code),
+        };
         if !context.all_active
             || context.issuer_id != ISSUER
             || context.provider_id != PROVIDER
             || context.capability_version != VERSION
         {
-            return Err(Code::PermissionDenied);
+            return deny_admin(tx, now, id, "grant.issue", Code::PermissionDenied);
         }
         let changed = db(tx.execute(
             "INSERT OR IGNORE INTO grants (id,domain_id,issuer_id,subject_id,audience_id,capability_id,\
@@ -213,7 +219,7 @@ impl Core {
                 context.epoch, context.term, now, expires, max],
         ))?;
         if changed != 1 {
-            return Err(Code::Conflict);
+            return deny_admin(tx, now, id, "grant.issue", Code::Conflict);
         }
         audit(&tx, now, ISSUER, DOMAIN, id, "grant.issue", "ALLOW")?;
         db(tx.commit())
@@ -226,7 +232,12 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        require_demo_operator(&tx)?;
+        if let Err(code) = require_demo_operator(&tx) {
+            if code == Code::PermissionDenied {
+                return deny_admin(tx, now, id, "grant.revoke", code);
+            }
+            return Err(code);
+        }
         let changed = db(tx.execute(
             "UPDATE grants SET revoked=1
              WHERE id=?1 AND domain_id=?2 AND issuer_id=?3 AND revoked=0",
@@ -242,7 +253,7 @@ impl Core {
                 |row| row.get::<_, bool>(0),
             ))?;
             if !already_revoked {
-                return Err(Code::NotFound);
+                return deny_admin(tx, now, id, "grant.revoke", Code::NotFound);
             }
         }
         db(tx.commit())
@@ -846,6 +857,18 @@ fn deny(tx: Transaction<'_>, now: i64, req: &Request, code: Code) -> Result<Rece
         "invocation.deny",
         code.as_str(),
     )?;
+    db(tx.commit())?;
+    Err(code)
+}
+
+fn deny_admin<T>(
+    tx: Transaction<'_>,
+    now: i64,
+    request_id: &str,
+    action: &str,
+    code: Code,
+) -> Result<T> {
+    audit(&tx, now, ISSUER, DOMAIN, request_id, action, code.as_str())?;
     db(tx.commit())?;
     Err(code)
 }
