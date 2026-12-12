@@ -1,13 +1,61 @@
-# independent QEMU/Linux boot image and board support
+# PAOS independent boot lab
 
-**Reserved; not implemented.**
+WP-060 exercises the Linux PILOT-001 mock on x86_64 and ARM64 QEMU guests. Each read-only ISO contains GRUB, an architecture-matched Debian cloud kernel and an initramfs with PAOS. The x86_64 ISO boots with BIOS or OVMF UEFI. The ARM64 ISO boots with AAVMF UEFI on QEMU's `virt` machine. BusyBox PID 1 mounts a separate virtual ext4 disk and starts PAOS commands under an ordinary guest account. The virtual machines have no network device. Secure Boot is disabled in the UEFI labs.
 
-This directory marks a future implementation boundary. Follow the canonical v0.3 spec, ROADMAP and ADRs. Do not advertise a supported feature until real tests demonstrate it. The only current source slice is PILOT-001 under crates/.
+1. For each firmware path, the first boot creates the pilot database, issues one grant and records a simulated temperature receipt on its own virtual disk. The fixture stops PAOS and unmounts the disk before shutdown.
+2. The second boot in each pair uses the same disk and a new kernel boot ID. It retrieves the original receipt without a second quota charge, revokes the grant and verifies the next attempt is denied. A host-side checker compares transcripts, confirms the firmware from GRUB and Linux and verifies the audit sequence.
+3. A separate pair uses QEMU's direct Linux boot with a fresh disk and an abrupt virtual power cut after the first receipt. The guest signals the cut point with its daemon running and a nonempty SQLite WAL. The host kills the QEMU process with SIGKILL, waits for its exit and boots a new guest with the same disk. This guest uses a new private socket pathname, since a crashed process may leave the original socket behind.
+
+WP-061 adds a separate x86_64 BIOS image for testing boot fallback. Its first entry, A, starts the pilot and records a completed invocation and revoked grant. In the write-interruption experiment, a guest booted in A receives a candidate via a read-only block device. It writes and flushes the first MiB to a temporary B filename on the boot-control disk. The host cuts VM power at that point, verifies the bytes match the candidate prefix, checks that no final B filename or trial request exists and compares the PAOS data disk byte-for-byte. With the same disks, A boots and reports the original invocation, quota and revocation.
+
+For the separate trial tests, the host seeds the complete B payload and a one-time request on the ext2 control disk. GRUB clears the request there before booting B from that disk. Both slots use the same pilot build with distinct initramfs files. B injects a failure before mounting PAOS data. The host stops the guest, checks that no data-disk bytes changed and boots again with the same disks. The verifier requires GRUB to select A and the original grant to remain revoked.
+
+After returning to A, the fixture retries B without the injected failure. B must read the prior invocation, preserve the single quota charge, deny the revoked grant and cleanly stop PAOS before confirming its slot on the control disk. The next boot selects B through the confirmation with the one-time request already consumed. The verifier checks the audit history, the preserved revocation and that this boot leaves the control disk unchanged.
+
+The [QEMU workflow](../.github/workflows/qemu-boot.yml) has the exact build and run commands. On x86_64 or ARM64 Linux, run them from the repository root with the pinned Rust toolchain, a C compiler, util-linux (`setpriv`), Docker and Python 3. Set `PAOS_ARCH` to the output of `uname -m`, `RUNNER_TEMP` to a new temporary directory, and `GITHUB_SHA` to the checked-out commit. Outside GitHub Actions, export `SOURCE_DATE_EPOCH` as shown and omit the line writing it to `GITHUB_ENV`. The build saves `$RUNNER_TEMP/paos-qemu/images/paos-$PAOS_ARCH.iso`. Use a newly created disposable data disk for the lab, which writes test state and revokes the test grant on the second boot. Public CI uploads serial logs for the boot and migration cases, together with the boot catalogs, package versions and checksums. The image packages follow Debian Trixie updates, so reruns may use different package versions.
+
+The workflow compiles the locked PAOS binaries in two fresh Cargo target directories. It also rebuilds the initramfs, EFI FAT boot image and ISO in separate work directories, using the source commit time for both builds. It compares each pair byte-for-byte before booting and records both sets of checksums. The comparison uses the same resolved host and container packages for both builds.
+
+The [Linux pilot CI](../.github/workflows/ci.yml) also exercises one real cross-build data migration on both architectures. It compiles the archived CLI from `5afe9c6`, creates state in its original `pilot-1` format, then opens that same database using the current daemon. The verifier checks that the new binding table is added and the old domain, grant, run, invocation and audit records remain identical. It returns to the old CLI, replays a legacy receipt and revokes a grant issued by the new build. The current daemon then checks that the revocation persists and the quota is unchanged. The archived executable runs only in the disposable test environment.
+
+With the historical staging directory supplied, the QEMU workflow runs four more boots on each architecture. It alternates historical and current initramfs images over one ext4 disk. The historical build records a receipt and revokes a grant. The current daemon opens and migrates the database, replays the older receipt and creates its own. The historical build then boots again, recovers the older receipt and revokes its grant. The last boot uses the current daemon. It replays its receipt and denies the newly revoked grant. The verifier checks distinct boot IDs and binary hashes, quota, and audit continuity at each transition. These four guests are started by QEMU's direct Linux boot path. The historical image is disposable test material.
+
+The migration power-cut case adds two boots after the historical seed. A test-only executable uses the same transaction preparation as the normal Core startup. It sees the new table inside the transaction, observes the old schema through another connection, then waits at the SQLite commit callback. The host stops QEMU while the callback is paused. On the next boot a read-only probe checks that the database still uses the old schema. The test then runs the ordinary migration and verifies the receipts, quota, revocation and audit. The probe is present only in the temporary initramfs used for the power-cut case.
+
+The full-storage case fills a disposable ext4 disk as the PAOS operator until the guest reports no space left. With its prior receipt already committed, a second queued request must be rejected without a receipt or quota charge. The host cuts power after the failed reply. On reboot the guest deletes only the test filler, checks the original audit and receipt, then submits and replays the second request with one charge.
+
+The invocation commit case uses the test-only probe on a separate disk. The ordinary Core invocation writes uncommitted WAL frames and waits in the SQLite commit callback. A read-only process checks that the run is still queued before the host cuts power. After reboot the verifier checks that the speculative rows vanished and existing audit records, receipt and quota survived. The authenticated local client then retries and replays the same invocation, with one new quota charge.
+
+These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The image write cut is before candidate publication. Signed admission, forbidden-version rejection, and interruption at later publication points still need evidence. Physical power-loss tests and an interruption inside an invocation commit while space is exhausted remain open. A distributable image, repeatable package resolution across environments and security review are open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
 
 ---
 
-# 独立 QEMU/Linux 启动镜像及板级支持
+# PAOS 独立启动实验
 
-**预留，尚未实现。**
+WP-060 在 x86_64 和 ARM64 QEMU 虚拟机中运行 Linux PILOT-001 模拟试点。各架构的只读 ISO 均包含 GRUB、对应架构的 Debian 云内核及带有 PAOS 的 initramfs。x86_64 ISO 支持 BIOS 和 OVMF UEFI 启动。ARM64 ISO 在 QEMU `virt` 机型中通过 AAVMF UEFI 启动。BusyBox 作为 PID 1 挂载独立的 ext4 虚拟磁盘，再以虚拟机中的普通账户运行 PAOS 命令。虚拟机没有网络设备。UEFI 实验关闭 Secure Boot。
 
-此目录标记未来实现边界。遵循 v0.3 规范、ROADMAP 与 ADR。实际测试证明之前，不得宣称支持功能。目前唯一源码切片为 `crates/` 下的 PILOT-001。
+1. 两种固件各用独立的虚拟磁盘首次启动。实验创建试点数据库、签发一份授权，把模拟温度回执写入磁盘，然后停止 PAOS 并卸载磁盘。
+2. 各组第二次启动复用该组的磁盘，读取新的内核启动 ID，取回原回执且配额只扣一次。撤销授权后，再次调用须被拒绝。宿主侧检查程序比对日志，核对 GRUB 和 Linux 检测到的固件类型及审计事件顺序。
+3. 虚拟断电实验使用另一块空白磁盘，由 QEMU 直接加载 Linux。第一次收到回执后模拟突然断电。虚拟机在后台仍运行、SQLite WAL 非空时发出就绪信号。宿主用 SIGKILL 结束 QEMU 进程，等待进程退出，再复用同一磁盘启动虚拟机。恢复时使用新的私有套接字路径，因为异常退出可能留下原路径。
+
+WP-061 使用单独的 x86_64 BIOS 镜像测试启动回滚。A 槽启动后保存一次成功调用及撤权记录。写入中断实验在 A 启动的虚拟机内通过只读块设备接收候选镜像，把开头 1 MiB 写入启动控制盘上的 B 槽临时文件并刷盘。宿主此时切断虚拟机电源，核对落盘字节与候选镜像开头一致、正式 B 文件及试启动请求均不存在，且 PAOS 数据盘字节不变。复用原磁盘启动 A，核对原调用、配额和撤权。
+
+独立的试启动实验由宿主把完整 B 镜像及一次性请求写入 ext2 启动控制盘。GRUB 在从该盘启动 B 前先清除请求。两槽使用同一版本的原型及各自的 initramfs。B 在挂载 PAOS 数据盘之前注入故障。宿主停止虚拟机，核对数据盘字节未变，再用原来的磁盘启动。校验程序核对 GRUB 回到 A，并确认原授权仍处于撤销状态。
+
+回到 A 后，实验去掉故障注入，再试启动 B。B 必须读回原调用、保持一次配额扣减、拒绝已撤销的授权，并在 PAOS 正常退出后才在控制盘上确认启动槽。下一次启动时，一次性请求已清除，GRUB 根据确认标记直接选择 B。校验程序核对审计历史、撤权状态，并检查本次默认启动未改动控制盘。
+
+[QEMU 工作流](../.github/workflows/qemu-boot.yml) 提供完整的构建和执行命令。在 x86_64 或 ARM64 Linux 上，从仓库根目录运行这些命令，使用仓库锁定的 Rust 工具链、C 编译器、util-linux（`setpriv`）、Docker 和 Python 3。将 `PAOS_ARCH` 设为 `uname -m` 的结果，`RUNNER_TEMP` 设为新建的临时目录，`GITHUB_SHA` 设为当前提交。在 GitHub Actions 之外运行时，按工作流导出 `SOURCE_DATE_EPOCH`，跳过写入 `GITHUB_ENV` 的一行。构建生成 `$RUNNER_TEMP/paos-qemu/images/paos-$PAOS_ARCH.iso`。实验使用新建的临时数据盘，首次启动写入测试状态，第二次启动撤销测试授权。公开 CI 上传启动和迁移实验的串口日志，以及引导目录、软件包版本和校验和。镜像依赖包跟随 Debian Trixie 更新，各次运行的软件包版本可能不同。
+
+工作流在两个新建的 Cargo 目标目录分别编译锁定依赖的 PAOS 程序，再用两个独立工作目录生成 initramfs、EFI FAT 引导镜像和完整 ISO，均使用源码提交时间。启动前逐字节比对每一对文件，并保存两组校验和。两次构建使用同一组已解析的宿主机和容器软件包。
+
+[Linux 试点 CI](../.github/workflows/ci.yml) 在两个架构上验证一次实际的跨版本数据迁移。它从 `5afe9c6` 编译历史命令行，创建原始 `pilot-1` 数据，再由当前后台打开同一个数据库。校验确认新增调用绑定表，原域、授权、运行、调用和审计逐项一致。切回旧版后，重放旧回执并撤销新版发放的授权，再启动当前后台确认撤权有效且配额不变。历史程序只在临时测试环境运行。
+
+传入历史版镜像构建目录时，QEMU 工作流在每个架构上增加四次启动。旧版和当前版 initramfs 交替启动，复用同一块 ext4 数据盘。旧版先保存回执并撤销一份授权。当前后台打开并迁移数据库，取回旧回执并生成一份新回执。旧版再次启动，取回旧回执并撤销对应的授权。最后一次由当前后台启动，取回新回执并拒绝刚撤销的授权。校验程序比较启动 ID、程序摘要、配额和审计连续性。四次均采用 QEMU 直接启动 Linux，旧版镜像仅供临时实验。
+
+迁移断电实验在旧版首次启动之后增加两次启动。测试程序沿用 Core 正常启动时的事务准备逻辑，在事务内看到新表，同时通过另一条连接确认外部仍只能看到旧结构，随后在 SQLite 提交回调暂停。宿主此时切断虚拟电源。下一次启动用只读查询确认数据库仍是旧结构，再执行正常迁移并核对回执、配额、撤权和审计。探针仅包含在断电实验的临时 initramfs 中。
+
+满盘实验用试点操作者账号写满一块独立的 ext4 测试磁盘，直到虚拟机明确报告空间耗尽。首笔回执已提交。第二笔排队请求须在没有回执或扣额的情况下被拒绝，随后宿主切断虚拟电源。重启后只删除实验生成的填充文件，先核对历史审计与回执，再用同一标识重试并重放第二笔请求，确认只扣一次配额。
+
+调用提交实验使用另一块磁盘和仅供测试的探针。Core 沿用原调用逻辑写入未提交的预写日志，并在 SQLite 提交回调暂停。宿主断电前通过只读进程确认任务仍在排队。重启后核对未提交记录已回滚、既有审计及回执和配额仍在。随后本机认证客户端以同一标识重试和重放，只新增一次配额扣减。
+
+这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。镜像写入断电点设在候选镜像发布之前。签名准入、拒绝禁用版本及候选发布后续阶段中断仍需验证。实物断电和存储耗尽时在任务提交过程中断电仍待验证。可分发镜像、跨环境复现依赖解析及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)

@@ -22,6 +22,12 @@ cargo build --workspace --locked
 python3 tools/verify_linux_quickstart.py
 ```
 
+## Linux pilot measurements | Linux 原型性能记录
+
+The downloadable archive includes `PERFORMANCE.json`, generated against the two binaries in the package on the stated CI runner. Run `python3 measure_linux_pilot.py ./bin` from the extracted archive to repeat it. The workload measures 100 new invocations followed by 100 matching receipt replays, then checks one denial after revocation and verifies that completions and quota charges remain at 100. Wall time includes spawning the client, the socket round trip and decoding its JSON reply. The report includes raw timings, nearest-rank P50/P95/P99 and the daemon process's peak resident memory from Linux `/proc`. CI runs are observations of this sequential workload on shared runners.
+
+下载包附带 `PERFORMANCE.json`，由报告所列的 CI 运行环境使用包内两个程序生成。在解压目录运行 `python3 measure_linux_pilot.py ./bin` 可复测。先测量 100 次首次调用，再重放这 100 份回执，最后验证撤权后重放被拒绝，并核对成功调用和配额扣减均为 100 次。延迟包含启动客户端、套接字往返和解析 JSON 回执。报告保留原始耗时、按最近秩计算的 P50、P95、P99，以及 Linux `/proc` 记录的后台进程峰值常驻内存。CI 结果反映共享运行环境中的这组串行操作。
+
 ## Interactive demo | 交互演示
 
 In a Linux checkout, run the following from the repo root as one unprivileged account. Keep the first terminal open. The command prints the actual socket pathname for the second terminal.
@@ -73,7 +79,15 @@ Stop the foreground server with Ctrl+C. Use a fresh demonstration directory for 
 
 用 Ctrl+C 停止前台后台。重新演示时用新的临时目录。目录及文件权限把这一原型限制在指定本机用户范围。同一 UID 下的进程仍能访问该账户的文件，属于同一信任边界。
 
+On SIGINT or SIGTERM, the daemon stops accepting connections and shuts down existing session sockets so idle workers wake immediately instead of waiting for their five-second read timeout. It then drains the workers within the existing five-second shutdown budget. A request already dispatched may commit while its reply socket closes; if the client loses the reply, retry with the same grant and invocation identifiers while the grant remains active.
+
+收到 SIGINT 或 SIGTERM 时，后台停止接收新连接并关闭已有会话套接字，让空闲工作线程立即醒来，而不是等满五秒读取超时；随后仍在原有五秒退出预算内清理线程。已派发请求可能在回执连接关闭时提交；若客户端丢失回执，应在授权仍有效时用相同授权和调用标识重试。
+
 ## Recovery test | 恢复测试
+
+The daemon accepts up to eight live sessions. If the local client's handshake is closed before completion, such as when every session slot is occupied, it reports `UNAVAILABLE` with `retryable: true`. At that point the client has yet to send an invocation. Wait briefly and retry with the same invocation ID and idempotency key.
+
+后台最多同时接纳八个会话。如果本机客户端在握手完成前遇到连接关闭，例如八个会话都已占满，会报告 `UNAVAILABLE` 和 `retryable: true`。此时客户端还未发送调用。稍等后可沿用同一调用 ID 和幂等键重试。
 
 An authenticated request rejected because the dispatch slot is busy receives `RESOURCE_EXHAUSTED` with `retryable: true`. Back off and reuse the same invocation ID and idempotency key. Core still checks the current grant on retry. If a new invocation exceeds its grant quota, it receives `RESOURCE_EXHAUSTED` with `retryable: false`.
 

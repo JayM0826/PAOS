@@ -1,13 +1,13 @@
-# developer SDK and bindings
+# Developer SDK and bindings
 
-**Reserved; not implemented.**
+The [Micro C temperature SDK](c/micro_temperature.h) normalizes a BME280 driver result for both [RTOS benches](../profiles/micro/bench/README.md). It uses no heap or platform API. A successful result contains signed hundredths of a degree Celsius. The accepted temperature range is −40 to +85 °C and half-cent ties round away from zero. Missing reads return `UNAVAILABLE`. Non-finite values and out-of-range reads return `INVALID_READING`. Callers use the numeric field only for `OK`. [BME280 datasheet](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
 
-This directory marks a future implementation boundary. Follow the canonical v0.3 spec, ROADMAP and ADRs. Do not advertise a supported feature until real tests demonstrate it. The only current source slice is PILOT-001 under crates/.
+This is a local C result type for the WP-020 bench. The Micro wire protocol, grants and device authentication remain under review.
 
 ---
 
 # 开发者 SDK 与语言绑定
 
-**预留，尚未实现。**
+[Micro C 温度 SDK](c/micro_temperature.h)统一[两个实时系统台架](../profiles/micro/bench/README.md)的 BME280 驱动结果，无需堆内存或平台 API。成功时返回有符号的百分之一摄氏度整数。接受 −40 至 +85 °C，恰好落在两档中间时向远离零的方向取整。无法读取时返回 `UNAVAILABLE`，非有限数或超范围时返回 `INVALID_READING`。仅在 `OK` 时使用温度字段。[BME280 数据手册](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
 
-此目录标记未来实现边界。遵循 v0.3 规范、ROADMAP 与 ADR。实际测试证明之前，不得宣称支持功能。目前唯一源码切片为 `crates/` 下的 PILOT-001。
+这是 WP-020 台架使用的本地 C 数据类型。Micro 通信协议、授权和设备认证仍待评审。

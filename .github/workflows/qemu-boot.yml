@@ -1,0 +1,104 @@
+name: PAOS QEMU boot lab / PAOS 虚拟机启动实验
+on:
+  push:
+    paths:
+      - '.github/workflows/qemu-boot.yml'
+      - 'distribution/qemu/**'
+      - 'crates/**'
+      - 'pilot/**'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+  pull_request:
+    paths:
+      - '.github/workflows/qemu-boot.yml'
+      - 'distribution/qemu/**'
+      - 'crates/**'
+      - 'pilot/**'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qemu-boot:
+    name: qemu-boot (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5afe9c6d8f441269bc3c197099b3279987e5dfaa
+          path: legacy-pilot
+          persist-credentials: false
+      - name: Build and stage the locked PAOS pilot twice
+        shell: bash
+        env:
+          PAOS_ARCH: ${{ matrix.arch }}
+        run: |
+          lab="$RUNNER_TEMP/paos-qemu"
+          test "$(uname -m)" = "$PAOS_ARCH"
+          target="$PAOS_ARCH-unknown-linux-gnu"
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+          export SOURCE_DATE_EPOCH
+          printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
+          mkdir -p "$lab/root" "$lab/rebuilt-root" "$lab/evidence" "$lab/images"
+          cargo build --workspace --release --locked --target "$target"
+          bash distribution/qemu/stage.sh "target/$target/release" "$lab/root"
+          CARGO_TARGET_DIR="$lab/rebuilt-target" cargo build --workspace --release --locked --target "$target"
+          bash distribution/qemu/stage.sh "$lab/rebuilt-target/$target/release" "$lab/rebuilt-root"
+          CARGO_TARGET_DIR="$lab/legacy-target" cargo build --manifest-path legacy-pilot/Cargo.toml \
+            --release --locked --target "$target" --package paos-cli
+          bash distribution/qemu/stage.sh "$lab/legacy-target/$target/release" "$lab/legacy-root" \
+            "$(git -C legacy-pilot rev-parse HEAD)"
+          probe=$(cargo test --release --locked --target "$target" --package paos-core --lib \
+            --no-run --message-format=json |
+            jq -er 'select(.reason == "compiler-artifact" and .target.name == "paos_core" and .profile.test) | .executable')
+          install -D -m 0755 "$probe" "$lab/probe/paos-migration-probe"
+          {
+            printf 'Source=%s\n' "$GITHUB_SHA"
+            rustc --version
+            cargo --version
+            cc --version
+            ldd --version
+          } > "$lab/evidence/build.txt"
+      - name: Build the disposable QEMU environment
+        run: docker build --pull --tag paos-qemu-lab distribution/qemu
+      - name: Boot the ISO and verify persistent state
+        shell: bash
+        env:
+          PAOS_ARCH: ${{ matrix.arch }}
+        run: |
+          lab="$RUNNER_TEMP/paos-qemu"
+          docker image inspect --format '{{.Id}}' paos-qemu-lab > "$lab/evidence/environment-image.txt"
+          docker run --rm --user "$(id -u):$(id -g)" --network none --cap-drop=ALL \
+            --security-opt no-new-privileges \
+            --env SOURCE_DATE_EPOCH \
+            --mount "type=bind,source=$lab/root,target=/staged,readonly" \
+            --mount "type=bind,source=$lab/rebuilt-root,target=/rebuilt,readonly" \
+            --mount "type=bind,source=$lab/legacy-root,target=/legacy,readonly" \
+            --mount "type=bind,source=$lab/probe,target=/probe,readonly" \
+            --mount "type=bind,source=$lab/evidence,target=/evidence" \
+            --mount "type=bind,source=$lab/images,target=/images" \
+            paos-qemu-lab /staged /evidence "/images/paos-$PAOS_ARCH.iso" /rebuilt /legacy /probe
+          test -s "$lab/images/paos-$PAOS_ARCH.iso"
+          python3 distribution/qemu/verify.py "$lab/evidence" "$PAOS_ARCH" --database-upgrade --migration-cut --invocation-cut |
+            tee "$lab/evidence/result.txt"
+      - name: Upload serial logs and build evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paos-qemu-boot-${{ matrix.arch }}-evidence
+          path: ${{ runner.temp }}/paos-qemu/evidence/
+          if-no-files-found: warn
+          retention-days: 30

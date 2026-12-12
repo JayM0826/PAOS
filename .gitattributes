@@ -2,4 +2,4 @@
 *.md text diff=markdown
 *.json text
 *.zip binary
-profiles/micro/bench/zephyr-bme280-fixed-decimals.patch whitespace=-space-before-tab,-blank-at-eol
+profiles/micro/bench/zephyr-bme280-bench.patch whitespace=-space-before-tab,-blank-at-eol

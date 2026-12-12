@@ -30,9 +30,11 @@ With the matching [Zephyr workspace](https://docs.zephyrproject.org/latest/devel
 准备好对应版本的 [Zephyr 工作环境](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)后，在其工作区根目录执行构建。将 `PAOS_ROOT` 设为 PAOS 仓库的绝对路径。
 
 ```sh
-git -C zephyr apply "$PAOS_ROOT/profiles/micro/bench/zephyr-bme280-fixed-decimals.patch"
+git -C zephyr apply "$PAOS_ROOT/profiles/micro/bench/zephyr-bme280-bench.patch"
 west build -b esp32s3_devkitc/esp32s3/procpu zephyr/samples/sensor/bme280 -- \
-  -DDTC_OVERLAY_FILE="$PAOS_ROOT/profiles/micro/bench/esp32s3-bme280.overlay"
+  -DDTC_OVERLAY_FILE="$PAOS_ROOT/profiles/micro/bench/esp32s3-bme280.overlay" \
+  -DEXTRA_CONF_FILE="$PAOS_ROOT/profiles/micro/bench/zephyr-runtime.conf" \
+  -DPAOS_MICRO_SDK="$PAOS_ROOT/sdk/c"
 ```
 
 The patch uses Zephyr's six-place fixed-point format so the serial log preserves leading zeros in the fraction. The separate workflow builds and boots the image in emulation. Hardware runs use an authorized development board and the [board flashing instructions](https://docs.zephyrproject.org/latest/boards/espressif/esp32s3_devkitc/doc/index.html). Report serial observations in [PAOS issue #26](https://github.com/JayM0826/PAOS/issues/26). PAOS pairing and authorization are tracked in [the first-device review](https://github.com/JayM0826/PAOS/pull/25).
@@ -63,6 +65,10 @@ CI boots both images with the same I²C fixtures in [Espressif esp-emu](https://
 
 CI 使用 [Espressif esp-emu](https://github.com/espressif/esp-emulator/releases/tag/v1.5.0) 和同一套 I²C 测试数据启动两种固件。地址无设备或芯片 ID 不受支持时，两种固件都应记录初始化失败，且不输出样本。实物测量仍通过任务 #26 采集。
 
+Both builds link the [same C SDK source](../../../sdk/README.md). They emit `paos_micro_temperature status=OK centi_celsius=2508` for each of five calibrated reads. An absent sensor or unsupported chip ID emits `UNAVAILABLE`. A responding sensor with a compensated reading below −40 °C emits `INVALID_READING`. The emulator checks that failed reads carry no temperature field. Both archives include the verified serial records in `MICRO-RESULTS.txt`.
+
+两个固件链接[同一份 C SDK 源码](../../../sdk/README.md)。五次有效校准读数均输出 `paos_micro_temperature status=OK centi_celsius=2508`。没有传感器或芯片 ID 不受支持时输出 `UNAVAILABLE`。传感器有响应但温度补偿值低于 −40 °C 时输出 `INVALID_READING`。仿真检查失败记录中没有温度字段。两个固件包都用 `MICRO-RESULTS.txt` 保存通过验证的串口记录。
+
 For the successful read, the emulator exposes a BME280 chip ID, fixed calibration words, and raw temperature and pressure registers over I²C. The first ESP-IDF sample must read `temperature_c=25.08`, and the first Zephyr sample must round to 25.08 °C. This checks temperature compensation and the serial output against a known input. [Bosch BME280 datasheet, Appendix A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
 
 在成功读取场景中，仿真器通过 I²C 提供 BME280 芯片 ID、固定校准参数和原始温度及压力值。ESP-IDF 的首个样本应为 `temperature_c=25.08`，Zephyr 的首个样本按两位小数四舍五入也应为 25.08 °C。这用已知输入验证温度补偿和串口输出。[Bosch BME280 数据手册附录 A](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf)
@@ -72,3 +78,11 @@ For the successful read, the emulator exposes a BME280 chip ID, fixed calibratio
 Both archives record the flash image size in bytes in `BUILD.txt`. For ESP-IDF, the merged flash image includes the bootloader, partition table and address gaps, and the file also records the smaller application image size. `FOOTPRINT.txt` contains the Zephyr linker memory regions or the ESP-IDF application size report. These are build-time measurements for the bench configuration. Use the reports to track changes within each firmware. Runtime heap, task stack peaks and Micro protocol overhead require separate measurements. [ESP-IDF size reporting](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-guides/tools/idf-size.html)
 
 两个固件包的 `BUILD.txt` 都记录刷写镜像的字节数。ESP-IDF 的合并镜像包含引导程序、分区表和地址间的填充，该文件还记录体积较小的应用镜像。`FOOTPRINT.txt` 分别提供 Zephyr 链接器的内存区域表和 ESP-IDF 的应用大小报告。数据来自当前台架配置的构建，可用来跟踪每套固件自身的体积变化。运行时堆、任务栈峰值和 Micro 协议开销需要另行实测。[ESP-IDF 大小报告说明](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-guides/tools/idf-size.html)
+
+The ESP-IDF bench emits a memory snapshot after every five successful reads. It reports current free internal byte-addressable heap, the SDK's per-region minimum free heap aggregate, the largest available block and the main task's smallest unused stack space since launch, all in bytes. CI saves the first snapshot from emulation in `RUNTIME.txt`. Include one such serial line in an ESP-IDF hardware report along with the firmware revision. [Heap measurement](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/system/mem_alloc.html) · [Task stack measurement](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/system/freertos_idf.html)
+
+ESP-IDF 台架每成功读取五次就输出一条内存记录，单位均为字节。记录含当前可按字节访问的内部空闲堆、SDK 汇总各内存区域所得的最小空闲堆、最大可分配连续块，以及主任务启动以来的最小剩余栈空间。CI 把仿真的首条记录保存到 `RUNTIME.txt`。提交 ESP-IDF 真机报告时，请附上一条这样的串口记录及固件版本。[堆测量](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/system/mem_alloc.html) · [任务栈测量](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/system/freertos_idf.html)
+
+The Zephyr bench uses the same five-read cadence. Its `RUNTIME.txt` captures the first emulated report of free, allocated and peak allocated bytes in the common C library's `malloc` arena, plus the main thread's unused stack watermark. This heap is distinct from the kernel's `k_malloc` heap. The report is suitable for tracking Zephyr builds with this configuration. Include one `paos_memory` serial line in a Zephyr hardware report. [Zephyr common C library](https://docs.zephyrproject.org/latest/develop/languages/c/common_libc.html)
+
+Zephyr 台架也每成功读取五次输出一条记录。`RUNTIME.txt` 保存首条仿真报告，包含通用 C 库 `malloc` 内存池的空闲、已分配和峰值分配字节数，以及主线程的剩余栈水位。该内存池和内核的 `k_malloc` 池各自独立。可用此报告跟踪相同配置下的 Zephyr 构建。提交 Zephyr 真机报告时，请附上一条 `paos_memory` 串口记录。[Zephyr 通用 C 库](https://docs.zephyrproject.org/latest/develop/languages/c/common_libc.html)
