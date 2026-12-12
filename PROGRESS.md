@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-030 foreground plan watcher, 2026-12-12
+
+The operator-started `watch-due` command now checks saved plans on a bounded interval, dispatches due batches, and retries blocked plans on later passes. The Linux bundle verifier confirmed due-time enforcement, denial without a grant, a later retry after the operator supplied the grant, and safe continuation after restarting the watcher. The exact verifier passed on x86_64 and ARM64 in CI. This remains a foreground local pilot, not an installed operating-system service; the mock temperature capability is still its only operation. The 89 system CTS remain `not_run`. [PR #77](https://github.com/JayM0826/PAOS/pull/77) · [CI](https://github.com/JayM0826/PAOS/actions/runs/48930418679) · [QEMU](https://github.com/JayM0826/PAOS/actions/runs/48930418676)
+
 ## WP-042 task and run continuity before recovery
 
 The local snapshot comparison now checks task ownership and the lifecycle of each previously recorded run. A regression using exported pilot snapshots detected a changed owner, a missing queued run, and a canceled run returned to the queue while the previously verified audit, grant, receipt and replay checks remained independent. A queued run completing between the two exports passed. This extends the read-only preflight for REQ-027 and REQ-019. [Commands and scope](docs/WP-042-LOCAL-SNAPSHOT.md)
@@ -66,6 +70,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-12 WP-030 前台计划调度
+
+本机操作者启动的 `watch-due` 现在按有界间隔检查已保存计划、派发到期批次，并在后续轮询重试受阻计划。Linux 下载包验证覆盖到期时间、缺少授权时拒绝、操作者补齐授权后的重试，以及后台进程重启后的安全续跑。x86_64 与 ARM64 的 CI 均通过同一验证器。这仍是本地前台试点，不是已安装的操作系统服务；唯一可调用能力仍是模拟温度传感器。89 项系统 CTS 仍为 `not_run`。[PR #77](https://github.com/JayM0826/PAOS/pull/77) · [CI](https://github.com/JayM0826/PAOS/actions/runs/48930418679) · [QEMU](https://github.com/JayM0826/PAOS/actions/runs/48930418676)
 
 ## WP-042 恢复前核对任务和运行的连续性
 
