@@ -4,6 +4,10 @@
 
 Core now commits audit outcomes for valid-ID grant issue/revoke denials, including duplicate issue (`CONFLICT`), revoking an absent grant (`NOT_FOUND`), and an inactive operator (`PERMISSION_DENIED`). A regression checks the exact events and confirms grant state is unchanged. On Windows, `cargo test -p paos-core --locked` passed 4 unit and 23 integration tests, with two QEMU-only cases ignored. `cargo test --workspace --locked` passed all active workspace suites (48 passed, 2 ignored). The Linux-only daemon process suite does not run on Windows; Linux CI remains the cross-platform check. Invalid input and storage failures can still prevent durable audit. This is partial REQ-034 evidence, not a completed system CTS.
 
+## WP-012 complete local audit export, 2026-12-12
+
+The CLI streams the complete demo-domain audit history as a versioned JSON document from one read-only SQLite snapshot. Streaming keeps memory use bounded by one event and does not write to the database. On Windows, `cargo test --workspace --locked` passed 48 active tests (2 QEMU-only cases ignored), workspace Clippy passed, and the specification, independent pilot oracle, layout and bilingual checks passed. Linux-only daemon process tests do not run on Windows; GitHub CI remains pending. The export contains only pilot event fields; full REQ-034 access/retention controls and tamper-evident digests remain unimplemented.
+
 ## WP-030 foreground plan watcher, 2026-12-12
 
 The operator-started `watch-due` command now checks saved plans on a bounded interval, dispatches due batches, and retries blocked plans on later passes. The Linux bundle verifier confirmed due-time enforcement, denial without a grant, a later retry after the operator supplied the grant, and safe continuation after restarting the watcher. The exact verifier passed on x86_64 and ARM64 in CI. This remains a foreground local pilot, not an installed operating-system service; the mock temperature capability is still its only operation. The 89 system CTS remain `not_run`. [PR #77](https://github.com/JayM0826/PAOS/pull/77) · [CI](https://github.com/JayM0826/PAOS/actions/runs/48930418679) · [QEMU](https://github.com/JayM0826/PAOS/actions/runs/48930418676)
@@ -78,6 +82,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ## 2026-12-12 WP-012 授权管理拒绝审计
 
 Core 现在会在同一事务中记录合法 ID 的授权签发/撤销拒绝结果，包括重复签发（`CONFLICT`）、撤销不存在的授权（`NOT_FOUND`）及操作者失效（`PERMISSION_DENIED`）。回归用例核对了审计内容，并确认授权状态没有改变。Windows 上 `cargo test -p paos-core --locked` 通过 4 个单元测试和 23 个集成测试，两个 QEMU 专用用例按条件忽略。`cargo test --workspace --locked` 的全部适用套件通过（48 通过、2 忽略）。Linux 专用后台进程集成测试不会在 Windows 上运行，Linux CI 负责对应平台验证。非法输入和存储故障仍可能无法持久写入审计。这是 REQ-034 的部分证据，不代表系统 CTS 完成。
+
+## 2026-12-12 WP-012 本地完整审计导出
+
+CLI 现在可从同一个只读 SQLite 快照中逐条流式导出固定演示域的完整审计记录，格式为带版本号的 JSON。Windows 上 `cargo test --workspace --locked` 活动测试 48 项通过（2 项 QEMU 用例按条件忽略），workspace Clippy 和规范、独立 pilot oracle、布局、双语检查均通过。Linux 专用后台进程测试不会在 Windows 运行，GitHub CI 仍待核验。导出仅含原型事件字段；完整 REQ-034 访问/保留控制和防篡改摘要尚未实现。
 
 ## 2026-12-12 WP-030 前台计划调度
 

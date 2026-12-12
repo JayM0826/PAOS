@@ -20,6 +20,7 @@ use rusqlite::{
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::io::Write;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -661,6 +662,37 @@ impl Core {
         let rows = db(statement.query_map(params![after_seq, DOMAIN, limit], audit_event))?;
         let events = db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
         Ok(json!({"mode": "LOCAL_SIMULATION_ONLY", "events": events}))
+    }
+
+    /// Stream a complete, consistent local audit snapshot as a JSON export.
+    pub fn write_audit_export<W: Write>(path: impl AsRef<Path>, mut output: W) -> Result<()> {
+        let mut conn = open_pilot_read_only(path)?;
+        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
+        write!(
+            output,
+            "{{\"format\":\"paos-local-audit-export-1\",\"mode\":\"LOCAL_SIMULATION_ONLY\",\"events\":["
+        )
+        .map_err(|_| Code::Unavailable)?;
+
+        let mut statement = db(tx.prepare(
+            "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome
+             FROM audit WHERE domain_id=?1 ORDER BY seq",
+        ))?;
+        let mut rows = db(statement.query([DOMAIN]))?;
+        let mut count = 0_u64;
+        while let Some(row) = db(rows.next())? {
+            if count > 0 {
+                output.write_all(b",").map_err(|_| Code::Unavailable)?;
+            }
+            let event = db(audit_event(row))?;
+            serde_json::to_writer(&mut output, &event).map_err(|_| Code::Unavailable)?;
+            count += 1;
+        }
+        drop(rows);
+        drop(statement);
+        db(tx.commit())?;
+        writeln!(output, "],\"event_count\":{count}}}").map_err(|_| Code::Unavailable)?;
+        output.flush().map_err(|_| Code::Unavailable)
     }
 
     /// Read one snapshot from an existing pilot database as the local operator.
