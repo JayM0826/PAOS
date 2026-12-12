@@ -111,6 +111,11 @@ impl Fixture {
     }
 
     fn restart(&mut self) {
+        self.stop();
+        self.start_process();
+    }
+
+    fn stop(&mut self) {
         let child = self.child.as_mut().unwrap();
         kill(
             Pid::from_raw(child.id().try_into().unwrap()),
@@ -134,7 +139,6 @@ impl Fixture {
             !self.socket.exists(),
             "orderly shutdown left the socket behind"
         );
-        self.start_process();
     }
 
     fn connect(&self) -> UnixStream {
@@ -177,6 +181,23 @@ impl Fixture {
         ]);
         command
     }
+}
+
+#[test]
+fn shutdown_closes_idle_sessions_before_the_read_timeout() {
+    let mut fixture = Fixture::start();
+    let mut idle_session = fixture.connect();
+    let started = Instant::now();
+
+    fixture.stop();
+
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "shutdown waited for an idle session timeout: {:?}",
+        started.elapsed()
+    );
+    let mut byte = [0; 1];
+    assert_eq!(idle_session.read(&mut byte).unwrap(), 0);
 }
 
 impl Drop for Fixture {

@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::error::Error;
 use std::fs;
 use std::io::{self, Read, Write};
+use std::net::Shutdown;
 use std::os::fd::AsFd;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -127,6 +128,11 @@ struct Shared {
     uid: u32,
 }
 
+struct Session {
+    stream: UnixStream,
+    worker: thread::JoinHandle<()>,
+}
+
 fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
     let uid = unprivileged_uid()?;
     if check_database(db, uid)? != checked_parent(socket, uid)? {
@@ -153,15 +159,20 @@ fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
     fs::set_permissions(socket, fs::Permissions::from_mode(0o600))?;
     listener.set_nonblocking(true)?;
 
-    let mut sessions: Vec<thread::JoinHandle<()>> = Vec::new();
+    let mut sessions: Vec<Session> = Vec::new();
     while !shared.stopping.load(Ordering::Relaxed) {
         retire_finished(&mut sessions);
         match listener.accept() {
             Ok((stream, _)) if sessions.len() < SESSION_LIMIT => {
+                let shutdown_stream = stream.try_clone()?;
                 let shared = Arc::clone(&shared);
-                sessions.push(thread::Builder::new().spawn(move || {
+                let worker = thread::Builder::new().spawn(move || {
                     let _ = session(stream, &shared);
-                })?);
+                })?;
+                sessions.push(Session {
+                    stream: shutdown_stream,
+                    worker,
+                });
             }
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
@@ -184,6 +195,13 @@ fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
     }
     drop(listener);
 
+    // Idle session workers may be waiting for their five-second read timeout.
+    // Closing their socket clones wakes them immediately so shutdown can drain
+    // every worker within the documented budget.
+    for session in &sessions {
+        let _ = session.stream.shutdown(Shutdown::Both);
+    }
+
     let drain_deadline = Instant::now() + Duration::from_secs(5);
     while !sessions.is_empty() && Instant::now() < drain_deadline {
         retire_finished(&mut sessions);
@@ -196,11 +214,12 @@ fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
     }
 }
 
-fn retire_finished(sessions: &mut Vec<thread::JoinHandle<()>>) {
+fn retire_finished(sessions: &mut Vec<Session>) {
     let mut index = 0;
     while index < sessions.len() {
-        if sessions[index].is_finished() {
-            let _ = sessions.swap_remove(index).join();
+        if sessions[index].worker.is_finished() {
+            let session = sessions.swap_remove(index);
+            let _ = session.worker.join();
         } else {
             index += 1;
         }
