@@ -1,0 +1,101 @@
+# WP-012 storage reserve proposal | 本地存储预留提案
+
+**Status: proposed design for maintainer review; no implementation or canonical CTS status change.** This proposal addresses REQ-045 and partial evidence for CTS-049 within the local SQLite pilot. It is not a production storage guarantee.
+
+## Current evidence and gap
+
+`crates/paos-core/src/capacity_tests.rs` sets SQLite's connection-local `max_page_count` to force `SQLITE_FULL`. The failed invocation rolls back, its run remains queued, its idempotency key stays unbound, and prior receipts and audit rows remain intact. A separate child-process test interrupts an uncommitted WAL write. These tests do not fill the host filesystem or demonstrate recovery from near-full storage; the injected page ceiling remains rollback-only evidence and must not be reported as a reserve transition. The pilot currently has no reserved recovery capacity or durable degraded-storage mode.
+
+REQ-045 requires critical control state to survive storage pressure. Section 25.3 says to reserve journal capacity, preserve D0 state, and pause new transactions when storage is full. CTS-049 requires full-storage and power-loss cases before and after commit. The 89 canonical CTS remain `not_run`.
+
+## Recommended first implementation
+
+Use an explicitly provisioned reserve file beside the pilot database, on the same local filesystem. Its size and physical-allocation method must be measured against the bounded worst-case SQLite/WAL writes before they are fixed. Do not assume that a sparse file, removable drive, network mount or arbitrary filesystem provides reserve capacity.
+
+**Proposed path contract for review.** The reserve covers the pilot database and its same-directory WAL, shared-memory, rollback, and super-journal files. Audit and recovery records stay in that database; separate audit/outbox files are outside this slice. SQLite can also place statement journals, transient indexes, and other temporary files in its selected temporary directory. The Linux pilot must set `SQLITE_TMPDIR` to the database's private parent before opening the first SQLite connection and verify that it resolves to the same filesystem device. The implementation must not set the higher-precedence `temp_store_directory` pragma or `sqlite3_temp_directory` global. If the setting cannot be applied before SQLite opens, or the directory is not on the protected local filesystem, startup fails closed. Do not rely on `temp_store=MEMORY` as the guarantee: SQLite documents that statement journals remain disk-backed and other temporary structures can spill to disk. No removable or network-backed path is supported. See [SQLite's `SQLITE_FULL` notes](https://www.sqlite.org/rescode.html#full) and [temporary-file documentation](https://www.sqlite.org/tempfiles.html).
+
+When a write fails with `SQLITE_FULL` or `ENOSPC`:
+
+1. Inspect SQLite's transaction state and roll back only if a transaction remains active. `SQLITE_FULL` can undo the failing statement or the entire transaction, depending on the failure point. Do not return a receipt, bind its idempotency key, charge quota, or advance the run to success. Preserve previously committed D0 state. See [SQLite's transaction error handling](https://www.sqlite.org/lang_transaction.html#response_to_errors_within_a_transaction).
+2. Release the reserve and durably record a small degraded marker. If interruption occurs between those steps, a missing or invalid reserve must also make startup enter degraded mode.
+3. Return `RESOURCE_EXHAUSTED`. While degraded, allow read/export operations and reject ordinary writes before they begin.
+4. Resume writes only after an explicit local-operator recovery operation has recreated and synced the reserve, committed an idempotent recovery audit record, and removed the degraded marker in a crash-safe order.
+
+**Proposed failure and concurrency contract for review.** After `SQLITE_FULL`, capture the SQLite result and available OS error immediately, before any later SQLite call can replace diagnostic context. Inspect transaction state through `sqlite3_get_autocommit()` (exposed by rusqlite as `Connection::is_autocommit()`). Roll back only if the transaction remains active, then verify that no transaction remains before touching the reserve. A rollback failure or ambiguous state keeps the process fail-closed. A configured `max_page_count` ceiling is a logical SQLite limit, not proof of physical ENOSPC; the existing injected test remains rollback-only. Any unclassified `SQLITE_FULL` still fails closed and cannot be retried as an ordinary write. Hold one private sidecar `flock(LOCK_EX)` admission lock before every PAOS write transaction, not only during recovery; after acquiring it, each writer checks both the database's durable storage state and the reserve. This serializes the daemon, operator CLI, scheduler and recovery across processes even if SQLite released its writer lock after an error. It coordinates only cooperating PAOS processes and does not claim protection from another process running as the same trusted UID. Any pilot schema change needs a versioned migration. See [SQLite's low-level system error API](https://www.sqlite.org/c3ref/system_errno.html).
+
+The crash-safe ordering is: on storage failure, roll back/confirm transaction state, unlink the reserve and sync its parent directory, then commit one degraded-state marker and audit event. If that commit fails or the process stops between unlink and commit, the missing reserve itself keeps startup and every writer in degraded mode. During recovery, allocate a new temporary reserve file, sync it, atomically rename it into place and sync the directory before a transaction clears degraded state and records the idempotent recovery operation/audit receipt. A crash before that final database commit remains degraded; a crash after it leaves both a valid reserve and a committed recovery receipt. The same sidecar lock covers the entire sequence.
+
+## Required evidence before calling this slice complete
+
+- Use the Linux `fallocate(fd, 0, 0, bytes)` operation directly; do not fall back to `set_len` or a libc emulation. Fail startup if allocation is unsupported or fails. The first qualification target is a disposable ext4 filesystem. XFS, Btrfs, overlay, network and removable filesystems remain unsupported claims until their actual allocation and ENOSPC behavior is separately recorded. A successful `fallocate()` documents that later writes in its allocated range will not fail for lack of disk space; `posix_fallocate()` emulation has concurrency caveats. See [`fallocate(2)`](https://man7.org/linux/man-pages/man2/fallocate.2.html) and [`posix_fallocate(3)`](https://man7.org/linux/man-pages/man3/posix_fallocate.3.html).
+- Do not choose a numeric reserve size by guess. Derive the minimum from the largest bounded pilot write transaction, its measured SQLite page/WAL growth, the degraded marker/audit write, and filesystem allocation and metadata margin. Measure that bound with actual ENOSPC on the qualified ext4 image and record the selected size and trace. If any write payload or transaction remains unbounded, bound it before claiming the reserve size is sufficient.
+- Exercise actual `ENOSPC` on a disposable, size-limited Linux filesystem for the database path and, if distinct, the SQLite temporary-file path. Then verify prior receipts, quota, audit prefix and queued invocation state.
+- Exercise `SQLITE_FULL` at failure points that leave the transaction active and that cause automatic full-transaction rollback; verify recovery inspects the actual state before continuing.
+- Interrupt the process after reserve release, marker creation, reserve recreation, recovery audit commit and marker removal. Restart must either remain degraded or recover exactly once; it must never silently resume writes with missing reserve.
+- Race a second writer with the failing transaction and with recovery; verify it cannot pass the degraded check.
+- Keep physical-device power-loss, removable/network storage, encrypted production stores and all canonical CTS separate and `not_run` until independently executed and reviewed.
+
+## Proposed decisions for maintainer review
+
+1. Approve a same-local-filesystem reserve beside the pilot database. Audit/recovery state remains in SQLite; separate audit/outbox stores are excluded.
+2. Require SQLite temporary files to resolve to the private database parent on the same filesystem. Set `SQLITE_TMPDIR` before the first SQLite open and reject a store when the placement cannot be established.
+3. Use direct Linux `fallocate(fd, 0, 0, bytes)` with no fallback. Fail closed when unsupported. Qualify ext4 first; do not claim support for another filesystem until its allocation and ENOSPC paths are recorded.
+4. Use one private sidecar `flock(LOCK_EX)` for every PAOS writer, acquired before SQLite write transactions and held through storage-state checks and commit/rollback. This is cooperative process serialization within the existing trusted-UID pilot boundary.
+5. Use reserve absence as an additional fail-closed signal. Persist the degraded marker and audit after freeing the reserve; restore and sync the reserve before clearing the marker and committing an idempotent recovery receipt. Inspect `Connection::is_autocommit()` after SQLite errors, roll back only when still active, and refuse writes if the state remains ambiguous.
+6. Freeze the reserve size only after a disposable ext4 ENOSPC exercise measures the largest bounded database/WAL write, marker/audit write and filesystem margin. No numeric default is supported by current evidence.
+
+Cross-platform Core tests may inject SQLite failures, but the storage-reserve claim belongs to the Linux local daemon and its qualified filesystem. The proposal remains design-only until the maintainer approves these choices; CTS-049 stays `not_run`.
+
+Until these choices are reviewed, the current `SQLITE_FULL` rollback test remains failure-path evidence only. It does not satisfy the REQ-045 recovery reserve or CTS-049.
+
+---
+
+# WP-012 本地存储预留提案
+
+**状态：待维护者评审的设计提案；尚无代码实现，也不改变规范 CTS 状态。** 本提案针对 REQ-045，并为本地 SQLite 原型的 CTS-049 提供部分证据，不构成生产存储保障。
+
+## 现有证据与缺口
+
+`crates/paos-core/src/capacity_tests.rs` 通过 SQLite 连接级 `max_page_count` 注入 `SQLITE_FULL`。调用事务回滚，运行仍处于排队状态，幂等键没有绑定，先前回执和审计行保持完整。另一个子进程测试会在 WAL 写入未提交时中断进程。这些测试没有填满宿主文件系统，也未证明接近满盘时如何恢复；注入的页面上限只能作为回滚证据，不得称为预留空间状态转换证据。当前原型没有恢复预留空间或持久化的存储降级状态。
+
+REQ-045 要求存储受压时保留关键控制状态。第 25.3 节要求预留 journal 容量、保全 D0 状态，并在存储满时暂停新事务。CTS-049 要求覆盖提交前后的满盘和断电场景。89 项规范 CTS 仍全部为 `not_run`。
+
+## 推荐的首个实现
+
+在 pilot 数据库旁、同一块本地文件系统上显式配置一个预留文件。其大小和实际分配方式须根据 SQLite/WAL 有界最坏写入量实测后再定，不先猜固定值。不得假定稀疏文件、可移动磁盘、网络挂载或任意文件系统一定能提供预留空间。
+
+**待评审的路径约定。** 预留保护 pilot 数据库及其同目录 WAL、共享内存、回滚和 super-journal 文件。审计和恢复记录保存在该数据库；独立审计/outbox 文件不属于此切片。SQLite 也可能在所选临时目录放置语句日志、临时索引及其他临时文件。Linux pilot 必须在首次打开 SQLite 连接前将 `SQLITE_TMPDIR` 设为数据库私有父目录，并核验它与数据库位于同一文件系统。实现不得设置优先级更高的 `temp_store_directory` pragma 或 `sqlite3_temp_directory` 全局变量。若无法在 SQLite 打开前设置，或该目录不在受保护的本地文件系统上，后台应拒绝启动。不能把 `temp_store=MEMORY` 当作保障：SQLite 说明语句日志仍写磁盘，其他临时结构也可能溢出到磁盘。不支持可移动或网络路径。参见 [SQLite 的 `SQLITE_FULL` 说明](https://www.sqlite.org/rescode.html#full) 和[临时文件文档](https://www.sqlite.org/tempfiles.html)。
+
+写入遇到 `SQLITE_FULL` 或 `ENOSPC` 时：
+
+1. 检查 SQLite 当前事务状态，仅在事务仍活动时执行回滚。根据失败位置，`SQLITE_FULL` 可能只撤销失败语句，也可能自动撤销整笔事务。不返回回执、不绑定幂等键、不扣配额，也不把运行推进为成功。保留此前已提交的 D0 状态。参见 [SQLite 事务错误处理说明](https://www.sqlite.org/lang_transaction.html#response_to_errors_within_a_transaction)。
+2. 释放预留文件并持久写入一个小型降级标记。如果这两个步骤之间进程中断，启动时发现预留缺失或无效也必须进入降级状态。
+3. 返回 `RESOURCE_EXHAUSTED`。降级期间允许只读/导出，普通写入必须在开始前被拒绝。
+4. 仅当本机操作者执行显式恢复、重新创建并同步预留空间、提交幂等的恢复审计记录，并以可抗崩溃的顺序移除降级标记后，才恢复写入。
+
+**待评审的失败与并发约定。** 遇到 `SQLITE_FULL` 后，立即保存 SQLite 结果码及可取得的操作系统错误，再通过 `sqlite3_get_autocommit()`（rusqlite 的 `Connection::is_autocommit()`）检查实际事务状态。仅在事务仍活动时回滚；随后确认事务已结束，再操作预留文件。回滚失败或状态不确定时，进程保持拒绝写入。配置的 `max_page_count` 是 SQLite 逻辑上限，不能证明物理 ENOSPC；现有注入用例仍只验证回滚。任何来源不明的 `SQLITE_FULL` 都按失败关闭处理，不能当普通写入重试。每个 PAOS 写事务开始前，都须先取得一个私有 sidecar `flock(LOCK_EX)` admission 锁；取得后检查数据库中的持久化存储状态和预留文件。这样，即使 SQLite 报错后释放写锁，也能串行化后台、操作者 CLI、调度器和恢复进程。该锁仅协调遵守规则的 PAOS 进程，不声称能防止当前可信 UID 下的其他进程直接写库。pilot schema 若有变更，还须加入版本化迁移。参见 [SQLite 底层系统错误接口](https://www.sqlite.org/c3ref/system_errno.html)。
+
+崩溃安全顺序建议为：存储故障后回滚并确认事务状态，删除预留并同步父目录，再提交一条降级标记及审计事件。若该提交失败，或进程恰在删除预留后退出，预留缺失本身会让启动及每个写进程保持降级。恢复时先创建新的临时预留文件、同步文件、原子重命名到位并同步目录；随后才在数据库事务中清除降级状态并记录幂等恢复操作/审计回执。最终事务提交前崩溃仍处于降级；提交后崩溃时，预留和恢复回执都已持久化。整个顺序都持有同一 admission 锁。
+
+## 声称此切片完成前所需证据
+
+- 直接使用 Linux `fallocate(fd, 0, 0, bytes)`；不得回退到 `set_len` 或 libc 模拟实现。分配不受支持或失败时拒绝启动。首个资格验证目标为一次性 ext4 文件系统；XFS、Btrfs、overlay、网络及可移动文件系统，在实际分配与 ENOSPC 行为有记录前均不宣称支持。成功的 `fallocate()` 明确保证后续对已分配范围的写入不会因空间不足失败；`posix_fallocate()` 的模拟实现存在并发限制。参见 [`fallocate(2)`](https://man7.org/linux/man-pages/man2/fallocate.2.html) 和 [`posix_fallocate(3)`](https://man7.org/linux/man-pages/man3/posix_fallocate.3.html)。
+- 不凭猜测设定预留字节数。根据 pilot 最大有界写事务、实测 SQLite 页/WAL 增长、降级标记/审计写入以及文件系统分配和元数据余量推导最小值。在合格 ext4 镜像上通过真实 ENOSPC 记录该上限及所选值。若任一写入载荷或事务仍无界，在限定它之前不得声称预留容量足够。
+- 在一次性、容量受限的 Linux 文件系统上，分别对数据库路径以及（若不同）SQLite 临时文件路径触发真实 `ENOSPC`，再核对先前回执、配额、审计前缀及排队中的调用状态。
+- 在 `SQLITE_FULL` 后事务仍活动和 SQLite 自动撤销整笔事务的失败点分别测试；恢复前须检查实际事务状态。
+- 在预留释放、标记创建、预留恢复、恢复审计提交、标记删除之后分别中断进程并重启。系统必须保持降级或恰好恢复一次；预留缺失时绝不能悄然恢复写入。
+- 让第二个写进程与失败事务及恢复操作竞争，确认它无法绕过降级检查。
+- 实体设备断电、可移动/网络存储、生产加密存储及全部规范 CTS 仍需独立执行和评审；未完成前继续标记 `not_run`。
+
+## 请求维护者评审的具体决定
+
+1. 批准 pilot 数据库旁、同一本地文件系统上的预留文件；审计与恢复状态继续保存在 SQLite，排除独立审计/outbox 存储。
+2. 要求 SQLite 临时文件落在数据库私有父目录和同一文件系统。首次打开 SQLite 前设置 `SQLITE_TMPDIR`，无法确定位置时拒绝该存储。
+3. 使用 Linux 直接 `fallocate(fd, 0, 0, bytes)`，不采用回退。文件系统不支持时拒绝运行。先验证 ext4；其他文件系统须等分配和 ENOSPC 证据完成后再声明支持。
+4. 所有 PAOS 写入者在 SQLite 写事务之前取得同一个私有 sidecar `flock(LOCK_EX)`，并持有到存储状态检查及提交/回滚结束。这是在现有可信 UID 原型范围内的合作式进程串行化。
+5. 将预留缺失作为额外的拒绝写入信号。删除并同步预留后写入降级标记及审计；恢复预留并同步后，再清除标记并提交幂等恢复回执。SQLite 错误后检查 `Connection::is_autocommit()`，仅在事务仍活动时回滚；状态不确定时拒绝写入。
+6. 仅在一次性 ext4 ENOSPC 试验测出最大有界数据库/WAL 写入、标记/审计写入和文件系统余量后，冻结预留容量。现有证据不支持任何数值默认值。
+
+跨平台 Core 可注入 SQLite 错误，但预留空间的保证只针对 Linux 本地后台和经验证的文件系统。维护者批准前，本提案仍只有设计，CTS-049 继续为 `not_run`。
+
+以上具体方案待维护者评审。现有 `SQLITE_FULL` 回滚用例仍只证明一条失败路径，不满足 REQ-045 的恢复预留或 CTS-049。
