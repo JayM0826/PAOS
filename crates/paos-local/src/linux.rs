@@ -384,11 +384,28 @@ fn report_client_failure(
     message: &str,
     correlation_id: &str,
 ) -> AnyResult<ExitCode> {
-    let code = error
-        .downcast_ref::<Code>()
-        .copied()
-        .unwrap_or(Code::Unavailable);
-    report_client_error(code, message, code == Code::Unavailable, correlation_id)
+    let (code, retryable) = classify_client_failure(error);
+    report_client_error(code, message, retryable, correlation_id)
+}
+
+fn classify_client_failure(error: &(dyn Error + 'static)) -> (Code, bool) {
+    if let Some(code) = error.downcast_ref::<Code>() {
+        return (
+            *code,
+            matches!(*code, Code::Unavailable | Code::ResourceExhausted),
+        );
+    }
+    if let Some(error) = error.downcast_ref::<io::Error>() {
+        return match error.kind() {
+            io::ErrorKind::PermissionDenied => (Code::PermissionDenied, false),
+            io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
+                (Code::InvalidArgument, false)
+            }
+            io::ErrorKind::OutOfMemory => (Code::ResourceExhausted, true),
+            _ => (Code::Unavailable, true),
+        };
+    }
+    (Code::Unavailable, true)
 }
 
 fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> AnyResult<ExitCode> {
@@ -440,11 +457,10 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
     }
     let stream = match UnixStream::connect(socket) {
         Ok(stream) => stream,
-        Err(_) => {
-            return report_client_error(
-                Code::Unavailable,
-                "The local daemon is unavailable. Start it and retry with the same invocation ID and idempotency key.",
-                true,
+        Err(error) => {
+            return report_client_failure(
+                &error,
+                "The local daemon is unavailable or the connection could not be opened. Retry with the same invocation ID and idempotency key when the failure is temporary.",
                 &correlation,
             );
         }
@@ -545,6 +561,35 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn client_failure_classification_preserves_canonical_error_semantics() {
+        let cases = [
+            (
+                io::Error::from(io::ErrorKind::PermissionDenied),
+                (Code::PermissionDenied, false),
+            ),
+            (
+                io::Error::from(io::ErrorKind::InvalidInput),
+                (Code::InvalidArgument, false),
+            ),
+            (
+                io::Error::from(io::ErrorKind::OutOfMemory),
+                (Code::ResourceExhausted, true),
+            ),
+            (
+                io::Error::from(io::ErrorKind::ConnectionRefused),
+                (Code::Unavailable, true),
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(classify_client_failure(&error), expected);
+        }
+        assert_eq!(
+            classify_client_failure(&Code::Unauthenticated),
+            (Code::Unauthenticated, false)
+        );
+    }
 
     #[test]
     fn kernel_peer_credentials_must_match_the_configured_uid() {
