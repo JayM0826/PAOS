@@ -1,5 +1,29 @@
 # PAOS development evidence and remaining work
 
+## WP-011 local client error classification, 2026-12-12
+
+The local operator client now classifies OS failures as `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `RESOURCE_EXHAUSTED`, or `UNAVAILABLE` instead of treating every connection error as temporary unavailability. Retryability follows the selected class. A Linux-only unit regression covers these mappings. Windows x86_64 GNU / Rust 1.100.1 formatting and `git diff --check` passed; bilingual and layout checks passed. GitHub CI passed workspace tests, build, Clippy and package verification on x86_64 and ARM64; QEMU boot/persistent-state checks passed on both architectures ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48982536222) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48982536297)). This adds partial REQ-007/009 error-semantics evidence only; all system CTS remain `not_run`.
+
+## WP-011 structured local client failures, 2026-12-12
+
+The Linux operator client now gives its local transport failures canonical `code`, `message`, `retryable`, and `correlation_id` fields. This covers an absent socket, an unverified peer, an incomplete handshake, a lost invocation reply, and an invalid protocol response. Retrying an uncertain invocation is explicitly tied to the same invocation ID and idempotency key. Two Linux process regressions cover a missing endpoint and a peer that closes before completing the handshake. On Windows x86_64 GNU / Rust 1.100.1, formatting, `git diff --check`, and bilingual/layout checks passed; Linux-only process tests were not run locally. GitHub CI passed workspace tests, build, Clippy, migration/rollback, TypeScript, and Linux bundle checks on x86_64 and ARM64; QEMU boot and persistent-state checks also passed on both architectures ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48979960894) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48979960936)). This is partial REQ-009 / CTS-009 evidence only; all system CTS remain `not_run`.
+
+## WP-011 Linux daemon startup guards, 2026-12-12
+
+Two Linux process regressions cover the first daemon's fail-closed startup boundary: an existing non-socket file at the socket path remains byte-for-byte untouched, while a database with group/world permissions or a parent directory with exposed permissions is rejected before any socket is created. Windows formatting, `paos-local` unit tests, Clippy and `git diff --check` passed; the Linux-only process tests are not runnable on this Windows host. GitHub CI ran both new tests on Ubuntu x86_64 and ARM64; Rust, QEMU, spec and pilot-oracle checks passed. This hardens the local boundary in support of ADR-023 and is partial REQ-071 evidence only. It does not change the same-UID trust boundary, implement the unreviewed separate-account proposal, or complete WP-011. All 89 canonical system CTS remain `not_run`. [PR #95](https://github.com/JayM0826/PAOS/pull/95) · [ADR-023](spec/adr/ADR-023-first-local-daemon.md)
+
+## WP-001 fresh CLI lifecycle smoke, 2026-12-12
+
+On main `84051dd`, I exercised the built CLI against a newly created local database on Windows x86_64 GNU with rustc 1.100.1. Discovery returned the mock temperature capability. An explicit grant allowed one invocation returning `simulated: true` and 25.3 °C; the same request replayed the stored receipt, and status remained at one completed invocation and one consumed call. Audit pages returned contiguous sequences 1–2 and 3–4. After revocation, another invocation returned `REVOKED` with exit code 1. This is a native Windows CLI smoke, not the Linux daemon suite or a completed CTS. All 89 canonical system CTS remain `not_run`.
+
+## WP-001 workspace revalidation, 2026-12-12
+
+At main commit `8828a4c`, native Windows GNU with rustc/cargo 1.100.1 passed `cargo fmt --all -- --check`, `cargo test --workspace --locked` (49 passed, 2 QEMU-only cases ignored), `cargo build --workspace --locked`, and workspace Clippy with warnings denied. The spec validator, independent Python/SQLite pilot oracle, layout verifier, and bilingual structure verifier also passed; they explicitly leave all 89 system CTS cases `not_run`. The same commit passed GitHub CI on x86_64 and ARM64, including the Rust test/build/Clippy jobs and Linux pilot bundle verification. This records a healthy starter-kit baseline, not completion of G0/G1 or the full system. [GitHub CI run](https://github.com/JayM0826/PAOS/actions/runs/48960103364)
+
+## WP-011 idle-session shutdown, 2026-12-12
+
+SIGINT/SIGTERM now closes accepted session sockets after stopping the listener, waking idle workers instead of making them race the same five-second timeout as the shutdown drain budget. A Linux process regression holds an authenticated session idle, sends SIGTERM, requires clean exit in under two seconds, and checks that the socket is removed. Formatting and all 11 `paos-local` unit tests passed on Windows; the Linux-only process suite is excluded there. GitHub CI passed the Linux daemon suite on x86_64 and ARM64, and the x86_64 log confirms `shutdown_closes_idle_sessions_before_the_read_timeout` passed. The spec/oracle and QEMU CI checks also passed. This does not change the same-UID trust boundary or grant rules and is lifecycle evidence only; WP-011 and all 89 system CTS remain incomplete. [PR #88](https://github.com/JayM0826/PAOS/pull/88) · [Linux Rust CI](https://github.com/JayM0826/PAOS/actions/runs/48957455191) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48957455171)
+
 ## WP-012 grant-administration denial audit, 2026-12-12
 
 Core now commits audit outcomes for valid-ID grant issue/revoke denials, including duplicate issue (`CONFLICT`), revoking an absent grant (`NOT_FOUND`), and an inactive operator (`PERMISSION_DENIED`). A regression checks the exact events and confirms grant state is unchanged. On Windows, `cargo test -p paos-core --locked` passed 4 unit and 23 integration tests, with two QEMU-only cases ignored. `cargo test --workspace --locked` passed all active workspace suites (48 passed, 2 ignored). The Linux-only daemon process suite does not run on Windows; Linux CI remains the cross-platform check. Invalid input and storage failures can still prevent durable audit. This is partial REQ-034 evidence, not a completed system CTS.
@@ -11,6 +35,14 @@ The current SQLite `max_page_count` test proves rollback after an injected `SQLI
 ## WP-012 complete local audit export, 2026-12-12
 
 The CLI streams the complete demo-domain audit history as a versioned JSON document from one read-only SQLite snapshot. Streaming keeps memory use bounded by one event and does not write to the database. On Windows, `cargo test --workspace --locked` passed 48 active tests (2 QEMU-only cases ignored), workspace Clippy passed, and the specification, independent pilot oracle, layout and bilingual checks passed. GitHub CI passed the Rust suite, build, Clippy, pilot bundle and QEMU boot experiments on x86_64 and ARM64. Windows still cannot run the Linux-only daemon process integration tests. The export contains only pilot event fields; full REQ-034 access/retention controls and tamper-evident digests remain unimplemented. [PR #82](https://github.com/JayM0826/PAOS/pull/82) · [Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48949987878) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48949988024)
+
+## WP-012 audit export from validated snapshots, 2026-12-12
+
+`audit-export` now reads either the active pilot database or a pilot snapshot after checking its version and SQLite integrity, and includes the source in its versioned JSON. The CLI regression compares the snapshot's three earlier events with the active database after revocation, which has four events. A damaged snapshot is rejected before any export bytes are written. On Windows, formatting, `cargo test --workspace --locked` (49 active tests passed, 2 QEMU-only tests ignored), build and workspace Clippy passed. Specification, independent pilot oracle, layout and bilingual static checks passed. Linux-only daemon process integration tests were not run on Windows. GitHub spec/oracle, Rust and QEMU boot checks passed on x86_64 and ARM64 ([spec/Rust CI](https://github.com/JayM0826/PAOS/actions/runs/48953208745), [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48953208756)); [PR #84](https://github.com/JayM0826/PAOS/pull/84) is merged. The 89 system CTS remain `not_run`. The export remains a local pilot format, not full REQ-034 access/retention controls or tamper evidence.
+
+## WP-002 method review checklist, 2026-12-12
+
+Expanded the bilingual review worksheet with five explicit decisions before freezing the shared method contract: canonical grant mapping, trusted consent evidence, the same-UID identity/storage assumption, time and retry rules, and per-method error mapping. This is review preparation only; the approved mock capability remains unchanged and grant administration stays disabled over the daemon. WP-002 verification tools pass structural checks; they do not test live identity, consent or authorization. Maintainer review remains open. [Review issue #2](https://github.com/JayM0826/PAOS/issues/2) · [Transport proposal](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)
 
 ## WP-030 foreground plan watcher, 2026-12-12
 
@@ -83,6 +115,26 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 
 # PAOS 研发证据与后续工作
 
+## 2026-12-12 WP-011 本地客户端结构化传输错误
+
+Linux 操作者客户端现在会用规范字段 `code`、`message`、`retryable` 和 `correlation_id` 报告本地传输失败，覆盖套接字缺失、对端身份未核验、握手未完成、调用回执未收到及协议响应无效。遇到结果未知时，错误会提示使用相同调用 ID 和幂等键重试。新增两项 Linux 子进程回归，覆盖端点缺失和对端在握手完成前关闭连接。Windows x86_64 GNU / Rust 1.100.1 上格式、`git diff --check`、双语及布局检查通过；Linux 专用进程测试未在本机运行。GitHub CI 的工作区测试、构建、Clippy、迁移/回滚、TypeScript 和 Linux 下载包检查在 x86_64、ARM64 均通过；两种架构的 QEMU 启动及持久状态检查也通过（[Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48979960894) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48979960936)）。这仅为 REQ-009 / CTS-009 的部分证据；所有系统 CTS 仍为 `not_run`。
+
+## 2026-12-12 WP-011 本地客户端错误分类
+
+本地操作者客户端现在会把操作系统故障区分为 `PERMISSION_DENIED`、`INVALID_ARGUMENT`、`RESOURCE_EXHAUSTED` 或 `UNAVAILABLE`，不再把所有连接错误一律说成暂时不可用；是否可重试由错误类别决定。新增 Linux 专用单元回归检查这些映射。Windows x86_64 GNU / Rust 1.100.1 上格式与 `git diff --check` 通过，双语和布局检查通过。GitHub CI 的工作区测试、构建、Clippy 和下载包验证在 x86_64、ARM64 均通过；两种架构的 QEMU 启动及持久状态检查也通过（[Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48982536222) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48982536297)）。这仅为 REQ-007/009 错误语义提供部分证据；所有系统 CTS 仍为 `not_run`。
+
+## 2026-12-12 WP-001 全新数据库 CLI 生命周期冒烟
+
+在 main `84051dd` 上，使用 rustc 1.100.1、x86_64 Windows GNU 对新建本地数据库运行 CLI。能力发现返回模拟温度能力；显式授权后首次调用返回 `simulated: true` 和 25.3°C。相同请求重放既有回执，状态仍为一次已完成调用、一次配额扣减。审计分页连续返回序号 1–2 和 3–4。撤权后再次调用返回 `REVOKED`，退出码为 1。这是 Windows 原生 CLI 冒烟，不等于 Linux 后台套件或完整 CTS 通过。89 项规范系统 CTS 仍全部为 `not_run`。
+
+## 2026-12-12 WP-001 工作区复核
+
+在 main 提交 `8828a4c` 上，Windows GNU 环境使用 rustc/cargo 1.100.1 执行格式检查、`cargo test --workspace --locked`（49 项通过，2 项 QEMU 专用用例忽略）、workspace 构建和零警告 Clippy，全部通过。规范校验、独立 Python/SQLite pilot oracle、布局检查和双语结构检查也通过；校验结果明确标记全部 89 项系统 CTS 为 `not_run`。同一提交的 GitHub CI 在 x86_64 和 ARM64 上通过 Rust 测试/构建/Clippy，以及 Linux pilot 下载包验证。这说明 Starter Kit 基线健康，不代表 G0/G1 或完整系统已完成。[GitHub CI 运行记录](https://github.com/JayM0826/PAOS/actions/runs/48960103364)
+
+## 2026-12-12 WP-011 空闲会话退出
+
+后台停止监听后，现在会关闭已接纳的会话套接字，唤醒空闲线程，避免它们和退出清理共用同一个五秒超时边界。新增 Linux 进程回归：保持一个已完成握手的会话空闲，发送 SIGTERM，要求两秒内正常退出，并检查套接字已清理。Windows 上格式检查和 `paos-local` 的 11 个单元测试通过；Linux 专用进程套件在 Windows 不运行。GitHub CI 的 x86_64 与 ARM64 Linux 后台套件通过，且可从 x86_64 日志确认 `shutdown_closes_idle_sessions_before_the_read_timeout` 通过。规范/oracle 和 QEMU 检查也通过。信任边界仍是同 UID，授权行为未变；这只是生命周期证据，WP-011 和 89 项完整系统 CTS 都未完成。[PR #88](https://github.com/JayM0826/PAOS/pull/88) · [Linux Rust CI](https://github.com/JayM0826/PAOS/actions/runs/48957455191) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48957455171)
+
 ## 2026-12-12 WP-012 授权管理拒绝审计
 
 Core 现在会在同一事务中记录合法 ID 的授权签发/撤销拒绝结果，包括重复签发（`CONFLICT`）、撤销不存在的授权（`NOT_FOUND`）及操作者失效（`PERMISSION_DENIED`）。回归用例核对了审计内容，并确认授权状态没有改变。Windows 上 `cargo test -p paos-core --locked` 通过 4 个单元测试和 23 个集成测试，两个 QEMU 专用用例按条件忽略。`cargo test --workspace --locked` 的全部适用套件通过（48 通过、2 忽略）。Linux 专用后台进程集成测试不会在 Windows 上运行，Linux CI 负责对应平台验证。非法输入和存储故障仍可能无法持久写入审计。这是 REQ-034 的部分证据，不代表系统 CTS 完成。
@@ -94,6 +146,14 @@ Core 现在会在同一事务中记录合法 ID 的授权签发/撤销拒绝结�
 ## 2026-12-12 WP-012 本地完整审计导出
 
 CLI 现在可从同一个只读 SQLite 快照中逐条流式导出固定演示域的完整审计记录，格式为带版本号的 JSON。Windows 上 `cargo test --workspace --locked` 活动测试 48 项通过（2 项 QEMU 用例按条件忽略），workspace Clippy 和规范、独立 pilot oracle、布局、双语检查均通过。GitHub CI 的 Rust 测试、构建、Clippy、下载包及 QEMU 启动实验在 x86_64 和 ARM64 均通过。Windows 仍无法运行 Linux 专用后台进程集成测试。导出仅含原型事件字段；完整 REQ-034 访问/保留控制和防篡改摘要尚未实现。[PR #82](https://github.com/JayM0826/PAOS/pull/82) · [Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48949987878) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48949988024)
+
+## 2026-12-12 WP-012 从已验证快照导出审计
+
+`audit-export` 现在既能读取活动 pilot 数据库，也能读取经版本和 SQLite 完整性检查的 pilot 快照，并在带版本的 JSON 中标明来源。CLI 回归用例对比了快照中撤权前的 3 条记录与撤权后活动库中的 4 条记录；人为损坏的快照会在写出任何导出字节前被拒绝。Windows 上格式检查、`cargo test --workspace --locked`（49 项活动测试通过、2 项 QEMU 专用测试忽略）、构建和 workspace Clippy 均通过；规范、独立 pilot oracle、布局及双语静态检查也通过。Windows 未运行 Linux 专用后台进程集成测试。GitHub x86_64 和 ARM64 的规范/oracle、Rust、QEMU 启动检查均通过（[规范/Rust CI](https://github.com/JayM0826/PAOS/actions/runs/48953208745)、[QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48953208756)）；[PR #84](https://github.com/JayM0826/PAOS/pull/84) 已合并。89 项系统 CTS 仍为 `not_run`。此导出仍是本地原型格式，不是完整 REQ-034 访问/保留控制或防篡改证据。
+
+## 2026-12-12 WP-002 方法评审清单
+
+在双语评审工作表中明确了冻结共享方法契约前的五项决定：规范授权记录映射、可信同意证据、同 UID 身份/存储假设、时间与重试规则，以及逐方法错误码映射。这仅用于准备评审；已批准的模拟能力保持不变，后台仍不开放授权管理。WP-002 校验器只检查结构，不验证运行时身份、同意或授权。维护者评审仍待进行。[评审 Issue #2](https://github.com/JayM0826/PAOS/issues/2) · [传输提案](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)
 
 ## 2026-12-12 WP-030 前台计划调度
 

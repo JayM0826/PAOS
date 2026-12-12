@@ -464,8 +464,19 @@ fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
     assert_eq!(summary["status"], original);
     assert_eq!(run(&snapshot, &["snapshot-info"], 0), summary);
     assert_eq!(run(&db, &["snapshot-info"], 1)["error"], "VERSION_MISMATCH");
+    let archived_export = run(&snapshot, &["audit-export"], 0);
+    assert_eq!(archived_export["format"], "paos-local-audit-export-1");
+    assert_eq!(archived_export["source"], "snapshot");
+    assert_eq!(archived_export["event_count"], 3);
+    assert_eq!(
+        archived_export["events"][2]["action"],
+        "invocation.complete"
+    );
 
     run(&db, &["revoke", "grant:before-snapshot"], 0);
+    let live_export = run(&db, &["audit-export"], 0);
+    assert_eq!(live_export["source"], "active");
+    assert_eq!(live_export["event_count"], 4);
     let live = run(&db, &["run-history", "run:req:recorded", "1"], 0);
     assert_eq!(live["source"], "active");
     assert_eq!(live["invocation"]["grant_revoked"], true);
@@ -708,6 +719,7 @@ fn cli_separate_process_smoke() {
     let export: Value = serde_json::from_slice(&export_output.stdout).unwrap();
     assert_eq!(export["format"], "paos-local-audit-export-1");
     assert_eq!(export["mode"], "LOCAL_SIMULATION_ONLY");
+    assert_eq!(export["source"], "active");
     assert_eq!(export["event_count"], 7);
     let mut expected = first_page.clone();
     expected.extend(next_page.clone());

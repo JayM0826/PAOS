@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::error::Error;
 use std::fs;
 use std::io::{self, Read, Write};
+use std::net::Shutdown;
 use std::os::fd::AsFd;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -127,6 +128,11 @@ struct Shared {
     uid: u32,
 }
 
+struct Session {
+    stream: UnixStream,
+    worker: thread::JoinHandle<()>,
+}
+
 fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
     let uid = unprivileged_uid()?;
     if check_database(db, uid)? != checked_parent(socket, uid)? {
@@ -153,15 +159,20 @@ fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
     fs::set_permissions(socket, fs::Permissions::from_mode(0o600))?;
     listener.set_nonblocking(true)?;
 
-    let mut sessions: Vec<thread::JoinHandle<()>> = Vec::new();
+    let mut sessions: Vec<Session> = Vec::new();
     while !shared.stopping.load(Ordering::Relaxed) {
         retire_finished(&mut sessions);
         match listener.accept() {
             Ok((stream, _)) if sessions.len() < SESSION_LIMIT => {
+                let shutdown_stream = stream.try_clone()?;
                 let shared = Arc::clone(&shared);
-                sessions.push(thread::Builder::new().spawn(move || {
+                let worker = thread::Builder::new().spawn(move || {
                     let _ = session(stream, &shared);
-                })?);
+                })?;
+                sessions.push(Session {
+                    stream: shutdown_stream,
+                    worker,
+                });
             }
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
@@ -184,6 +195,13 @@ fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
     }
     drop(listener);
 
+    // Idle session workers may be waiting for their five-second read timeout.
+    // Closing their socket clones wakes them immediately so shutdown can drain
+    // every worker within the documented budget.
+    for session in &sessions {
+        let _ = session.stream.shutdown(Shutdown::Both);
+    }
+
     let drain_deadline = Instant::now() + Duration::from_secs(5);
     while !sessions.is_empty() && Instant::now() < drain_deadline {
         retire_finished(&mut sessions);
@@ -196,11 +214,12 @@ fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
     }
 }
 
-fn retire_finished(sessions: &mut Vec<thread::JoinHandle<()>>) {
+fn retire_finished(sessions: &mut Vec<Session>) {
     let mut index = 0;
     while index < sessions.len() {
-        if sessions[index].is_finished() {
-            let _ = sessions.swap_remove(index).join();
+        if sessions[index].worker.is_finished() {
+            let session = sessions.swap_remove(index);
+            let _ = session.worker.join();
         } else {
             index += 1;
         }
@@ -344,17 +363,115 @@ fn write_frame(stream: &UnixStream, bytes: &[u8], expires: Instant) -> io::Resul
     )
 }
 
+fn report_client_error(
+    code: Code,
+    message: &str,
+    retryable: bool,
+    correlation_id: &str,
+) -> AnyResult<ExitCode> {
+    let error = json!({
+        "code": code.as_str(),
+        "message": message,
+        "retryable": retryable,
+        "correlation_id": correlation_id,
+    });
+    writeln!(io::stderr().lock(), "{}", serde_json::to_string(&error)?)?;
+    Ok(ExitCode::FAILURE)
+}
+
+fn report_client_failure(
+    error: &(dyn Error + 'static),
+    message: &str,
+    correlation_id: &str,
+) -> AnyResult<ExitCode> {
+    let (code, retryable) = classify_client_failure(error);
+    report_client_error(code, message, retryable, correlation_id)
+}
+
+fn classify_client_failure(error: &(dyn Error + 'static)) -> (Code, bool) {
+    if let Some(code) = error.downcast_ref::<Code>() {
+        return (
+            *code,
+            matches!(*code, Code::Unavailable | Code::ResourceExhausted),
+        );
+    }
+    if let Some(error) = error.downcast_ref::<io::Error>() {
+        return match error.kind() {
+            io::ErrorKind::PermissionDenied => (Code::PermissionDenied, false),
+            io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
+                (Code::InvalidArgument, false)
+            }
+            io::ErrorKind::OutOfMemory => (Code::ResourceExhausted, true),
+            _ => (Code::Unavailable, true),
+        };
+    }
+    (Code::Unavailable, true)
+}
+
 fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> AnyResult<ExitCode> {
+    let nonce = OffsetDateTime::now_utc().unix_timestamp_nanos();
+    let message = format!("msg:client-{nonce}");
+    let correlation = format!("corr:client-{nonce}");
     if ![grant, run, invocation, key].iter().all(|id| valid_id(id)) {
-        return Err(Code::InvalidArgument.into());
+        return report_client_error(
+            Code::InvalidArgument,
+            "The local invocation contains an invalid identifier.",
+            false,
+            &correlation,
+        );
     }
-    let uid = unprivileged_uid()?;
-    checked_parent(socket, uid)?;
-    if check_socket(socket, uid)?.mode() & 0o777 != 0o600 {
-        return Err(Code::PermissionDenied.into());
+    let uid = match unprivileged_uid() {
+        Ok(uid) => uid,
+        Err(error) => {
+            return report_client_failure(
+                error.as_ref(),
+                "The local daemon is not available to this process identity.",
+                &correlation,
+            );
+        }
+    };
+    if let Err(error) = checked_parent(socket, uid) {
+        return report_client_failure(
+            error.as_ref(),
+            "The local daemon socket path is unavailable or not private.",
+            &correlation,
+        );
     }
-    let stream = UnixStream::connect(socket)?;
-    verify_peer(&stream, uid)?;
+    let socket_metadata = match check_socket(socket, uid) {
+        Ok(metadata) => metadata,
+        Err(error) => {
+            return report_client_failure(
+                error.as_ref(),
+                "The local daemon socket is unavailable or not authorized.",
+                &correlation,
+            );
+        }
+    };
+    if socket_metadata.mode() & 0o777 != 0o600 {
+        return report_client_error(
+            Code::PermissionDenied,
+            "The local daemon socket permissions are not private.",
+            false,
+            &correlation,
+        );
+    }
+    let stream = match UnixStream::connect(socket) {
+        Ok(stream) => stream,
+        Err(error) => {
+            return report_client_failure(
+                &error,
+                "The local daemon is unavailable or the connection could not be opened. Retry with the same invocation ID and idempotency key when the failure is temporary.",
+                &correlation,
+            );
+        }
+    };
+    if let Err(error) = verify_peer(&stream, uid) {
+        return report_client_failure(
+            error.as_ref(),
+            "The local daemon peer identity could not be verified.",
+            &correlation,
+        );
+    }
     let expires = Instant::now() + LIFETIME;
     let hello = json!({
         "kind":"hello", "profile":PROFILE, "protocol_version":"0.1",
@@ -365,31 +482,24 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
         .and_then(|()| read_frame(&stream, Instant::now() + FRAME_TIME))
     {
         Ok(ack) => ack,
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::UnexpectedEof
-                    | io::ErrorKind::ConnectionReset
-                    | io::ErrorKind::BrokenPipe
-                    | io::ErrorKind::TimedOut
-                    | io::ErrorKind::WouldBlock
-            ) =>
-        {
-            let result = json!({
-                "code": Code::Unavailable.as_str(),
-                "message": "The local handshake did not complete. Back off and retry.",
-                "retryable": true,
-            });
-            writeln!(io::stderr().lock(), "{result}")?;
-            return Ok(ExitCode::FAILURE);
+        Err(_) => {
+            return report_client_error(
+                Code::Unavailable,
+                "The local handshake did not complete. Back off and retry with the same invocation ID and idempotency key.",
+                true,
+                &correlation,
+            );
         }
-        Err(error) => return Err(error.into()),
     };
-    protocol::verify_ack(&ack)?;
+    if let Err(code) = protocol::verify_ack(&ack) {
+        return report_client_error(
+            code,
+            "The local daemon returned an unsupported or invalid protocol acknowledgement.",
+            false,
+            &correlation,
+        );
+    }
     let now = OffsetDateTime::now_utc();
-    let nonce = now.unix_timestamp_nanos();
-    let message = format!("msg:client-{nonce}");
-    let correlation = format!("corr:client-{nonce}");
     let request = json!({
         "kind":"envelope", "schema_version":"0.1", "protocol_version":"0.1",
         "message_type":"request", "id":message, "correlation_id":correlation,
@@ -403,10 +513,32 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
     });
     let request_bytes = serde_json::to_vec(&request)?;
     let request = protocol::parse_request(&request_bytes)?;
-    write_frame(&stream, &request_bytes, expires)?;
-    let response = read_established_frame(&stream, expires)?;
+    let response = match write_frame(&stream, &request_bytes, expires)
+        .and_then(|()| read_established_frame(&stream, expires))
+    {
+        Ok(response) => response,
+        Err(_) => {
+            return report_client_error(
+                Code::Unavailable,
+                "The invocation reply was not received. Retry with the same invocation ID and idempotency key.",
+                true,
+                &correlation,
+            );
+        }
+    };
 
-    let error = match protocol::parse_response(&response, &request)? {
+    let reply = match protocol::parse_response(&response, &request) {
+        Ok(reply) => reply,
+        Err(code) => {
+            return report_client_error(
+                code,
+                "The local daemon returned an invalid invocation response.",
+                false,
+                &correlation,
+            );
+        }
+    };
+    let error = match reply {
         protocol::Reply::Success(receipt) => {
             let receipt = serde_json::to_string_pretty(&receipt)?;
             let mut out = io::stdout().lock();
@@ -429,6 +561,35 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn client_failure_classification_preserves_canonical_error_semantics() {
+        let cases = [
+            (
+                io::Error::from(io::ErrorKind::PermissionDenied),
+                (Code::PermissionDenied, false),
+            ),
+            (
+                io::Error::from(io::ErrorKind::InvalidInput),
+                (Code::InvalidArgument, false),
+            ),
+            (
+                io::Error::from(io::ErrorKind::OutOfMemory),
+                (Code::ResourceExhausted, true),
+            ),
+            (
+                io::Error::from(io::ErrorKind::ConnectionRefused),
+                (Code::Unavailable, true),
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(classify_client_failure(&error), expected);
+        }
+        assert_eq!(
+            classify_client_failure(&Code::Unauthenticated),
+            (Code::Unauthenticated, false)
+        );
+    }
 
     #[test]
     fn kernel_peer_credentials_must_match_the_configured_uid() {

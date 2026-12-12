@@ -249,6 +249,10 @@ fn open_snapshot_reader(path: impl AsRef<Path>) -> Result<Connection> {
 
 fn validate_snapshot(conn: &Connection) -> Result<()> {
     check_pilot_version(conn, false, SNAPSHOT_VERSION)?;
+    validate_snapshot_integrity(conn)
+}
+
+pub(super) fn validate_snapshot_integrity(conn: &Connection) -> Result<()> {
     let integrity: String = db(conn.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0)))?;
     if integrity != "ok" {
         return Err(Code::Internal);
