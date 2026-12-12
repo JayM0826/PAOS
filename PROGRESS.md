@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-011 idle-session shutdown, 2026-12-12
+
+SIGINT/SIGTERM now closes accepted session sockets after stopping the listener, waking idle workers instead of making them race the same five-second timeout as the shutdown drain budget. A Linux process regression holds an authenticated session idle, sends SIGTERM, requires clean exit in under two seconds, and checks that the socket is removed. Formatting and all 11 `paos-local` unit tests passed on Windows; the Linux-only process suite is excluded there. GitHub CI passed the Linux daemon suite on x86_64 and ARM64, and the x86_64 log confirms `shutdown_closes_idle_sessions_before_the_read_timeout` passed. The spec/oracle and QEMU CI checks also passed. This does not change the same-UID trust boundary or grant rules and is lifecycle evidence only; WP-011 and all 89 system CTS remain incomplete. [PR #88](https://github.com/JayM0826/PAOS/pull/88) · [Linux Rust CI](https://github.com/JayM0826/PAOS/actions/runs/48957455191) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48957455171)
+
 ## WP-012 grant-administration denial audit, 2026-12-12
 
 Core now commits audit outcomes for valid-ID grant issue/revoke denials, including duplicate issue (`CONFLICT`), revoking an absent grant (`NOT_FOUND`), and an inactive operator (`PERMISSION_DENIED`). A regression checks the exact events and confirms grant state is unchanged. On Windows, `cargo test -p paos-core --locked` passed 4 unit and 23 integration tests, with two QEMU-only cases ignored. `cargo test --workspace --locked` passed all active workspace suites (48 passed, 2 ignored). The Linux-only daemon process suite does not run on Windows; Linux CI remains the cross-platform check. Invalid input and storage failures can still prevent durable audit. This is partial REQ-034 evidence, not a completed system CTS.
@@ -86,6 +90,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-12 WP-011 空闲会话退出
+
+后台停止监听后，现在会关闭已接纳的会话套接字，唤醒空闲线程，避免它们和退出清理共用同一个五秒超时边界。新增 Linux 进程回归：保持一个已完成握手的会话空闲，发送 SIGTERM，要求两秒内正常退出，并检查套接字已清理。Windows 上格式检查和 `paos-local` 的 11 个单元测试通过；Linux 专用进程套件在 Windows 不运行。GitHub CI 的 x86_64 与 ARM64 Linux 后台套件通过，且可从 x86_64 日志确认 `shutdown_closes_idle_sessions_before_the_read_timeout` 通过。规范/oracle 和 QEMU 检查也通过。信任边界仍是同 UID，授权行为未变；这只是生命周期证据，WP-011 和 89 项完整系统 CTS 都未完成。[PR #88](https://github.com/JayM0826/PAOS/pull/88) · [Linux Rust CI](https://github.com/JayM0826/PAOS/actions/runs/48957455191) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48957455171)
 
 ## 2026-12-12 WP-012 授权管理拒绝审计
 
