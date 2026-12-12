@@ -71,7 +71,11 @@ fn execute(core: &mut Core, plan_id: Option<&str>, steps: &[LocalPlanStep]) -> V
     let mut failed = None;
     for (index, step) in steps.iter().enumerate() {
         let request = Request::demo(&step.invocation_id, &step.grant_id);
-        match super::now().and_then(|now| core.invoke_demo(&request, now)) {
+        let receipt = match plan_id {
+            Some(id) => core.invoke_local_plan_step_now(id, index, &request),
+            None => super::now().and_then(|now| core.invoke_demo(&request, now)),
+        };
+        match receipt {
             Ok(receipt) => completed.push(receipt),
             Err(code) => {
                 failed = Some(json!({

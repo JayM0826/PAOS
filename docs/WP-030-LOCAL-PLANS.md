@@ -30,6 +30,8 @@ When retrying after a lost response or interrupted plan, reuse the same file and
 
 After a plan has been submitted, use `paos pilot.db resume-plan plan:office` with the active database even if the JSON file is missing. PAOS reads the saved definition and checks current grants from the first step. A still-authorized prior step returns its saved receipt without another quota charge. A blocked step stops execution and reports the reason. Anonymous plans resume by resubmitting the original file to `run-plan`.
 
+Use `paos pilot.db cancel-plan plan:office` to stop an unfinished named plan. Canceling again returns the same state. Steps that committed before cancellation retain their receipts. Each new dispatch checks the plan and its grant in one write transaction, so a loaded plan stops at the next step if cancellation committed first. Further attempts return `CONFLICT`, and the task center shows the plan as canceled. Completed plans reject cancellation. Existing grants remain separately managed.
+
 ---
 
 # 执行本地确定性试点计划
@@ -63,3 +65,5 @@ paos pilot.db task-center > task-center.html
 `plan_id` 可选。提供后，Core 会在第一步执行前把它与有序的调用 ID 和授权 ID 列表绑定。可调整 JSON 排版，变更步骤顺序或绑定会在执行前返回 `CONFLICT`。`plan-status` 在一次只读事务中显示定义的 SHA-256、已有匹配回执的连续步骤数和下一步编号（如有）。也可从导出快照读取。
 
 提交计划后，可以在活动库上用 `paos pilot.db resume-plan plan:office` 续跑，即使原 JSON 文件已丢失。PAOS 读取保存的定义，从第一步开始核验当前授权。已执行且仍获授权的步骤返回原回执，无需再次扣配额。受阻步骤会停止执行并报告原因。匿名计划仍用 `run-plan` 重新提交原文件。
+
+用 `paos pilot.db cancel-plan plan:office` 停止未完成的命名计划。重复取消会返回相同状态。取消前已提交的步骤保留回执。每一步在同一个写事务内检查计划状态和授权，因此即使进程已加载计划，取消先提交时也会在下一步停止。之后的执行请求会返回 `CONFLICT`，任务中心显示为已取消。已完成的计划拒绝取消，现有授权仍由操作者单独管理。

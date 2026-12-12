@@ -9,11 +9,33 @@ use std::path::Path;
 
 pub const LOCAL_PLAN_FORMAT: &str = "paos-local-plan-1";
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, PartialEq, Eq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocalPlanStep {
     pub invocation_id: String,
     pub grant_id: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum SavedPlan {
+    Active(Vec<LocalPlanStep>),
+    Canceled { canceled_steps: Vec<LocalPlanStep> },
+}
+
+impl SavedPlan {
+    fn steps(&self) -> &[LocalPlanStep] {
+        match self {
+            Self::Active(steps)
+            | Self::Canceled {
+                canceled_steps: steps,
+            } => steps,
+        }
+    }
+
+    fn is_canceled(&self) -> bool {
+        matches!(self, Self::Canceled { .. })
+    }
 }
 
 pub fn validate_local_plan(steps: &[LocalPlanStep]) -> Result<()> {
@@ -41,10 +63,32 @@ fn saved_definition(conn: &Connection, id: &str) -> Result<Option<String>> {
         .optional())
 }
 
-fn saved_steps(definition: &str) -> Result<Vec<LocalPlanStep>> {
-    let steps: Vec<LocalPlanStep> = serde_json::from_str(definition).map_err(|_| Code::Internal)?;
-    validate_local_plan(&steps).map_err(|_| Code::Internal)?;
-    Ok(steps)
+fn saved_plan(definition: &str) -> Result<SavedPlan> {
+    let plan: SavedPlan = serde_json::from_str(definition).map_err(|_| Code::Internal)?;
+    validate_local_plan(plan.steps()).map_err(|_| Code::Internal)?;
+    Ok(plan)
+}
+
+pub(super) fn retain_plan(before: &str, after: &str) -> bool {
+    let (Ok(before), Ok(after)) = (saved_plan(before), saved_plan(after)) else {
+        return false;
+    };
+    before.steps() == after.steps() && (!before.is_canceled() || after.is_canceled())
+}
+
+pub(super) fn verify_plan_step(
+    conn: &Connection,
+    id: &str,
+    index: usize,
+    req: &Request,
+) -> Result<()> {
+    let definition = saved_definition(conn, id)?.ok_or(Code::NotFound)?;
+    let plan = saved_plan(&definition)?;
+    let step = plan.steps().get(index).ok_or(Code::Conflict)?;
+    if plan.is_canceled() || *req != Request::demo(&step.invocation_id, &step.grant_id) {
+        return Err(Code::Conflict);
+    }
+    Ok(())
 }
 
 impl Core {
@@ -61,7 +105,7 @@ impl Core {
         require_demo_operator(&tx)?;
         let existing = saved_definition(&tx, id)?;
         match existing {
-            Some(bound) if bound == definition => {}
+            Some(bound) if saved_plan(&bound)?.steps() == steps => {}
             Some(_) => return Err(Code::Conflict),
             None => {
                 db(tx.execute(
@@ -70,6 +114,35 @@ impl Core {
                 ))?;
                 audit(&tx, now, ISSUER, DOMAIN, id, "plan.bind", "ALLOW")?;
             }
+        }
+        db(tx.commit())
+    }
+
+    /// Stop future dispatches for this plan while retaining its receipts and audit history.
+    pub fn cancel_local_plan(&mut self, id: &str, now: i64) -> Result<()> {
+        if !valid_id(id) || now < 0 {
+            return Err(Code::InvalidArgument);
+        }
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        require_demo_operator(&tx)?;
+        let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
+        if let SavedPlan::Active(steps) = saved_plan(&definition)? {
+            if confirmed_count(&tx, &steps)? == steps.len() {
+                return Err(Code::Conflict);
+            }
+            // The terminal representation also makes older named-plan executors
+            // reject the definition before they reach any invocation.
+            let canceled = serde_json::to_string(&SavedPlan::Canceled {
+                canceled_steps: steps,
+            })
+            .map_err(|_| Code::Internal)?;
+            db(tx.execute(
+                "UPDATE local_plans SET definition=?1 WHERE id=?2",
+                params![canceled, id],
+            ))?;
+            audit(&tx, now, ISSUER, DOMAIN, id, "plan.cancel", "ALLOW")?;
         }
         db(tx.commit())
     }
@@ -84,7 +157,12 @@ impl Core {
             .transaction_with_behavior(TransactionBehavior::Deferred))?;
         require_demo_operator(&tx)?;
         let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
-        let steps = saved_steps(&definition)?;
+        let steps = match saved_plan(&definition)? {
+            SavedPlan::Active(steps)
+            | SavedPlan::Canceled {
+                canceled_steps: steps,
+            } => steps,
+        };
         db(tx.commit())?;
         Ok(steps)
     }
@@ -137,7 +215,22 @@ pub(super) fn plan_page(
 }
 
 fn plan_summary(conn: &Connection, id: &str, definition: &str) -> Result<Value> {
-    let steps = saved_steps(definition)?;
+    let plan = saved_plan(definition)?;
+    let steps = plan.steps();
+    let confirmed_steps = confirmed_count(conn, steps)?;
+    let original = serde_json::to_vec(steps).map_err(|_| Code::Internal)?;
+    let canceled = plan.is_canceled();
+    Ok(json!({
+        "plan_id": id,
+        "definition_sha256": format!("{:x}", Sha256::digest(original)),
+        "step_count": steps.len(),
+        "confirmed_steps": confirmed_steps,
+        "next_step": (!canceled && confirmed_steps < steps.len()).then_some(confirmed_steps + 1),
+        "canceled": canceled,
+    }))
+}
+
+fn confirmed_count(conn: &Connection, steps: &[LocalPlanStep]) -> Result<usize> {
     let mut confirmed_steps = 0;
     {
         let mut check = db(conn.prepare(
@@ -147,7 +240,7 @@ fn plan_summary(conn: &Connection, id: &str, definition: &str) -> Result<Value> 
                    AND i.run_id='run:' || i.id AND i.status='succeeded' AND r.status='succeeded'
                    AND NOT EXISTS(SELECT 1 FROM local_invocation_bindings b WHERE b.invocation_id=i.id))",
             ))?;
-        for step in &steps {
+        for step in steps {
             let r = Request::demo(&step.invocation_id, &step.grant_id);
             let committed: bool = db(check.query_row(
                 params![
@@ -168,11 +261,5 @@ fn plan_summary(conn: &Connection, id: &str, definition: &str) -> Result<Value> 
             confirmed_steps += 1;
         }
     }
-    Ok(json!({
-        "plan_id": id,
-        "definition_sha256": format!("{:x}", Sha256::digest(definition.as_bytes())),
-        "step_count": steps.len(),
-        "confirmed_steps": confirmed_steps,
-        "next_step": (confirmed_steps < steps.len()).then_some(confirmed_steps + 1),
-    }))
+    Ok(confirmed_steps)
 }

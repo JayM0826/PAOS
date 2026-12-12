@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | resume-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | resume-plan <plan-id> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -40,6 +40,7 @@ fn run(args: &[String]) -> Result<Value> {
                 "revoke"
                     | "run-status"
                     | "cancel-run"
+                    | "cancel-plan"
                     | "snapshot"
                     | "snapshot-compare"
                     | "run-plan"
@@ -128,6 +129,10 @@ fn run(args: &[String]) -> Result<Value> {
         ("cancel-run", [id]) => {
             core.cancel_local_run(id, now()?)?;
             Ok(json!({"mode":"LOCAL_SIMULATION_ONLY","run_id":id,"run_status":"canceled"}))
+        }
+        ("cancel-plan", [id]) => {
+            core.cancel_local_plan(id, now()?)?;
+            Ok(json!({"mode":"LOCAL_SIMULATION_ONLY","plan_id":id,"status":"canceled"}))
         }
         _ => Err(Code::InvalidArgument),
     }

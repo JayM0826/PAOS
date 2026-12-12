@@ -118,7 +118,14 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     assert_eq!(status["completed_invocations"], 3);
     let done = stdout(&["plan-status", "plan:office"], 0);
     assert_eq!(done["confirmed_steps"], 3);
+    assert_eq!(done["canceled"], false);
     assert!(done["next_step"].is_null());
+    let completed_cancel = run(&["cancel-plan", "plan:office"]);
+    assert_eq!(completed_cancel.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&completed_cancel.stderr).unwrap()["error"],
+        "CONFLICT"
+    );
     assert_eq!(partial["definition_sha256"], done["definition_sha256"]);
     let archived = Command::new(env!("CARGO_BIN_EXE_paos"))
         .arg(&snapshot)
@@ -165,6 +172,93 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     assert_eq!(revoked["failed"]["code"], "REVOKED");
     assert_eq!(stdout(&["status"], 0)["consumed_calls"], 3);
     assert_eq!(stdout(&["plan-status", "plan:office"], 0), done);
+}
+
+#[test]
+fn canceled_plan_persists_and_cannot_dispatch_remaining_steps() {
+    let dir = std::env::temp_dir().join(format!("paos-cli-cancel-plan-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = Cleanup(dir.clone());
+    let db = dir.join("pilot.db");
+    let manifest = dir.join("plan.json");
+    fs::write(
+        &manifest,
+        r#"{"format":"paos-local-plan-1","plan_id":"plan:cancel",
+        "steps":[{"invocation_id":"inv:first","grant_id":"grant:first"},
+                 {"invocation_id":"inv:pending","grant_id":"grant:pending"}]}"#,
+    )
+    .unwrap();
+    let call = |path: &Path, args: &[&str], wanted| {
+        let output = Command::new(env!("CARGO_BIN_EXE_paos"))
+            .arg(path)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(wanted), "{args:?}: {output:?}");
+        assert!(output.stderr.is_empty(), "{args:?}: {output:?}");
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    call(&db, &["init"], 0);
+    call(&db, &["grant", "grant:first", "120", "1"], 0);
+    let file = manifest.to_str().unwrap();
+    let stopped = call(&db, &["run-plan", file], 1);
+    assert_eq!(stopped["failed"]["step"], 2);
+    let before = dir.join("before.sqlite");
+    let after = dir.join("after.sqlite");
+    call(&db, &["snapshot", before.to_str().unwrap()], 0);
+    let baseline = call(&db, &["plan-status", "plan:cancel"], 0);
+    let mut stale = paos_core::Core::open_existing(&db).unwrap();
+    let cached = stale.load_local_plan("plan:cancel").unwrap();
+    for _ in 0..2 {
+        assert_eq!(
+            call(&db, &["cancel-plan", "plan:cancel"], 0)["status"],
+            "canceled"
+        );
+    }
+    call(&db, &["grant", "grant:pending", "120", "1"], 0);
+    let second = &cached[1];
+    let request = paos_types::Request::demo(&second.invocation_id, &second.grant_id);
+    assert!(matches!(
+        stale.invoke_local_plan_step_now("plan:cancel", 1, &request),
+        Err(paos_types::Code::Conflict)
+    ));
+    drop(stale);
+    for result in [
+        call(&db, &["resume-plan", "plan:cancel"], 1),
+        call(&db, &["run-plan", file], 1),
+    ] {
+        assert_eq!(result["failed"]["code"], "CONFLICT");
+        assert!(result["completed"].as_array().unwrap().is_empty());
+    }
+    assert_eq!(call(&db, &["status"], 0)["consumed_calls"], 1);
+    let status = call(&db, &["plan-status", "plan:cancel"], 0);
+    assert_eq!(status["confirmed_steps"], 1);
+    assert_eq!(status["canceled"], true);
+    assert!(status["next_step"].is_null());
+    assert_eq!(status["definition_sha256"], baseline["definition_sha256"]);
+    let audit = call(&db, &["audit", "0", "20"], 0);
+    assert_eq!(
+        audit["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|event| event["action"] == "plan.cancel")
+            .count(),
+        1
+    );
+    call(&db, &["snapshot", after.to_str().unwrap()], 0);
+    assert_eq!(
+        call(&after, &["plan-status", "plan:cancel"], 0)["canceled"],
+        true
+    );
+    assert_eq!(
+        call(&before, &["snapshot-compare", after.to_str().unwrap()], 0)["checks"]["local_plans"],
+        true
+    );
+    assert_eq!(
+        call(&after, &["snapshot-compare", before.to_str().unwrap()], 1)["checks"]["local_plans"],
+        false
+    );
 }
 
 #[test]
