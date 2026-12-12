@@ -14,7 +14,7 @@ PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。�
 
 ## 为什么从温度读数开始？
 
-Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。这套台架目前还没有接入 Linux 智能体流程。
+Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。C SDK 数值取整契约正在 [WP-020 issue #105](https://github.com/JayM0826/PAOS/issues/105) 评审。这套台架目前还没有接入 Linux 智能体流程。
 
 ## 当前里程碑：G1 本地信任边界
 
@@ -28,7 +28,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 - **协议与安全评审** — 从英文架构梳理逐方法契约，并在 [WP-002 评审任务](https://github.com/JayM0826/PAOS/issues/2) 中审查权限来源和故障恢复规则。
 - **语言评估** — 帮忙审阅 [WP-003 实验方案](https://github.com/JayM0826/PAOS/issues/89)，核对比较是否公平、可复现；基准测试须经批准后才能运行。
 - **存储与恢复** — 欢迎评审 [WP-012 容量预留方案](https://github.com/JayM0826/PAOS/pull/83)，重点检查 ENOSPC 行为、容量大小、降级状态顺序和恢复证据。
-- **嵌入式系统** — 先贡献[第一份实物传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)，再一起为 FreeRTOS 或 Zephyr Micro 设计可复现测试。
+- **嵌入式系统** — 欢迎评审 [Micro 数值契约](https://github.com/JayM0826/PAOS/issues/105)，或贡献[第一份实物传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)，再一起为 FreeRTOS 或 Zephyr Micro 设计可复现测试。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
 
 选一项你感兴趣的任务，在 [GitHub Issues](https://github.com/JayM0826/PAOS/issues) 简单介绍自己和想做的事。已有工作包或 REQ 编号也可以一并附上。[置顶双语招募帖](https://github.com/JayM0826/PAOS/issues/1) · [贡献指南](CONTRIBUTING.md)

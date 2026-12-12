@@ -14,7 +14,7 @@ PAOS v0.3 describes the architecture for a cross-kernel, distributed platform sp
 
 ## Why start with a temperature fixture?
 
-The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capability. It lets us exercise PAOS's central job: checking who may invoke which capability for which task, recording a durable receipt, avoiding a second quota charge on retry, and denying access after revocation. The separate Micro BME280 bench checks sensor reads and C temperature conversion on ESP-IDF/FreeRTOS and Zephyr; emulator results are available, while physical board reports are still being recruited in [issue #26](https://github.com/JayM0826/PAOS/issues/26). That bench is not yet connected to the Linux agent workflow.
+The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capability. It lets us exercise PAOS's central job: checking who may invoke which capability for which task, recording a durable receipt, avoiding a second quota charge on retry, and denying access after revocation. The separate Micro BME280 bench checks sensor reads and C temperature conversion on ESP-IDF/FreeRTOS and Zephyr; emulator results are available, while physical board reports are still being recruited in [issue #26](https://github.com/JayM0826/PAOS/issues/26). The C SDK's numeric rounding contract is under review in [WP-020 issue #105](https://github.com/JayM0826/PAOS/issues/105). That bench is not yet connected to the Linux agent workflow.
 
 ## Current milestone: G1 local trust boundary
 
@@ -28,7 +28,7 @@ We’re looking for contributors who want to help shape the foundations. A repro
 - **Protocol and security review** — Help turn the English architecture into method contracts and review authority and recovery rules in the [WP-002 review task](https://github.com/JayM0826/PAOS/issues/2).
 - **Language evaluation** — Review the [WP-003 experiment plan](https://github.com/JayM0826/PAOS/issues/89) for fair, reproducible comparisons before any benchmark is approved.
 - **Storage and recovery** — Review the [WP-012 reserve design](https://github.com/JayM0826/PAOS/pull/83), especially real ENOSPC behavior, sizing, degraded-state ordering, and recovery evidence.
-- **Embedded systems** — Report the [first physical sensor bench result](https://github.com/JayM0826/PAOS/issues/26), then help design reproducible tests for FreeRTOS or Zephyr Micro.
+- **Embedded systems** — Review the [Micro numeric contract](https://github.com/JayM0826/PAOS/issues/105) or report the [first physical sensor bench result](https://github.com/JayM0826/PAOS/issues/26), then help design reproducible tests for FreeRTOS or Zephyr Micro.
 - **Documentation and localization** — Compare English and Chinese requirements by ID, and report wording that changes behavior.
 
 Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/issues) to introduce yourself and say what you want to tackle. Include a work package or REQ ID if you have one. [Pinned contributor call](https://github.com/JayM0826/PAOS/issues/1) · [Contribution guide](CONTRIBUTING.md)
