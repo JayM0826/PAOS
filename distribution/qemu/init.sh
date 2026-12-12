@@ -96,7 +96,9 @@ exercise_full_storage() {
         emit_command before as_user paos "$db" status
         emit_command audit as_user paos "$db" audit 0 20
         test ! -e "$filler"
-        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=4096 2>&1); then
+        # The small ext4 volume uses 1 KiB blocks. Using the same write size
+        # avoids stopping with a few allocatable blocks under a 4 KiB write.
+        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=1024 2>&1); then
             exit 1
         fi
         printf '%s\n' "$fill"
@@ -104,7 +106,7 @@ exercise_full_storage() {
         busybox sync
         available=$(free_state_kib)
         emit available_kib "$available"
-        test "$available" -eq 0
+        test "$available" -le 3
         result=0
         denial=$(call_capacity 2>&1) || result=$?
         test "$result" -eq 1

@@ -119,8 +119,9 @@ def verify_full_storage(evidence, arch):
          "receipt", "replay", "after", "final_audit"},
         arch=arch,
     )
-    require(cut["available_kib"] == recovery["reboot_kib"] == 0, "expected a full guest disk")
-    require(recovery["available_kib"] > 0, "guest did not regain usable space")
+    require(0 <= cut["available_kib"] < 4, "expected less space than a SQLite page")
+    require(0 <= recovery["reboot_kib"] < recovery["available_kib"],
+            "guest did not regain usable space by removing the filler")
     require(cut["denial"]["code"] == "RESOURCE_EXHAUSTED", "full disk did not reject the write")
     require(cut["before"] == cut["after"] == recovery["before"], "failed write changed counters")
     pending = cut["queued"]
