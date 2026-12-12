@@ -22,6 +22,7 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
             "slot-write-cut": "PAOS_SLOT_WRITE_CUT_READY",
             "cut-after-commit": "PAOS_CUT_READY",
             "full-disk-cut": "PAOS_FULL_DISK_CUT_READY",
+            "invocation-cut": "PAOS_INVOCATION_COMMIT_PENDING",
             "migration-cut": "PAOS_MIGRATION_COMMIT_PENDING",
         }[phase]
         require(guest_finished == 0, f"{phase}: guest shut down before the cut")
@@ -158,6 +159,48 @@ def verify_full_storage(evidence, arch):
         "expected only one completion for each request in the recovered audit",
     )
     print("PASS full guest disk and power cut: no failed commit, prior receipt intact, retry charged once")
+    return cut_id, recovery_id
+
+
+def verify_invocation_cut(evidence, arch):
+    recovery_log = evidence / "invocation-recovery.log"
+    cut_id, cut = read_boot(
+        evidence / "invocation-cut.log", "invocation-cut",
+        {"prior_receipt", "wal_bytes", "before", "audit", "queued"}, arch=arch, interrupted=True,
+    )
+    recovery_id, recovery = read_boot(
+        recovery_log, "invocation-recovery",
+        {"before", "audit", "queued", "prior_receipt", "receipt", "replay", "after", "final_audit"},
+        arch=arch,
+    )
+    require(cut["wal_bytes"] > 32, "no WAL frames before commit")
+    require("PAOS_INVOCATION_SPILL_ROLLED_BACK" in
+            recovery_log.read_text(encoding="utf-8", errors="replace").splitlines(),
+            "recovery did not verify that the uncommitted rows vanished")
+    require(cut["before"] == recovery["before"], "uncommitted invocation changed counters")
+    queued = cut["queued"]
+    require(queued == recovery["queued"] and queued["run_id"] == "run:cut"
+            and queued["run_status"] == "queued" and queued["invocation_id"] is None,
+            "interrupted run did not recover as queued without an invocation")
+    require(cut["prior_receipt"]["replayed"] is False
+            and recovery["prior_receipt"] == {**cut["prior_receipt"], "replayed": True},
+            "the committed receipt was not retained")
+    receipt = recovery["receipt"]
+    require(receipt["run_id"] == "run:cut" and receipt["invocation_id"] == "req:cut"
+            and receipt["replayed"] is False and recovery["replay"] == {**receipt, "replayed": True},
+            "retry did not commit and replay the same invocation")
+    for counter in ("consumed_calls", "completed_invocations"):
+        require(cut["before"][counter] == 1 and recovery["after"][counter] == 2,
+                f"unexpected change in {counter}")
+    original = cut["audit"]["events"]
+    final = recovery["final_audit"]["events"]
+    require(len(original) == 4 and original == recovery["audit"]["events"] == final[:4],
+            "the committed audit prefix changed")
+    require([(row["action"], row["request_id"]) for row in final[4:]] == [
+        ("invocation.replay", "inv:boot"), ("invocation.authorize", "req:cut"),
+        ("invocation.complete", "req:cut"), ("invocation.replay", "req:cut"),
+    ], "unexpected audit tail after retry")
+    print("PASS power cut before invocation commit: uncommitted WAL discarded and retry charged once")
     return cut_id, recovery_id
 
 
@@ -363,7 +406,7 @@ def verify_database_upgrade(evidence, arch, *, migration_cut):
     return tuple(boots)
 
 
-def verify(evidence, arch, *, database_upgrade=False, migration_cut=False):
+def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invocation_cut=False):
     require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
@@ -373,13 +416,16 @@ def verify(evidence, arch, *, database_upgrade=False, migration_cut=False):
         boots += verify_slots(evidence, arch)
     if database_upgrade:
         boots += verify_database_upgrade(evidence, arch, migration_cut=migration_cut)
+    if invocation_cut:
+        boots += verify_invocation_cut(evidence, arch)
     require(len(set(boots)) == len(boots), "expected distinct Linux boots")
 
 
 if __name__ == "__main__":
     options = sys.argv[3:]
-    require(len(sys.argv) >= 3 and options in
-            ([], ["--database-upgrade"], ["--database-upgrade", "--migration-cut"]),
-            "usage: verify.py EVIDENCE ARCH [--database-upgrade [--migration-cut]]")
+    require(len(sys.argv) >= 3 and len(options) == len(set(options))
+            and set(options) <= {"--database-upgrade", "--migration-cut", "--invocation-cut"}
+            and ("--migration-cut" not in options or "--database-upgrade" in options),
+            "usage: verify.py EVIDENCE ARCH [--database-upgrade [--migration-cut]] [--invocation-cut]")
     verify(Path(sys.argv[1]), sys.argv[2], database_upgrade="--database-upgrade" in options,
-           migration_cut="--migration-cut" in options)
+           migration_cut="--migration-cut" in options, invocation_cut="--invocation-cut" in options)

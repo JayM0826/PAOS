@@ -136,6 +136,62 @@ exercise_full_storage() {
     stop_daemon
 }
 
+invocation_probe() {
+    as_user busybox env PAOS_QEMU_INVOCATION_DB="$db" PAOS_QEMU_INVOCATION_MODE="$1" \
+        /bin/paos-migration-probe --ignored --exact capacity_tests::qemu_invocation_commit --nocapture
+}
+
+call_interrupted() {
+    as_user paos-locald call "$socket" grant:cut run:cut req:cut key:cut
+}
+
+exercise_invocation_cut() {
+    if [ "$phase" = invocation-cut ]; then
+        busybox mkdir /state/paos
+        busybox chown 65534:65534 /state/paos
+        as_user paos "$db" init
+        as_user paos "$db" grant grant:boot 600 1
+        as_user paos "$db" grant grant:cut 600 1
+        as_user paos-locald prepare "$db" run:cut
+        emit_command prior_receipt as_user paos "$db" invoke grant:boot inv:boot
+        invocation_probe hold-commit &
+        writer=$!
+        tries=0
+        while [ ! -f /state/paos/pilot.commit-ready ] && [ "$tries" -lt 100 ]; do
+            kill -0 "$writer"
+            busybox sleep 0.1
+            tries=$((tries + 1))
+        done
+        test -f /state/paos/pilot.commit-ready
+        kill -0 "$writer"
+        wal_bytes=$(busybox stat -c %s "$db-wal")
+        test "$wal_bytes" -gt 32
+        # The Rust test harness leaves its test-name prompt on an open line.
+        printf '\n'
+        emit wal_bytes "$wal_bytes"
+        emit_command before as_user paos "$db" status
+        emit_command audit as_user paos "$db" audit 0 20
+        emit_command queued as_user paos "$db" run-status run:cut
+        busybox sync
+        printf 'PAOS_INVOCATION_COMMIT_PENDING\n'
+        busybox sleep 130
+        exit 1
+    fi
+
+    test -f /state/paos/pilot.commit-ready
+    emit_command before as_user paos "$db" status
+    emit_command audit as_user paos "$db" audit 0 20
+    emit_command queued as_user paos "$db" run-status run:cut
+    invocation_probe verify-rollback
+    emit_command prior_receipt as_user paos "$db" invoke grant:boot inv:boot
+    start_daemon
+    emit_command receipt call_interrupted
+    emit_command replay call_interrupted
+    emit_command after as_user paos "$db" status
+    emit_command final_audit as_user paos "$db" audit 0 20
+    stop_daemon
+}
+
 mount_boot_control() {
     tries=0
     while [ ! -b /dev/sda ] && [ "$tries" -lt 50 ]; do
@@ -212,6 +268,13 @@ socket=/state/paos/paos.sock
 case $phase in
     full-disk-cut|full-disk-recovery)
         exercise_full_storage
+        busybox sync
+        busybox umount /state
+        printf 'PAOS_PASS %s\n' "$phase"
+        exit 0
+        ;;
+    invocation-cut|invocation-recovery)
+        exercise_invocation_cut
         busybox sync
         busybox umount /state
         printf 'PAOS_PASS %s\n' "$phase"
