@@ -19,7 +19,7 @@ The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capab
 We’re looking for contributors who want to help shape the foundations. A reproducible test report, a careful review of an authorization rule, or a precise translation can move this project forward.
 
 - **Rust and SQLite** — Reproduce the pilot on Linux or WSL, review the dependency lock, or exercise replay, quota, and revocation.
-- **Protocol and security review** — Help turn the English architecture into method contracts and review authority and recovery rules for WP-002.
+- **Protocol and security review** — Help turn the English architecture into method contracts and review authority and recovery rules in the [WP-002 review task](https://github.com/JayM0826/PAOS/issues/2).
 - **Embedded systems** — Help design a reproducible test and resource budget for a future FreeRTOS or Zephyr Micro port.
 - **Documentation and localization** — Compare English and Chinese requirements by ID, and report wording that changes behavior.
 
