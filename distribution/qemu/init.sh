@@ -166,6 +166,8 @@ exercise_invocation_cut() {
         kill -0 "$writer"
         wal_bytes=$(busybox stat -c %s "$db-wal")
         test "$wal_bytes" -gt 32
+        # The Rust test harness leaves its test-name prompt on an open line.
+        printf '\n'
         emit wal_bytes "$wal_bytes"
         emit_command before as_user paos "$db" status
         emit_command audit as_user paos "$db" audit 0 20
