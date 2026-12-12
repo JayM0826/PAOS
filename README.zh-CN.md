@@ -8,15 +8,25 @@
 
 我们从一个小而具体的承诺做起。给本地智能体一次读取模拟传感器的权限，同一请求重试时只扣一次配额，撤销授权后连重放也要拒绝。请和我们一起把这些承诺逐条写成能运行、能复查的测试。
 
-PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。当前开发预览运行在可信本地操作者账户下，只有一个返回虚构温度的本地原型 PILOT-001。独立的 Linux 后台可核验连接到这一模拟能力的操作系统账户。独立服务身份、设备接入、模型连接和可启动镜像仍在路线图中。
+PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。当前开发预览运行在可信本地操作者账户下，只有一个返回虚构温度的本地原型 PILOT-001。独立 Linux 后台会核验这一模拟调用的内核报告 UID；同一 UID 下的进程共享一个本地主体和文件访问边界。独立服务身份、设备接入和模型连接仍在路线图中。x86_64 和 ARM64 实验镜像已在 QEMU 中启动原型并恢复磁盘状态。[独立启动实验](distribution/README.md)
+
+## 为什么从温度读数开始？
+
+Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。这套台架目前还没有接入 Linux 智能体流程。
+
+## 当前里程碑：G1 本地信任边界
+
+当前预 Alpha 版本运行的是已批准的首个 Linux 后台切片：通过本地 Unix 套接字核验操作系统报告的 UID；Core 每次调用都重新检查当前授权；后台只派发固定模拟能力。启动防护会拒绝权限过宽的数据库或目录，并保留被普通文件占用的套接字路径（[PR #95](https://github.com/JayM0826/PAOS/pull/95)）。本地传输失败会返回结构化错误，并提示使用相同调用 ID 和幂等键安全重试（[PR #97](https://github.com/JayM0826/PAOS/pull/97)）；权限、参数和资源错误会保留对应的 PAOS 规范错误码及可重试属性（[PR #99](https://github.com/JayM0826/PAOS/pull/99)）。相同 UID 下的进程仍共享一个本地主体；后台与客户端使用独立账户的方案已提交至 [PR #11](https://github.com/JayM0826/PAOS/pull/11)，尚待维护者评审。这只是 G1 的一个步骤，不是完整操作系统。89 项系统验收和 10 项语言评估仍全部为 `not_run`；进度详见[路线图](ROADMAP.md)和[开发证据](PROGRESS.md)。
 
 ## 一起把 PAOS 做出来
 
 我们在找愿意一起打地基的小伙伴。一份可复现的测试报告、对一条权限规则的认真审查、一次消除歧义的翻译，都可以成为你的第一份贡献。
 
-- **Rust 与 SQLite** — 在 Linux 或 WSL 复测原型、审查依赖锁定，或验证重放、配额与撤权。
-- **协议与安全评审** — 从英文架构梳理逐方法契约，为 WP-002 审查权限来源和故障恢复规则。
-- **嵌入式系统** — 为后续 FreeRTOS 或 Zephyr Micro 移植设计可复现的测试与资源预算。
+- **Rust 与 SQLite** — 从 [Linux/WSL 入门复测任务](https://github.com/JayM0826/PAOS/issues/6) 开始，也可审查依赖锁定，或验证重放、配额与撤权。
+- **协议与安全评审** — 从英文架构梳理逐方法契约，并在 [WP-002 评审任务](https://github.com/JayM0826/PAOS/issues/2) 中审查权限来源和故障恢复规则。
+- **语言评估** — 帮忙审阅 [WP-003 实验方案](https://github.com/JayM0826/PAOS/issues/89)，核对比较是否公平、可复现；基准测试须经批准后才能运行。
+- **存储与恢复** — 欢迎评审 [WP-012 容量预留方案](https://github.com/JayM0826/PAOS/pull/83)，重点检查 ENOSPC 行为、容量大小、降级状态顺序和恢复证据。
+- **嵌入式系统** — 先贡献[第一份实物传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)，再一起为 FreeRTOS 或 Zephyr Micro 设计可复现测试。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
 
 选一项你感兴趣的任务，在 [GitHub Issues](https://github.com/JayM0826/PAOS/issues) 简单介绍自己和想做的事。已有工作包或 REQ 编号也可以一并附上。[置顶双语招募帖](https://github.com/JayM0826/PAOS/issues/1) · [贡献指南](CONTRIBUTING.md)
@@ -42,7 +52,9 @@ PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。�
 | `crates/paos-core/`, `crates/paos-cli/` | SQLite 模拟能力、任务/执行/调用、审计、重放及撤权 CLI |
 | `pilot/` | 共享 SQL、虚构初始化数据、21 条策略向量 |
 | `tools/` | 独立 Python oracle、SQL 冒烟、源码布局校验 |
-| `platform/`, `profiles/`, `sdk/`, `adapters/`, `components/`, `distribution/`, `cts/` | 预留扩展边界，尚未实现 |
+| `adapters/`, `distribution/` | [离线助手实验](adapters/README.md)和[独立启动实验](distribution/README.md) |
+| `applications/task-center/` | [离线任务中心](applications/task-center/README.md)，用于查看已保存的运行、回执和审计 |
+| `platform/`, `profiles/`, `sdk/`, `components/`, `cts/` | 平台、设备配置、SDK、组件和验收 |
 | `.github/` | 只读 CI、贡献模板草案 |
 | `localization/` | 机器文件的双语阅读说明和 89 条 CTS 对照，不改变机器数据 |
 
@@ -97,6 +109,8 @@ umask 077
 
 如果模拟调用的标准输出写入失败，CLI 会在标准错误可用时返回 `UNAVAILABLE`。调用可能已提交。原授权仍有效时，使用同一请求 ID 可取回已保存的回执。
 
+如果只想核对已知执行是否提交，可运行 `./target/debug/paos .paos/demo.db run-status run:req:one`。本机操作者可查看执行和调用状态。查询不会返回回执、扣除配额或写入审计记录。
+
 演示结束后，可以读出已提交的本地审计记录：
 
 ```sh
@@ -105,9 +119,11 @@ umask 077
 
 翻页时将最后一条记录的 `seq` 作为游标。每页支持 1–100 条，记录按序号升序返回。
 
+如需将演示域的完整审计记录导出为 JSON，可运行 `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`。命令可读取活动数据库，或版本标记及 SQLite 完整性检查均通过的 pilot 快照；它从单个只读 SQLite 视图逐条输出，并在导出中标明来源，不修改数据库。此本地导出仅包含原型的事件元数据和结果，不是完整的 v0.3 审计 API，也不提供防篡改摘要链。如果命令以失败状态退出，请丢弃重定向生成的文件，因为它可能只包含部分输出。
+
 ### Linux 本地后台
 
-WP-011 实验将模拟温度能力放到独立 Linux 进程里运行。用本机操作者 CLI 管理授权，用后台客户端经专用套接字调用能力。[Linux 演示](docs/WP-011-LINUX-MOCK.md)
+WP-011 实验将模拟温度能力放到独立 Linux 进程里运行。用本机操作者 CLI 管理授权，用后台客户端经专用套接字调用能力。套接字核验连接进程的内核报告 UID；同一 UID 的程序被视为同一本地主体，并未彼此隔离。将后台与客户端放到不同系统账户运行的方案仍在 [PR #11](https://github.com/JayM0826/PAOS/pull/11) 评审中。[Linux 演示](docs/WP-011-LINUX-MOCK.md)
 
 ## 使用 AI 开发
 

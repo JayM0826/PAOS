@@ -1,13 +1,9 @@
 # Micro embedded SDK profile
 
-**Reserved; not implemented.**
-
-This directory marks a future implementation boundary. Follow the canonical v0.3 spec, ROADMAP and ADRs. Do not advertise a supported feature until real tests demonstrate it. The only current source slice is PILOT-001 under crates/.
+The [BME280 bench](bench/README.md) links the same [C temperature SDK](../../sdk/README.md) into ESP-IDF/FreeRTOS and Zephyr. Its scope is a local, read-only sensor. Device pairing, authenticated transport and Micro system acceptance are tracked under WP-021 and WP-022.
 
 ---
 
 # Micro 嵌入式 SDK 规格
 
-**预留，尚未实现。**
-
-此目录标记未来实现边界。遵循 v0.3 规范、ROADMAP 与 ADR。实际测试证明之前，不得宣称支持功能。目前唯一源码切片为 `crates/` 下的 PILOT-001。
+[BME280 台架](bench/README.md)把同一套 [C 温度 SDK](../../sdk/README.md) 链接到 ESP-IDF/FreeRTOS 和 Zephyr，范围是本地只读传感器。设备配对、认证传输和 Micro 系统验收由 WP-021、WP-022 跟踪。

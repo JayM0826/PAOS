@@ -8,15 +8,25 @@ PAOS is a project to build a personal agent operating system around a simple con
 
 That vision starts with a single, testable promise. A local agent gets permission to read a simulated sensor once. It can retry the same request without spending another call. Revoke the grant, and even replay is denied. Help us make each step observable, repeatable, and worthy of the next one.
 
-PAOS v0.3 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. A separate Linux daemon verifies the connecting OS account for this mock. Independent service identities, device integration, model connectors, and bootable images are roadmap work.
+PAOS v0.3 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. A separate Linux daemon checks the kernel-reported UID for this mock; processes running under that same UID share one local principal and file-access boundary. Independent service identities, device integration and model connectors are roadmap work. Experimental x86_64 and ARM64 images boot the pilot and recover its persisted state in QEMU. [Independent boot lab](distribution/README.md)
+
+## Why start with a temperature fixture?
+
+The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capability. It lets us exercise PAOS's central job: checking who may invoke which capability for which task, recording a durable receipt, avoiding a second quota charge on retry, and denying access after revocation. The separate Micro BME280 bench checks sensor reads and C temperature conversion on ESP-IDF/FreeRTOS and Zephyr; emulator results are available, while physical board reports are still being recruited in [issue #26](https://github.com/JayM0826/PAOS/issues/26). That bench is not yet connected to the Linux agent workflow.
+
+## Current milestone: G1 local trust boundary
+
+The pre-alpha build runs the approved first Linux daemon slice: a local Unix socket verifies the operating system's UID, Core checks the current grant on every invocation, and the daemon dispatches only the fixed mock capability. Startup guards reject exposed database or directory permissions and leave an occupied non-socket path untouched ([PR #95](https://github.com/JayM0826/PAOS/pull/95)). Local transport failures use structured errors and provide safe retry guidance with the same invocation ID and idempotency key ([PR #97](https://github.com/JayM0826/PAOS/pull/97)); OS permission, argument, and resource failures retain their canonical PAOS codes and retryability ([PR #99](https://github.com/JayM0826/PAOS/pull/99)). Processes under the same UID still share one local principal; the separate daemon/client account proposal in [PR #11](https://github.com/JayM0826/PAOS/pull/11) is awaiting maintainer review. This is one G1 step, not a completed operating system. All 89 canonical system acceptance tests and 10 language-evaluation tasks remain `not_run`; follow the [roadmap](ROADMAP.md) and [development evidence](PROGRESS.md).
 
 ## Build PAOS with us
 
 We’re looking for contributors who want to help shape the foundations. A reproducible test report, a careful review of an authorization rule, or a precise translation can move this project forward.
 
-- **Rust and SQLite** — Reproduce the pilot on Linux or WSL, review the dependency lock, or exercise replay, quota, and revocation.
-- **Protocol and security review** — Help turn the English architecture into method contracts and review authority and recovery rules for WP-002.
-- **Embedded systems** — Help design a reproducible test and resource budget for a future FreeRTOS or Zephyr Micro port.
+- **Rust and SQLite** — Reproduce the pilot on Linux or WSL in [the quickstart task](https://github.com/JayM0826/PAOS/issues/6), review the dependency lock, or exercise replay, quota, and revocation.
+- **Protocol and security review** — Help turn the English architecture into method contracts and review authority and recovery rules in the [WP-002 review task](https://github.com/JayM0826/PAOS/issues/2).
+- **Language evaluation** — Review the [WP-003 experiment plan](https://github.com/JayM0826/PAOS/issues/89) for fair, reproducible comparisons before any benchmark is approved.
+- **Storage and recovery** — Review the [WP-012 reserve design](https://github.com/JayM0826/PAOS/pull/83), especially real ENOSPC behavior, sizing, degraded-state ordering, and recovery evidence.
+- **Embedded systems** — Report the [first physical sensor bench result](https://github.com/JayM0826/PAOS/issues/26), then help design reproducible tests for FreeRTOS or Zephyr Micro.
 - **Documentation and localization** — Compare English and Chinese requirements by ID, and report wording that changes behavior.
 
 Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/issues) to introduce yourself and say what you want to tackle. Include a work package or REQ ID if you have one. [Pinned contributor call](https://github.com/JayM0826/PAOS/issues/1) · [Contribution guide](CONTRIBUTING.md)
@@ -42,7 +52,9 @@ Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/iss
 | `crates/paos-core/`, `crates/paos-cli/` | SQLite-backed mock capability, task/run/invocation, audit, replay and revocation CLI |
 | `pilot/` | Shared local SQL schema, fictional seed and 21 policy vectors |
 | `tools/` | Independently executable Python oracle, SQL smoke and source-layout verification |
-| `platform/`, `profiles/`, `sdk/`, `adapters/`, `components/`, `distribution/`, `cts/` | Reserved extension boundaries with explicit TODO/readmes; not implemented |
+| `adapters/`, `distribution/` | [Offline assistant lab](adapters/README.md) and [independent boot lab](distribution/README.md) |
+| `applications/task-center/` | [Offline Task Center](applications/task-center/README.md) for saved runs, receipts and audit history |
+| `platform/`, `profiles/`, `sdk/`, `components/`, `cts/` | Platform, device profiles, SDK, component and acceptance work |
 | `.github/` | Read-only CI and proposed contribution templates |
 
 ## Quick start
@@ -96,6 +108,8 @@ Expected output from the pilot: first invocation returns `simulated: true`, temp
 
 If stdout fails during a simulated invocation, the CLI reports `UNAVAILABLE` on stderr when available. The invocation may already be committed. With the same still-valid grant, use the same request ID to recover its stored receipt.
 
+To check whether a known run committed without replaying it, run `./target/debug/paos .paos/demo.db run-status run:req:one`. This local operator command returns the run and invocation state without returning the receipt or changing quota or audit.
+
 Read the committed local audit trail after the demo:
 
 ```sh
@@ -104,9 +118,11 @@ Read the committed local audit trail after the demo:
 
 To read the next page, pass the last returned `seq` as the cursor. Each page accepts a limit of 1–100 and returns events in ascending sequence order.
 
+To export the complete demo-domain audit history as JSON, run `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`. The command accepts the active database or a pilot snapshot whose version and SQLite integrity check pass, streams one read-only SQLite view, and reports the source in the export. It does not change the database. This local export contains the pilot's event metadata and outcomes; it is not the complete v0.3 audit API or tamper-evidence chain. If the command exits unsuccessfully, discard the redirected file because it may contain a partial stream.
+
 ### Linux local daemon
 
-The WP-011 experiment runs the simulated temperature capability in a separate Linux process. Use the local operator CLI to manage grants and the daemon client to invoke the capability over its private socket. [Linux demo](docs/WP-011-LINUX-MOCK.md)
+The WP-011 experiment runs the simulated temperature capability in a separate Linux process. Use the local operator CLI to manage grants and the daemon client to invoke the capability over its private socket. The socket verifies the connecting process's kernel-reported UID; processes with the same UID are treated as the same local principal, not isolated from one another. The proposal for separate daemon and client accounts is still under review in [PR #11](https://github.com/JayM0826/PAOS/pull/11). [Linux demo](docs/WP-011-LINUX-MOCK.md)
 
 ## Start developing with an AI agent
 

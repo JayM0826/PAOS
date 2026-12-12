@@ -381,22 +381,33 @@ pub fn parse_response(bytes: &[u8], request: &InvocationEnvelope) -> Result<Repl
     }
 }
 
+pub enum InvocationFailure {
+    DispatchBusy,
+    Rejected(Code),
+}
+
 pub fn response(
     req: &InvocationEnvelope,
     response_id: &str,
     sent_at: &str,
-    result: Result<Receipt, Code>,
+    result: Result<Receipt, InvocationFailure>,
 ) -> Vec<u8> {
     let body = match result {
         Ok(receipt) => json!({ "result": receipt }),
-        Err(code) => json!({
-            "error": {
-                "code": code.as_str(),
-                "message": "Local invocation failed.",
-                "retryable": code == Code::Unavailable,
-                "correlation_id": req.correlation_id,
-            }
-        }),
+        Err(failure) => {
+            let (code, retryable) = match failure {
+                InvocationFailure::DispatchBusy => (Code::ResourceExhausted, true),
+                InvocationFailure::Rejected(code) => (code, code == Code::Unavailable),
+            };
+            json!({
+                "error": {
+                    "code": code.as_str(),
+                    "message": "Local invocation failed.",
+                    "retryable": retryable,
+                    "correlation_id": req.correlation_id,
+                }
+            })
+        }
     };
     encode(json!({
         "kind": "envelope",
@@ -659,7 +670,7 @@ mod tests {
             &req,
             "msg:denied",
             "2023-11-14T22:14:01Z",
-            Err(Code::Revoked),
+            Err(InvocationFailure::Rejected(Code::Revoked)),
         );
         let reply: Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(reply["correlation_id"], req.correlation_id);
@@ -674,5 +685,21 @@ mod tests {
                 "correlation_id": req.correlation_id,
             })
         );
+    }
+
+    #[test]
+    fn dispatch_capacity_and_grant_quota_have_distinct_retry_flags() {
+        let req = parse_request(&encode(sample())).unwrap();
+        for (failure, retryable) in [
+            (InvocationFailure::DispatchBusy, true),
+            (InvocationFailure::Rejected(Code::ResourceExhausted), false),
+        ] {
+            let bytes = response(&req, "msg:exhausted", "2023-11-14T22:14:01Z", Err(failure));
+            let Reply::Failure(error) = parse_response(&bytes, &req).unwrap() else {
+                panic!("expected a structured failure");
+            };
+            assert_eq!(error["code"], "RESOURCE_EXHAUSTED");
+            assert_eq!(error["retryable"], retryable);
+        }
     }
 }

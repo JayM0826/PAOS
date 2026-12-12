@@ -23,19 +23,98 @@ jobs:
       - run: python tools/verify_wp002_proposal.py
       - run: python tools/verify_wp002_envelopes.py
   rust-local-pilot:
-    runs-on: ubuntu-24.04
+    name: rust-local-pilot (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Toolchain / 工具链
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
           channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
           rustup toolchain install "$channel" --profile minimal --component clippy --component rustfmt
+          uname -smr
+          test "$(uname -m)" = "$EXPECTED_ARCH"
           rustup show
-          rustc --version
+          rust_version=$(rustc --version --verbose)
+          printf '%s\n' "$rust_version"
+          test "$(printf '%s\n' "$rust_version" | sed -n 's/^host: //p')" = "${EXPECTED_ARCH}-unknown-linux-gnu"
           cargo --version
       - run: cargo fmt --all -- --check
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - uses: actions/checkout@v4
+        with:
+          ref: 5afe9c6d8f441269bc3c197099b3279987e5dfaa
+          path: legacy-pilot
+          persist-credentials: false
+      - name: Verify migration and rollback against the historical pilot
+        shell: bash
+        run: |
+          set -euo pipefail
+          legacy="$RUNNER_TEMP/paos-legacy-target"
+          cargo build --manifest-path legacy-pilot/Cargo.toml --locked --package paos-cli --target-dir "$legacy"
+          python3 -B tools/verify_legacy_database.py "$legacy/debug/paos" target/debug
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Type-check the optional TypeScript assistant
+        working-directory: adapters/typescript
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+      - name: Build and verify the downloadable Linux pilot
+        shell: bash
+        env:
+          PILOT_TARGET: ${{ matrix.arch }}-unknown-linux-gnu
+        run: |
+          bundle_name="paos-linux-pilot-$PILOT_TARGET"
+          bundle="$RUNNER_TEMP/$bundle_name"
+          mkdir -p "$bundle/bin" "$bundle/licenses"
+          cargo build --workspace --release --locked --target "$PILOT_TARGET"
+          install -m 0755 "target/$PILOT_TARGET/release/"{paos,paos-locald} "$bundle/bin/"
+          cp LICENSE Cargo.lock tools/verify_linux_quickstart.py tools/measure_linux_pilot.py "$bundle/"
+          cp adapters/python/paos_assistant.py tools/verify_offline_assistant.py "$bundle/"
+          cp adapters/typescript/paos_assistant.mts "$bundle/"
+          cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$bundle/licenses/Rust.html"
+          cargo metadata --format-version 1 --locked --filter-platform "$PILOT_TARGET" |
+            python3 tools/collect_cargo_notices.py "$bundle/licenses/cargo"
+          {
+            printf 'Source=https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+            printf 'Target=%s\nRunner=Ubuntu 24.04\n' "$PILOT_TARGET"
+            rustc --version
+            cargo --version
+            node --version
+          } > "$bundle/BUILD.txt"
+          python3 tools/measure_linux_pilot.py "$bundle/bin" > "$bundle/PERFORMANCE.json"
+          jq 'del(.fresh_invocations.samples_ns, .receipt_replays.samples_ns)' "$bundle/PERFORMANCE.json"
+          (
+            cd "$bundle"
+            find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          )
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/$bundle_name.tar.gz" "$bundle_name"
+          extracted=$(mktemp -d "$RUNNER_TEMP/paos-pilot-check.XXXXXX")
+          tar -C "$extracted" -xzf "$RUNNER_TEMP/$bundle_name.tar.gz"
+          cd "$extracted/$bundle_name"
+          sha256sum --check --quiet SHA256SUMS
+          python3 verify_linux_quickstart.py ./bin
+          python3 -B verify_offline_assistant.py ./bin ./paos_assistant.py ./paos_assistant.mts
+      - name: Upload the verified Linux pilot
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paos-linux-pilot-${{ matrix.arch }}
+          path: ${{ runner.temp }}/paos-linux-pilot-${{ matrix.arch }}-unknown-linux-gnu.tar.gz
+          if-no-files-found: error
+          retention-days: 30

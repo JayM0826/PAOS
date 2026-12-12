@@ -34,6 +34,12 @@ struct Fixture {
 
 impl Fixture {
     fn start() -> Self {
+        let mut fixture = Self::prepare();
+        fixture.start_process();
+        fixture
+    }
+
+    fn prepare() -> Self {
         let base = std::env::temp_dir().canonicalize().unwrap();
         let dir = loop {
             let n = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
@@ -44,7 +50,7 @@ impl Fixture {
                 Err(error) => panic!("create fixture directory: {error}"),
             }
         };
-        let mut fixture = Self {
+        let fixture = Self {
             db: dir.join("pilot.db"),
             socket: dir.join("local.sock"),
             dir,
@@ -75,21 +81,22 @@ impl Fixture {
             String::from_utf8_lossy(&prepared.stderr)
         );
 
-        fixture.start_process();
         fixture
     }
 
+    fn serve_command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_paos-locald"));
+        command
+            .arg("serve")
+            .arg(&self.db)
+            .arg(&self.socket)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null());
+        command
+    }
+
     fn start_process(&mut self) {
-        self.child = Some(
-            Command::new(env!("CARGO_BIN_EXE_paos-locald"))
-                .arg("serve")
-                .arg(&self.db)
-                .arg(&self.socket)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .spawn()
-                .unwrap(),
-        );
+        self.child = Some(self.serve_command().spawn().unwrap());
 
         let ready_by = Instant::now() + IO_TIMEOUT;
         loop {
@@ -110,7 +117,35 @@ impl Fixture {
         }
     }
 
+    fn startup_error(&mut self) -> String {
+        self.child = Some(
+            self.serve_command()
+                .env("LC_ALL", "C")
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + IO_TIMEOUT;
+        loop {
+            if let Some(status) = self.child.as_mut().unwrap().try_wait().unwrap() {
+                assert!(
+                    !status.success(),
+                    "daemon unexpectedly accepted the fixture"
+                );
+                let output = self.child.take().unwrap().wait_with_output().unwrap();
+                return String::from_utf8(output.stderr).unwrap();
+            }
+            assert!(Instant::now() < deadline, "daemon did not reject startup");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     fn restart(&mut self) {
+        self.stop();
+        self.start_process();
+    }
+
+    fn stop(&mut self) {
         let child = self.child.as_mut().unwrap();
         kill(
             Pid::from_raw(child.id().try_into().unwrap()),
@@ -134,7 +169,6 @@ impl Fixture {
             !self.socket.exists(),
             "orderly shutdown left the socket behind"
         );
-        self.start_process();
     }
 
     fn connect(&self) -> UnixStream {
@@ -166,6 +200,34 @@ impl Fixture {
     fn status(&self) -> Value {
         Core::read_status(&self.db).unwrap()
     }
+
+    fn client_command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_paos-locald"));
+        command.arg("call").arg(&self.socket).args([
+            GRANT_ID,
+            RUN_ID,
+            "inv:client-test",
+            "key:client-test",
+        ]);
+        command
+    }
+}
+
+#[test]
+fn shutdown_closes_idle_sessions_before_the_read_timeout() {
+    let mut fixture = Fixture::start();
+    let mut idle_session = fixture.connect();
+    let started = Instant::now();
+
+    fixture.stop();
+
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "shutdown waited for an idle session timeout: {:?}",
+        started.elapsed()
+    );
+    let mut byte = [0; 1];
+    assert_eq!(idle_session.read(&mut byte).unwrap(), 0);
 }
 
 impl Drop for Fixture {
@@ -264,6 +326,23 @@ fn authorized_invocation_replays_durably_and_denies_after_revocation() {
 
     Core::open(&fixture.db)
         .unwrap()
+        .prepare_local_run("run:over-quota")
+        .unwrap();
+    let mut over_quota = request("msg:linux-over-quota");
+    over_quota["body"]["run_id"] = json!("run:over-quota");
+    over_quota["body"]["invocation_id"] = json!("inv:over-quota");
+    over_quota["body"]["idempotency_key"] = json!("key:over-quota");
+    let denied = {
+        let mut stream = fixture.connect();
+        send(&mut stream, &over_quota);
+        receive(&mut stream).unwrap()
+    };
+    assert_reply_matches(&over_quota, &denied);
+    assert_eq!(denied["body"]["error"]["code"], "RESOURCE_EXHAUSTED");
+    assert_eq!(denied["body"]["error"]["retryable"], false);
+
+    Core::open(&fixture.db)
+        .unwrap()
         .revoke_demo_grant(GRANT_ID, now())
         .unwrap();
     let request_three = request("msg:linux-after-revoke");
@@ -309,17 +388,18 @@ fn invocation_retries_after_daemon_is_killed_before_acquiring_database_writer() 
         // The refused request proves its peer owns the dispatch mutex. The
         // independently held SQLite writer prevents either request from committing.
         let (refused, reply) = pending
-            .recv_timeout(Duration::from_secs(3))
+            .recv_timeout(Duration::from_secs(2))
             .expect("one request must be refused before SQLite's writer timeout");
         let reply = reply.unwrap();
         assert_reply_matches(&requests[refused], &reply);
         assert_eq!(reply["body"]["error"]["code"], "RESOURCE_EXHAUSTED");
+        assert_eq!(reply["body"]["error"]["retryable"], true);
 
         let child = fixture.child.as_mut().unwrap();
         child.kill().unwrap();
         let status = child.wait().unwrap();
         assert_eq!(status.signal(), Some(Signal::SIGKILL as i32));
-        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(started.elapsed() < Duration::from_secs(3));
         fixture.child = None;
         let (interrupted, reply) = pending.recv_timeout(IO_TIMEOUT).unwrap();
         assert_ne!(interrupted, refused);
@@ -425,6 +505,85 @@ fn committed_invocation_replays_after_client_loses_socket_reply() {
 }
 
 #[test]
+fn one_hundred_daemon_replays_keep_one_receipt_and_reject_rebinding() {
+    let mut fixture = Fixture::start();
+    let first = request("msg:mass-original");
+    let mut stream = fixture.connect();
+    send(&mut stream, &first);
+    let response = receive(&mut stream).unwrap();
+    assert_reply_matches(&first, &response);
+    let mut expected = response["body"]["result"].clone();
+    assert_eq!(expected["replayed"], false);
+    assert_eq!(expected["result"]["temperature"], json!(25.3));
+    expected["replayed"] = json!(true);
+    drop(stream);
+
+    for batch in 0..10 {
+        if batch == 5 {
+            fixture.restart();
+        }
+        let mut stream = fixture.connect();
+        for index in batch * 10..(batch + 1) * 10 {
+            let mut retry = first.clone();
+            retry["id"] = json!(format!("msg:mass-replay-{index}"));
+            retry["correlation_id"] = json!(format!("corr:mass-replay-{index}"));
+            send(&mut stream, &retry);
+            let response = receive(&mut stream).unwrap();
+            assert_reply_matches(&retry, &response);
+            assert_eq!(response["body"]["result"], expected, "replay {index}");
+        }
+    }
+
+    let mut malformed = request("msg:mass-other-unit");
+    malformed["body"]["arguments"]["unit"] = json!("fahrenheit");
+    let mut stream = fixture.connect();
+    send(&mut stream, &malformed);
+    let error = receive(&mut stream).expect_err("unsupported arguments must close the session");
+    assert!(matches!(
+        error.kind(),
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset
+    ));
+    drop(stream);
+
+    Core::open(&fixture.db)
+        .unwrap()
+        .prepare_local_run("run:mass-other")
+        .unwrap();
+    let mut rebound = request("msg:mass-rebound");
+    rebound["body"]["run_id"] = json!("run:mass-other");
+    let mut stream = fixture.connect();
+    send(&mut stream, &rebound);
+    let response = receive(&mut stream).unwrap();
+    assert_reply_matches(&rebound, &response);
+    assert_eq!(response["body"]["error"]["code"], "CONFLICT");
+
+    let status = fixture.status();
+    assert_eq!(status["completed_invocations"], 1);
+    assert_eq!(status["consumed_calls"], 1);
+    let other = Core::read_run_status(&fixture.db, "run:mass-other").unwrap();
+    assert_eq!(other["run_status"], "queued");
+    assert!(other["invocation_id"].is_null());
+
+    let audit = Core::read_audit_page(&fixture.db, 0, 100).unwrap();
+    let events = audit["events"].as_array().unwrap();
+    assert_eq!(events.len(), 100);
+    let cursor = events.last().unwrap()["seq"].as_i64().unwrap();
+    let tail = Core::read_audit_page(&fixture.db, cursor, 100).unwrap();
+    let tail = tail["events"].as_array().unwrap();
+    let actions: Vec<_> = events
+        .iter()
+        .chain(tail)
+        .map(|event| event["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        &actions[..3],
+        ["grant.issue", "invocation.authorize", "invocation.complete"]
+    );
+    assert_eq!(&actions[3..103], ["invocation.replay"; 100]);
+    assert_eq!(&actions[103..], ["invocation.deny"]);
+}
+
+#[test]
 fn invalid_routes_and_administrative_methods_never_dispatch() {
     let fixture = Fixture::start();
     for (field, value) in [
@@ -472,15 +631,146 @@ fn invalid_routes_and_administrative_methods_never_dispatch() {
 }
 
 #[test]
+fn saturated_connections_retry_after_an_oversize_frame_releases_a_slot() {
+    let fixture = Fixture::start();
+    let mut sessions: Vec<_> = (0..8).map(|_| fixture.connect()).collect();
+
+    let denied = fixture.client_command().output().unwrap();
+    assert_eq!(denied.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&denied.stderr).unwrap_or_else(|cause| {
+        panic!(
+            "expected retryable JSON, got {cause}: {}",
+            String::from_utf8_lossy(&denied.stderr)
+        )
+    });
+    assert_eq!(error["code"], "UNAVAILABLE");
+    assert_eq!(error["retryable"], true);
+    assert_eq!(fixture.status()["consumed_calls"], 0);
+
+    let mut oversize = sessions.pop().unwrap();
+    let prefix = u32::try_from(PREFIX_BOUND + 1).unwrap().to_be_bytes();
+    oversize.write_all(&prefix).unwrap();
+    let error = receive(&mut oversize).expect_err("oversize frame must close the session");
+    assert!(matches!(
+        error.kind(),
+        io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset
+    ));
+    assert_eq!(fixture.status()["completed_invocations"], 0);
+
+    let retry_by = Instant::now() + IO_TIMEOUT;
+    let receipt = loop {
+        let attempt = fixture.client_command().output().unwrap();
+        if attempt.status.success() {
+            break serde_json::from_slice::<Value>(&attempt.stdout).unwrap();
+        }
+        let error: Value = serde_json::from_slice(&attempt.stderr).unwrap();
+        assert_eq!(error["code"], "UNAVAILABLE");
+        assert_eq!(error["retryable"], true);
+        assert!(Instant::now() < retry_by, "daemon did not release the slot");
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(receipt["invocation_id"], "inv:client-test");
+    assert_eq!(receipt["replayed"], false);
+    let completed = fixture.status();
+    assert_eq!(completed["completed_invocations"], 1);
+    assert_eq!(completed["consumed_calls"], 1);
+}
+
+#[test]
+fn operator_client_gets_retryable_error_when_sqlite_writer_times_out() {
+    let fixture = Fixture::start();
+    let before = fixture.status();
+    let audit = Core::read_audit_page(&fixture.db, 0, 10).unwrap();
+    let blocker = Connection::open(&fixture.db).unwrap();
+    blocker.execute_batch("BEGIN IMMEDIATE").unwrap();
+
+    let output = fixture.client_command().output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap_or_else(|_| {
+        panic!(
+            "expected structured error: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )
+    });
+    assert_eq!(error["code"], "UNAVAILABLE");
+    assert_eq!(error["retryable"], true);
+    assert_eq!(fixture.status(), before);
+    assert_eq!(Core::read_audit_page(&fixture.db, 0, 10).unwrap(), audit);
+
+    blocker.execute_batch("ROLLBACK").unwrap();
+    let retry = fixture.client_command().output().unwrap();
+    assert!(
+        retry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&retry.stderr)
+    );
+    let receipt: Value = serde_json::from_slice(&retry.stdout).unwrap();
+    assert_eq!(receipt["invocation_id"], "inv:client-test");
+    assert_eq!(receipt["replayed"], false);
+    assert_eq!(fixture.status()["completed_invocations"], 1);
+    assert_eq!(fixture.status()["consumed_calls"], 1);
+}
+
+#[test]
+fn operator_client_recovers_committed_receipt_after_stdout_breaks() {
+    let fixture = Fixture::start();
+    let (reader, writer) = io::pipe().unwrap();
+    drop(reader);
+    let failed = fixture.client_command().stdout(writer).output().unwrap();
+    assert_eq!(failed.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&failed.stderr).unwrap_or_else(|_| {
+        panic!(
+            "expected structured error: {}",
+            String::from_utf8_lossy(&failed.stderr)
+        )
+    });
+    assert_eq!(error["code"], "UNAVAILABLE");
+    assert_eq!(error["retryable"], true);
+    assert!(error["correlation_id"]
+        .as_str()
+        .unwrap()
+        .starts_with("corr:client-"));
+    let committed = fixture.status();
+    assert_eq!(committed["completed_invocations"], 1);
+    assert_eq!(committed["consumed_calls"], 1);
+
+    let retry = fixture.client_command().output().unwrap();
+    assert!(
+        retry.status.success(),
+        "{}",
+        String::from_utf8_lossy(&retry.stderr)
+    );
+    let receipt: Value = serde_json::from_slice(&retry.stdout).unwrap();
+    assert_eq!(receipt["invocation_id"], "inv:client-test");
+    assert_eq!(receipt["run_id"], RUN_ID);
+    assert_eq!(receipt["replayed"], true);
+    let status = fixture.status();
+    assert_eq!(status["completed_invocations"], 1);
+    assert_eq!(status["consumed_calls"], 1);
+    let audit = Core::read_audit_page(&fixture.db, 0, 10).unwrap();
+    let actions: Vec<_> = audit["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["action"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        actions,
+        [
+            "grant.issue",
+            "invocation.authorize",
+            "invocation.complete",
+            "invocation.replay"
+        ]
+    );
+}
+
+#[test]
 fn operator_client_calls_the_background_process() {
     let fixture = Fixture::start();
     for replayed in [false, true] {
-        let output = Command::new(env!("CARGO_BIN_EXE_paos-locald"))
-            .arg("call")
-            .arg(&fixture.socket)
-            .args([GRANT_ID, RUN_ID, "inv:client-test", "key:client-test"])
-            .output()
-            .unwrap();
+        let output = fixture.client_command().output().unwrap();
         assert!(
             output.status.success(),
             "{}",
@@ -492,4 +782,73 @@ fn operator_client_calls_the_background_process() {
         assert_eq!(receipt["replayed"], replayed);
     }
     assert_eq!(fixture.status()["consumed_calls"], 1);
+}
+
+#[test]
+fn operator_client_reports_missing_daemon_as_structured_retryable_error() {
+    let fixture = Fixture::prepare();
+    let output = fixture.client_command().output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], "UNAVAILABLE");
+    assert_eq!(error["retryable"], true);
+    assert!(error["correlation_id"]
+        .as_str()
+        .unwrap()
+        .starts_with("corr:client-"));
+    assert!(error["message"].as_str().unwrap().len() > 1);
+    assert_eq!(error.as_object().unwrap().len(), 4);
+}
+
+#[test]
+fn operator_client_reports_retryable_handshake_failure_with_correlation_id() {
+    let fixture = Fixture::prepare();
+    let listener = std::os::unix::net::UnixListener::bind(&fixture.socket).unwrap();
+    fs::set_permissions(&fixture.socket, fs::Permissions::from_mode(0o600)).unwrap();
+    let peer = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let hello = receive(&mut stream).unwrap();
+        assert_eq!(hello["kind"], "hello");
+        // Drop the admitted connection without completing the handshake.
+    });
+
+    let output = fixture.client_command().output().unwrap();
+    peer.join().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], "UNAVAILABLE");
+    assert_eq!(error["retryable"], true);
+    assert!(error["correlation_id"]
+        .as_str()
+        .unwrap()
+        .starts_with("corr:client-"));
+    assert_eq!(error.as_object().unwrap().len(), 4);
+}
+
+#[test]
+fn startup_leaves_an_occupied_socket_path_untouched() {
+    let mut fixture = Fixture::prepare();
+    let marker = b"stand-in for an existing operator file\n";
+    fs::write(&fixture.socket, marker).unwrap();
+
+    let diagnostic = fixture.startup_error();
+    assert!(
+        diagnostic.contains("Address already in use"),
+        "{diagnostic}"
+    );
+    assert!(fs::symlink_metadata(&fixture.socket).unwrap().is_file());
+    assert_eq!(fs::read(&fixture.socket).unwrap(), marker);
+}
+
+#[test]
+fn startup_rejects_exposed_storage_without_creating_a_socket() {
+    let mut fixture = Fixture::prepare();
+    fs::set_permissions(&fixture.db, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(fixture.startup_error().trim(), "PERMISSION_DENIED");
+    assert!(!fixture.socket.exists());
+
+    fs::set_permissions(&fixture.db, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::set_permissions(&fixture.dir, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(fixture.startup_error().trim(), "PERMISSION_DENIED");
+    assert!(!fixture.socket.exists());
 }

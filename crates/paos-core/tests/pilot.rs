@@ -32,6 +32,296 @@ fn initialized() -> Core {
 }
 
 #[test]
+fn task_center_bounds_runs_and_events_with_resumable_cursors() {
+    let scratch = Scratch::new();
+    let db = scratch.db();
+    let mut core = Core::initialize_demo(&db).unwrap();
+    for number in 0..=100 {
+        core.prepare_local_run(&format!("run:{number:03}")).unwrap();
+        core.bind_local_plan(
+            &format!("plan:{number:03}"),
+            &[paos_core::LocalPlanStep {
+                invocation_id: "inv:center".into(),
+                grant_id: "grant:center".into(),
+            }],
+            99,
+        )
+        .unwrap();
+    }
+    core.issue_demo_grant("grant:center", 100, 60, 1).unwrap();
+    let request = Request::demo("inv:center", "grant:center");
+    for _ in 0..=20 {
+        core.invoke_local(&request, "run:000", DEMO_INSTANCE, "key:center", 101)
+            .unwrap();
+    }
+    let first = Core::read_task_center(&db, None).unwrap();
+    assert_eq!(first["source"], "active");
+    let runs = first["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 100);
+    assert_eq!(first["next_cursor"], "run:099");
+    let plans = first["plans"].as_array().unwrap();
+    assert_eq!(plans.len(), 100);
+    assert_eq!(plans[0]["plan_id"], "plan:000");
+    assert_eq!(plans[0]["confirmed_steps"], 0);
+    assert_eq!(plans[0]["next_step"], 1);
+    assert_eq!(first["next_plan_cursor"], "plan:099");
+    let events = runs[0]["events"].as_array().unwrap();
+    assert_eq!(runs[0]["run_id"], "run:000");
+    assert_eq!(events.len(), 20);
+    assert_eq!(events[0]["action"], "invocation.authorize");
+    assert_eq!(runs[0]["next_cursor"], events[19]["seq"]);
+
+    let next = Core::read_task_center(&db, first["next_cursor"].as_str()).unwrap();
+    let next_runs = next["runs"].as_array().unwrap();
+    assert_eq!(next_runs.len(), 1);
+    assert_eq!(next_runs[0]["run_id"], "run:100");
+    assert!(next["next_cursor"].is_null());
+    let plan_page =
+        Core::read_task_center_page(&db, None, first["next_plan_cursor"].as_str()).unwrap();
+    assert_eq!(plan_page["plans"].as_array().unwrap().len(), 1);
+    assert_eq!(plan_page["plans"][0]["plan_id"], "plan:100");
+    assert!(plan_page["next_plan_cursor"].is_null());
+    assert_eq!(plan_page["next_cursor"], "run:099");
+    assert_eq!(core.status().unwrap()["consumed_calls"], 1);
+}
+
+#[test]
+fn snapshot_comparison_detects_independent_continuity_failures() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let source = scratch.db();
+    let older = scratch.0.join("older.sqlite");
+    let newer = scratch.0.join("newer.sqlite");
+    let mut core = Core::initialize_demo(&source).unwrap();
+    {
+        let fixture = Connection::open(&source).unwrap();
+        fixture
+            .execute("UPDATE domains SET epoch=2,term=2", [])
+            .unwrap();
+    }
+    core.issue_demo_grant("grant:z", 100, 60, 2).unwrap();
+    core.prepare_local_run("run:z").unwrap();
+    core.invoke_local(
+        &Request::demo("inv:z", "grant:z"),
+        "run:z",
+        DEMO_INSTANCE,
+        "key:z",
+        101,
+    )
+    .unwrap();
+    core.revoke_demo_grant("grant:z", 102).unwrap();
+    core.prepare_local_run("run:queued").unwrap();
+    core.prepare_local_run("run:canceled").unwrap();
+    core.cancel_local_run("run:canceled", 103).unwrap();
+    core.prepare_local_run("run:complete-later").unwrap();
+    core.bind_local_plan(
+        "plan:preserve",
+        &[paos_core::LocalPlanStep {
+            invocation_id: "inv:plan".into(),
+            grant_id: "grant:plan".into(),
+        }],
+        103,
+    )
+    .unwrap();
+    Core::create_snapshot(&source, &older).unwrap();
+    // A new grant sorts before the established one and should be permitted.
+    core.issue_demo_grant("grant:a", 104, 60, 1).unwrap();
+    core.invoke_local(
+        &Request::demo("inv:complete-later", "grant:a"),
+        "run:complete-later",
+        DEMO_INSTANCE,
+        "key:complete-later",
+        105,
+    )
+    .unwrap();
+    Core::create_snapshot(&source, &newer).unwrap();
+    let initial = std::fs::read(&newer).unwrap();
+
+    let result = Core::compare_snapshots(&older, &newer).unwrap();
+    assert_eq!(result["continuous"], true);
+    assert_eq!(result["baseline_audit_watermark"], 6);
+    assert_eq!(result["candidate_audit_watermark"], 9);
+    assert_eq!(std::fs::read(&newer).unwrap(), initial);
+    assert_eq!(
+        Core::compare_snapshots(&newer, &older).unwrap()["continuous"],
+        false
+    );
+    assert_eq!(
+        Core::compare_snapshots(&newer, &source),
+        Err(Code::VersionMismatch)
+    );
+
+    for (check, mutation) in [
+        (
+            "audit_prefix",
+            "DROP TRIGGER audit_no_update; UPDATE audit SET timestamp=timestamp+1 WHERE seq=1",
+        ),
+        (
+            "domain_epochs_and_terms",
+            "UPDATE domains SET epoch=1,term=1",
+        ),
+        (
+            "grant_quota_and_revocation",
+            "UPDATE grants SET revoked=0,calls=0 WHERE id='grant:z'",
+        ),
+        (
+            "completed_receipts",
+            "UPDATE invocations SET result_json='{}' WHERE id='inv:z'",
+        ),
+        (
+            "replay_bindings",
+            "DELETE FROM local_invocation_bindings WHERE invocation_id='inv:z'",
+        ),
+        (
+            "task_ownership",
+            "UPDATE tasks SET owner_id='principal:demo-agent' WHERE id='task:demo'",
+        ),
+        (
+            "run_lifecycle",
+            "UPDATE runs SET status='queued' WHERE id='run:canceled'",
+        ),
+        (
+            "local_plans",
+            "DELETE FROM local_plans WHERE id='plan:preserve'",
+        ),
+    ] {
+        let target = scratch.0.join(format!("{check}.sqlite"));
+        std::fs::copy(&newer, &target).unwrap();
+        {
+            let fixture = Connection::open(&target).unwrap();
+            fixture.execute_batch(mutation).unwrap();
+        }
+        let result = Core::compare_snapshots(&older, &target).unwrap();
+        assert_eq!(result["continuous"], false, "{check} was not rejected");
+        let checks = result["checks"].as_object().unwrap();
+        assert_eq!(checks.len(), 8);
+        for (name, pass) in checks {
+            assert_eq!(
+                *pass,
+                name != check,
+                "unexpected result for {name} after {check}"
+            );
+        }
+    }
+
+    let missing_run = scratch.0.join("missing-run.sqlite");
+    std::fs::copy(&newer, &missing_run).unwrap();
+    Connection::open(&missing_run)
+        .unwrap()
+        .execute("DELETE FROM runs WHERE id='run:queued'", [])
+        .unwrap();
+    let missing = Core::compare_snapshots(&older, &missing_run).unwrap();
+    assert_eq!(missing["continuous"], false);
+    assert_eq!(missing["checks"]["run_lifecycle"], false);
+}
+
+#[test]
+fn snapshot_includes_committed_wal_and_ignores_an_in_progress_write() {
+    use rusqlite::{Connection, OpenFlags, TransactionBehavior};
+
+    let scratch = Scratch::new();
+    let db = scratch.db();
+    let exported = scratch.0.join("export.sqlite");
+    let mut core = Core::initialize_demo(&db).unwrap();
+    core.issue_demo_grant("grant:export", 100, 60, 2).unwrap();
+    let receipt = core
+        .invoke_demo(&Request::demo("req:export", "grant:export"), 101)
+        .unwrap();
+    core.revoke_demo_grant("grant:export", 102).unwrap();
+    let baseline = core.status().unwrap();
+    assert!(
+        std::fs::metadata(scratch.0.join("pilot.db-wal"))
+            .unwrap()
+            .len()
+            > 32
+    );
+
+    let mut writer = Connection::open(&db).unwrap();
+    let tx = writer
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    tx.execute("UPDATE grants SET revoked=0 WHERE id='grant:export'", [])
+        .unwrap();
+
+    let summary = Core::create_snapshot(&db, &exported).unwrap();
+    assert_eq!(summary["status"], baseline);
+    assert_eq!(summary["audit_watermark"], 4);
+    assert_eq!(summary["status"]["revoked_grants"], 1);
+    assert_eq!(summary["status"]["consumed_calls"], 1);
+    let copy = Connection::open_with_flags(&exported, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let result_json: String = copy
+        .query_row(
+            "SELECT result_json FROM invocations WHERE id='req:export'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&result_json).unwrap(),
+        serde_json::to_value(receipt.result).unwrap()
+    );
+    let last_action: String = copy
+        .query_row("SELECT action FROM audit WHERE seq=4", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(last_action, "grant.revoke");
+    assert!(matches!(
+        Core::open_existing(&exported),
+        Err(Code::VersionMismatch)
+    ));
+    tx.rollback().unwrap();
+    assert_eq!(core.status().unwrap(), baseline);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(exported).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+}
+
+#[test]
+fn audit_export_rejects_snapshot_integrity_failure_before_writing() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let source = scratch.db();
+    let snapshot = scratch.0.join("corrupt.sqlite");
+    Core::initialize_demo(&source).unwrap();
+    Core::create_snapshot(&source, &snapshot).unwrap();
+
+    {
+        let fixture = Connection::open(&snapshot).unwrap();
+        fixture
+            .execute("CREATE INDEX snapshot_integrity_probe ON audit(action)", [])
+            .unwrap();
+        let audit_root: i64 = fixture
+            .query_row(
+                "SELECT rootpage FROM sqlite_schema WHERE name='audit'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        fixture.execute_batch("PRAGMA writable_schema=ON").unwrap();
+        fixture
+            .execute(
+                "UPDATE sqlite_schema SET rootpage=?1 WHERE name='snapshot_integrity_probe'",
+                [audit_root],
+            )
+            .unwrap();
+    }
+
+    assert_eq!(Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+    let mut output = Vec::new();
+    assert_eq!(
+        Core::write_audit_export(&snapshot, &mut output),
+        Err(Code::Internal)
+    );
+    assert!(output.is_empty());
+}
+
+#[test]
 fn durable_replay_revoke_and_reopen() {
     let scratch = Scratch::new();
     let req = Request::demo("req:1", "grant:1");
@@ -172,6 +462,65 @@ fn invalid_grant_bounds_and_unbootstrapped_denied() {
 }
 
 #[test]
+fn grant_issue_and_revoke_denials_are_audited_without_mutation() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    core.issue_demo_grant("grant:tracked", 100, 60, 1).unwrap();
+
+    assert_eq!(
+        core.issue_demo_grant("grant:tracked", 101, 60, 1),
+        Err(Code::Conflict)
+    );
+    assert_eq!(
+        core.revoke_demo_grant("grant:missing", 102),
+        Err(Code::NotFound)
+    );
+
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    sql.execute(
+        "UPDATE memberships SET active=0 WHERE principal_id=?1",
+        [paos_types::ISSUER],
+    )
+    .unwrap();
+    assert_eq!(
+        core.revoke_demo_grant("grant:tracked", 103),
+        Err(Code::PermissionDenied)
+    );
+    assert_eq!(
+        core.issue_demo_grant("grant:after-disable", 104, 60, 1),
+        Err(Code::PermissionDenied)
+    );
+
+    let status = core.status().unwrap();
+    assert_eq!(status["grants"], 1);
+    assert_eq!(status["revoked_grants"], 0);
+    let events = Core::read_audit_page(&path, 0, 10).unwrap();
+    let events = events["events"].as_array().unwrap();
+    assert_eq!(events.len(), 5);
+    let observed: Vec<_> = events
+        .iter()
+        .map(|event| {
+            (
+                event["request_id"].as_str().unwrap(),
+                event["action"].as_str().unwrap(),
+                event["outcome"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        observed,
+        [
+            ("grant:tracked", "grant.issue", "ALLOW"),
+            ("grant:tracked", "grant.issue", "CONFLICT"),
+            ("grant:missing", "grant.revoke", "NOT_FOUND"),
+            ("grant:tracked", "grant.revoke", "PERMISSION_DENIED"),
+            ("grant:after-disable", "grant.issue", "PERMISSION_DENIED"),
+        ]
+    );
+}
+
+#[test]
 fn concurrent_first_open_yields_a_usable_database() {
     for attempt in 1..=8 {
         let scratch = Scratch::new();
@@ -183,7 +532,7 @@ fn concurrent_first_open_yields_a_usable_database() {
                 .map(|_| {
                     scope.spawn(|| {
                         start.wait();
-                        Core::open(&path)
+                        Core::initialize_demo(&path)
                     })
                 })
                 .map(|handle| handle.join().unwrap())
@@ -195,7 +544,6 @@ fn concurrent_first_open_yields_a_usable_database() {
         let mut second = second.unwrap_or_else(|code| {
             panic!("second connection failed on attempt {attempt}: {code:?}")
         });
-        first.bootstrap_demo().unwrap();
         second
             .issue_demo_grant("grant:startup", 100, 60, 1)
             .unwrap();
@@ -549,6 +897,10 @@ fn local_mock_requires_preprovisioned_run_and_replays_after_reopen() {
     );
     assert_eq!(core.status().unwrap()["consumed_calls"], 0);
     core.prepare_local_run(run).unwrap();
+    let queued = Core::read_run_status(&path, run).unwrap();
+    assert_eq!(queued["run_status"], "queued");
+    assert!(queued["invocation_id"].is_null());
+    assert!(queued["invocation_status"].is_null());
     assert_eq!(core.prepare_local_run(run), Err(Code::Conflict));
     assert_eq!(
         core.invoke_local(&request, run, "instance:different", key, 101),
@@ -562,6 +914,10 @@ fn local_mock_requires_preprovisioned_run_and_replays_after_reopen() {
     assert!(first.result.simulated && !first.replayed);
     drop(core);
 
+    let committed = Core::read_run_status(&path, run).unwrap();
+    assert_eq!(committed["run_status"], "succeeded");
+    assert_eq!(committed["invocation_id"], request.id);
+    assert_eq!(committed["invocation_status"], "succeeded");
     let mut core = Core::open(&path).unwrap();
     let replay = core
         .invoke_local(&request, run, DEMO_INSTANCE, key, 102)
@@ -583,6 +939,50 @@ fn local_mock_requires_preprovisioned_run_and_replays_after_reopen() {
     assert_eq!(status["runs"], 1);
     assert_eq!(status["consumed_calls"], 1);
     assert_eq!(status["completed_invocations"], 1);
+}
+
+#[test]
+fn cancellation_and_dispatch_commit_only_one_terminal_outcome() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let run = "run:cancel-race";
+    let req = Request::demo("req:cancel-race", "grant:cancel-race");
+    let mut operator = Core::open(&path).unwrap();
+    operator.bootstrap_demo().unwrap();
+    operator
+        .issue_demo_grant(&req.grant_id, 100, 30, 1)
+        .unwrap();
+    operator.prepare_local_run(run).unwrap();
+    let mut daemon = Core::open(&path).unwrap();
+    let start = std::sync::Barrier::new(2);
+
+    let (canceled, invoked) = std::thread::scope(|scope| {
+        let cancel = scope.spawn(|| {
+            start.wait();
+            operator.cancel_local_run(run, 101)
+        });
+        start.wait();
+        let invoked = daemon.invoke_local(&req, run, DEMO_INSTANCE, "key:cancel-race", 101);
+        (cancel.join().unwrap(), invoked)
+    });
+
+    let snapshot = Core::read_run_status(&path, run).unwrap();
+    let status = Core::read_status(&path).unwrap();
+    match (canceled, invoked) {
+        (Ok(()), Err(Code::Conflict)) => {
+            assert_eq!(snapshot["run_status"], "canceled");
+            assert!(snapshot["invocation_id"].is_null());
+            assert_eq!(status["consumed_calls"], 0);
+            assert_eq!(status["completed_invocations"], 0);
+        }
+        (Err(Code::Conflict), Ok(receipt)) => {
+            assert_eq!(snapshot["run_status"], "succeeded");
+            assert_eq!(snapshot["invocation_id"], receipt.invocation_id);
+            assert_eq!(status["consumed_calls"], 1);
+            assert_eq!(status["completed_invocations"], 1);
+        }
+        outcomes => panic!("unexpected cancellation and invocation outcomes: {outcomes:?}"),
+    }
 }
 
 #[test]
@@ -654,13 +1054,57 @@ fn existing_pilot_database_keeps_its_receipts_when_local_schema_is_added() {
     drop(old_schema);
     assert_eq!(Core::read_status(&path).unwrap()["consumed_calls"], 1);
 
-    let mut core = Core::open(&path).unwrap();
+    let mut core = Core::open_existing(&path).unwrap();
     assert!(core.invoke_demo(&legacy, 102).unwrap().replayed);
     core.prepare_local_run("run:local").unwrap();
     let request = Request::demo("req:local", &legacy.grant_id);
     core.invoke_local(&request, "run:local", DEMO_INSTANCE, "key:local", 102)
         .unwrap();
     assert_eq!(core.status().unwrap()["completed_invocations"], 2);
+}
+
+#[test]
+fn failed_demo_initialization_rolls_back_schema_and_fixtures() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    drop(Core::open(&path).unwrap());
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    sql.execute_batch(
+        "DROP TABLE local_invocation_bindings;
+         CREATE TRIGGER test_reject_demo_task BEFORE INSERT ON tasks
+         BEGIN SELECT RAISE(ABORT, 'task write failed'); END;",
+    )
+    .unwrap();
+
+    assert!(matches!(Core::initialize_demo(&path), Err(Code::Internal)));
+    let (binding_table, principals): (bool, i64) = sql
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='local_invocation_bindings'),
+                    (SELECT count(*) FROM principals)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((binding_table, principals), (false, 0));
+
+    sql.execute_batch("DROP TRIGGER test_reject_demo_task;")
+        .unwrap();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    core.issue_demo_grant("grant:init", 100, 30, 1).unwrap();
+    core.prepare_local_run("run:init").unwrap();
+    let request = Request::demo("req:init", "grant:init");
+    let receipt = core
+        .invoke_local(&request, "run:init", DEMO_INSTANCE, "key:init", 101)
+        .unwrap();
+    assert!(receipt.result.simulated);
+    core.revoke_demo_grant("grant:init", 102).unwrap();
+    drop(core);
+    let mut core = Core::initialize_demo(&path).unwrap();
+    assert_eq!(core.status().unwrap()["completed_invocations"], 1);
+    assert_eq!(
+        core.invoke_local(&request, "run:init", DEMO_INSTANCE, "key:init", 103),
+        Err(Code::Revoked)
+    );
 }
 
 #[test]

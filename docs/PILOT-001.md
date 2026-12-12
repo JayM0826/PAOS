@@ -9,7 +9,7 @@ Status — Local developer pilot. See [current execution evidence](../PROGRESS.m
 - Explicit local grant issuance, bounded to one task, actor, capability version and provider; TTL 1-3600 seconds and quota 1-100 calls; durable revoke. Time uses local wall clock for demonstration, not a trusted anti-rollback clock. Grant issuance/revocation are administrative mock operations, not signed grants.
 - A single built-in `cap:mock-temperature` pure function that returns a fixed 25.3 Celsius, marked simulated. Input must be exactly `celsius`; no arbitrary callable, script, filesystem, network or external device.
 - Policy checks and durable quota reservation inside SQLite `BEGIN IMMEDIATE` transaction, after validating a request and looking up stored scoped grant. Replay only returns a previous successful response if current scope/authorization still permits access and the request binding matches. Quota is not charged twice. Revoked/expired grants reject replay too. All effects are pure mock; one DB transaction records the result, not a general outbox or external effect protocol.
-- Run and invocation transitions follow `spec/contract.json`. The implementation uses the subset `queued -> running -> succeeded` and `pending -> authorized -> dispatching -> succeeded`. No scheduler/leases/checkpoints/remote crash recovery. SQL audit inserts include decisions and result status; malformed IDs rejected before logging; database errors and some administrative failures are not fully audited. Audit triggers prevent ordinary UPDATE/DELETE, not owner tampering.
+- Run and invocation transitions follow `spec/contract.json`. The implementation uses the subset `queued -> running -> succeeded` and `pending -> authorized -> dispatching -> succeeded`. Local saved-plan scheduling is available through `run-due` and the foreground `watch-due` command. Distributed scheduling, leases, checkpoints and remote crash recovery remain unimplemented. Audit records invocation decisions and valid-ID grant issue/revoke denials; malformed IDs are rejected before logging, and storage failures may prevent an audit event. Audit triggers prevent ordinary UPDATE/DELETE, not owner tampering.
 - SQLite FK/check/unique constraints, WAL, FULL synchronous, local file reopening. No encrypted store, hardware power-loss testing or secure deletion. The pilot checks the version of an existing database before enabling WAL. Use a dedicated development database.
 
 The local operator can use `paos <db> discover` to look up the built-in simulated sensor in an initialized pilot database. Discovery shows the provider and version when the capability, domain, provider and provider membership are active. Invocation still requires a scoped grant.
@@ -19,6 +19,10 @@ Use `paos <db> status` to read counts from one SQLite snapshot. The CLI opens an
 The mock invoke commits the receipt before the CLI writes its response. A stdout write or flush failure makes the CLI exit unsuccessfully with `UNAVAILABLE` on stderr when available. For this pure mock, the operator can retry the identical request ID and grant. Authorization is checked again before returning the stored receipt without another quota charge. Issuance recovery and external side effects need their own reviewed rules.
 
 The local operator can read committed demo-domain events with `paos <db> audit <after-seq> <limit>`. Start at 0 and advance to the last returned sequence number. The limit is 1–100. A page contains audit metadata and outcomes. The CLI uses a read-only SQLite connection and checks the pilot version on the existing file.
+
+Use `paos <db-or-snapshot> audit-export` to stream the complete demo-domain event history as `paos-local-audit-export-1` JSON from one read-only SQLite view. An active pilot database must have the expected version; a snapshot must also pass SQLite's integrity check before export begins. The export labels `source` as `active` or `snapshot`. Redirect stdout to a file to retain it. The command does not modify the database. Discard the redirected file if it exits unsuccessfully because the stream may be partial. The export includes only the current pilot event fields; it does not implement the complete v0.3 audit API or tamper-evident sequence digests.
+
+Use `paos <db-or-snapshot> run-history <run-id> <limit> [after-seq]` to see a run status, its saved simulated reading, the recorded grant revocation state and the linked audit events. Start with no cursor, then pass the returned `next_cursor` until it is null. Each page reads one SQLite transaction. The local operator can inspect a receipt after revocation. A later invocation replay still requires current authorization. History links recorded authorization, completion, replay and cancellation events to the saved run. General audit contains denied requests, which can lack a reliable run association. `source` identifies whether the grant state comes from the active database or the [exported snapshot](WP-042-LOCAL-SNAPSHOT.md).
 
 ## Pilot DTO and wire contract
 
@@ -58,7 +62,7 @@ The local user can inspect or modify the DB, code and clock; this design does no
 - 本地显式模拟授权，限任务、主体、能力版本、提供者；TTL 1–3600 秒，配额 1–100 次，撤权持久；本地 wall clock 非可信防回滚时钟；发放/撤权为模拟管理，非签名凭证。
 - 单一内置 cap:mock-temperature 纯函数，固定 25.3 摄氏度，标为 simulated；输入必须是 celsius；无任意可调用函数/脚本/文件/网络/外部设备。
 - 请求验证、查询已存授权后，在 SQLite BEGIN IMMEDIATE 内策略判断和持久配额；重放只在当前授权及绑定相符时返回旧成功结果，不重复扣额，撤权/过期也拒绝重放。纯模拟同一 DB 事务记录结果，不是通用 outbox 或外部副作用协议。
-- run/invocation 遵循 contract 子集：queued→running→succeeded；pending→authorized→dispatching→succeeded。无调度/租约/检查点/远程恢复。审计含决定/结果；非法 ID 日志前拒绝，DB/部分管理失败未全审计；trigger 防普通 UPDATE/DELETE，不防 DB 所有者篡改。
+- run/invocation 遵循 contract 子集：queued→running→succeeded；pending→authorized→dispatching→succeeded。`run-due` 和前台 `watch-due` 支持本地已保存计划调度；分布式调度、租约、检查点及远程崩溃恢复仍未实现。审计记录调用决策及合法 ID 的授权签发/撤销拒绝；非法 ID 在记日志前拒绝，存储故障仍可能无法写入审计；trigger 防普通 UPDATE/DELETE，不防数据库所有者篡改。
 - SQLite FK/check/unique、WAL、FULL synchronous、重开；无加密存储、硬件断电测试、安全删除。启用 WAL 前先检查已有数据库的版本。请使用专用开发库。
 
 本机操作者可以用 `paos <db> discover` 在已初始化的演示库中查找内置模拟传感器。当能力、域、提供者及其成员关系均启用时，命令返回提供者及版本。调用仍需限域授权。
@@ -68,6 +72,10 @@ The local user can inspect or modify the DB, code and clock; this design does no
 模拟调用先提交回执，再由 CLI 写出响应。标准输出写入或刷新失败时，CLI 以失败状态退出，并在标准错误可用时返回 `UNAVAILABLE`。可用相同请求 ID 与授权重试纯模拟调用，CLI 会重新核对授权，再返回原回执且不重复扣额。授权签发恢复与外部副作用需单独评审。
 
 本机操作者可以用 `paos <db> audit <after-seq> <limit>` 分页读取已提交的演示域审计元数据与结果。从序号 0 开始，后续页传入上页末条序号。每页 1–100 条。CLI 以只读连接读取，并检查已有文件的原型版本。
+
+使用 `paos <db-or-snapshot> audit-export` 可将完整演示域事件历史逐条导出为 `paos-local-audit-export-1` JSON，读取自同一个只读 SQLite 视图。活动 pilot 数据库必须具有预期版本；快照还必须通过 SQLite 完整性检查，之后才开始导出。导出中的 `source` 标明来源为 `active` 或 `snapshot`。可将标准输出重定向到文件；命令不会修改数据库。如果命令失败退出，请丢弃重定向文件，因为输出可能不完整。导出内容仅包含当前原型已有的事件字段，尚未实现完整 v0.3 审计 API 或防篡改顺序摘要。
+
+使用 `paos <db-or-snapshot> run-history <run-id> <limit> [after-seq]` 查看运行状态、保存的模拟读数、记录中的撤权状态及关联审计。首次查询省略游标，之后传入上一页的 `next_cursor`，直到它为 null。每页在同一个 SQLite 事务内读取。撤权后，本机操作者仍可查看历史回执。重放调用仍须通过当前授权检查。运行历史关联已记录的授权、完成、重放和取消事件。拒绝请求可能缺少可靠的运行关联，可在通用审计中查看。`source` 标明撤权状态来自活动库还是[导出的快照](WP-042-LOCAL-SNAPSHOT.md)。
 
 ## DTO 与 wire
 Request/Context/Grant/Reading/Receipt 是内部 pilot DTO。Request 不是 envelope；Context 来自固定本地 DB 和注入模拟时间，不信客户端声明；Grant 是丰富 v0.2 Grant 的单能力/任务投影。Reading 含 simulated，并非规范传感器样例契约。pilot/schema.sql 是内部方案，不得作为生产 v0.2 wire。完整 Schema 生成/转换属于 G0/G1；未知/不支持功能不开启。

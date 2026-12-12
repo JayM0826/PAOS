@@ -1,0 +1,431 @@
+"""Verify QEMU startup, state recovery and trial boot outcomes."""
+
+import json
+from pathlib import Path
+import sys
+import uuid
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def read_boot(path, phase, expected_records, *, arch, interrupted=False):
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    guest_phase = phase.removeprefix("uefi-")
+    firmware = "efi" if phase.startswith("uefi-") else {"x86_64": "pc", "aarch64": "none"}[arch]
+    guest_finished = lines.count(f"PAOS_PASS {guest_phase}")
+    if interrupted:
+        cut = {
+            "slot-b": "PAOS_SLOT_B_FAILED",
+            "slot-write-cut": "PAOS_SLOT_WRITE_CUT_READY",
+            "cut-after-commit": "PAOS_CUT_READY",
+            "full-disk-cut": "PAOS_FULL_DISK_CUT_READY",
+            "invocation-cut": "PAOS_INVOCATION_COMMIT_PENDING",
+            "migration-cut": "PAOS_MIGRATION_COMMIT_PENDING",
+        }[phase]
+        require(guest_finished == 0, f"{phase}: guest shut down before the cut")
+        require(lines.count(cut) == 1, f"{phase}: no unique cut point")
+        require(lines[-1] == "PAOS_HOST_SIGKILL 137", f"{phase}: host did not confirm SIGKILL")
+        require(
+            not any(line.startswith("PAOS_JSON ") for line in lines[lines.index(cut) + 1 :]),
+            f"{phase}: state reported after cut point",
+        )
+    else:
+        require(guest_finished == 1, f"{phase}: guest did not finish")
+    require(not any(line.startswith("PAOS_FAIL ") for line in lines), f"{phase}: guest failed")
+    boot_lines = [i for i, line in enumerate(lines) if line.startswith("PAOS_BOOT_ID ")]
+    require(len(boot_lines) == 1, f"{phase}: expected one boot ID")
+    require(
+        [line for line in lines if line.startswith("PAOS_ARCH ")] == [f"PAOS_ARCH {arch}"],
+        f"{phase}: Linux did not detect the expected architecture",
+    )
+    require(
+        [line for line in lines if line.startswith("PAOS_FIRMWARE ")]
+        == [f"PAOS_FIRMWARE {firmware}"],
+        f"{phase}: Linux did not detect the expected firmware",
+    )
+    if guest_phase in {"first", "recovery"}:
+        require(
+            any(f"PAOS_GRUB_BOOT {firmware}" in line for line in lines[:boot_lines[0]]),
+            f"{phase}: missing {firmware} GRUB output before Linux boot",
+        )
+    if phase.startswith("slot-"):
+        slot = "B" if phase in {"slot-b", "slot-confirm", "slot-default"} else "A"
+        require(
+            any(f"PAOS_SLOT {slot}" in line for line in lines[:boot_lines[0]]),
+            f"{phase}: GRUB did not select slot {slot}",
+        )
+    boot_id = uuid.UUID(lines[boot_lines[0]].split()[1])
+    records = {}
+    for line in lines:
+        if line.startswith("PAOS_JSON "):
+            _, key, payload = line.split(" ", 2)
+            require(key not in records, f"{phase}: duplicate record {key}")
+            records[key] = json.loads(payload)
+    require(records.keys() == expected_records, f"{phase}: unexpected records {records.keys()}")
+    return boot_id, records
+
+
+def verify_pair(evidence, initial, resumed, *, arch, interrupted=False):
+    first_id, first = read_boot(
+        evidence / f"{initial}.log", initial, {"receipt", "after"},
+        arch=arch, interrupted=interrupted,
+    )
+    recovery_id, recovery = read_boot(
+        evidence / f"{resumed}.log", resumed, {"before", "receipt", "denial", "audit", "after"},
+        arch=arch,
+    )
+    require(first_id != recovery_id, "expected two distinct Linux boots")
+    receipt = first["receipt"]
+    require(receipt["run_id"] == "run:boot", "wrong run ID in receipt")
+    require(receipt["invocation_id"] == "inv:boot", "wrong invocation ID in receipt")
+    require(receipt["result"]["simulated"] is True, "expected a simulated result")
+    require(receipt["result"]["temperature"] == 25.3, "wrong mock temperature")
+    require(receipt["replayed"] is False, "first receipt was unexpectedly a replay")
+    require(recovery["receipt"] == {**receipt, "replayed": True}, "durable receipt changed")
+    require(recovery["before"] == first["after"], "state changed between boots")
+    for status in (first["after"], recovery["after"]):
+        require(status["consumed_calls"] == 1, "expected one quota charge")
+        require(status["completed_invocations"] == 1, "expected one completion")
+    require(recovery["denial"]["code"] == "REVOKED", "revoked grant still accepted")
+    events = recovery["audit"]["events"]
+    require(
+        [(event["seq"], event["action"]) for event in events]
+        == [
+            (1, "grant.issue"),
+            (2, "invocation.authorize"),
+            (3, "invocation.complete"),
+            (4, "invocation.replay"),
+            (5, "grant.revoke"),
+            (6, "invocation.deny"),
+        ],
+        "unexpected durable audit sequence",
+    )
+    require(events[-1]["outcome"] == "REVOKED", "audit did not retain denial")
+    print(f"PASS {initial} → {resumed}: one durable receipt, one quota charge and revocation")
+    return first_id, recovery_id
+
+
+def verify_full_storage(evidence, arch):
+    cut_id, cut = read_boot(
+        evidence / "full-disk-cut.log", "full-disk-cut",
+        {"prior_receipt", "before", "audit", "available_kib", "denial", "after", "queued"},
+        arch=arch, interrupted=True,
+    )
+    recovery_id, recovery = read_boot(
+        evidence / "full-disk-recovery.log", "full-disk-recovery",
+        {"reboot_kib", "available_kib", "before", "audit", "queued", "prior_receipt",
+         "receipt", "replay", "after", "final_audit"},
+        arch=arch,
+    )
+    require(0 <= cut["available_kib"] < 4, "expected less space than a SQLite page")
+    require(0 <= recovery["reboot_kib"] < recovery["available_kib"],
+            "guest did not regain usable space by removing the filler")
+    require(cut["denial"]["code"] == "RESOURCE_EXHAUSTED", "full disk did not reject the write")
+    require(cut["before"] == cut["after"] == recovery["before"], "failed write changed counters")
+    pending = cut["queued"]
+    require(pending == recovery["queued"] and pending["run_id"] == "run:capacity"
+            and pending["run_status"] == "queued" and pending["invocation_id"] is None,
+            "failed write changed the queued run")
+    prior = cut["prior_receipt"]
+    require(prior["invocation_id"] == "inv:boot" and prior["replayed"] is False
+            and recovery["prior_receipt"] == {**prior, "replayed": True},
+            "original receipt did not survive the full disk and power cut")
+    result = recovery["receipt"]
+    require(result["run_id"] == "run:capacity" and result["invocation_id"] == "inv:capacity"
+            and result["replayed"] is False and recovery["replay"] == {**result, "replayed": True},
+            "retry did not commit and replay the original request")
+    for counter in ("consumed_calls", "completed_invocations"):
+        require(cut["before"][counter] == 1 and recovery["after"][counter] == 2,
+                f"unexpected change in {counter}")
+    original_audit = cut["audit"]["events"]
+    final_audit = recovery["final_audit"]["events"]
+    require(original_audit == recovery["audit"]["events"] == final_audit[:len(original_audit)],
+            "full disk or recovery changed committed audit records")
+    require(
+        [(event["seq"], event["action"], event["request_id"]) for event in final_audit]
+        == [
+            (1, "grant.issue", "grant:boot"),
+            (2, "grant.issue", "grant:capacity"),
+            (3, "invocation.authorize", "inv:boot"),
+            (4, "invocation.complete", "inv:boot"),
+            (5, "invocation.replay", "inv:boot"),
+            (6, "invocation.authorize", "inv:capacity"),
+            (7, "invocation.complete", "inv:capacity"),
+            (8, "invocation.replay", "inv:capacity"),
+        ],
+        "expected only one completion for each request in the recovered audit",
+    )
+    print("PASS full guest disk and power cut: no failed commit, prior receipt intact, retry charged once")
+    return cut_id, recovery_id
+
+
+def verify_invocation_cut(evidence, arch):
+    recovery_log = evidence / "invocation-recovery.log"
+    cut_id, cut = read_boot(
+        evidence / "invocation-cut.log", "invocation-cut",
+        {"prior_receipt", "wal_bytes", "before", "audit", "queued"}, arch=arch, interrupted=True,
+    )
+    recovery_id, recovery = read_boot(
+        recovery_log, "invocation-recovery",
+        {"before", "audit", "queued", "prior_receipt", "receipt", "replay", "after", "final_audit"},
+        arch=arch,
+    )
+    require(cut["wal_bytes"] > 32, "no WAL frames before commit")
+    require("PAOS_INVOCATION_SPILL_ROLLED_BACK" in
+            recovery_log.read_text(encoding="utf-8", errors="replace").splitlines(),
+            "recovery did not verify that the uncommitted rows vanished")
+    require(cut["before"] == recovery["before"], "uncommitted invocation changed counters")
+    queued = cut["queued"]
+    require(queued == recovery["queued"] and queued["run_id"] == "run:cut"
+            and queued["run_status"] == "queued" and queued["invocation_id"] is None,
+            "interrupted run did not recover as queued without an invocation")
+    require(cut["prior_receipt"]["replayed"] is False
+            and recovery["prior_receipt"] == {**cut["prior_receipt"], "replayed": True},
+            "the committed receipt was not retained")
+    receipt = recovery["receipt"]
+    require(receipt["run_id"] == "run:cut" and receipt["invocation_id"] == "req:cut"
+            and receipt["replayed"] is False and recovery["replay"] == {**receipt, "replayed": True},
+            "retry did not commit and replay the same invocation")
+    for counter in ("consumed_calls", "completed_invocations"):
+        require(cut["before"][counter] == 1 and recovery["after"][counter] == 2,
+                f"unexpected change in {counter}")
+    original = cut["audit"]["events"]
+    final = recovery["final_audit"]["events"]
+    require(len(original) == 4 and original == recovery["audit"]["events"] == final[:4],
+            "the committed audit prefix changed")
+    require([(row["action"], row["request_id"]) for row in final[4:]] == [
+        ("invocation.replay", "inv:boot"), ("invocation.authorize", "req:cut"),
+        ("invocation.complete", "req:cut"), ("invocation.replay", "req:cut"),
+    ], "unexpected audit tail after retry")
+    print("PASS power cut before invocation commit: uncommitted WAL discarded and retry charged once")
+    return cut_id, recovery_id
+
+
+def verify_slot_write(evidence, arch, seed):
+    cut_id, _ = read_boot(
+        evidence / "slot-write-cut.log", "slot-write-cut", set(), arch=arch, interrupted=True,
+    )
+    recovered_id, recovered = read_boot(
+        evidence / "slot-write-recovered.log", "slot-write-recovered",
+        {"before", "denial", "audit", "run", "after"}, arch=arch,
+    )
+    sizes, partial_hash, prefix_hash = (evidence / "slot-write-payload.txt").read_text().splitlines()
+    partial_size, candidate_size = map(int, sizes.split())
+    require(partial_size == 1024 * 1024 < candidate_size, "expected the first MiB of a larger candidate")
+    require(partial_hash.split()[0] == prefix_hash.split()[0], "partial slot bytes differ from the candidate")
+    entries = {
+        line.split("/")[5] for line in (evidence / "slot-write-directory.txt").read_text().splitlines()
+        if line.startswith("/")
+    }
+    require("slot-b.cpio.gz.partial" in entries, "staged file is missing after the cut")
+    require(entries.isdisjoint({"slot-b.cpio.gz", "paos-b-active", "exercise-write-cut"}),
+            "interrupted staging published a candidate or left the write fixture armed")
+    require((evidence / "slot-write-request.txt").read_text().splitlines() == [],
+            "interrupted staging armed the trial")
+    before, after = (evidence / "slot-write-data-before-after.txt").read_text().splitlines()
+    require(before == after, "interrupted staging wrote to the PAOS data disk")
+    require(recovered["run"] == seed["run"], "previous invocation changed after interrupted staging")
+    require(recovered["before"] == seed["after"], "PAOS counters changed during staging")
+    require(recovered["after"] == {
+        **recovered["before"], "audit_records": recovered["before"]["audit_records"] + 1,
+    }, "the recovery probe should add only its denial audit record")
+    require(recovered["denial"]["code"] == "REVOKED", "revocation was lost after interrupted staging")
+    events = recovered["audit"]["events"]
+    require(events[:-1] == seed["audit"]["events"], "interrupted staging changed earlier audit records")
+    require(events[-1]["action"] == "invocation.deny" and events[-1]["outcome"] == "REVOKED",
+            "recovery did not audit the revoked grant")
+    print("PASS interrupted B payload write: partial bytes persisted, A retained its invocation and revocation")
+    return cut_id, recovered_id, recovered
+
+
+def verify_slots(evidence, arch):
+    seed_id, seed = read_boot(
+        evidence / "slot-seed.log", "slot-seed",
+        {"receipt", "denial", "audit", "run", "after"}, arch=arch,
+    )
+    cut_id, write_recovered_id, write_recovered = verify_slot_write(evidence, arch, seed)
+    trial_id, _ = read_boot(
+        evidence / "slot-b.log", "slot-b", set(), arch=arch, interrupted=True,
+    )
+    resumed_id, resumed = read_boot(
+        evidence / "slot-recovered.log", "slot-recovered",
+        {"before", "denial", "audit", "run", "after"}, arch=arch,
+    )
+    require(
+        (evidence / "slot-request.txt").read_text().splitlines() == ["paos_trial=B"],
+        "B was not requested",
+    )
+    require(
+        (evidence / "slot-request-after.txt").read_text().splitlines() in ([], ["paos_trial="]),
+        "the one-time boot request was not cleared",
+    )
+    payloads = (evidence / "slot-payloads.txt").read_text().splitlines()
+    require(len(payloads) == 2 and payloads[0].split()[0] != payloads[1].split()[0],
+            "the two boot slots have identical payloads")
+    hashes = (evidence / "slot-data-before-after.txt").read_text().splitlines()
+    require(len(hashes) == 2 and hashes[0] == hashes[1], "failed slot changed the data disk")
+    require(resumed["before"] == write_recovered["after"], "slot A did not preserve PAOS counters")
+    require(resumed["run"] == seed["run"], "slot A did not preserve the recorded invocation")
+    require(resumed["run"]["invocation_id"] == seed["receipt"]["invocation_id"], "wrong invocation")
+    require(resumed["run"]["invocation_status"] == "succeeded", "completion was lost")
+    require(
+        seed["denial"]["code"] == resumed["denial"]["code"] == "REVOKED",
+        "slot A failed to preserve revocation across the failed update",
+    )
+    original = seed["audit"]["events"]
+    restored = resumed["audit"]["events"]
+    require(
+        [event["action"] for event in original]
+        == ["grant.issue", "invocation.authorize", "invocation.complete", "grant.revoke", "invocation.deny"],
+        "unexpected pre-trial audit sequence",
+    )
+    require(restored[:-1] == write_recovered["audit"]["events"], "slot A changed the original audit records")
+    require(
+        restored[-1]["action"] == "invocation.deny" and restored[-1]["outcome"] == "REVOKED",
+        "slot A did not log the recovered denial",
+    )
+    for status in (seed["after"], resumed["after"]):
+        require(status["consumed_calls"] == status["completed_invocations"] == 1, "duplicate invocation")
+    print("PASS slot A → failed B → slot A: prior invocation and revocation preserved")
+    confirmed_id, confirmed = read_boot(
+        evidence / "slot-confirm.log", "slot-confirm",
+        {"before", "denial", "audit", "run", "after"}, arch=arch,
+    )
+    default_id, default = read_boot(
+        evidence / "slot-default.log", "slot-default",
+        {"before", "denial", "audit", "run", "after"}, arch=arch,
+    )
+    require(
+        (evidence / "slot-confirm.log").read_text().splitlines().count("PAOS_SLOT_CONFIRMED B") == 1,
+        "guest did not confirm B",
+    )
+    require(
+        (evidence / "slot-active.txt").read_text().splitlines() == ["B"],
+        "the guest did not persist its default slot selection",
+    )
+    require(
+        (evidence / "slot-confirmed-request.txt").read_text().splitlines() in ([], ["paos_trial="]),
+        "default B was still a one-time request",
+    )
+    control_hashes = (evidence / "slot-control-before-after.txt").read_text().splitlines()
+    require(
+        len(control_hashes) == 2 and control_hashes[0] == control_hashes[1],
+        "booting the confirmed default modified its boot-control disk",
+    )
+    for prior, current in ((resumed, confirmed), (confirmed, default)):
+        require(current["before"] == prior["after"], "B did not preserve earlier PAOS state")
+        require(current["run"] == seed["run"], "B changed the existing invocation")
+        require(current["denial"]["code"] == "REVOKED", "B did not preserve revocation")
+        events = current["audit"]["events"]
+        require(events[:-1] == prior["audit"]["events"], "B changed earlier audit records")
+        require(
+            events[-1]["action"] == "invocation.deny" and events[-1]["outcome"] == "REVOKED",
+            "B did not log the denial",
+        )
+        status = current["after"]
+        require(status["consumed_calls"] == status["completed_invocations"] == 1, "duplicate invocation")
+    print("PASS healthy trial B → default B: confirmation and prior PAOS state persisted")
+    return seed_id, cut_id, write_recovered_id, trial_id, resumed_id, confirmed_id, default_id
+
+
+def verify_database_upgrade(evidence, arch, *, migration_cut):
+    builds = (evidence / "migration-builds.txt").read_text().splitlines()
+    old_binary, new_binary, old_image, new_image = (line.split()[0] for line in builds)
+    require(old_binary != new_binary and old_image != new_image, "migration used the same build twice")
+    common = {"build", "audit", "after"}
+    cases = [
+        ("migration-seed", {"legacy_receipt"}, 1, 1, [
+            ("grant.issue", "ALLOW"), ("invocation.authorize", "ALLOW"),
+            ("invocation.complete", "SIMULATED"), ("grant.issue", "ALLOW"), ("grant.revoke", "ALLOW"),
+        ]),
+        ("migration-upgrade", {"before", "legacy_receipt", "current_receipt", "denial"}, 2, 1, [
+            ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"),
+            ("grant.issue", "ALLOW"), ("invocation.authorize", "ALLOW"), ("invocation.complete", "SIMULATED"),
+        ]),
+        ("migration-return", {"before", "legacy_receipt", "denial"}, 2, 2, [
+            ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"), ("grant.revoke", "ALLOW"),
+        ]),
+        ("migration-recover", {"before", "current_receipt", "denial"}, 2, 2, [
+            ("invocation.deny", "REVOKED"), ("invocation.replay", "ALLOW"),
+        ]),
+    ]
+    historical = "5afe9c6d8f441269bc3c197099b3279987e5dfaa"
+    boots = []
+    records = []
+    prior_events = []
+    for phase, fields, completions, revoked, actions in cases:
+        boot, record = read_boot(evidence / f"{phase}.log", phase, common | fields, arch=arch)
+        boots.append(boot)
+        expected_build = historical if phase in {"migration-seed", "migration-return"} else "current"
+        require(record["build"] == expected_build, f"{phase}: wrong boot image")
+        if records:
+            require(record["before"] == records[-1]["after"], f"{phase}: storage changed across reboot")
+        records.append(record)
+        events = record["audit"]["events"]
+        require(events[:len(prior_events)] == prior_events, f"{phase}: earlier audit records changed")
+        require([(event["action"], event["outcome"]) for event in events[len(prior_events):]] == actions,
+                f"{phase}: unexpected audit changes")
+        status = record["after"]
+        require(status["completed_invocations"] == status["consumed_calls"] == completions,
+                f"{phase}: completion or quota changed unexpectedly")
+        require(status["revoked_grants"] == revoked, f"{phase}: wrong number of revoked grants")
+        if "denial" in fields:
+            require(record["denial"]["error"] == "REVOKED", f"{phase}: revoked grant was accepted")
+        prior_events = events
+
+    seed, upgrade, rollback, recovered = records
+    original = seed["legacy_receipt"]
+    fresh = upgrade["current_receipt"]
+    require(not original["replayed"] and not fresh["replayed"], "the seed receipts must be fresh")
+    require(upgrade["legacy_receipt"] == rollback["legacy_receipt"] == {**original, "replayed": True},
+            "legacy receipt changed during upgrade or rollback")
+    require(recovered["current_receipt"] == {**fresh, "replayed": True},
+            "current receipt or binding did not survive rollback")
+    if migration_cut:
+        cut_id, cut = read_boot(
+            evidence / "migration-cut.log", "migration-cut",
+            {"build", "before", "audit"}, arch=arch, interrupted=True,
+        )
+        unchanged_log = evidence / "migration-unchanged.log"
+        unchanged_id, unchanged = read_boot(
+            unchanged_log, "migration-unchanged", common | {"before"}, arch=arch,
+        )
+        require(unchanged_log.read_text().splitlines().count("PAOS_MIGRATION_LEGACY_SCHEMA") == 1,
+                "the post-cut probe did not confirm the legacy schema")
+        require(cut["build"] == unchanged["build"] == "current", "wrong migration probe image")
+        require(cut["before"] == unchanged["before"] == unchanged["after"] == upgrade["before"] == seed["after"],
+                "the interrupted migration changed durable status")
+        require(cut["audit"] == unchanged["audit"] == seed["audit"],
+                "the interrupted migration changed durable audit records")
+        boots.extend((cut_id, unchanged_id))
+        print("PASS power cut before migration commit: prior schema and state recovered, upgrade retry succeeded")
+    print("PASS booted historical → current → historical → current: both receipts, quota and revocations preserved")
+    return tuple(boots)
+
+
+def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invocation_cut=False):
+    require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
+    uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
+    cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
+    boots = uefi + cut + verify_full_storage(evidence, arch)
+    if arch == "x86_64":
+        boots += verify_pair(evidence, "first", "recovery", arch=arch)
+        boots += verify_slots(evidence, arch)
+    if database_upgrade:
+        boots += verify_database_upgrade(evidence, arch, migration_cut=migration_cut)
+    if invocation_cut:
+        boots += verify_invocation_cut(evidence, arch)
+    require(len(set(boots)) == len(boots), "expected distinct Linux boots")
+
+
+if __name__ == "__main__":
+    options = sys.argv[3:]
+    require(len(sys.argv) >= 3 and len(options) == len(set(options))
+            and set(options) <= {"--database-upgrade", "--migration-cut", "--invocation-cut"}
+            and ("--migration-cut" not in options or "--database-upgrade" in options),
+            "usage: verify.py EVIDENCE ARCH [--database-upgrade [--migration-cut]] [--invocation-cut]")
+    verify(Path(sys.argv[1]), sys.argv[2], database_upgrade="--database-upgrade" in options,
+           migration_cut="--migration-cut" in options, invocation_cut="--invocation-cut" in options)

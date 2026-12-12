@@ -3,16 +3,24 @@
 //! against the OS account that owns the database.
 #![forbid(unsafe_code)]
 
+mod history;
+mod plans;
+mod snapshot;
+
 use paos_policy::{authorize, require_new_call};
 use paos_types::{
     transition, valid_id, Code, Context, Grant, Reading, Receipt, Request, Result, ACTOR,
     CAPABILITY, DOMAIN, ISSUER, PROVIDER, TASK, VERSION,
+};
+pub use plans::{
+    validate_local_plan, DuePlanCursor, DuePlanPage, LocalPlanStep, LOCAL_PLAN_FORMAT,
 };
 use rusqlite::{
     params, Connection, ErrorCode, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::io::Write;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -21,6 +29,7 @@ const SCHEMA: &str = include_str!("../../../pilot/schema.sql");
 const SEED: &str = include_str!("../../../pilot/seed.sql");
 const DB_VERSION: &str = "pilot-1";
 const DB_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+const LOCAL_DAEMON_BUSY_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Identifier of the only capability instance implemented by the local mock.
 pub const DEMO_INSTANCE: &str = "instance:mock-temperature";
@@ -37,17 +46,27 @@ pub struct Core {
 }
 
 fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
-    value.map_err(|_| Code::Internal)
+    value.map_err(|error| match error.sqlite_error_code() {
+        Some(ErrorCode::DiskFull) => Code::ResourceExhausted,
+        _ => Code::Internal,
+    })
 }
 
-fn has_pilot_version(conn: &Connection) -> Result<bool> {
+fn current_time() -> Result<i64> {
+    let elapsed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Code::Internal)?;
+    i64::try_from(elapsed.as_secs()).map_err(|_| Code::Internal)
+}
+
+fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> Result<bool> {
     let (objects, metadata): (i64, i64) = db(conn.query_row(
         "SELECT count(*), count(CASE WHEN type='table' AND name='metadata' THEN 1 END)
          FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'",
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     ))?;
-    if objects == 0 {
+    if objects == 0 && allow_empty {
         return Ok(false);
     }
     if metadata == 0 {
@@ -60,7 +79,7 @@ fn has_pilot_version(conn: &Connection) -> Result<bool> {
             |row| row.get(0),
         )
         .optional())?;
-    if version.as_deref() != Some(DB_VERSION) {
+    if version.as_deref() != Some(expected) {
         return Err(Code::VersionMismatch);
     }
     Ok(true)
@@ -72,9 +91,7 @@ fn open_pilot_read_only(path: impl AsRef<Path>) -> Result<Connection> {
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
-    if !has_pilot_version(&conn)? {
-        return Err(Code::VersionMismatch);
-    }
+    check_pilot_version(&conn, false, DB_VERSION)?;
     Ok(conn)
 }
 
@@ -103,25 +120,63 @@ fn enable_wal(conn: &Connection) -> Result<()> {
     }
 }
 
+fn prepare_store(
+    conn: &mut Connection,
+    allow_empty: bool,
+    seed_demo: bool,
+) -> Result<Transaction<'_>> {
+    db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    db(conn.pragma_update(None, "foreign_keys", "ON"))?;
+    // Check the format before persisting WAL mode in the file.
+    check_pilot_version(conn, allow_empty, DB_VERSION)?;
+    enable_wal(conn)?;
+    db(conn.pragma_update(None, "synchronous", "FULL"))?;
+    let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+    // Another pilot process could have initialized the database in the meantime.
+    let initialized = check_pilot_version(&tx, allow_empty, DB_VERSION)?;
+    db(tx.execute_batch(SCHEMA))?;
+    if !initialized {
+        db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
+    }
+    if seed_demo {
+        db(tx.execute_batch(SEED))?;
+    }
+    Ok(tx)
+}
+
 impl Core {
     /// Open only a user-owned, trusted development database. No secret material.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        let mut conn = db(Connection::open(path))?;
-        db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
-        db(conn.pragma_update(None, "foreign_keys", "ON"))?;
-        // Check the format before persisting WAL mode in the file.
-        has_pilot_version(&conn)?;
-        enable_wal(&conn)?;
-        db(conn.pragma_update(None, "synchronous", "FULL"))?;
-        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
-        // Another pilot process could have initialized the database in the meantime.
-        let initialized = has_pilot_version(&tx)?;
-        db(tx.execute_batch(SCHEMA))?;
-        if !initialized {
-            db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
-        }
-        db(tx.commit())?;
+        Self::open_with_flags(path, OpenFlags::default(), false)
+    }
+
+    /// Commit the schema and the local demo fixtures in one transaction.
+    pub fn initialize_demo(path: impl AsRef<Path>) -> Result<Self> {
+        Self::open_with_flags(path, OpenFlags::default(), true)
+    }
+
+    /// Open an existing pilot database without adopting an empty file.
+    pub fn open_existing(path: impl AsRef<Path>) -> Result<Self> {
+        Self::open_with_flags(
+            path,
+            OpenFlags::default() - OpenFlags::SQLITE_OPEN_CREATE,
+            false,
+        )
+    }
+
+    fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags, seed_demo: bool) -> Result<Self> {
+        let allow_empty = flags.contains(OpenFlags::SQLITE_OPEN_CREATE);
+        let mut conn = db(Connection::open_with_flags(path, flags))?;
+        db(prepare_store(&mut conn, allow_empty, seed_demo)?.commit())?;
         Ok(Self { conn })
+    }
+
+    /// Bound dispatch lock contention below the mock client's five-second
+    /// response wait and leave time for the server to send an error.
+    pub fn open_for_local_daemon(path: impl AsRef<Path>) -> Result<Self> {
+        let core = Self::open_existing(path)?;
+        db(core.conn.busy_timeout(LOCAL_DAEMON_BUSY_TIMEOUT))?;
+        Ok(core)
     }
 
     pub fn bootstrap_demo(&mut self) -> Result<()> {
@@ -143,13 +198,19 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        let context = load_context(&tx, now)?;
+        let context = match load_context(&tx, now) {
+            Ok(context) => context,
+            Err(Code::PermissionDenied) => {
+                return deny_admin(tx, now, id, "grant.issue", Code::PermissionDenied);
+            }
+            Err(code) => return Err(code),
+        };
         if !context.all_active
             || context.issuer_id != ISSUER
             || context.provider_id != PROVIDER
             || context.capability_version != VERSION
         {
-            return Err(Code::PermissionDenied);
+            return deny_admin(tx, now, id, "grant.issue", Code::PermissionDenied);
         }
         let changed = db(tx.execute(
             "INSERT OR IGNORE INTO grants (id,domain_id,issuer_id,subject_id,audience_id,capability_id,\
@@ -159,7 +220,7 @@ impl Core {
                 context.epoch, context.term, now, expires, max],
         ))?;
         if changed != 1 {
-            return Err(Code::Conflict);
+            return deny_admin(tx, now, id, "grant.issue", Code::Conflict);
         }
         audit(&tx, now, ISSUER, DOMAIN, id, "grant.issue", "ALLOW")?;
         db(tx.commit())
@@ -172,25 +233,30 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        let issuer_active: i64 = db(tx.query_row(
-            "SELECT count(*) FROM domains d JOIN memberships m ON m.domain_id=d.id \
-             JOIN principals p ON p.id=m.principal_id \
-             WHERE d.id=?1 AND d.active=1 AND d.issuer_id=?2 \
-             AND m.principal_id=?2 AND m.active=1 AND p.active=1",
-            params![DOMAIN, ISSUER],
-            |r| r.get(0),
-        ))?;
-        if issuer_active != 1 {
-            return Err(Code::PermissionDenied);
+        if let Err(code) = require_demo_operator(&tx) {
+            if code == Code::PermissionDenied {
+                return deny_admin(tx, now, id, "grant.revoke", code);
+            }
+            return Err(code);
         }
         let changed = db(tx.execute(
-            "UPDATE grants SET revoked=1 WHERE id=?1 AND domain_id=?2 AND issuer_id=?3",
+            "UPDATE grants SET revoked=1
+             WHERE id=?1 AND domain_id=?2 AND issuer_id=?3 AND revoked=0",
             params![id, DOMAIN, ISSUER],
         ))?;
-        if changed != 1 {
-            return Err(Code::NotFound);
+        if changed == 1 {
+            audit(&tx, now, ISSUER, DOMAIN, id, "grant.revoke", "ALLOW")?;
+        } else {
+            let already_revoked = db(tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM grants
+                  WHERE id=?1 AND domain_id=?2 AND issuer_id=?3 AND revoked=1)",
+                params![id, DOMAIN, ISSUER],
+                |row| row.get::<_, bool>(0),
+            ))?;
+            if !already_revoked {
+                return deny_admin(tx, now, id, "grant.revoke", Code::NotFound);
+            }
         }
-        audit(&tx, now, ISSUER, DOMAIN, id, "grant.revoke", "ALLOW")?;
         db(tx.commit())
     }
 
@@ -220,13 +286,55 @@ impl Core {
         db(tx.commit())
     }
 
+    /// Cancel an undispatched mock run through the trusted operator path.
+    pub fn cancel_local_run(&mut self, run_id: &str, now: i64) -> Result<()> {
+        if !valid_pilot_run_id(run_id) || now < 0 {
+            return Err(Code::InvalidArgument);
+        }
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        require_demo_operator(&tx)?;
+        let (status, has_invocation): (String, bool) = db(tx
+            .query_row(
+                "SELECT r.status, EXISTS(SELECT 1 FROM invocations i WHERE i.run_id=r.id)
+                 FROM runs r WHERE r.id=?1 AND r.domain_id=?2 AND r.task_id=?3",
+                params![run_id, DOMAIN, TASK],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional())?
+        .ok_or(Code::NotFound)?;
+        match (status.as_str(), has_invocation) {
+            ("queued", false) => {
+                advance_run(&tx, run_id, "queued", "canceled")?;
+                audit(&tx, now, ISSUER, DOMAIN, run_id, "run.cancel", "ALLOW")?;
+            }
+            ("canceled", false) => {}
+            _ => return Err(Code::Conflict),
+        }
+        db(tx.commit())
+    }
+
     /// Only the fixed local simulated actor can execute. Never expose this method
     /// over IPC/RPC until actual authentication and trust boundaries are implemented.
     pub fn invoke_demo(&mut self, req: &Request, now: i64) -> Result<Receipt> {
         if now < 0 {
             return Err(Code::InvalidArgument);
         }
-        self.invoke(req, None, || Ok(now))
+        self.invoke(req, None, None, || Ok(now))
+    }
+
+    /// Execute a named plan step only while the bound plan remains active.
+    pub fn invoke_local_plan_step_now(
+        &mut self,
+        id: &str,
+        index: usize,
+        req: &Request,
+    ) -> Result<Receipt> {
+        if !valid_id(id) {
+            return Err(Code::InvalidArgument);
+        }
+        self.invoke(req, None, Some((id, index)), current_time)
     }
 
     /// Invoke the fixed mock from an authenticated local transport adapter.
@@ -258,12 +366,7 @@ impl Core {
         instance_id: &str,
         idempotency_key: &str,
     ) -> Result<Receipt> {
-        self.invoke_local_with_clock(req, run_id, instance_id, idempotency_key, || {
-            let elapsed = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(|_| Code::Internal)?;
-            i64::try_from(elapsed.as_secs()).map_err(|_| Code::Internal)
-        })
+        self.invoke_local_with_clock(req, run_id, instance_id, idempotency_key, current_time)
     }
 
     fn invoke_local_with_clock(
@@ -287,6 +390,7 @@ impl Core {
                 instance_id,
                 idempotency_key,
             }),
+            None,
             clock,
         )
     }
@@ -295,14 +399,26 @@ impl Core {
         &mut self,
         req: &Request,
         local: Option<LocalInvocation<'_>>,
+        plan: Option<(&str, usize)>,
         clock: impl FnOnce() -> Result<i64>,
     ) -> Result<Receipt> {
         // Validate first: arbitrary request strings never become stored audit IDs.
         req.validate()?;
-        let tx = db(self
+        let tx = self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| match error {
+                rusqlite::Error::SqliteFailure(error, _)
+                    if local.is_some() && error.code == ErrorCode::DatabaseBusy =>
+                {
+                    Code::Unavailable
+                }
+                _ => Code::Internal,
+            })?;
         let now = clock()?;
+        if let Some((id, index)) = plan {
+            plans::verify_plan_step(&tx, id, index, req, now)?;
+        }
         let ctx = load_context(&tx, now)?;
         let grant = load_grant(&tx, &req.grant_id)?;
         let outcome = grant
@@ -543,21 +659,41 @@ impl Core {
             "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome
              FROM audit WHERE seq>?1 AND domain_id=?2 ORDER BY seq LIMIT ?3",
         ))?;
-        let rows = db(
-            statement.query_map(params![after_seq, DOMAIN, limit], |row| {
-                Ok(json!({
-                    "seq": row.get::<_, i64>(0)?,
-                    "timestamp": row.get::<_, i64>(1)?,
-                    "actor_id": row.get::<_, String>(2)?,
-                    "domain_id": row.get::<_, String>(3)?,
-                    "request_id": row.get::<_, String>(4)?,
-                    "action": row.get::<_, String>(5)?,
-                    "outcome": row.get::<_, String>(6)?,
-                }))
-            }),
-        )?;
+        let rows = db(statement.query_map(params![after_seq, DOMAIN, limit], audit_event))?;
         let events = db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
         Ok(json!({"mode": "LOCAL_SIMULATION_ONLY", "events": events}))
+    }
+
+    /// Stream a complete, consistent local audit snapshot as a JSON export.
+    pub fn write_audit_export<W: Write>(path: impl AsRef<Path>, mut output: W) -> Result<()> {
+        let mut conn = history::history_reader(path)?;
+        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
+        let source = history::audit_export_source(&tx)?;
+        write!(
+            output,
+            "{{\"format\":\"paos-local-audit-export-1\",\"mode\":\"LOCAL_SIMULATION_ONLY\",\"source\":\"{source}\",\"events\":["
+        )
+        .map_err(|_| Code::Unavailable)?;
+
+        let mut statement = db(tx.prepare(
+            "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome
+             FROM audit WHERE domain_id=?1 ORDER BY seq",
+        ))?;
+        let mut rows = db(statement.query([DOMAIN]))?;
+        let mut count = 0_u64;
+        while let Some(row) = db(rows.next())? {
+            if count > 0 {
+                output.write_all(b",").map_err(|_| Code::Unavailable)?;
+            }
+            let event = db(audit_event(row))?;
+            serde_json::to_writer(&mut output, &event).map_err(|_| Code::Unavailable)?;
+            count += 1;
+        }
+        drop(rows);
+        drop(statement);
+        db(tx.commit())?;
+        writeln!(output, "],\"event_count\":{count}}}").map_err(|_| Code::Unavailable)?;
+        output.flush().map_err(|_| Code::Unavailable)
     }
 
     /// Read one snapshot from an existing pilot database as the local operator.
@@ -565,9 +701,99 @@ impl Core {
         summarize_status(&open_pilot_read_only(path)?)
     }
 
+    /// List committed runs of the fixed demo task in run ID order.
+    pub fn read_runs(path: impl AsRef<Path>, after: Option<&str>, limit: u16) -> Result<Value> {
+        if !(1..=100).contains(&limit) || after.is_some_and(|id| !valid_pilot_run_id(id)) {
+            return Err(Code::InvalidArgument);
+        }
+        let conn = open_pilot_read_only(path)?;
+        let mut statement = db(conn.prepare(
+            "SELECT id,status FROM runs
+             WHERE domain_id=?1 AND task_id=?2 AND id>?3 ORDER BY id LIMIT ?4",
+        ))?;
+        let rows = db(statement.query_map(
+            params![DOMAIN, TASK, after.unwrap_or(""), i64::from(limit) + 1],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        ))?;
+        let mut rows = db(rows.collect::<rusqlite::Result<Vec<_>>>())?;
+        let limit = usize::from(limit);
+        let next_cursor = (rows.len() > limit).then(|| rows[limit - 1].0.clone());
+        rows.truncate(limit);
+        let runs: Vec<_> = rows
+            .into_iter()
+            .map(|(id, status)| json!({ "run_id": id, "run_status": status }))
+            .collect();
+        Ok(json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "runs": runs,
+            "next_cursor": next_cursor,
+        }))
+    }
+
+    /// Inspect one committed run in the trusted operator's demo task.
+    pub fn read_run_status(path: impl AsRef<Path>, run_id: &str) -> Result<Value> {
+        if !valid_pilot_run_id(run_id) {
+            return Err(Code::InvalidArgument);
+        }
+        let conn = open_pilot_read_only(path)?;
+        db(conn
+            .query_row(
+                "SELECT r.id,r.status,i.id,i.status
+                 FROM runs r
+                 LEFT JOIN invocations i ON i.run_id=r.id AND i.domain_id=r.domain_id
+                     AND i.task_id=r.task_id AND i.actor_id=?4
+                 WHERE r.id=?1 AND r.domain_id=?2 AND r.task_id=?3",
+                params![run_id, DOMAIN, TASK, ACTOR],
+                |row| {
+                    Ok(json!({
+                        "mode": "LOCAL_SIMULATION_ONLY",
+                        "run_id": row.get::<_, String>(0)?,
+                        "run_status": row.get::<_, String>(1)?,
+                        "invocation_id": row.get::<_, Option<String>>(2)?,
+                        "invocation_status": row.get::<_, Option<String>>(3)?,
+                    }))
+                },
+            )
+            .optional())?
+        .ok_or(Code::NotFound)
+    }
+
     /// Local operator inspection of the currently open pilot database.
     pub fn status(&self) -> Result<Value> {
         summarize_status(&self.conn)
+    }
+}
+
+fn valid_pilot_run_id(run_id: &str) -> bool {
+    // The direct CLI prefixes the original, validated request ID.
+    valid_id(run_id) || run_id.strip_prefix("run:").is_some_and(valid_id)
+}
+
+fn audit_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
+    Ok(json!({
+        "seq": row.get::<_, i64>(0)?,
+        "timestamp": row.get::<_, i64>(1)?,
+        "actor_id": row.get::<_, String>(2)?,
+        "domain_id": row.get::<_, String>(3)?,
+        "request_id": row.get::<_, String>(4)?,
+        "action": row.get::<_, String>(5)?,
+        "outcome": row.get::<_, String>(6)?,
+    }))
+}
+
+fn require_demo_operator(tx: &Transaction<'_>) -> Result<()> {
+    let issuer_active: i64 = db(tx.query_row(
+        "SELECT count(*) FROM domains d JOIN memberships m ON m.domain_id=d.id \
+         JOIN principals p ON p.id=m.principal_id \
+         WHERE d.id=?1 AND d.active=1 AND d.issuer_id=?2 \
+         AND m.principal_id=?2 AND m.active=1 AND p.active=1",
+        params![DOMAIN, ISSUER],
+        |r| r.get(0),
+    ))?;
+    if issuer_active == 1 {
+        Ok(())
+    } else {
+        Err(Code::PermissionDenied)
     }
 }
 
@@ -578,8 +804,14 @@ fn summarize_status(conn: &Connection) -> Result<Value> {
         conn,
         TransactionBehavior::Deferred,
     ))?;
-    let count = |query: &str| db(tx.query_row(query, [], |row| row.get::<_, i64>(0)));
-    let status = json!({
+    let status = status_counts(&tx)?;
+    db(tx.commit())?;
+    Ok(status)
+}
+
+fn status_counts(conn: &Connection) -> Result<Value> {
+    let count = |query: &str| db(conn.query_row(query, [], |row| row.get::<_, i64>(0)));
+    Ok(json!({
         "mode": "LOCAL_SIMULATION_ONLY",
         "grants": count("SELECT count(*) FROM grants")?,
         "revoked_grants": count("SELECT count(*) FROM grants WHERE revoked=1")?,
@@ -587,9 +819,7 @@ fn summarize_status(conn: &Connection) -> Result<Value> {
         "runs": count("SELECT count(*) FROM runs")?,
         "completed_invocations": count("SELECT count(*) FROM invocations WHERE status='succeeded'")?,
         "audit_records": count("SELECT count(*) FROM audit")?,
-    });
-    db(tx.commit())?;
-    Ok(status)
+    }))
 }
 
 fn load_context(tx: &Transaction<'_>, now: i64) -> Result<Context> {
@@ -664,6 +894,18 @@ fn deny(tx: Transaction<'_>, now: i64, req: &Request, code: Code) -> Result<Rece
     Err(code)
 }
 
+fn deny_admin<T>(
+    tx: Transaction<'_>,
+    now: i64,
+    request_id: &str,
+    action: &str,
+    code: Code,
+) -> Result<T> {
+    audit(&tx, now, ISSUER, DOMAIN, request_id, action, code.as_str())?;
+    db(tx.commit())?;
+    Err(code)
+}
+
 fn advance_run(tx: &Transaction<'_>, id: &str, from: &str, to: &str) -> Result<()> {
     transition("run", from, to)?;
     let n = db(tx.execute(
@@ -724,3 +966,8 @@ mod tests {
         assert_eq!(core.status().unwrap()["consumed_calls"], 0);
     }
 }
+
+#[cfg(test)]
+mod capacity_tests;
+#[cfg(test)]
+mod migration_tests;
