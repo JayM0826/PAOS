@@ -7,6 +7,7 @@ The repository is an early pre-alpha developer preview. The local pilot returns 
 ## Choose a scoped contribution
 
 - Start with a task from the pinned [bilingual contributor call](https://github.com/JayM0826/PAOS/issues/1), the [roadmap](ROADMAP.md), or an open issue.
+- Before coding, read the repository [agent instructions](AGENTS.md), the relevant sections of the [English architecture](spec/en/PAOS-Architecture-v0.3-en.md), and [requirement traceability](docs/TRACEABILITY.md).
 - Before coding, identify the relevant work package and requirement IDs. Check whether the architecture decision is approved or still under review.
 - For a first contribution, prefer a reproducible report, a documentation fix, or one small change with a clear failure condition.
 - Do not implement a proposal that is explicitly waiting for owner or maintainer approval. Ask for review through its linked issue or pull request.
@@ -58,6 +59,7 @@ PAOS 按小步、可评审的方式开发。你不必一次造出整个操作系
 ## 选择范围明确的贡献
 
 - 从置顶的[双语招募帖](https://github.com/JayM0826/PAOS/issues/1)、[路线图](ROADMAP.md)或开放 issue 中选一项任务。
+- 编码前阅读仓库的 [AGENTS.md](AGENTS.md)、[英文架构](spec/en/PAOS-Architecture-v0.3-en.md)相关章节和[需求追踪表](docs/TRACEABILITY.md)。
 - 编码前确认对应工作包和需求编号，并检查架构决策是已批准还是仍在评审。
 - 第一次贡献可从可复现报告、文档修正或具有明确失败条件的一项小改动开始。
 - 不要实现明确标记为等待所有者或维护者批准的提案。请在关联 issue 或 pull request 中请求评审。
