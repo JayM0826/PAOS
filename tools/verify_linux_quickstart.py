@@ -194,9 +194,20 @@ def verify_plan(cli, directory, name=None):
         definition["plan_id"] = name
     plan.write_text(json.dumps(definition), encoding="utf-8")
     run(cli, db, "init")
+    if name is not None:
+        registered = run(cli, db, "stage-plan", plan)
+        require(registered["status"] == "saved" and registered["plan_id"] == name,
+                "the named plan was not saved")
+        staged = run(cli, db, "plan-status", name)
+        require(staged["steps"] == definition["steps"] and staged["confirmed_steps"] == 0,
+                "the saved definition or initial progress is wrong")
+        counts = run(cli, db, "status")
+        require(counts["grants"] == counts["consumed_calls"] == counts["runs"] == 0,
+                "staging unexpectedly issued a grant or invoked a capability")
     run(cli, db, "grant", "grant:plan-first", "300", "1")
+    first_command = (cli, db, "run-plan", plan) if name is None else (cli, db, "resume-plan", name)
     first = subprocess.run(
-        (cli, db, "run-plan", plan), text=True, capture_output=True, timeout=10, check=False,
+        first_command, text=True, capture_output=True, timeout=10, check=False,
     )
     require(first.returncode == 1 and not first.stderr, "expected the plan to stop with a report")
     stopped = json.loads(first.stdout)

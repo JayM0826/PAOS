@@ -28,6 +28,16 @@ When retrying after a lost response or interrupted plan, reuse the same file and
 
 `plan_id` is optional. When supplied, Core binds it to the ordered list of invocation IDs and grant IDs before the first step. Formatting changes are allowed. A changed order or binding returns `CONFLICT` before executing anything. `plan-status` reports the definition's SHA-256, the number of consecutive steps with matching committed receipts and the next step, if any. It reads one consistent database view and also works on exported snapshots.
 
+To save and inspect a named plan before starting it, run:
+
+```sh
+paos pilot.db stage-plan temperature-plan.json
+paos pilot.db plan-status plan:office
+paos pilot.db resume-plan plan:office
+```
+
+`stage-plan` requires a `plan_id` and records the definition without dispatching any step or charging quota. `plan-status` also shows the ordered invocation and grant IDs. Supply grants separately before explicitly starting the plan.
+
 After a plan has been submitted, use `paos pilot.db resume-plan plan:office` with the active database even if the JSON file is missing. PAOS reads the saved definition and checks current grants from the first step. A still-authorized prior step returns its saved receipt without another quota charge. A blocked step stops execution and reports the reason. Anonymous plans resume by resubmitting the original file to `run-plan`.
 
 Use `paos pilot.db cancel-plan plan:office` to stop an unfinished named plan. Canceling again returns the same state. Steps that committed before cancellation retain their receipts. Each new dispatch checks the plan and its grant in one write transaction, so a loaded plan stops at the next step if cancellation committed first. Further attempts return `CONFLICT`, and the task center shows the plan as canceled. Completed plans reject cancellation. Existing grants remain separately managed.
@@ -63,6 +73,16 @@ paos pilot.db task-center > task-center.html
 回复丢失或计划中断后，重试时沿用同一份文件和原标识。试点会重新核验每一步的授权，并复用仍获授权的历史回执，配额不会重复扣减。即使某步曾执行成功，授权撤销后也会让计划停下。[任务中心](../applications/task-center/README.md)把每一步显示为一条独立的试点运行。范围是可信本机命令行和确定性模拟能力。
 
 `plan_id` 可选。提供后，Core 会在第一步执行前把它与有序的调用 ID 和授权 ID 列表绑定。可调整 JSON 排版，变更步骤顺序或绑定会在执行前返回 `CONFLICT`。`plan-status` 在一次只读事务中显示定义的 SHA-256、已有匹配回执的连续步骤数和下一步编号（如有）。也可从导出快照读取。
+
+如果想先保存并检查命名计划，再决定何时执行，可使用：
+
+```sh
+paos pilot.db stage-plan temperature-plan.json
+paos pilot.db plan-status plan:office
+paos pilot.db resume-plan plan:office
+```
+
+`stage-plan` 要求提供 `plan_id`。它只登记定义，期间不会执行步骤或扣减配额。`plan-status` 也会列出每一步的调用 ID 和授权 ID。请在显式启动计划前另行准备授权。
 
 提交计划后，可以在活动库上用 `paos pilot.db resume-plan plan:office` 续跑，即使原 JSON 文件已丢失。PAOS 读取保存的定义，从第一步开始核验当前授权。已执行且仍获授权的步骤返回原回执，无需再次扣配额。受阻步骤会停止执行并报告原因。匿名计划仍用 `run-plan` 重新提交原文件。
 
