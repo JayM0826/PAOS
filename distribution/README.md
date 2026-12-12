@@ -24,7 +24,9 @@ The migration power-cut case adds two boots after the historical seed. A test-on
 
 The full-storage case fills a disposable ext4 disk as the PAOS operator until the guest reports no space left. With its prior receipt already committed, a second queued request must be rejected without a receipt or quota charge. The host cuts power after the failed reply. On reboot the guest deletes only the test filler, checks the original audit and receipt, then submits and replays the second request with one charge.
 
-These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The image write cut is before candidate publication. Signed admission, forbidden-version rejection, and interruption at later publication points still need evidence. Guest-wide power loss during an in-flight invocation commit and physical power-loss testing remain open. A distributable image, repeatable package resolution across environments and security review are open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
+The invocation commit case uses the test-only probe on a separate disk. The ordinary Core invocation writes uncommitted WAL frames and waits in the SQLite commit callback. A read-only process checks that the run is still queued before the host cuts power. After reboot the verifier checks that the speculative rows vanished and existing audit records, receipt and quota survived. The authenticated local client then retries and replays the same invocation, with one new quota charge.
+
+These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The image write cut is before candidate publication. Signed admission, forbidden-version rejection, and interruption at later publication points still need evidence. Physical power-loss tests and an interruption inside an invocation commit while space is exhausted remain open. A distributable image, repeatable package resolution across environments and security review are open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
 
 ---
 
@@ -54,4 +56,6 @@ WP-061 使用单独的 x86_64 BIOS 镜像测试启动回滚。A 槽启动后保�
 
 满盘实验用试点操作者账号写满一块独立的 ext4 测试磁盘，直到虚拟机明确报告空间耗尽。首笔回执已提交。第二笔排队请求须在没有回执或扣额的情况下被拒绝，随后宿主切断虚拟电源。重启后只删除实验生成的填充文件，先核对历史审计与回执，再用同一标识重试并重放第二笔请求，确认只扣一次配额。
 
-这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。镜像写入断电点设在候选镜像发布之前。签名准入、拒绝禁用版本及候选发布后续阶段中断仍需验证。能力调用正在提交时的整机断电和实物断电仍待验证。可分发镜像、跨环境复现依赖解析及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)
+调用提交实验使用另一块磁盘和仅供测试的探针。Core 沿用原调用逻辑写入未提交的预写日志，并在 SQLite 提交回调暂停。宿主断电前通过只读进程确认任务仍在排队。重启后核对未提交记录已回滚、既有审计及回执和配额仍在。随后本机认证客户端以同一标识重试和重放，只新增一次配额扣减。
+
+这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。镜像写入断电点设在候选镜像发布之前。签名准入、拒绝禁用版本及候选发布后续阶段中断仍需验证。实物断电和存储耗尽时在任务提交过程中断电仍待验证。可分发镜像、跨环境复现依赖解析及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)

@@ -126,7 +126,29 @@ impl Drop for TestWriter {
     }
 }
 
-fn wait_at_commit(path: &Path) -> ! {
+fn install_spill_fixture(core: &Core) {
+    core.conn
+        .execute_batch(
+            "CREATE TABLE test_spill(payload BLOB);
+             CREATE TRIGGER test_spill_audit BEFORE INSERT ON audit
+             WHEN NEW.request_id='req:cut' AND NEW.action='invocation.complete'
+             BEGIN INSERT INTO test_spill VALUES (zeroblob(1048576)); END;",
+        )
+        .unwrap();
+}
+
+fn verify_and_remove_spill_fixture(core: &Core) {
+    let spill_rows: u32 = core
+        .conn
+        .query_row("SELECT count(*) FROM test_spill", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(spill_rows, 0);
+    core.conn
+        .execute_batch("DROP TRIGGER test_spill_audit; DROP TABLE test_spill;")
+        .unwrap();
+}
+
+fn wait_at_commit(path: &Path, now: i64) -> ! {
     let mut core = Core::open_existing(path).unwrap();
     core.conn
         .execute_batch(
@@ -139,21 +161,43 @@ fn wait_at_commit(path: &Path) -> ! {
             if std::fs::File::create(&ready).is_ok() {
                 // The parent kills the process here, before SQLite finishes
                 // committing, with no Rust or SQLite cleanup in the child.
-                thread::sleep(Duration::from_secs(30));
+                thread::sleep(Duration::from_secs(130));
             }
             true
         }))
         .unwrap();
     let request = Request::demo("req:cut", "grant:cut");
-    let result = core.invoke_local(&request, "run:cut", DEMO_INSTANCE, "key:cut", 102);
+    let result = core.invoke_local(&request, "run:cut", DEMO_INSTANCE, "key:cut", now);
     panic!("writer returned before the parent stopped it: {result:?}");
+}
+
+#[test]
+#[ignore = "needs the disposable invocation and QEMU power-cut fixture"]
+fn qemu_invocation_commit() {
+    let path = std::env::var_os("PAOS_QEMU_INVOCATION_DB").expect("missing fixture database");
+    let path = Path::new(&path);
+    match std::env::var("PAOS_QEMU_INVOCATION_MODE").as_deref() {
+        Ok("hold-commit") => {
+            install_spill_fixture(&Core::open_existing(path).unwrap());
+            let seconds = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            wait_at_commit(path, i64::try_from(seconds).unwrap());
+        }
+        Ok("verify-rollback") => {
+            verify_and_remove_spill_fixture(&Core::open_existing(path).unwrap());
+            println!("\nPAOS_INVOCATION_SPILL_ROLLED_BACK");
+        }
+        _ => panic!("invalid QEMU invocation probe mode"),
+    }
 }
 
 #[test]
 fn killed_writer_discards_uncommitted_wal_frames() {
     const WRITER_DB: &str = "PAOS_STORAGE_TEST_WRITER_DB";
     if let Some(path) = std::env::var_os(WRITER_DB) {
-        wait_at_commit(Path::new(&path));
+        wait_at_commit(Path::new(&path), 102);
     }
 
     let dir = StorageTestDir::new();
@@ -174,14 +218,7 @@ fn killed_writer_discards_uncommitted_wal_frames() {
 
     // Force the transaction to spill frames to the WAL while it adds the
     // completion record, so this exercises recovery from a dirty WAL.
-    core.conn
-        .execute_batch(
-            "CREATE TABLE test_spill(payload BLOB);
-             CREATE TRIGGER test_spill_audit BEFORE INSERT ON audit
-             WHEN NEW.request_id='req:cut' AND NEW.action='invocation.complete'
-             BEGIN INSERT INTO test_spill VALUES (zeroblob(1048576)); END;",
-        )
-        .unwrap();
+    install_spill_fixture(&core);
     drop(core);
 
     let mut writer = TestWriter(
@@ -225,14 +262,7 @@ fn killed_writer_discards_uncommitted_wal_frames() {
     assert_eq!(Core::read_audit_page(&path, 0, 10).unwrap(), audit);
     assert_eq!(Core::read_run_status(&path, "run:cut").unwrap(), queued);
     let mut core = Core::open_existing(&path).unwrap();
-    let spill_rows: u32 = core
-        .conn
-        .query_row("SELECT count(*) FROM test_spill", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(spill_rows, 0);
-    core.conn
-        .execute_batch("DROP TRIGGER test_spill_audit; DROP TABLE test_spill;")
-        .unwrap();
+    verify_and_remove_spill_fixture(&core);
 
     original.replayed = true;
     assert_eq!(

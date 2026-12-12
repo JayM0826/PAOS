@@ -92,7 +92,7 @@ jobs:
             --mount "type=bind,source=$lab/images,target=/images" \
             paos-qemu-lab /staged /evidence "/images/paos-$PAOS_ARCH.iso" /rebuilt /legacy /probe
           test -s "$lab/images/paos-$PAOS_ARCH.iso"
-          python3 distribution/qemu/verify.py "$lab/evidence" "$PAOS_ARCH" --database-upgrade --migration-cut |
+          python3 distribution/qemu/verify.py "$lab/evidence" "$PAOS_ARCH" --database-upgrade --migration-cut --invocation-cut |
             tee "$lab/evidence/result.txt"
       - name: Upload serial logs and build evidence
         if: always()

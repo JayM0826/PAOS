@@ -311,6 +311,25 @@ clean_boot full-disk-recovery "$full_disk" "${direct[@]}" -append "$cmdline paos
 if [[ $arch == amd64 ]]; then
     exercise_slots
 fi
+if [[ -n $probe_stage ]]; then
+    mkdir -p "$scratch/probe-fixture/bin"
+    cp "$probe_stage/paos-migration-probe" "$scratch/probe-fixture/bin/"
+    probe_initramfs=$scratch/probe.cpio.gz
+    cp "$initramfs" "$probe_initramfs"
+    (
+        cd "$scratch/probe-fixture"
+        printf 'bin/paos-migration-probe\0' |
+            cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
+    ) | gzip -n >> "$probe_initramfs"
+    probe_direct=(-kernel "$kernel" -initrd "$probe_initramfs")
+    invocation_disk=$scratch/invocation-cut.ext4
+    truncate -s 64M "$invocation_disk"
+    mkfs.ext4 -q -F "$invocation_disk"
+    hard_stop invocation-cut "$invocation_disk" PAOS_INVOCATION_COMMIT_PENDING \
+        "${probe_direct[@]}" -append "$cmdline paos.phase=invocation-cut"
+    clean_boot invocation-recovery "$invocation_disk" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=invocation-recovery"
+fi
 if [[ -n $legacy_stage ]]; then
     build_image "$legacy_stage" "$scratch/legacy" "$scratch/legacy.iso"
     legacy_initramfs=$scratch/legacy/initramfs.cpio.gz
@@ -322,16 +341,6 @@ if [[ -n $legacy_stage ]]; then
     legacy_direct=(-kernel "$kernel" -initrd "$legacy_initramfs")
     clean_boot migration-seed "$migration_disk" "${legacy_direct[@]}" -append "$cmdline paos.phase=migration-seed"
     if [[ -n $probe_stage ]]; then
-        mkdir -p "$scratch/migration-fixture/bin"
-        cp "$probe_stage/paos-migration-probe" "$scratch/migration-fixture/bin/"
-        probe_initramfs=$scratch/migration-probe.cpio.gz
-        cp "$initramfs" "$probe_initramfs"
-        (
-            cd "$scratch/migration-fixture"
-            printf 'bin/paos-migration-probe\0' |
-                cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
-        ) | gzip -n >> "$probe_initramfs"
-        probe_direct=(-kernel "$kernel" -initrd "$probe_initramfs")
         hard_stop migration-cut "$migration_disk" PAOS_MIGRATION_COMMIT_PENDING \
             "${probe_direct[@]}" -append "$cmdline paos.phase=migration-cut"
         clean_boot migration-unchanged "$migration_disk" "${probe_direct[@]}" \
