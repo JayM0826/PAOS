@@ -8,6 +8,10 @@ Core now commits audit outcomes for valid-ID grant issue/revoke denials, includi
 
 The CLI streams the complete demo-domain audit history as a versioned JSON document from one read-only SQLite snapshot. Streaming keeps memory use bounded by one event and does not write to the database. On Windows, `cargo test --workspace --locked` passed 48 active tests (2 QEMU-only cases ignored), workspace Clippy passed, and the specification, independent pilot oracle, layout and bilingual checks passed. GitHub CI passed the Rust suite, build, Clippy, pilot bundle and QEMU boot experiments on x86_64 and ARM64. Windows still cannot run the Linux-only daemon process integration tests. The export contains only pilot event fields; full REQ-034 access/retention controls and tamper-evident digests remain unimplemented. [PR #82](https://github.com/JayM0826/PAOS/pull/82) · [Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48949987878) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48949988024)
 
+## WP-012 audit export from validated snapshots, 2026-12-12
+
+`audit-export` now reads either the active pilot database or a validated pilot snapshot and includes the source in its versioned JSON. The CLI regression compares the snapshot's three earlier events with the active database after revocation, which has four events. On Windows, formatting, `cargo test --workspace --locked` (48 active tests passed, 2 QEMU-only tests ignored), build and workspace Clippy passed. Specification, independent pilot oracle, layout and bilingual static checks passed. Linux-only daemon process integration tests were not run on Windows; GitHub CI is pending. The 89 system CTS remain `not_run`. The export remains a local pilot format, not full REQ-034 access/retention controls or tamper evidence.
+
 ## WP-030 foreground plan watcher, 2026-12-12
 
 The operator-started `watch-due` command now checks saved plans on a bounded interval, dispatches due batches, and retries blocked plans on later passes. The Linux bundle verifier confirmed due-time enforcement, denial without a grant, a later retry after the operator supplied the grant, and safe continuation after restarting the watcher. The exact verifier passed on x86_64 and ARM64 in CI. This remains a foreground local pilot, not an installed operating-system service; the mock temperature capability is still its only operation. The 89 system CTS remain `not_run`. [PR #77](https://github.com/JayM0826/PAOS/pull/77) · [CI](https://github.com/JayM0826/PAOS/actions/runs/48930418679) · [QEMU](https://github.com/JayM0826/PAOS/actions/runs/48930418676)
@@ -86,6 +90,10 @@ Core 现在会在同一事务中记录合法 ID 的授权签发/撤销拒绝结�
 ## 2026-12-12 WP-012 本地完整审计导出
 
 CLI 现在可从同一个只读 SQLite 快照中逐条流式导出固定演示域的完整审计记录，格式为带版本号的 JSON。Windows 上 `cargo test --workspace --locked` 活动测试 48 项通过（2 项 QEMU 用例按条件忽略），workspace Clippy 和规范、独立 pilot oracle、布局、双语检查均通过。GitHub CI 的 Rust 测试、构建、Clippy、下载包及 QEMU 启动实验在 x86_64 和 ARM64 均通过。Windows 仍无法运行 Linux 专用后台进程集成测试。导出仅含原型事件字段；完整 REQ-034 访问/保留控制和防篡改摘要尚未实现。[PR #82](https://github.com/JayM0826/PAOS/pull/82) · [Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48949987878) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48949988024)
+
+## 2026-12-12 WP-012 从已验证快照导出审计
+
+`audit-export` 现在既能读取活动 pilot 数据库，也能读取校验通过的 pilot 快照，并在带版本的 JSON 中标明来源。CLI 回归用例对比了快照中撤权前的 3 条记录与撤权后活动库中的 4 条记录。Windows 上格式检查、`cargo test --workspace --locked`（48 项活动测试通过、2 项 QEMU 专用测试忽略）、构建和 workspace Clippy 均通过；规范、独立 pilot oracle、布局及双语静态检查也通过。Windows 未运行 Linux 专用后台进程集成测试；GitHub CI 待核验。89 项系统 CTS 仍为 `not_run`。此导出仍是本地原型格式，不是完整 REQ-034 访问/保留控制或防篡改证据。
 
 ## 2026-12-12 WP-030 前台计划调度
 
