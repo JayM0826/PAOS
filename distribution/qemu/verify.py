@@ -21,6 +21,7 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
             "slot-b": "PAOS_SLOT_B_FAILED",
             "slot-write-cut": "PAOS_SLOT_WRITE_CUT_READY",
             "cut-after-commit": "PAOS_CUT_READY",
+            "full-disk-cut": "PAOS_FULL_DISK_CUT_READY",
             "migration-cut": "PAOS_MIGRATION_COMMIT_PENDING",
         }[phase]
         require(guest_finished == 0, f"{phase}: guest shut down before the cut")
@@ -104,6 +105,60 @@ def verify_pair(evidence, initial, resumed, *, arch, interrupted=False):
     require(events[-1]["outcome"] == "REVOKED", "audit did not retain denial")
     print(f"PASS {initial} → {resumed}: one durable receipt, one quota charge and revocation")
     return first_id, recovery_id
+
+
+def verify_full_storage(evidence, arch):
+    cut_id, cut = read_boot(
+        evidence / "full-disk-cut.log", "full-disk-cut",
+        {"prior_receipt", "before", "audit", "available_kib", "denial", "after", "queued"},
+        arch=arch, interrupted=True,
+    )
+    recovery_id, recovery = read_boot(
+        evidence / "full-disk-recovery.log", "full-disk-recovery",
+        {"reboot_kib", "available_kib", "before", "audit", "queued", "prior_receipt",
+         "receipt", "replay", "after", "final_audit"},
+        arch=arch,
+    )
+    require(0 <= cut["available_kib"] < 4, "expected less space than a SQLite page")
+    require(0 <= recovery["reboot_kib"] < recovery["available_kib"],
+            "guest did not regain usable space by removing the filler")
+    require(cut["denial"]["code"] == "RESOURCE_EXHAUSTED", "full disk did not reject the write")
+    require(cut["before"] == cut["after"] == recovery["before"], "failed write changed counters")
+    pending = cut["queued"]
+    require(pending == recovery["queued"] and pending["run_id"] == "run:capacity"
+            and pending["run_status"] == "queued" and pending["invocation_id"] is None,
+            "failed write changed the queued run")
+    prior = cut["prior_receipt"]
+    require(prior["invocation_id"] == "inv:boot" and prior["replayed"] is False
+            and recovery["prior_receipt"] == {**prior, "replayed": True},
+            "original receipt did not survive the full disk and power cut")
+    result = recovery["receipt"]
+    require(result["run_id"] == "run:capacity" and result["invocation_id"] == "inv:capacity"
+            and result["replayed"] is False and recovery["replay"] == {**result, "replayed": True},
+            "retry did not commit and replay the original request")
+    for counter in ("consumed_calls", "completed_invocations"):
+        require(cut["before"][counter] == 1 and recovery["after"][counter] == 2,
+                f"unexpected change in {counter}")
+    original_audit = cut["audit"]["events"]
+    final_audit = recovery["final_audit"]["events"]
+    require(original_audit == recovery["audit"]["events"] == final_audit[:len(original_audit)],
+            "full disk or recovery changed committed audit records")
+    require(
+        [(event["seq"], event["action"], event["request_id"]) for event in final_audit]
+        == [
+            (1, "grant.issue", "grant:boot"),
+            (2, "grant.issue", "grant:capacity"),
+            (3, "invocation.authorize", "inv:boot"),
+            (4, "invocation.complete", "inv:boot"),
+            (5, "invocation.replay", "inv:boot"),
+            (6, "invocation.authorize", "inv:capacity"),
+            (7, "invocation.complete", "inv:capacity"),
+            (8, "invocation.replay", "inv:capacity"),
+        ],
+        "expected only one completion for each request in the recovered audit",
+    )
+    print("PASS full guest disk and power cut: no failed commit, prior receipt intact, retry charged once")
+    return cut_id, recovery_id
 
 
 def verify_slot_write(evidence, arch, seed):
@@ -312,7 +367,7 @@ def verify(evidence, arch, *, database_upgrade=False, migration_cut=False):
     require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
-    boots = uefi + cut
+    boots = uefi + cut + verify_full_storage(evidence, arch)
     if arch == "x86_64":
         boots += verify_pair(evidence, "first", "recovery", arch=arch)
         boots += verify_slots(evidence, arch)

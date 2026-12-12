@@ -60,6 +60,82 @@ stop_daemon() {
     test ! -e "$socket"
 }
 
+free_state_kib() {
+    busybox df -k /state | busybox awk 'END { print $4 }'
+}
+
+emit_command() (
+    label=$1
+    shift
+    payload=$("$@")
+    emit "$label" "$payload"
+)
+
+call_capacity() {
+    as_user paos-locald call "$socket" grant:capacity run:capacity inv:capacity key:capacity
+}
+
+exercise_full_storage() {
+    filler=/state/paos/lab-owned-filler
+    if [ "$phase" = full-disk-cut ]; then
+        busybox mkdir /state/paos
+        busybox chown 65534:65534 /state/paos
+        as_user paos "$db" init
+        as_user paos-locald prepare "$db" run:capacity
+        as_user paos "$db" grant grant:boot 600 1
+        as_user paos "$db" grant grant:capacity 600 1
+        # The short-lived CLI closes its SQLite connection and checkpoints the
+        # seed receipt before the daemon opens a new WAL for the fixture.
+        emit_command prior_receipt as_user paos "$db" invoke grant:boot inv:boot
+        start_daemon
+        if [ -s "$db-wal" ]; then
+            printf 'Capacity fixture expected an empty WAL before the fill\n'
+            busybox ls -l "$db-wal"
+            exit 1
+        fi
+        emit_command before as_user paos "$db" status
+        emit_command audit as_user paos "$db" audit 0 20
+        test ! -e "$filler"
+        # The small ext4 volume uses 1 KiB blocks. Using the same write size
+        # avoids stopping with a few allocatable blocks under a 4 KiB write.
+        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=1024 2>&1); then
+            exit 1
+        fi
+        printf '%s\n' "$fill"
+        printf '%s\n' "$fill" | busybox grep -Fq 'No space left on device'
+        busybox sync
+        available=$(free_state_kib)
+        emit available_kib "$available"
+        test "$available" -le 3
+        result=0
+        denial=$(call_capacity 2>&1) || result=$?
+        test "$result" -eq 1
+        emit denial "$denial"
+        emit_command after as_user paos "$db" status
+        emit_command queued as_user paos "$db" run-status run:capacity
+        printf 'PAOS_FULL_DISK_CUT_READY\n'
+        busybox sleep 130
+        exit 1
+    fi
+
+    test -s "$filler"
+    emit_command reboot_kib free_state_kib
+    # Reclaim only the file created by this fixture.
+    as_user busybox rm "$filler"
+    emit_command available_kib free_state_kib
+    socket=/state/paos/paos-full-disk-recovery.sock
+    start_daemon
+    emit_command before as_user paos "$db" status
+    emit_command audit as_user paos "$db" audit 0 20
+    emit_command queued as_user paos "$db" run-status run:capacity
+    emit_command prior_receipt as_user paos "$db" invoke grant:boot inv:boot
+    emit_command receipt call_capacity
+    emit_command replay call_capacity
+    emit_command after as_user paos "$db" status
+    emit_command final_audit as_user paos "$db" audit 0 20
+    stop_daemon
+}
+
 mount_boot_control() {
     tries=0
     while [ ! -b /dev/sda ] && [ "$tries" -lt 50 ]; do
@@ -134,6 +210,13 @@ db=/state/paos/pilot.db
 socket=/state/paos/paos.sock
 
 case $phase in
+    full-disk-cut|full-disk-recovery)
+        exercise_full_storage
+        busybox sync
+        busybox umount /state
+        printf 'PAOS_PASS %s\n' "$phase"
+        exit 0
+        ;;
     migration-*)
         . /database-upgrade.sh
         run_database_upgrade

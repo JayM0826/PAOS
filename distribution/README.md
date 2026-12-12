@@ -22,7 +22,9 @@ With the historical staging directory supplied, the QEMU workflow runs four more
 
 The migration power-cut case adds two boots after the historical seed. A test-only executable uses the same transaction preparation as the normal Core startup. It sees the new table inside the transaction, observes the old schema through another connection, then waits at the SQLite commit callback. The host stops QEMU while the callback is paused. On the next boot a read-only probe checks that the database still uses the old schema. The test then runs the ordinary migration and verifies the receipts, quota, revocation and audit. The probe is present only in the temporary initramfs used for the power-cut case.
 
-These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The image write cut is before candidate publication. Signed admission, forbidden-version rejection, and interruption at later publication points still need evidence. Pending storage cases include guest-wide power loss before an invocation commit and interruption on nearly full storage. Physical power loss and ARM boards require hardware tests. A distributable image, repeatable package resolution across environments and security review are open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
+The full-storage case fills a disposable ext4 disk as the PAOS operator until the guest reports no space left. With its prior receipt already committed, a second queued request must be rejected without a receipt or quota charge. The host cuts power after the failed reply. On reboot the guest deletes only the test filler, checks the original audit and receipt, then submits and replays the second request with one charge.
+
+These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The image write cut is before candidate publication. Signed admission, forbidden-version rejection, and interruption at later publication points still need evidence. Guest-wide power loss during an in-flight invocation commit and physical power-loss testing remain open. A distributable image, repeatable package resolution across environments and security review are open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
 
 ---
 
@@ -50,4 +52,6 @@ WP-061 使用单独的 x86_64 BIOS 镜像测试启动回滚。A 槽启动后保�
 
 迁移断电实验在旧版首次启动之后增加两次启动。测试程序沿用 Core 正常启动时的事务准备逻辑，在事务内看到新表，同时通过另一条连接确认外部仍只能看到旧结构，随后在 SQLite 提交回调暂停。宿主此时切断虚拟电源。下一次启动用只读查询确认数据库仍是旧结构，再执行正常迁移并核对回执、配额、撤权和审计。探针仅包含在断电实验的临时 initramfs 中。
 
-这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。镜像写入断电点设在候选镜像发布之前。签名准入、拒绝禁用版本及候选发布后续阶段中断仍需验证。存储实验还要覆盖能力调用提交前的虚拟机整机断电，以及接近满盘时中断。物理断电和 ARM 板仍需实物测试。可分发镜像、跨环境复现依赖解析及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)
+满盘实验用试点操作者账号写满一块独立的 ext4 测试磁盘，直到虚拟机明确报告空间耗尽。首笔回执已提交。第二笔排队请求须在没有回执或扣额的情况下被拒绝，随后宿主切断虚拟电源。重启后只删除实验生成的填充文件，先核对历史审计与回执，再用同一标识重试并重放第二笔请求，确认只扣一次配额。
+
+这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。镜像写入断电点设在候选镜像发布之前。签名准入、拒绝禁用版本及候选发布后续阶段中断仍需验证。能力调用正在提交时的整机断电和实物断电仍待验证。可分发镜像、跨环境复现依赖解析及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)
