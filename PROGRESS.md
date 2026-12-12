@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-011 Linux daemon startup guards, 2026-12-12
+
+Two Linux process regressions cover the first daemon's fail-closed startup boundary: an existing non-socket file at the socket path remains byte-for-byte untouched, while a database with group/world permissions or a parent directory with exposed permissions is rejected before any socket is created. Windows formatting, `paos-local` unit tests, Clippy and `git diff --check` passed; the Linux-only process tests are not runnable on this Windows host. GitHub CI ran both new tests on Ubuntu x86_64 and ARM64; Rust, QEMU, spec and pilot-oracle checks passed. This hardens the local boundary in support of ADR-023 and is partial REQ-071 evidence only. It does not change the same-UID trust boundary, implement the unreviewed separate-account proposal, or complete WP-011. All 89 canonical system CTS remain `not_run`. [PR #95](https://github.com/JayM0826/PAOS/pull/95) · [ADR-023](spec/adr/ADR-023-first-local-daemon.md)
+
 ## WP-001 fresh CLI lifecycle smoke, 2026-12-12
 
 On main `84051dd`, I exercised the built CLI against a newly created local database on Windows x86_64 GNU with rustc 1.100.1. Discovery returned the mock temperature capability. An explicit grant allowed one invocation returning `simulated: true` and 25.3 °C; the same request replayed the stored receipt, and status remained at one completed invocation and one consumed call. Audit pages returned contiguous sequences 1–2 and 3–4. After revocation, another invocation returned `REVOKED` with exit code 1. This is a native Windows CLI smoke, not the Linux daemon suite or a completed CTS. All 89 canonical system CTS remain `not_run`.
