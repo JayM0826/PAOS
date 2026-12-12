@@ -1,4 +1,12 @@
 # PAOS development evidence and remaining work
+## WP-060 pinned QEMU builder inputs, 2026-12-12
+
+The QEMU container builder pins the multi-architecture Debian Trixie image by index digest and resolves packages from the fixed Debian snapshot 20261123T000000Z. CI records both lock inputs and the installed package versions. Snapshot downloads use HTTP because TLS certificate validation fails in the pinned builder; APT signature and package-hash verification remain enabled. GitHub Actions passed the Rust/pilot checks and the QEMU build/boot/persistent-state jobs on x86_64 and ARM64 ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/49002124694) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49002125267)). git diff --check passed. The container inputs are pinned; the hosted runner image is still mutable. This is G6 build-input evidence, not a distributable image or full-system validation; all 89 canonical CTS remain not_run. [PR #106](https://github.com/JayM0826/PAOS/pull/106)
+
+## WP-060 固定 QEMU 构建输入，2026-12-12
+
+QEMU 容器构建器按多架构索引摘要固定 Debian Trixie 镜像，并从固定快照 20261123T000000Z 解析软件包。CI 同时记录锁定输入与已安装软件包版本。由于固定构建器中的 TLS 证书校验失败，快照改用 HTTP 下载；APT 签名和软件包哈希校验仍启用。GitHub Actions 的 Rust/试点检查，以及 x86_64、ARM64 的 QEMU 构建、启动和状态持久化任务均通过（[Rust/试点 CI](https://github.com/JayM0826/PAOS/actions/runs/49002124694) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49002125267)）。git diff --check 通过。容器依赖已固定，托管 runner 镜像仍会变化。这是 G6 构建输入证据，不代表已有可分发镜像或完整系统验证；89 项规范 CTS 仍全部为 not_run。[PR #106](https://github.com/JayM0826/PAOS/pull/106)
+
 
 ## WP-011 local client error classification, 2026-12-12
 
