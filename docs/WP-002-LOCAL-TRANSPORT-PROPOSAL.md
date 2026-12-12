@@ -8,6 +8,7 @@
 - Check `SO_PEERCRED` for every accepted connection before reading a frame. Reject an unavailable credential or unmapped user ID. Map the kernel UID to one configured principal and allowed domain/roles in server-owned configuration. PID and GID can support diagnostics within that boundary. The kernel reports credentials from connection establishment. The first slice assumes a shared host user namespace and treats all processes under the admitted UID as one local principal. [Linux unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html)
 - Socket access permits a connection. Each invocation still requires current membership and a scoped grant, with capability instance, version, task, audience, validity and revocation checked at dispatch. For the first slice, the trusted operator provisions the fixed grant outside this listener. Keep `grant.issue` and `grant.revoke` disabled over the socket until the authority and consent path have been reviewed. An ordinary app or WebView may present a requested action. The trusted consent path approves the actual bound operation.
 - The outer envelope's `sender_id` is a declaration that must agree with the server-mapped principal. The server checks the selected `domain_id` and expected recipient before dispatch. A supplied `sent_at` never sets grant time or establishes consent. Read grant validity from the reviewed server time source. The proposal assumes neither a trusted reboot-resistant clock nor protection from an account that can modify the daemon or its database.
+- **Message freshness is still a review decision.** The current parser checks that `sent_at` is RFC 3339 with a UTC `Z` suffix, but syntax validation does not meet REQ-023's message-time check. Before approving the profile, freeze the maximum accepted message age, future-clock skew, trusted UTC source and uncertainty behavior. The daemon must compare the request timestamp with its own reviewed time source before dispatch; it must never use the client timestamp to establish grant validity. If time quality is insufficient, define a fail-closed response. Continue to use a monotonic clock for connection and frame deadlines.
 
 ## Framing and limits to approve
 
@@ -31,7 +32,7 @@ The [exchange fixtures](../spec/proposals/wp-002-envelope-examples.json) show a 
 
 ## Failure, retry and shutdown
 
-Record distinct message, correlation and logical invocation identities. Reject a reused transport message ID within the session. Review cross-session replay bounds and their persistence before approving the profile. A retry of the pure mock on a newly authenticated connection uses a fresh message ID and the same logical idempotency key and argument binding. Core rechecks current authorization. A confirmed commit survives loss of its reply. A timeout alone establishes neither success nor cancellation. Resolve an unknown commit outcome from durable state. External effects and grant issuance remain out of this safe retry rule until their own recovery behavior is reviewed.
+Record distinct message, correlation and logical invocation identities. Reject a reused transport message ID within the session. **Cross-session message replay is not settled:** before approving the profile, decide whether an exact repeated envelope is handled only by durable logical idempotency or whether transport message IDs also need a bounded persistent replay window. If message IDs are persisted, freeze their scope, retention and behavior when the same ID is rebound to a different payload. Keep this decision separate from the logical invocation key. A retry of the pure mock on a newly authenticated connection uses a fresh message ID and the same logical idempotency key and argument binding. Core rechecks current authorization. A confirmed commit survives loss of its reply. A timeout alone establishes neither success nor cancellation. Resolve an unknown commit outcome from durable state. External effects and grant issuance remain out of this safe retry rule until their own recovery behavior is reviewed.
 
 On shutdown, stop accepts, reject new dispatch, discard incomplete requests and allow up to 5 s for the current pure mock to reach a commit or rollback. A terminated connection cannot report success for unconfirmed work. Verify the journal after restart and avoid synthetic receipts. Do not pass file descriptors, open network listeners, or accept traffic from untrusted extension runtimes for this slice.
 
@@ -39,11 +40,11 @@ On shutdown, stop accepts, reject new dispatch, discard incomplete requests and 
 
 1. **Establish the local identity boundary.** All processes under the admitted UID share one principal and can access the files that the OS makes writable to that UID. Separate operator and client identities, storage isolation from the caller, and admission of untrusted extensions need their own reviewed deployment model.
 2. **Bind Core to an existing run.** The current CLI creates `run:<request_id>` during invocation and uses the request ID as its retry key. The candidate daemon instead takes a previously created run reference and a separate idempotency key scoped to the verified principal and domain. Define how the operator preprovisions the run and grant. Derive task and domain from persisted state. Store the independent key, invocation ID, instance/version, argument binding and receipt atomically. Review a versioned format and a compatibility or migration decision before reusing a PILOT-001 database.
-3. **Verify dispatch and recovery.** Settle profile negotiation and the treatment of incomplete and late frames. Decide how SQLite's existing 5 s busy timeout interacts with the proposed 2 s frame deadline and 5 s shutdown budget. Distinguish work never admitted from admitted work with an unknown outcome. Verify an authorized receipt, a denied request and reconnection after a lost reply with one durable completion and quota charge before exposing a local daemon entry point.
+3. **Verify dispatch and recovery.** Settle profile negotiation, message freshness and cross-session replay semantics, and the treatment of incomplete and late frames. Decide how SQLite's existing 5 s busy timeout interacts with the proposed 2 s frame deadline and 5 s shutdown budget. Distinguish work never admitted from admitted work with an unknown outcome. Verify an authorized receipt, a denied request and reconnection after a lost reply with one durable completion and quota charge before exposing a local daemon entry point.
 
 ## Review gates
 
-1. **ADR-007 and ADR-012** — Approve framing, closed message shapes, exact profile/version negotiation, deadlines, correlation and failure mapping. Demonstrate bounded allocation, malformed-input handling and shutdown in a Linux integration harness.
+1. **ADR-007 and ADR-012** — Approve framing, closed message shapes, exact profile/version negotiation, deadlines, correlation, message-time freshness and cross-session replay behavior, and failure mapping. Demonstrate bounded allocation, malformed-input handling and shutdown in a Linux integration harness.
 2. **ADR-004 and ADR-009** — Approve the local peer mapping and socket/host assumptions, then verify mismatched sender, unmapped principal, wrong domain and denied dispatch. Review a separate trusted consent interface before exposing administrative methods or isolation claims.
 3. **ADR-005** — Approve commit and acknowledgement ordering, reconnection policy and unknown-outcome handling. The prior SQLite replay/revocation test is local transaction evidence. Restart, disconnect and response-loss tests for the daemon are separate evidence.
 4. Record actual verification for REQ-009, REQ-023, REQ-034, REQ-036 and REQ-069–072 against the applicable CTS-009, CTS-023 and CTS-079–082 cases. Keep canonical status at `not_run` pending each full test.
@@ -60,6 +61,7 @@ On shutdown, stop accepts, reject new dispatch, discard incomplete requests and 
 - 接受连接后，读取帧前通过 `SO_PEERCRED` 核对内核提供的对端身份。缺少凭据或 UID 无映射即拒绝。服务端配置将内核 UID 映射到一个主体及其允许的域和角色。PID 和 GID 可用于诊断。内核提供连接建立时的凭据。本切片假定使用同一宿主用户命名空间，同一准入 UID 下的进程共享一个本地主体。[Linux unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html)
 - 套接字权限只决定能否连接。每次调用还须验证当前成员资格与限域授权，派发时检查能力实例、版本、任务、受众、期限及撤权。首个切片的固定授权由可信本机操作者在监听器之外预置。在权威端和可信确认路径获准前，套接字禁用 `grant.issue` 和 `grant.revoke`。普通应用或 WebView 可以展示拟执行操作，由可信确认路径确认实际绑定操作。
 - 外层 `sender_id` 只是声明，须与服务端映射的主体一致。派发前还须检查所选域和预期接收者。请求的 `sent_at` 不决定授权时间，也不构成同意。授权期限使用经过评审的服务端时间源。此提案不假定存在抗重启回拨时钟，也不抵御能修改后台进程或数据库的账户。
+- **消息时效仍待评审。** 当前解析器只检查 `sent_at` 是否为带 UTC `Z` 后缀的 RFC 3339 时间；格式正确不等于满足 REQ-023 的消息时间检查。批准 profile 前，须冻结消息最大年龄、允许的未来时钟偏差、可信 UTC 来源及时间不确定时的行为。派发前由后台用经过评审的自身时间源核对消息时间；授权有效期不得由客户端时间戳决定。时间质量不足时定义 fail-closed 响应。连接和帧期限继续使用单调时钟。
 
 ### 待评审的帧格式与限制
 
@@ -83,7 +85,7 @@ On shutdown, stop accepts, reject new dispatch, discard incomplete requests and 
 
 ### 失败、重试与退出
 
-消息标识、关联标识与逻辑调用身份应彼此区分。拒绝同一会话重复消息 ID，跨会话重放窗口及持久性待评审。重新认证后重试纯模拟操作应使用新消息 ID，保留逻辑幂等键及参数绑定，并由 Core 复查当前授权。应答丢失不影响已确认提交，超时本身也不能证明成功或取消。结果未知时查阅持久状态。外部副作用与授权签发的恢复规则获准前，不纳入本地模拟的重试规则。
+消息标识、关联标识与逻辑调用身份应彼此区分。同一会话内拒绝重复的传输消息 ID。**跨会话消息重放尚未定案：**批准 profile 前，需决定完全相同的信封是否只依靠持久化逻辑幂等处理，还是传输消息 ID 也须进入有界持久重放窗口。若持久化消息 ID，须冻结其作用域、保留期，以及同一 ID 改绑不同载荷时的行为。此决定须与逻辑调用键分开。重新认证后重试纯模拟操作应使用新消息 ID，保留逻辑幂等键及参数绑定，并由 Core 复查当前授权。应答丢失不影响已确认提交，超时本身也不能证明成功或取消。结果未知时查阅持久状态。外部副作用与授权签发的恢复规则获准前，不纳入本地模拟的重试规则。
 
 退出时停止接受连接，拒绝新派发，丢弃未完成请求，并给正在执行的纯模拟操作最多 5 秒完成提交或回滚。已断开的会话不能把未确认操作当成成功。重启后核对日志，不生成虚构回执。本切片不传递文件描述符，不开启网络监听，不接受不可信扩展运行时的请求。
 
@@ -91,11 +93,11 @@ On shutdown, stop accepts, reject new dispatch, discard incomplete requests and 
 
 1. **建立本地身份边界。** 同一准入 UID 下的进程共享一个主体，也能访问操作系统允许该 UID 写入的文件。区分操作者和客户端、保护存储免受调用者修改，或接纳不可信扩展，都需要另行评审部署模型。
 2. **让 Core 绑定已有执行。** 现有 CLI 在调用时创建 `run:<request_id>`，并用请求 ID 作为重试键。后台方案应接收已有执行引用和独立幂等键，按可信主体及域限定键的作用域。明确本机操作者如何预置执行和授权，从持久记录取得任务与域，并原子保存独立键、调用 ID、实例及版本、参数绑定和回执。复用 PILOT-001 数据库前需评审版本格式及兼容或迁移方案。
-3. **验证派发与恢复。** 确定配置协商，以及不完整和超期帧的处置。确认 SQLite 当前 5 秒写锁等待与候选 2 秒帧期限、5 秒退出预算之间的关系。区分未受理的操作与已受理但结果未知的操作。开放本地后台入口前，验证已授权调用、拒绝的请求，以及回执丢失后重连只保留一次完成和一次扣额。
+3. **验证派发与恢复。** 确定配置协商、消息时效、跨会话重放语义，以及不完整和超期帧的处置。确认 SQLite 当前 5 秒写锁等待与候选 2 秒帧期限、5 秒退出预算之间的关系。区分未受理的操作与已受理但结果未知的操作。开放本地后台入口前，验证已授权调用、拒绝的请求，以及回执丢失后重连只保留一次完成和一次扣额。
 
 ### 评审与验证
 
-1. **ADR-007 与 ADR-012：** 批准帧格式、封闭消息结构、精确版本协商、期限、关联与错误映射。用 Linux 集成测试验证分配有界、无效输入处理和退出。
+1. **ADR-007 与 ADR-012：** 批准帧格式、封闭消息结构、精确版本协商、期限、关联、消息时效、跨会话重放行为与错误映射。用 Linux 集成测试验证分配有界、无效输入处理和退出。
 2. **ADR-004 与 ADR-009：** 确认本机对端映射与套接字、宿主假设，再验证发送者声明不符、主体未映射、域不符及派发被拒。管理方法上线及任何隔离承诺前，评审独立可信确认接口。
 3. **ADR-005：** 审查提交与确认顺序、重连策略及未知结果处理。已有 SQLite 重放与撤权测试提供本地事务证据。后台重启、断连及应答丢失需要独立证据。
 4. 对照适用的 CTS-009、CTS-023、CTS-079–082 记录 REQ-009、REQ-023、REQ-034、REQ-036、REQ-069–072 的真实验证结果。完整用例执行前保持 `not_run`。
