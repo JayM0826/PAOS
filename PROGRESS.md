@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-011 structured local client failures, 2026-12-12
+
+The Linux operator client now gives its local transport failures canonical `code`, `message`, `retryable`, and `correlation_id` fields. This covers an absent socket, an unverified peer, an incomplete handshake, a lost invocation reply, and an invalid protocol response. Retrying an uncertain invocation is explicitly tied to the same invocation ID and idempotency key. Two Linux process regressions cover a missing endpoint and a peer that closes before completing the handshake. On Windows x86_64 GNU / Rust 1.100.1, formatting, `git diff --check`, and bilingual/layout checks passed; the Linux-only process tests were not run locally. GitHub CI passed workspace tests, build, Clippy, migration/rollback, TypeScript, and Linux bundle checks on x86_64 and ARM64; QEMU boot and persistent-state checks also passed on both architectures ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48979960894) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48979960936)). This is partial REQ-009 / CTS-009 evidence only; all system CTS remain `not_run`.
+
 ## WP-011 Linux daemon startup guards, 2026-12-12
 
 Two Linux process regressions cover the first daemon's fail-closed startup boundary: an existing non-socket file at the socket path remains byte-for-byte untouched, while a database with group/world permissions or a parent directory with exposed permissions is rejected before any socket is created. Windows formatting, `paos-local` unit tests, Clippy and `git diff --check` passed; the Linux-only process tests are not runnable on this Windows host. GitHub CI ran both new tests on Ubuntu x86_64 and ARM64; Rust, QEMU, spec and pilot-oracle checks passed. This hardens the local boundary in support of ADR-023 and is partial REQ-071 evidence only. It does not change the same-UID trust boundary, implement the unreviewed separate-account proposal, or complete WP-011. All 89 canonical system CTS remain `not_run`. [PR #95](https://github.com/JayM0826/PAOS/pull/95) · [ADR-023](spec/adr/ADR-023-first-local-daemon.md)
@@ -102,6 +106,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-12 WP-011 本地客户端结构化传输错误
+
+Linux 操作者客户端现在会用规范字段 `code`、`message`、`retryable` 和 `correlation_id` 报告本地传输失败，覆盖套接字缺失、对端身份未核验、握手未完成、调用回执未收到及协议响应无效。遇到结果未知时，错误会提示使用相同调用 ID 和幂等键重试。新增两项 Linux 子进程回归，覆盖端点缺失和对端在握手完成前关闭连接。Windows x86_64 GNU / Rust 1.100.1 上格式、`git diff --check`、双语及布局检查通过；Linux 专用进程测试未在本机运行。GitHub CI 的工作区测试、构建、Clippy、迁移/回滚、TypeScript 和 Linux 下载包检查在 x86_64、ARM64 均通过；两种架构的 QEMU 启动及持久状态检查也通过（[Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48979960894) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48979960936)）。这仅为 REQ-009 / CTS-009 的部分证据；所有系统 CTS 仍为 `not_run`。
 
 ## 2026-12-12 WP-001 全新数据库 CLI 生命周期冒烟
 
