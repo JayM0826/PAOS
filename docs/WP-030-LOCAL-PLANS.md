@@ -38,7 +38,9 @@ paos pilot.db resume-plan plan:office
 
 `stage-plan` requires a `plan_id` and records the definition without dispatching any step or charging quota. `plan-status` also shows the ordered invocation and grant IDs. Supply grants separately before explicitly starting the plan.
 
-To prevent early execution, add `"not_before_utc": 1893456000` to a named plan before staging it. The value is a Unix timestamp in seconds (this example is 2030-01-01 00:00 UTC). PAOS binds this timestamp to the definition, shows it in `plan-status` and the Task Center, and returns `UNAVAILABLE` for an early invocation. An eligible plan still starts through explicit `resume-plan` or `run-plan` and each grant must be valid at dispatch.
+To prevent early execution, add `"not_before_utc": 1893456000` to a named plan before staging it. The value is a Unix timestamp in seconds (this example is 2030-01-01 00:00 UTC). PAOS binds this timestamp to the definition, shows it in `plan-status` and the Task Center, and returns `UNAVAILABLE` for an early invocation.
+
+Run `paos pilot.db run-due 10` to attempt up to ten due, unfinished plans in timestamp and plan ID order. This runs once and accepts a limit of 1–25. Each step checks current authorization. A stopped plan is reported without preventing later plans in that batch from executing. A batch with any stopped plan exits 1 and still writes its JSON report. To continue after a returned cursor, pass its values as `run-due 10 <not_before_utc> <plan_id>`. Start without a cursor to retry earlier unfinished plans. Completed, canceled, future and manually staged plans without a timestamp are left out. A single plan can still be started with `resume-plan` or `run-plan`.
 
 After a plan has been submitted, use `paos pilot.db resume-plan plan:office` with the active database even if the JSON file is missing. PAOS reads the saved definition and checks current grants from the first step. A still-authorized prior step returns its saved receipt without another quota charge. A blocked step stops execution and reports the reason. Anonymous plans resume by resubmitting the original file to `run-plan`.
 
@@ -86,7 +88,9 @@ paos pilot.db resume-plan plan:office
 
 `stage-plan` 要求提供 `plan_id`。它只登记定义，期间不会执行步骤或扣减配额。`plan-status` 也会列出每一步的调用 ID 和授权 ID。请在显式启动计划前另行准备授权。
 
-要限制最早启动时间，请在登记命名计划前加入 `"not_before_utc": 1893456000`。该值是以秒为单位的 Unix 时间戳（示例对应 2030 年 1 月 1 日 00:00 UTC）。PAOS 将时间与定义绑定，在 `plan-status` 和任务中心显示它，提前执行会返回 `UNAVAILABLE`。到时可显式调用 `resume-plan` 或 `run-plan`，每一步派发时仍验证授权。
+要限制最早启动时间，请在登记命名计划前加入 `"not_before_utc": 1893456000`。该值是以秒为单位的 Unix 时间戳（示例对应 2030 年 1 月 1 日 00:00 UTC）。PAOS 将时间与定义绑定，在 `plan-status` 和任务中心显示它，提前执行会返回 `UNAVAILABLE`。
+
+用 `paos pilot.db run-due 10` 按到期时间和计划 ID 顺序尝试至多 10 个已到期的未完成计划。命令只执行一批，数量可设为 1–25，每一步仍会核验当前授权。计划受阻时仍会处理同批其他计划，整批返回退出码 1 并输出 JSON 报告。返回游标时，可以用 `run-due 10 <not_before_utc> <plan_id>` 继续。省略游标可重新尝试前面未完成的计划。已完成、已取消、未到期和没有设置时间的计划不参与调度。单独启动一个计划仍可用 `resume-plan` 或 `run-plan`。
 
 提交计划后，可以在活动库上用 `paos pilot.db resume-plan plan:office` 续跑，即使原 JSON 文件已丢失。PAOS 读取保存的定义，从第一步开始核验当前授权。已执行且仍获授权的步骤返回原回执，无需再次扣配额。受阻步骤会停止执行并报告原因。匿名计划仍用 `run-plan` 重新提交原文件。
 

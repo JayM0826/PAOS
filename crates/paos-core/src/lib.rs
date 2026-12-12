@@ -12,7 +12,9 @@ use paos_types::{
     transition, valid_id, Code, Context, Grant, Reading, Receipt, Request, Result, ACTOR,
     CAPABILITY, DOMAIN, ISSUER, PROVIDER, TASK, VERSION,
 };
-pub use plans::{validate_local_plan, LocalPlanStep, LOCAL_PLAN_FORMAT};
+pub use plans::{
+    validate_local_plan, DuePlanCursor, DuePlanPage, LocalPlanStep, LOCAL_PLAN_FORMAT,
+};
 use rusqlite::{
     params, Connection, ErrorCode, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
 };

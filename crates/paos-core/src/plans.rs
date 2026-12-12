@@ -17,6 +17,17 @@ pub struct LocalPlanStep {
     pub grant_id: String,
 }
 
+#[derive(Serialize)]
+pub struct DuePlanCursor {
+    pub not_before_utc: i64,
+    pub plan_id: String,
+}
+
+pub struct DuePlanPage {
+    pub plans: Vec<DuePlanCursor>,
+    pub next_cursor: Option<DuePlanCursor>,
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(untagged, deny_unknown_fields)]
 enum SavedPlan {
@@ -238,6 +249,67 @@ impl Core {
         let steps = saved_plan(&definition)?.into_steps();
         db(tx.commit())?;
         Ok(steps)
+    }
+
+    /// Select a bounded page of due, unfinished plans for the current operator.
+    pub fn due_local_plans(
+        &mut self,
+        now: i64,
+        limit: u16,
+        after: Option<&DuePlanCursor>,
+    ) -> Result<DuePlanPage> {
+        if now < 0
+            || !(1..=25).contains(&limit)
+            || after.is_some_and(|cursor| {
+                !(0..=MAX_UTC_SECONDS).contains(&cursor.not_before_utc)
+                    || !valid_id(&cursor.plan_id)
+            })
+        {
+            return Err(Code::InvalidArgument);
+        }
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Deferred))?;
+        require_demo_operator(&tx)?;
+        let (after_time, after_id) = after.map_or((-1, ""), |cursor| {
+            (cursor.not_before_utc, cursor.plan_id.as_str())
+        });
+        let limit = usize::from(limit);
+        let mut plans = Vec::with_capacity(limit);
+        let mut next_cursor = None;
+        {
+            let mut query = db(tx.prepare(
+                "WITH timed AS (
+                    SELECT id, definition, json_extract(definition,'$.not_before_utc') AS due
+                    FROM local_plans
+                    WHERE json_type(definition,'$.not_before_utc')='integer'
+                      AND json_type(definition,'$.canceled')='false'
+                 )
+                 SELECT id, definition, due FROM timed
+                 WHERE due<=?1 AND (due,id)>(?2,?3) ORDER BY due,id",
+            ))?;
+            let mut rows = db(query.query(params![now, after_time, after_id]))?;
+            while let Some(row) = db(rows.next())? {
+                let plan = saved_plan(db(row.get_ref(1))?.as_str().map_err(|_| Code::Internal)?)?;
+                if confirmed_count(&tx, plan.steps())? == plan.steps().len() {
+                    continue;
+                }
+                if plans.len() == limit {
+                    let last: &DuePlanCursor = &plans[limit - 1];
+                    next_cursor = Some(DuePlanCursor {
+                        not_before_utc: last.not_before_utc,
+                        plan_id: last.plan_id.clone(),
+                    });
+                    break;
+                }
+                plans.push(DuePlanCursor {
+                    not_before_utc: db(row.get(2))?,
+                    plan_id: db(row.get(0))?,
+                });
+            }
+        }
+        db(tx.commit())?;
+        Ok(DuePlanPage { plans, next_cursor })
     }
 
     /// Track the confirmed prefix directly from committed invocation rows.

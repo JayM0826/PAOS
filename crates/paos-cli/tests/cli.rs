@@ -348,6 +348,85 @@ fn staged_utc_start_survives_restart_cancellation_and_snapshots() {
 }
 
 #[test]
+fn due_dispatch_pages_by_utc_and_id_and_continues_past_denied_plans() {
+    let dir = std::env::temp_dir().join(format!("paos-cli-due-plan-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = Cleanup(dir.clone());
+    let db = dir.join("pilot.db");
+    let file = dir.join("plan.json");
+    let call = |args: &[&str], code| {
+        let output = Command::new(env!("CARGO_BIN_EXE_paos"))
+            .arg(&db)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{args:?}: {output:?}");
+        assert!(output.stderr.is_empty(), "{args:?}: {output:?}");
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    call(&["init"], 0);
+    for (id, due) in [
+        ("plan:z-blocked", Some(0_i64)),
+        ("plan:a-ready", Some(1)),
+        ("plan:b-ready", Some(1)),
+        ("plan:canceled", Some(0)),
+        ("plan:future", Some(4_102_444_800)),
+        ("plan:manual", None),
+        ("plan:old", Some(0)),
+    ] {
+        let suffix = id.strip_prefix("plan:").unwrap();
+        let grant = format!("grant:{suffix}");
+        fs::write(
+            &file,
+            serde_json::json!({
+                "format": "paos-local-plan-1", "plan_id": id, "not_before_utc": due,
+                "steps": [{"invocation_id": format!("inv:{suffix}"), "grant_id": grant}],
+            })
+            .to_string(),
+        )
+        .unwrap();
+        call(&["stage-plan", file.to_str().unwrap()], 0);
+        if suffix != "z-blocked" {
+            call(&["grant", &grant, "120", "1"], 0);
+        }
+    }
+    call(&["cancel-plan", "plan:canceled"], 0);
+    call(&["resume-plan", "plan:old"], 0);
+    let first = call(&["run-due", "2"], 1);
+    assert_eq!(first["status"], "stopped");
+    assert_eq!(first["plans"][0]["plan_id"], "plan:z-blocked");
+    assert_eq!(first["plans"][0]["failed"]["code"], "PERMISSION_DENIED");
+    assert_eq!(first["plans"][1]["plan_id"], "plan:a-ready");
+    assert_eq!(first["plans"][1]["status"], "succeeded");
+    assert_eq!(
+        first["next_cursor"],
+        serde_json::json!({"plan_id":"plan:a-ready","not_before_utc":1})
+    );
+    let second = call(&["run-due", "2", "1", "plan:a-ready"], 0);
+    assert_eq!(second["plans"].as_array().unwrap().len(), 1);
+    assert_eq!(second["plans"][0]["plan_id"], "plan:b-ready");
+    assert_eq!(second["plans"][0]["status"], "succeeded");
+    assert!(second["next_cursor"].is_null());
+    assert_eq!(call(&["status"], 0)["consumed_calls"], 3);
+
+    let retry = call(&["run-due", "25"], 1);
+    assert_eq!(retry["plans"].as_array().unwrap().len(), 1);
+    assert_eq!(retry["plans"][0]["plan_id"], "plan:z-blocked");
+    call(&["grant", "grant:z-blocked", "120", "1"], 0);
+    assert_eq!(
+        call(&["run-due", "25"], 0)["plans"][0]["status"],
+        "succeeded"
+    );
+    let state = call(&["status"], 0);
+    assert_eq!(state["completed_invocations"], 4);
+    assert_eq!(state["consumed_calls"], 4);
+    assert_eq!(call(&["run-due", "25"], 0)["plans"], serde_json::json!([]));
+    for id in ["plan:future", "plan:manual", "plan:canceled"] {
+        assert_eq!(call(&["plan-status", id], 0)["confirmed_steps"], 0);
+    }
+}
+
+#[test]
 fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
     let dir = std::env::temp_dir().join(format!("paos-cli-snapshot-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
