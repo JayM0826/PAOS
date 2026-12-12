@@ -1,4 +1,4 @@
-use paos_core::{validate_local_plan, Core, LocalPlanStep, LOCAL_PLAN_FORMAT};
+use paos_core::{validate_local_plan, Core, DuePlanCursor, LocalPlanStep, LOCAL_PLAN_FORMAT};
 use paos_types::{valid_id, Code, Request, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -84,6 +84,30 @@ pub fn resume(database: &Path, id: &str) -> Result<Value> {
     let mut core = Core::open_existing(database)?;
     let steps = core.load_local_plan(id)?;
     Ok(execute(&mut core, Some(id), &steps))
+}
+
+pub fn run_due(database: &Path, limit: u16, after: Option<&DuePlanCursor>) -> Result<Value> {
+    let mut core = Core::open_existing(database)?;
+    let now = super::now()?;
+    let page = core.due_local_plans(now, limit, after)?;
+    let mut reports = Vec::with_capacity(page.plans.len());
+    for entry in page.plans {
+        let report = match core.load_local_plan(&entry.plan_id) {
+            Ok(steps) => execute(&mut core, Some(&entry.plan_id), &steps),
+            Err(code) => {
+                json!({"plan_id": entry.plan_id, "status": "stopped", "code": code.as_str()})
+            }
+        };
+        reports.push(report);
+    }
+    let stopped = reports.iter().any(|report| report["status"] == "stopped");
+    Ok(json!({
+        "mode": "LOCAL_SIMULATION_ONLY",
+        "status": if stopped { "stopped" } else { "succeeded" },
+        "evaluated_at_utc": now,
+        "plans": reports,
+        "next_cursor": page.next_cursor,
+    }))
 }
 
 fn execute(core: &mut Core, plan_id: Option<&str>, steps: &[LocalPlanStep]) -> Value {

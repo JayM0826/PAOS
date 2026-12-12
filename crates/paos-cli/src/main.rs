@@ -4,7 +4,7 @@
 mod plan;
 mod task_center;
 
-use paos_core::Core;
+use paos_core::{Core, DuePlanCursor};
 use paos_types::{Code, Request, Result};
 use serde_json::{json, Value};
 use std::env;
@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -51,6 +51,7 @@ fn run(args: &[String]) -> Result<Value> {
             )
             | ("runs", 3 | 4)
             | ("run-history", 4 | 5)
+            | ("run-due", 3 | 5)
     );
     if !valid || path == ":memory:" {
         return Err(Code::InvalidArgument);
@@ -70,6 +71,18 @@ fn run(args: &[String]) -> Result<Value> {
     }
     if let ("resume-plan", [id]) = (command, &args[2..]) {
         return plan::resume(Path::new(path), id);
+    }
+    if let ("run-due", [limit, after @ ..]) = (command, &args[2..]) {
+        let limit = limit.parse::<u16>().map_err(|_| Code::InvalidArgument)?;
+        let after = match after {
+            [] => None,
+            [utc, id] => Some(DuePlanCursor {
+                not_before_utc: utc.parse().map_err(|_| Code::InvalidArgument)?,
+                plan_id: id.clone(),
+            }),
+            _ => return Err(Code::InvalidArgument),
+        };
+        return plan::run_due(Path::new(path), limit, after.as_ref());
     }
     if let ("plan-status", [id]) = (command, &args[2..]) {
         return Core::read_local_plan_status(path, id);
@@ -180,7 +193,7 @@ fn execute(args: &[String]) -> Result<ExitCode> {
     write_stdout(&response)?;
     let rejected = match args[1].as_str() {
         "snapshot-compare" => result["continuous"] != true,
-        "run-plan" | "resume-plan" => result["status"] == "stopped",
+        "run-plan" | "resume-plan" | "run-due" => result["status"] == "stopped",
         _ => false,
     };
     if rejected {
