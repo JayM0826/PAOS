@@ -38,7 +38,7 @@ The CLI streams the complete demo-domain audit history as a versioned JSON docum
 
 ## WP-002 method review checklist, 2026-12-12
 
-Expanded the bilingual review worksheet with five explicit decisions before freezing the shared method contract: canonical grant mapping, trusted consent evidence, the same-UID identity/storage assumption, time and retry rules, and per-method error mapping. A subsequent REQ-023 trace review found that the transport parses `sent_at` syntax but does not enforce freshness; transport message IDs are deduplicated only within a session. The freshness window, clock-quality behavior and cross-session replay policy are now explicit review gates in [PR #102](https://github.com/JayM0826/PAOS/pull/102). This is review preparation only; the approved mock capability remains unchanged and grant administration stays disabled over the daemon. No runtime code or CTS status changed. WP-002 verification tools check structure, not live identity, consent or authorization. Maintainer review remains open. [Review issue #2](https://github.com/JayM0826/PAOS/issues/2) · [Transport proposal](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)
+Expanded the bilingual review worksheet with five explicit decisions before freezing the shared method contract: canonical grant mapping, trusted consent evidence, the same-UID identity/storage assumption, time and retry rules, and per-method error mapping. A subsequent REQ-023 trace review found that the transport parses `sent_at` syntax but does not enforce freshness; transport message IDs are deduplicated only within a session. PR #102 now includes a concrete, explicitly unapproved same-host mock candidate (30 seconds old / 2 seconds future), with fail-closed time-source behavior and a request for maintainers to settle cross-session replay against REQ-023/CTS-023. These are review gates, not frozen policy. This is review preparation only; the approved mock capability remains unchanged and grant administration stays disabled over the daemon. No runtime code or CTS status changed. WP-002 verification tools check structure, not live identity, consent or authorization. Maintainer review remains open. [Review issue #2](https://github.com/JayM0826/PAOS/issues/2) · [Transport proposal](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)
 
 ## WP-030 foreground plan watcher, 2026-12-12
 
@@ -145,7 +145,7 @@ CLI 现在可从同一个只读 SQLite 快照中逐条流式导出固定演示�
 
 ## 2026-12-12 WP-002 方法评审清单
 
-双语评审工作表明确了冻结共享方法契约前的五项决定：规范授权记录映射、可信同意证据、同 UID 身份/存储假设、时间与重试规则，以及逐方法错误码映射。随后按 REQ-023 追踪发现：传输层只解析 `sent_at` 格式，未执行时效检查；传输消息 ID 仅在单一会话内去重。消息时效窗口、时钟质量处理及跨会话重放策略已列为 [PR #102](https://github.com/JayM0826/PAOS/pull/102) 的评审项。这只是评审准备；已批准的模拟能力未变，后台仍不开放授权管理。运行时代码和 CTS 状态均未改变。WP-002 校验器检查结构，不验证运行时身份、同意或授权。维护者评审仍待进行。[评审 Issue #2](https://github.com/JayM0826/PAOS/issues/2) · [传输提案](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)
+双语评审工作表明确了冻结共享方法契约前的五项决定：规范授权记录映射、可信同意证据、同 UID 身份/存储假设、时间与重试规则，以及逐方法错误码映射。随后按 REQ-023 追踪发现：传输层只解析 `sent_at` 格式，未执行时效检查；传输消息 ID 仅在单一会话内去重。PR #102 现补充了一个明确尚未批准的同机模拟候选值（消息最多早 30 秒、最多晚 2 秒），并写明时间源失效时 fail-closed，以及请维护者对照 REQ-023/CTS-023 决定跨会话重放规则。这些仍是评审项，不是已冻结策略。这只是评审准备；已批准的模拟能力未变，后台仍不开放授权管理。运行时代码和 CTS 状态均未改变。WP-002 校验器检查结构，不验证运行时身份、同意或授权。维护者评审仍待进行。[评审 Issue #2](https://github.com/JayM0826/PAOS/issues/2) · [传输提案](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)
 
 ## 2026-12-12 WP-030 前台计划调度
 
