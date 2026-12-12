@@ -34,6 +34,12 @@ struct Fixture {
 
 impl Fixture {
     fn start() -> Self {
+        let mut fixture = Self::prepare();
+        fixture.start_process();
+        fixture
+    }
+
+    fn prepare() -> Self {
         let base = std::env::temp_dir().canonicalize().unwrap();
         let dir = loop {
             let n = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
@@ -44,7 +50,7 @@ impl Fixture {
                 Err(error) => panic!("create fixture directory: {error}"),
             }
         };
-        let mut fixture = Self {
+        let fixture = Self {
             db: dir.join("pilot.db"),
             socket: dir.join("local.sock"),
             dir,
@@ -75,21 +81,22 @@ impl Fixture {
             String::from_utf8_lossy(&prepared.stderr)
         );
 
-        fixture.start_process();
         fixture
     }
 
+    fn serve_command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_paos-locald"));
+        command
+            .arg("serve")
+            .arg(&self.db)
+            .arg(&self.socket)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null());
+        command
+    }
+
     fn start_process(&mut self) {
-        self.child = Some(
-            Command::new(env!("CARGO_BIN_EXE_paos-locald"))
-                .arg("serve")
-                .arg(&self.db)
-                .arg(&self.socket)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .spawn()
-                .unwrap(),
-        );
+        self.child = Some(self.serve_command().spawn().unwrap());
 
         let ready_by = Instant::now() + IO_TIMEOUT;
         loop {
@@ -106,6 +113,29 @@ impl Fixture {
                 Instant::now() < ready_by,
                 "daemon socket did not become ready"
             );
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn startup_error(&mut self) -> String {
+        self.child = Some(
+            self.serve_command()
+                .env("LC_ALL", "C")
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        );
+        let deadline = Instant::now() + IO_TIMEOUT;
+        loop {
+            if let Some(status) = self.child.as_mut().unwrap().try_wait().unwrap() {
+                assert!(
+                    !status.success(),
+                    "daemon unexpectedly accepted the fixture"
+                );
+                let output = self.child.take().unwrap().wait_with_output().unwrap();
+                return String::from_utf8(output.stderr).unwrap();
+            }
+            assert!(Instant::now() < deadline, "daemon did not reject startup");
             thread::sleep(Duration::from_millis(10));
         }
     }
@@ -752,4 +782,32 @@ fn operator_client_calls_the_background_process() {
         assert_eq!(receipt["replayed"], replayed);
     }
     assert_eq!(fixture.status()["consumed_calls"], 1);
+}
+
+#[test]
+fn startup_leaves_an_occupied_socket_path_untouched() {
+    let mut fixture = Fixture::prepare();
+    let marker = b"stand-in for an existing operator file\n";
+    fs::write(&fixture.socket, marker).unwrap();
+
+    let diagnostic = fixture.startup_error();
+    assert!(
+        diagnostic.contains("Address already in use"),
+        "{diagnostic}"
+    );
+    assert!(fs::symlink_metadata(&fixture.socket).unwrap().is_file());
+    assert_eq!(fs::read(&fixture.socket).unwrap(), marker);
+}
+
+#[test]
+fn startup_rejects_exposed_storage_without_creating_a_socket() {
+    let mut fixture = Fixture::prepare();
+    fs::set_permissions(&fixture.db, fs::Permissions::from_mode(0o644)).unwrap();
+    assert_eq!(fixture.startup_error().trim(), "PERMISSION_DENIED");
+    assert!(!fixture.socket.exists());
+
+    fs::set_permissions(&fixture.db, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::set_permissions(&fixture.dir, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(fixture.startup_error().trim(), "PERMISSION_DENIED");
+    assert!(!fixture.socket.exists());
 }
