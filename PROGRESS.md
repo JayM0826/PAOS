@@ -10,7 +10,7 @@ The CLI streams the complete demo-domain audit history as a versioned JSON docum
 
 ## WP-012 audit export from validated snapshots, 2026-12-12
 
-`audit-export` now reads either the active pilot database or a validated pilot snapshot and includes the source in its versioned JSON. The CLI regression compares the snapshot's three earlier events with the active database after revocation, which has four events. On Windows, formatting, `cargo test --workspace --locked` (48 active tests passed, 2 QEMU-only tests ignored), build and workspace Clippy passed. Specification, independent pilot oracle, layout and bilingual static checks passed. Linux-only daemon process integration tests were not run on Windows; GitHub CI is pending. The 89 system CTS remain `not_run`. The export remains a local pilot format, not full REQ-034 access/retention controls or tamper evidence.
+`audit-export` now reads either the active pilot database or a pilot snapshot after checking its version and SQLite integrity, and includes the source in its versioned JSON. The CLI regression compares the snapshot's three earlier events with the active database after revocation, which has four events. A damaged snapshot is rejected before any export bytes are written. On Windows, formatting, `cargo test --workspace --locked` (49 active tests passed, 2 QEMU-only tests ignored), build and workspace Clippy passed. Specification, independent pilot oracle, layout and bilingual static checks passed. Linux-only daemon process integration tests were not run on Windows. GitHub checks on x86_64 and ARM64 passed for spec/oracle and Rust; QEMU was still pending at this update. The 89 system CTS remain `not_run`. The export remains a local pilot format, not full REQ-034 access/retention controls or tamper evidence.
 
 ## WP-030 foreground plan watcher, 2026-12-12
 
@@ -93,7 +93,7 @@ CLI 现在可从同一个只读 SQLite 快照中逐条流式导出固定演示�
 
 ## 2026-12-12 WP-012 从已验证快照导出审计
 
-`audit-export` 现在既能读取活动 pilot 数据库，也能读取校验通过的 pilot 快照，并在带版本的 JSON 中标明来源。CLI 回归用例对比了快照中撤权前的 3 条记录与撤权后活动库中的 4 条记录。Windows 上格式检查、`cargo test --workspace --locked`（48 项活动测试通过、2 项 QEMU 专用测试忽略）、构建和 workspace Clippy 均通过；规范、独立 pilot oracle、布局及双语静态检查也通过。Windows 未运行 Linux 专用后台进程集成测试；GitHub CI 待核验。89 项系统 CTS 仍为 `not_run`。此导出仍是本地原型格式，不是完整 REQ-034 访问/保留控制或防篡改证据。
+`audit-export` 现在既能读取活动 pilot 数据库，也能读取经版本和 SQLite 完整性检查的 pilot 快照，并在带版本的 JSON 中标明来源。CLI 回归用例对比了快照中撤权前的 3 条记录与撤权后活动库中的 4 条记录；人为损坏的快照会在写出任何导出字节前被拒绝。Windows 上格式检查、`cargo test --workspace --locked`（49 项活动测试通过、2 项 QEMU 专用测试忽略）、构建和 workspace Clippy 均通过；规范、独立 pilot oracle、布局及双语静态检查也通过。Windows 未运行 Linux 专用后台进程集成测试。GitHub x86_64 和 ARM64 的规范/oracle 与 Rust 检查通过；本次记录时 QEMU 仍在运行。89 项系统 CTS 仍为 `not_run`。此导出仍是本地原型格式，不是完整 REQ-034 访问/保留控制或防篡改证据。
 
 ## 2026-12-12 WP-030 前台计划调度
 

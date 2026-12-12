@@ -137,6 +137,14 @@ pub(super) fn history_source(conn: &Connection) -> Result<&'static str> {
     }
 }
 
+pub(super) fn audit_export_source(conn: &Connection) -> Result<&'static str> {
+    let source = history_source(conn)?;
+    if source == "snapshot" {
+        super::snapshot::validate_snapshot_integrity(conn)?;
+    }
+    Ok(source)
+}
+
 fn run_history(conn: &Connection, run_id: &str, after_seq: i64, limit: u16) -> Result<Value> {
     let (status, invocation) = db(conn
         .query_row(

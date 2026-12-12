@@ -668,7 +668,7 @@ impl Core {
     pub fn write_audit_export<W: Write>(path: impl AsRef<Path>, mut output: W) -> Result<()> {
         let mut conn = history::history_reader(path)?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
-        let source = history::history_source(&tx)?;
+        let source = history::audit_export_source(&tx)?;
         write!(
             output,
             "{{\"format\":\"paos-local-audit-export-1\",\"mode\":\"LOCAL_SIMULATION_ONLY\",\"source\":\"{source}\",\"events\":["
