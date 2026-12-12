@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | resume-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -43,6 +43,7 @@ fn run(args: &[String]) -> Result<Value> {
                     | "snapshot"
                     | "snapshot-compare"
                     | "run-plan"
+                    | "resume-plan"
                     | "plan-status",
                 3
             )
@@ -61,6 +62,9 @@ fn run(args: &[String]) -> Result<Value> {
     }
     if let ("run-plan", [file]) = (command, &args[2..]) {
         return plan::run(Path::new(path), Path::new(file));
+    }
+    if let ("resume-plan", [id]) = (command, &args[2..]) {
+        return plan::resume(Path::new(path), id);
     }
     if let ("plan-status", [id]) = (command, &args[2..]) {
         return Core::read_local_plan_status(path, id);
@@ -161,7 +165,7 @@ fn execute(args: &[String]) -> Result<ExitCode> {
     write_stdout(&response)?;
     let rejected = match args[1].as_str() {
         "snapshot-compare" => result["continuous"] != true,
-        "run-plan" => result["status"] == "stopped",
+        "run-plan" | "resume-plan" => result["status"] == "stopped",
         _ => false,
     };
     if rejected {
