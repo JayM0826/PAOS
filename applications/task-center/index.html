@@ -67,6 +67,14 @@
     .timeline .metadata { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; grid-column: 1 / -1; }
     .empty, .more { color: var(--muted); margin: 12px 0 0; overflow-wrap: anywhere; }
     .page-more { border-top: 1px solid var(--line); margin: 0; padding: 12px 18px; }
+    .plans { margin-bottom: 18px; }
+    .plans h2 { padding: 15px 18px; }
+    .plan-scroll { max-height: 310px; overflow: auto; }
+    .plan-table { border-collapse: collapse; width: 100%; text-align: start; }
+    .plan-table th, .plan-table td { padding: 9px 18px; border-top: 1px solid var(--line); }
+    .plan-table th { background: #f4f7f4; color: var(--muted); font-size: 12px; text-align: start; }
+    .plan-table td:first-child { width: 50%; }
+    .plan-table .step-count { font: 13px var(--mono); white-space: nowrap; }
     code { font-family: var(--mono); overflow-wrap: anywhere; }
     @media (max-width: 700px) {
       main, .top-inner { padding-inline: 15px; }
@@ -76,6 +84,7 @@
       .run-list { max-height: 245px; }
       .detail { padding: 17px; }
       .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .plan-table th, .plan-table td { padding-inline: 9px; }
     }
   </style>
 </head>
@@ -87,6 +96,18 @@
   <main>
     <div class="intro"><h1 data-label="title">Task Center</h1><p class="source" id="source"></p></div>
     <noscript>This report needs JavaScript. 此报告需要 JavaScript。</noscript>
+    <section id="plans" class="card plans" aria-labelledby="plans-title" hidden>
+      <h2 id="plans-title" data-label="plans">Saved plans</h2>
+      <div class="plan-scroll">
+        <table class="plan-table" aria-labelledby="plans-title">
+          <thead><tr><th scope="col" data-label="planId">Plan ID</th>
+            <th scope="col" data-label="confirmed">Confirmed steps</th>
+            <th scope="col" data-label="nextStep">Next step</th></tr></thead>
+          <tbody id="plan-rows"></tbody>
+        </table>
+      </div>
+      <p class="page-more more" id="more-plans" hidden></p>
+    </section>
     <div class="workspace">
       <section class="card" aria-labelledby="runs-title">
         <div class="list-head">
@@ -106,6 +127,8 @@
     const labels = {
       en: {
         title: "Task Center", runs: "Runs", search: "Run ID", state: "Status", all: "All statuses",
+        plans: "Saved plans", planId: "Plan ID", confirmed: "Confirmed steps",
+        nextStep: "Next step", planFinished: "All confirmed", morePlans: "Export more plans with",
         active: "Active database export", snapshot: "Backup snapshot export",
         noRuns: "No runs were exported.", noMatches: "No runs match the filters.",
         invalid: "This report is missing its PAOS records.",
@@ -120,6 +143,8 @@
       },
       zh: {
         title: "任务中心", runs: "运行记录", search: "运行 ID", state: "状态", all: "全部状态",
+        plans: "已保存计划", planId: "计划 ID", confirmed: "已确认步骤",
+        nextStep: "下一步", planFinished: "全部已确认", morePlans: "导出更多计划请用",
         active: "活动库导出", snapshot: "备份快照导出",
         noRuns: "本次没有导出运行记录。", noMatches: "没有符合筛选条件的运行记录。",
         invalid: "此报告缺少 PAOS 记录。",
@@ -244,6 +269,27 @@
       selectRun(runs.find(run => run.run_id === selected) ?? runs[0]);
     }
 
+    function renderPlans() {
+      const plans = data?.plans ?? [];
+      byId("plans").hidden = plans.length === 0;
+      const body = byId("plan-rows");
+      body.replaceChildren();
+      for (const plan of plans) {
+        const row = make("tr");
+        const id = make("td");
+        id.append(make("code", plan.plan_id));
+        row.append(id, make("td", `${plan.confirmed_steps} / ${plan.step_count}`, "step-count"),
+          make("td", plan.next_step === null ? t("planFinished") : plan.next_step));
+        body.append(row);
+      }
+      const more = byId("more-plans");
+      more.hidden = !data?.next_plan_cursor;
+      if (!more.hidden) {
+        more.replaceChildren(t("morePlans") + " ",
+          make("code", `task-center --after-plan ${data.next_plan_cursor}`));
+      }
+    }
+
     function render() {
       document.documentElement.lang = language;
       document.title = `${t("title")} · PAOS`;
@@ -257,6 +303,7 @@
       const more = byId("more-runs");
       more.hidden = !data?.next_cursor;
       if (!more.hidden) more.replaceChildren(t("moreRuns") + " ", make("code", data.next_cursor));
+      renderPlans();
       renderRuns();
     }
     query.addEventListener("input", renderRuns);

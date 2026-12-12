@@ -130,6 +130,21 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     assert_eq!(archived["source"], "snapshot");
     archived["source"] = Value::String("active".into());
     assert_eq!(archived, partial);
+    let report = Command::new(env!("CARGO_BIN_EXE_paos"))
+        .arg(&snapshot)
+        .args(["task-center"])
+        .output()
+        .unwrap();
+    assert!(report.status.success());
+    let html = String::from_utf8(report.stdout).unwrap();
+    let (_, data) = html
+        .split_once("<script id=\"paos-data\" type=\"application/json\">")
+        .unwrap();
+    let export: Value = serde_json::from_str(data.split_once("</script>").unwrap().0).unwrap();
+    assert_eq!(export["source"], "snapshot");
+    assert_eq!(export["plans"][0]["plan_id"], "plan:office");
+    assert_eq!(export["plans"][0]["confirmed_steps"], 1);
+    assert_eq!(export["plans"][0]["next_step"], 2);
     let snapshot_bytes = fs::read(&snapshot).unwrap();
     let blocked_snapshot = Command::new(env!("CARGO_BIN_EXE_paos"))
         .arg(&snapshot)
