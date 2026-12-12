@@ -2,7 +2,7 @@
 
 ## WP-011 local client error classification, 2026-12-12
 
-The local operator client now classifies OS failures as `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `RESOURCE_EXHAUSTED`, or `UNAVAILABLE` instead of treating every connection error as temporary unavailability. Retryability follows the selected class. A Linux-only unit regression covers these mappings. Windows x86_64 GNU / Rust 1.100.1 formatting and `git diff --check` passed; bilingual and layout checks passed. Linux CI for this classification change is pending.
+The local operator client now classifies OS failures as `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `RESOURCE_EXHAUSTED`, or `UNAVAILABLE` instead of treating every connection error as temporary unavailability. Retryability follows the selected class. A Linux-only unit regression covers these mappings. Windows x86_64 GNU / Rust 1.100.1 formatting and `git diff --check` passed; bilingual and layout checks passed. GitHub CI passed workspace tests, build, Clippy and package verification on x86_64 and ARM64; QEMU boot/persistent-state checks passed on both architectures ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48982536222) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48982536297)). This adds partial REQ-007/009 error-semantics evidence only; all system CTS remain `not_run`.
 
 ## WP-011 structured local client failures, 2026-12-12
 
@@ -117,7 +117,7 @@ Linux 操作者客户端现在会用规范字段 `code`、`message`、`retryable
 
 ## 2026-12-12 WP-011 本地客户端错误分类
 
-本地操作者客户端现在会把操作系统故障区分为 `PERMISSION_DENIED`、`INVALID_ARGUMENT`、`RESOURCE_EXHAUSTED` 或 `UNAVAILABLE`，不再把所有连接错误一律说成暂时不可用；是否可重试由错误类别决定。新增 Linux 专用单元回归检查这些映射。Windows x86_64 GNU / Rust 1.100.1 上格式与 `git diff --check` 通过，双语和布局检查通过。本次错误分类改动的 Linux CI 尚待完成。
+本地操作者客户端现在会把操作系统故障区分为 `PERMISSION_DENIED`、`INVALID_ARGUMENT`、`RESOURCE_EXHAUSTED` 或 `UNAVAILABLE`，不再把所有连接错误一律说成暂时不可用；是否可重试由错误类别决定。新增 Linux 专用单元回归检查这些映射。Windows x86_64 GNU / Rust 1.100.1 上格式与 `git diff --check` 通过，双语和布局检查通过。GitHub CI 的工作区测试、构建、Clippy 和下载包验证在 x86_64、ARM64 均通过；两种架构的 QEMU 启动及持久状态检查也通过（[Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48982536222) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48982536297)）。这仅为 REQ-007/009 错误语义提供部分证据；所有系统 CTS 仍为 `not_run`。
 
 ## 2026-12-12 WP-001 全新数据库 CLI 生命周期冒烟
 
