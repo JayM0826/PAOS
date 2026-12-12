@@ -94,6 +94,15 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
     core.prepare_local_run("run:canceled").unwrap();
     core.cancel_local_run("run:canceled", 103).unwrap();
     core.prepare_local_run("run:complete-later").unwrap();
+    core.bind_local_plan(
+        "plan:preserve",
+        &[paos_core::LocalPlanStep {
+            invocation_id: "inv:plan".into(),
+            grant_id: "grant:plan".into(),
+        }],
+        103,
+    )
+    .unwrap();
     Core::create_snapshot(&source, &older).unwrap();
     // A new grant sorts before the established one and should be permitted.
     core.issue_demo_grant("grant:a", 104, 60, 1).unwrap();
@@ -110,8 +119,8 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
 
     let result = Core::compare_snapshots(&older, &newer).unwrap();
     assert_eq!(result["continuous"], true);
-    assert_eq!(result["baseline_audit_watermark"], 5);
-    assert_eq!(result["candidate_audit_watermark"], 8);
+    assert_eq!(result["baseline_audit_watermark"], 6);
+    assert_eq!(result["candidate_audit_watermark"], 9);
     assert_eq!(std::fs::read(&newer).unwrap(), initial);
     assert_eq!(
         Core::compare_snapshots(&newer, &older).unwrap()["continuous"],
@@ -151,6 +160,10 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
             "run_lifecycle",
             "UPDATE runs SET status='queued' WHERE id='run:canceled'",
         ),
+        (
+            "local_plans",
+            "DELETE FROM local_plans WHERE id='plan:preserve'",
+        ),
     ] {
         let target = scratch.0.join(format!("{check}.sqlite"));
         std::fs::copy(&newer, &target).unwrap();
@@ -161,7 +174,7 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
         let result = Core::compare_snapshots(&older, &target).unwrap();
         assert_eq!(result["continuous"], false, "{check} was not rejected");
         let checks = result["checks"].as_object().unwrap();
-        assert_eq!(checks.len(), 7);
+        assert_eq!(checks.len(), 8);
         for (name, pass) in checks {
             assert_eq!(
                 *pass,

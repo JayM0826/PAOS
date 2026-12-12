@@ -37,6 +37,7 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     stdout(&["grant", "grant:last", "120", "1"], 0);
     let plan = serde_json::json!({
         "format": "paos-local-plan-1",
+        "plan_id": "plan:office",
         "steps": [
             {"invocation_id": "inv:first", "grant_id": "grant:first"},
             {"invocation_id": "inv:middle", "grant_id": "grant:middle"},
@@ -53,9 +54,16 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
         "INVALID_ARGUMENT"
     );
     assert_eq!(stdout(&["status"], 0)["consumed_calls"], 0);
+    let unknown = run(&["plan-status", "plan:office"]);
+    assert_eq!(unknown.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&unknown.stderr).unwrap()["error"],
+        "NOT_FOUND"
+    );
 
     fs::write(&manifest, plan.to_string()).unwrap();
     let stopped = stdout(&["run-plan", manifest_path], 1);
+    assert_eq!(stopped["plan_id"], "plan:office");
     let first = &stopped["completed"][0];
     assert_eq!(stopped["status"], "stopped");
     assert_eq!(first["invocation_id"], "inv:first");
@@ -64,6 +72,26 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     assert_eq!(stopped["failed"]["step"], 2);
     assert_eq!(stopped["failed"]["code"], "PERMISSION_DENIED");
     assert_eq!(stdout(&["status"], 0)["consumed_calls"], 1);
+    let partial = stdout(&["plan-status", "plan:office"], 0);
+    assert_eq!(partial["source"], "active");
+    assert_eq!(partial["step_count"], 3);
+    assert_eq!(partial["confirmed_steps"], 1);
+    assert_eq!(partial["next_step"], 2);
+    let before_edit = stdout(&["status"], 0);
+    let mut changed = plan.clone();
+    changed["steps"].as_array_mut().unwrap().swap(1, 2);
+    fs::write(&manifest, changed.to_string()).unwrap();
+    let conflict = run(&["run-plan", manifest_path]);
+    assert_eq!(conflict.status.code(), Some(1));
+    assert!(conflict.stdout.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&conflict.stderr).unwrap()["error"],
+        "CONFLICT"
+    );
+    assert_eq!(stdout(&["status"], 0), before_edit);
+    let snapshot = dir.join("partial.sqlite");
+    stdout(&["snapshot", snapshot.to_str().unwrap()], 0);
+    fs::write(&manifest, serde_json::to_string_pretty(&plan).unwrap()).unwrap();
 
     stdout(&["grant", "grant:middle", "120", "1"], 0);
     let resumed = stdout(&["run-plan", manifest_path], 0);
@@ -80,6 +108,20 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     let status = stdout(&["status"], 0);
     assert_eq!(status["consumed_calls"], 3);
     assert_eq!(status["completed_invocations"], 3);
+    let done = stdout(&["plan-status", "plan:office"], 0);
+    assert_eq!(done["confirmed_steps"], 3);
+    assert!(done["next_step"].is_null());
+    assert_eq!(partial["definition_sha256"], done["definition_sha256"]);
+    let archived = Command::new(env!("CARGO_BIN_EXE_paos"))
+        .arg(&snapshot)
+        .args(["plan-status", "plan:office"])
+        .output()
+        .unwrap();
+    assert!(archived.status.success());
+    let mut archived: Value = serde_json::from_slice(&archived.stdout).unwrap();
+    assert_eq!(archived["source"], "snapshot");
+    archived["source"] = Value::String("active".into());
+    assert_eq!(archived, partial);
 
     stdout(&["revoke", "grant:first"], 0);
     let revoked = stdout(&["run-plan", manifest_path], 1);
@@ -87,6 +129,7 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     assert_eq!(revoked["failed"]["step"], 1);
     assert_eq!(revoked["failed"]["code"], "REVOKED");
     assert_eq!(stdout(&["status"], 0)["consumed_calls"], 3);
+    assert_eq!(stdout(&["plan-status", "plan:office"], 0), done);
 }
 
 #[test]
