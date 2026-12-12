@@ -10,6 +10,10 @@ That vision starts with a single, testable promise. A local agent gets permissio
 
 PAOS v0.3 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. A separate Linux daemon verifies the connecting OS account for this mock. Independent service identities, device integration and model connectors are roadmap work. Experimental x86_64 and ARM64 images boot the pilot and recover its persisted state in QEMU. [Independent boot lab](distribution/README.md)
 
+## Why start with a temperature fixture?
+
+The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capability. It lets us exercise PAOS's central job: checking who may invoke which capability for which task, recording a durable receipt, avoiding a second quota charge on retry, and denying access after revocation. The separate Micro BME280 bench checks sensor reads and C temperature conversion on ESP-IDF/FreeRTOS and Zephyr; emulator results are available, while physical board reports are still being recruited in [issue #26](https://github.com/JayM0826/PAOS/issues/26). That bench is not yet connected to the Linux agent workflow.
+
 ## Build PAOS with us
 
 We’re looking for contributors who want to help shape the foundations. A reproducible test report, a careful review of an authorization rule, or a precise translation can move this project forward.
