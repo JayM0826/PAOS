@@ -568,6 +568,10 @@ fn cli_separate_process_smoke() {
     assert!(!missing_audit_db.status.success());
     let error: Value = serde_json::from_slice(&missing_audit_db.stderr).unwrap();
     assert_eq!(error["error"], "NOT_FOUND");
+    let missing_export_db = run(&["audit-export"]);
+    assert!(!missing_export_db.status.success());
+    let error: Value = serde_json::from_slice(&missing_export_db.stderr).unwrap();
+    assert_eq!(error["error"], "NOT_FOUND");
     let missing_discover_db = run(&["discover"]);
     assert!(!missing_discover_db.status.success());
     let error: Value = serde_json::from_slice(&missing_discover_db.stderr).unwrap();
@@ -695,6 +699,20 @@ fn cli_separate_process_smoke() {
     let end = next_page[3]["seq"].as_i64().unwrap();
     assert!(audit_page(&end.to_string(), "2").is_empty());
 
+    let export_output = run(&["audit-export"]);
+    assert!(
+        export_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&export_output.stderr)
+    );
+    let export: Value = serde_json::from_slice(&export_output.stdout).unwrap();
+    assert_eq!(export["format"], "paos-local-audit-export-1");
+    assert_eq!(export["mode"], "LOCAL_SIMULATION_ONLY");
+    assert_eq!(export["event_count"], 7);
+    let mut expected = first_page.clone();
+    expected.extend(next_page.clone());
+    assert_eq!(export["events"].as_array().unwrap(), &expected);
+
     let assert_invalid_audit = |args: &[&str]| {
         let page = run(args);
         assert!(!page.status.success());
@@ -707,6 +725,7 @@ fn cli_separate_process_smoke() {
     assert_invalid_audit(&["audit", "0", "-1"]);
     assert_invalid_audit(&["audit", "0", "0"]);
     assert_invalid_audit(&["audit", "0", "101"]);
+    assert_invalid_audit(&["audit-export", "unexpected"]);
 }
 
 #[test]

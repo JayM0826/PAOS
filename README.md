@@ -112,6 +112,8 @@ Read the committed local audit trail after the demo:
 
 To read the next page, pass the last returned `seq` as the cursor. Each page accepts a limit of 1–100 and returns events in ascending sequence order.
 
+To export the complete demo-domain audit history as JSON, run `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`. The command streams one read-only SQLite snapshot and does not change the database. This local export contains the pilot's event metadata and outcomes; it is not the complete v0.3 audit API or tamper-evidence chain. If the command exits unsuccessfully, discard the redirected file because it may contain a partial stream.
+
 ### Linux local daemon
 
 The WP-011 experiment runs the simulated temperature capability in a separate Linux process. Use the local operator CLI to manage grants and the daemon client to invoke the capability over its private socket. [Linux demo](docs/WP-011-LINUX-MOCK.md)
