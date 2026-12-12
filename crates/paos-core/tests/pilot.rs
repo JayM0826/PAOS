@@ -282,6 +282,46 @@ fn snapshot_includes_committed_wal_and_ignores_an_in_progress_write() {
 }
 
 #[test]
+fn audit_export_rejects_snapshot_integrity_failure_before_writing() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let source = scratch.db();
+    let snapshot = scratch.0.join("corrupt.sqlite");
+    Core::initialize_demo(&source).unwrap();
+    Core::create_snapshot(&source, &snapshot).unwrap();
+
+    {
+        let fixture = Connection::open(&snapshot).unwrap();
+        fixture
+            .execute("CREATE INDEX snapshot_integrity_probe ON audit(action)", [])
+            .unwrap();
+        let audit_root: i64 = fixture
+            .query_row(
+                "SELECT rootpage FROM sqlite_schema WHERE name='audit'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        fixture.execute_batch("PRAGMA writable_schema=ON").unwrap();
+        fixture
+            .execute(
+                "UPDATE sqlite_schema SET rootpage=?1 WHERE name='snapshot_integrity_probe'",
+                [audit_root],
+            )
+            .unwrap();
+    }
+
+    assert_eq!(Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+    let mut output = Vec::new();
+    assert_eq!(
+        Core::write_audit_export(&snapshot, &mut output),
+        Err(Code::Internal)
+    );
+    assert!(output.is_empty());
+}
+
+#[test]
 fn durable_replay_revoke_and_reopen() {
     let scratch = Scratch::new();
     let req = Request::demo("req:1", "grant:1");

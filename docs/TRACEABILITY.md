@@ -11,7 +11,7 @@ Canonical requirements and tests live in `spec/contract.json` and `spec/tests/ac
 | CLI across processes and revoke | `paos-cli/tests/cli.rs` | REQ-010, REQ-034, REQ-038 | Rust CLI process smoke | passed |
 | Concurrent SQLite first-open | `paos-core/tests/pilot.rs` | REQ-038 | Race two connections on a fresh database and exercise grant, invocation and persisted quota; CTS-038 partial | Windows Rust passed |
 | Local capability discovery | `paos-core/tests/pilot.rs`, `paos-cli/tests/cli.rs` | REQ-009, REQ-013, REQ-038 | Fixed demo capability filters and invocation denial without a grant; system CTS pending | Windows Rust passed |
-| Local audit inspection/export | `paos-core`, `paos-cli/tests/cli.rs` | REQ-034, REQ-038 | Cross-process pagination plus streamed, single-snapshot JSON export of committed local events; CTS-034 partial, without full access/retention controls or tamper evidence | Windows workspace 48 passed, 2 ignored; Clippy and static checks passed; GitHub Rust/pilot and QEMU CI passed on x86_64/ARM64 (PR #82) |
+| Local audit inspection/export | `paos-core`, `paos-cli/tests/cli.rs` | REQ-034, REQ-038 | Cross-process pagination plus streamed, single-snapshot JSON export from active DB or version/integrity-checked snapshot, with a source marker; damaged snapshot rejected before output; CTS-034 partial, without full access/retention controls or tamper evidence | Windows format/test (49 passed, 2 ignored)/build/Clippy passed; static validators passed; x86_64/ARM64 Rust and spec CI passed, QEMU pending |
 | Grant administration denial audit | `paos-core/tests/pilot.rs` | REQ-034 | Valid-ID issue conflicts and revoke denials are logged in the same transaction; grant state remains unchanged | Windows workspace passed; malformed input and storage failures may remain unaudited |
 | Local revoke/replay ordering | `paos-core/tests/pilot.rs` | REQ-012, REQ-014, REQ-034 | Controlled orders and contention, audit sequence, quota and reopen; CTS-012/014/034 partial | Windows Rust passed |
 | Status read snapshot | `paos-core/tests/pilot.rs`, `paos-cli/tests/cli.rs` | REQ-018, REQ-038 | Counter consistency while invocations commit; rejects an uninitialized file without writing | Windows Rust passed |
@@ -47,7 +47,7 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 | CLI 跨进程与撤权 | paos-cli/tests/cli.rs | 010,034,038 | CLI 冒烟 | 通过 |
 | SQLite 并发首次打开 | paos-core/tests/pilot.rs | 038 | 两连接竞争新库，验证授权、调用及持久配额；CTS-038 部分 | Windows Rust 通过 |
 | 本地能力发现 | paos-core/tests/pilot.rs、paos-cli/tests/cli.rs | 009、013、038 | 模拟能力状态过滤及无授权调用拒绝；系统 CTS 待执行 | Windows Rust 通过 |
-| 本地审计查阅/导出 | paos-core、paos-cli/tests/cli.rs | 034、038 | 跨进程分页及同一快照流式导出已提交记录；CTS-034 部分，尚无完整访问/保留控制或防篡改证据 | Windows workspace 48 通过、2 忽略；Clippy 和静态检查通过；GitHub x86_64/ARM64 Rust/pilot 与 QEMU CI 通过（PR #82） |
+| 本地审计查阅/导出 | paos-core、paos-cli/tests/cli.rs | 034、038 | 跨进程分页及同一快照流式导出已提交记录；支持版本及完整性检查通过的活动库/快照并标明来源；损坏快照在输出前拒绝；CTS-034 部分，尚无完整访问/保留控制或防篡改证据 | Windows 格式/测试（49 通过、2 忽略）/构建/Clippy 通过；静态检查通过；GitHub x86_64/ARM64 Rust 与规范检查通过，QEMU 待完成 |
 | 授权管理拒绝审计 | paos-core/tests/pilot.rs | 034 | 合法 ID 的签发冲突和撤销拒绝在同一事务中留痕，授权状态不变 | Windows workspace 通过；非法输入和存储故障仍可能没有审计 |
 | 本地撤权与重放顺序 | paos-core/tests/pilot.rs | 012、014、034 | 两种提交顺序与并发、审计序号、配额和重开；CTS-012/014/034 部分 | Windows Rust 通过 |
 | 状态快照 | paos-core/tests/pilot.rs、paos-cli/tests/cli.rs | 018、038 | 调用提交期间检查计数一致性，拒绝未初始化文件且不写入 | Windows Rust 通过 |
