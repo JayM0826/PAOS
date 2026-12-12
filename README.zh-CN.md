@@ -18,9 +18,9 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 
 我们在找愿意一起打地基的小伙伴。一份可复现的测试报告、对一条权限规则的认真审查、一次消除歧义的翻译，都可以成为你的第一份贡献。
 
-- **Rust 与 SQLite** — 在 Linux 或 WSL 复测原型、审查依赖锁定，或验证重放、配额与撤权。
+- **Rust 与 SQLite** — 从 [Linux/WSL 入门复测任务](https://github.com/JayM0826/PAOS/issues/6) 开始，也可审查依赖锁定，或验证重放、配额与撤权。
 - **协议与安全评审** — 从英文架构梳理逐方法契约，并在 [WP-002 评审任务](https://github.com/JayM0826/PAOS/issues/2) 中审查权限来源和故障恢复规则。
-- **嵌入式系统** — 为后续 FreeRTOS 或 Zephyr Micro 移植设计可复现的测试与资源预算。
+- **嵌入式系统** — 先贡献[第一份实物传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)，再一起为 FreeRTOS 或 Zephyr Micro 设计可复现测试。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
 
 选一项你感兴趣的任务，在 [GitHub Issues](https://github.com/JayM0826/PAOS/issues) 简单介绍自己和想做的事。已有工作包或 REQ 编号也可以一并附上。[置顶双语招募帖](https://github.com/JayM0826/PAOS/issues/1) · [贡献指南](CONTRIBUTING.md)
