@@ -422,6 +422,65 @@ fn invalid_grant_bounds_and_unbootstrapped_denied() {
 }
 
 #[test]
+fn grant_issue_and_revoke_denials_are_audited_without_mutation() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    core.issue_demo_grant("grant:tracked", 100, 60, 1).unwrap();
+
+    assert_eq!(
+        core.issue_demo_grant("grant:tracked", 101, 60, 1),
+        Err(Code::Conflict)
+    );
+    assert_eq!(
+        core.revoke_demo_grant("grant:missing", 102),
+        Err(Code::NotFound)
+    );
+
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    sql.execute(
+        "UPDATE memberships SET active=0 WHERE principal_id=?1",
+        [paos_types::ISSUER],
+    )
+    .unwrap();
+    assert_eq!(
+        core.revoke_demo_grant("grant:tracked", 103),
+        Err(Code::PermissionDenied)
+    );
+    assert_eq!(
+        core.issue_demo_grant("grant:after-disable", 104, 60, 1),
+        Err(Code::PermissionDenied)
+    );
+
+    let status = core.status().unwrap();
+    assert_eq!(status["grants"], 1);
+    assert_eq!(status["revoked_grants"], 0);
+    let events = Core::read_audit_page(&path, 0, 10).unwrap();
+    let events = events["events"].as_array().unwrap();
+    assert_eq!(events.len(), 5);
+    let observed: Vec<_> = events
+        .iter()
+        .map(|event| {
+            (
+                event["request_id"].as_str().unwrap(),
+                event["action"].as_str().unwrap(),
+                event["outcome"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        observed,
+        [
+            ("grant:tracked", "grant.issue", "ALLOW"),
+            ("grant:tracked", "grant.issue", "CONFLICT"),
+            ("grant:missing", "grant.revoke", "NOT_FOUND"),
+            ("grant:tracked", "grant.revoke", "PERMISSION_DENIED"),
+            ("grant:after-disable", "grant.issue", "PERMISSION_DENIED"),
+        ]
+    );
+}
+
+#[test]
 fn concurrent_first_open_yields_a_usable_database() {
     for attempt in 1..=8 {
         let scratch = Scratch::new();

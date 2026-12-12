@@ -12,6 +12,7 @@ Canonical requirements and tests live in `spec/contract.json` and `spec/tests/ac
 | Concurrent SQLite first-open | `paos-core/tests/pilot.rs` | REQ-038 | Race two connections on a fresh database and exercise grant, invocation and persisted quota; CTS-038 partial | Windows Rust passed |
 | Local capability discovery | `paos-core/tests/pilot.rs`, `paos-cli/tests/cli.rs` | REQ-009, REQ-013, REQ-038 | Fixed demo capability filters and invocation denial without a grant; system CTS pending | Windows Rust passed |
 | Local audit inspection | `paos-core`, `paos-cli/tests/cli.rs` | REQ-034, REQ-038 | Cross-process pagination over committed local events; CTS-034 partial | Windows Rust passed |
+| Grant administration denial audit | `paos-core/tests/pilot.rs` | REQ-034 | Valid-ID issue conflicts and revoke denials are logged in the same transaction; grant state remains unchanged | Windows workspace passed; malformed input and storage failures may remain unaudited |
 | Local revoke/replay ordering | `paos-core/tests/pilot.rs` | REQ-012, REQ-014, REQ-034 | Controlled orders and contention, audit sequence, quota and reopen; CTS-012/014/034 partial | Windows Rust passed |
 | Status read snapshot | `paos-core/tests/pilot.rs`, `paos-cli/tests/cli.rs` | REQ-018, REQ-038 | Counter consistency while invocations commit; rejects an uninitialized file without writing | Windows Rust passed |
 | Lost local invocation reply | `paos-cli/tests/cli.rs` | REQ-014, REQ-034, REQ-038 | Subprocess stdout write failure after commit, replay on reopen, one quota charge and ordered audit; CTS-014/034 partial | Windows Rust passed |
@@ -47,6 +48,7 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 | SQLite 并发首次打开 | paos-core/tests/pilot.rs | 038 | 两连接竞争新库，验证授权、调用及持久配额；CTS-038 部分 | Windows Rust 通过 |
 | 本地能力发现 | paos-core/tests/pilot.rs、paos-cli/tests/cli.rs | 009、013、038 | 模拟能力状态过滤及无授权调用拒绝；系统 CTS 待执行 | Windows Rust 通过 |
 | 本地审计查阅 | paos-core、paos-cli/tests/cli.rs | 034、038 | 跨进程分页查阅已提交记录；CTS-034 部分 | Windows Rust 通过 |
+| 授权管理拒绝审计 | paos-core/tests/pilot.rs | 034 | 合法 ID 的签发冲突和撤销拒绝在同一事务中留痕，授权状态不变 | Windows workspace 通过；非法输入和存储故障仍可能没有审计 |
 | 本地撤权与重放顺序 | paos-core/tests/pilot.rs | 012、014、034 | 两种提交顺序与并发、审计序号、配额和重开；CTS-012/014/034 部分 | Windows Rust 通过 |
 | 状态快照 | paos-core/tests/pilot.rs、paos-cli/tests/cli.rs | 018、038 | 调用提交期间检查计数一致性，拒绝未初始化文件且不写入 | Windows Rust 通过 |
 | 本地调用应答丢失 | paos-cli/tests/cli.rs | 014、034、038 | 子进程提交后标准输出故障，重开恢复回执，配额只扣一次，审计有序；CTS-014/034 部分 | Windows Rust 通过 |
