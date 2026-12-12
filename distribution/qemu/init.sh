@@ -64,11 +64,19 @@ free_state_kib() {
     busybox df -k /state | busybox awk 'END { print $4 }'
 }
 
+emit_command() (
+    label=$1
+    shift
+    payload=$("$@")
+    emit "$label" "$payload"
+)
+
+call_capacity() {
+    as_user paos-locald call "$socket" grant:capacity run:capacity inv:capacity key:capacity
+}
+
 exercise_full_storage() {
     filler=/state/paos/lab-owned-filler
-    busybox mkdir /paos-runtime
-    busybox chown 65534:65534 /paos-runtime
-    socket=/paos-runtime/daemon.sock
     if [ "$phase" = full-disk-cut ]; then
         busybox mkdir /state/paos
         busybox chown 65534:65534 /state/paos
@@ -78,13 +86,13 @@ exercise_full_storage() {
         as_user paos "$db" grant grant:boot 600 1
         as_user paos "$db" grant grant:capacity 600 1
         start_daemon
-        emit prior_receipt "$(call)"
+        emit_command prior_receipt call
         stop_daemon
         start_daemon
         # Reopening checkpointed storage leaves no preallocated WAL pages to reuse.
         test ! -s "$db-wal"
-        emit before "$(as_user paos "$db" status)"
-        emit audit "$(as_user paos "$db" audit 0 20)"
+        emit_command before as_user paos "$db" status
+        emit_command audit as_user paos "$db" audit 0 20
         test ! -e "$filler"
         if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=4096 2>&1); then
             exit 1
@@ -96,30 +104,31 @@ exercise_full_storage() {
         test "$available" -eq 0
         emit available_kib "$available"
         result=0
-        denial=$(as_user paos-locald call "$socket" grant:capacity run:capacity inv:capacity key:capacity 2>&1) || result=$?
+        denial=$(call_capacity 2>&1) || result=$?
         test "$result" -eq 1
         emit denial "$denial"
-        emit after "$(as_user paos "$db" status)"
-        emit queued "$(as_user paos "$db" run-status run:capacity)"
+        emit_command after as_user paos "$db" status
+        emit_command queued as_user paos "$db" run-status run:capacity
         printf 'PAOS_FULL_DISK_CUT_READY\n'
         busybox sleep 130
         exit 1
     fi
 
     test -s "$filler"
-    emit reboot_kib "$(free_state_kib)"
+    emit_command reboot_kib free_state_kib
     # Reclaim only the file created by this fixture.
     as_user busybox rm "$filler"
-    emit available_kib "$(free_state_kib)"
+    emit_command available_kib free_state_kib
+    socket=/state/paos/paos-full-disk-recovery.sock
     start_daemon
-    emit before "$(as_user paos "$db" status)"
-    emit audit "$(as_user paos "$db" audit 0 20)"
-    emit queued "$(as_user paos "$db" run-status run:capacity)"
-    emit prior_receipt "$(call)"
-    emit receipt "$(as_user paos-locald call "$socket" grant:capacity run:capacity inv:capacity key:capacity)"
-    emit replay "$(as_user paos-locald call "$socket" grant:capacity run:capacity inv:capacity key:capacity)"
-    emit after "$(as_user paos "$db" status)"
-    emit final_audit "$(as_user paos "$db" audit 0 20)"
+    emit_command before as_user paos "$db" status
+    emit_command audit as_user paos "$db" audit 0 20
+    emit_command queued as_user paos "$db" run-status run:capacity
+    emit_command prior_receipt call
+    emit_command receipt call_capacity
+    emit_command replay call_capacity
+    emit_command after as_user paos "$db" status
+    emit_command final_audit as_user paos "$db" audit 0 20
     stop_daemon
 }
 
