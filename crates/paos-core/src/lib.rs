@@ -49,6 +49,13 @@ fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
     })
 }
 
+fn current_time() -> Result<i64> {
+    let elapsed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Code::Internal)?;
+    i64::try_from(elapsed.as_secs()).map_err(|_| Code::Internal)
+}
+
 fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> Result<bool> {
     let (objects, metadata): (i64, i64) = db(conn.query_row(
         "SELECT count(*), count(CASE WHEN type='table' AND name='metadata' THEN 1 END)
@@ -300,7 +307,20 @@ impl Core {
         if now < 0 {
             return Err(Code::InvalidArgument);
         }
-        self.invoke(req, None, || Ok(now))
+        self.invoke(req, None, None, || Ok(now))
+    }
+
+    /// Execute a named plan step only while the bound plan remains active.
+    pub fn invoke_local_plan_step_now(
+        &mut self,
+        id: &str,
+        index: usize,
+        req: &Request,
+    ) -> Result<Receipt> {
+        if !valid_id(id) {
+            return Err(Code::InvalidArgument);
+        }
+        self.invoke(req, None, Some((id, index)), current_time)
     }
 
     /// Invoke the fixed mock from an authenticated local transport adapter.
@@ -332,12 +352,7 @@ impl Core {
         instance_id: &str,
         idempotency_key: &str,
     ) -> Result<Receipt> {
-        self.invoke_local_with_clock(req, run_id, instance_id, idempotency_key, || {
-            let elapsed = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(|_| Code::Internal)?;
-            i64::try_from(elapsed.as_secs()).map_err(|_| Code::Internal)
-        })
+        self.invoke_local_with_clock(req, run_id, instance_id, idempotency_key, current_time)
     }
 
     fn invoke_local_with_clock(
@@ -361,6 +376,7 @@ impl Core {
                 instance_id,
                 idempotency_key,
             }),
+            None,
             clock,
         )
     }
@@ -369,6 +385,7 @@ impl Core {
         &mut self,
         req: &Request,
         local: Option<LocalInvocation<'_>>,
+        plan: Option<(&str, usize)>,
         clock: impl FnOnce() -> Result<i64>,
     ) -> Result<Receipt> {
         // Validate first: arbitrary request strings never become stored audit IDs.
@@ -384,6 +401,9 @@ impl Core {
                 }
                 _ => Code::Internal,
             })?;
+        if let Some((id, index)) = plan {
+            plans::verify_plan_step(&tx, id, index, req)?;
+        }
         let now = clock()?;
         let ctx = load_context(&tx, now)?;
         let grant = load_grant(&tx, &req.grant_id)?;

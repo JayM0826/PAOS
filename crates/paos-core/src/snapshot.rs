@@ -202,12 +202,19 @@ impl Core {
             "local_invocation_bindings",
             "SELECT invocation_id,domain_id,actor_id,idempotency_key,instance_id,arguments_digest
              FROM local_invocation_bindings ORDER BY invocation_id",
+            same_row,
         )?;
         let plans = retained_optional_table(
             &prior,
             &next,
             "local_plans",
             "SELECT id,definition FROM local_plans ORDER BY id",
+            |before, after| {
+                Ok(super::plans::retain_plan(
+                    before.get_ref(1)?.as_str()?,
+                    after.get_ref(1)?.as_str()?,
+                ))
+            },
         )?;
         let summary = json!({
             "format": SNAPSHOT_VERSION,
@@ -270,6 +277,7 @@ fn retained_optional_table(
     next: &Connection,
     table: &str,
     select: &str,
+    preserves: impl Fn(&Row<'_>, &Row<'_>) -> rusqlite::Result<bool>,
 ) -> Result<bool> {
     if !has_table(prior, table)? {
         return Ok(true);
@@ -278,7 +286,7 @@ fn retained_optional_table(
         let mut statement = db(prior.prepare(select))?;
         return Ok(db(db(statement.query([]))?.next())?.is_none());
     }
-    retained_rows::<String>(prior, next, select, RowCoverage::Subset, same_row)
+    retained_rows::<String>(prior, next, select, RowCoverage::Subset, preserves)
 }
 
 #[derive(Clone, Copy)]

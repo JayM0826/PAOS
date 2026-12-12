@@ -279,7 +279,8 @@
         const id = make("td");
         id.append(make("code", plan.plan_id));
         row.append(id, make("td", `${plan.confirmed_steps} / ${plan.step_count}`, "step-count"),
-          make("td", plan.next_step === null ? t("planFinished") : plan.next_step));
+          make("td", plan.canceled ? t("canceled") :
+            plan.next_step === null ? t("planFinished") : plan.next_step));
         body.append(row);
       }
       const more = byId("more-plans");
