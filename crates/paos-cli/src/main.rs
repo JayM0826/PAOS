@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | watch-due <interval-seconds> <limit> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -184,6 +184,18 @@ fn execute(args: &[String]) -> Result<ExitCode> {
             }
             let page = Core::read_task_center_page(path, after_run, after_plan)?;
             write_stdout(&task_center::render(page)?)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        [path, command, interval, limit] if command == "watch-due" => {
+            if path == ":memory:" {
+                return Err(Code::InvalidArgument);
+            }
+            if !Path::new(path).is_file() {
+                return Err(Code::NotFound);
+            }
+            let interval = interval.parse::<u64>().map_err(|_| Code::InvalidArgument)?;
+            let limit = limit.parse::<u16>().map_err(|_| Code::InvalidArgument)?;
+            plan::watch_due(Path::new(path), interval, limit)?;
             return Ok(ExitCode::SUCCESS);
         }
         _ => {}

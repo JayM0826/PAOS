@@ -42,6 +42,8 @@ To prevent early execution, add `"not_before_utc": 1893456000` to a named plan b
 
 Run `paos pilot.db run-due 10` to attempt up to ten due, unfinished plans in timestamp and plan ID order. This runs once and accepts a limit of 1–25. Each step checks current authorization. A stopped plan is reported without preventing later plans in that batch from executing. A batch with any stopped plan exits 1 and still writes its JSON report. To continue after a returned cursor, pass its values as `run-due 10 <not_before_utc> <plan_id>`. Start without a cursor to retry earlier unfinished plans. Completed, canceled, future and manually staged plans without a timestamp are left out. A single plan can still be started with `resume-plan` or `run-plan`.
 
+Run `paos pilot.db watch-due 15 10` to start a foreground scheduler. It attempts a batch immediately, then waits 15 seconds between batches. The interval accepts 5–3600 seconds, and the batch limit accepts 1–25 plans. It writes one startup line followed by one JSON line per nonempty batch. After reaching the end of the queue it starts again at the beginning, so blocked plans can proceed after their grants are supplied. Press Ctrl+C to stop. Restarting the command picks up unfinished due plans through saved receipts.
+
 After a plan has been submitted, use `paos pilot.db resume-plan plan:office` with the active database even if the JSON file is missing. PAOS reads the saved definition and checks current grants from the first step. A still-authorized prior step returns its saved receipt without another quota charge. A blocked step stops execution and reports the reason. Anonymous plans resume by resubmitting the original file to `run-plan`.
 
 Use `paos pilot.db cancel-plan plan:office` to stop an unfinished named plan. Canceling again returns the same state. Steps that committed before cancellation retain their receipts. Each new dispatch checks the plan and its grant in one write transaction, so a loaded plan stops at the next step if cancellation committed first. Further attempts return `CONFLICT`, and the task center shows the plan as canceled. Completed plans reject cancellation. Existing grants remain separately managed.
@@ -91,6 +93,8 @@ paos pilot.db resume-plan plan:office
 要限制最早启动时间，请在登记命名计划前加入 `"not_before_utc": 1893456000`。该值是以秒为单位的 Unix 时间戳（示例对应 2030 年 1 月 1 日 00:00 UTC）。PAOS 将时间与定义绑定，在 `plan-status` 和任务中心显示它，提前执行会返回 `UNAVAILABLE`。
 
 用 `paos pilot.db run-due 10` 按到期时间和计划 ID 顺序尝试至多 10 个已到期的未完成计划。命令只执行一批，数量可设为 1–25，每一步仍会核验当前授权。计划受阻时仍会处理同批其他计划，整批返回退出码 1 并输出 JSON 报告。返回游标时，可以用 `run-due 10 <not_before_utc> <plan_id>` 继续。省略游标可重新尝试前面未完成的计划。已完成、已取消、未到期和没有设置时间的计划不参与调度。单独启动一个计划仍可用 `resume-plan` 或 `run-plan`。
+
+使用 `paos pilot.db watch-due 15 10` 启动前台调度。它立即尝试一批，之后每批间隔 15 秒。间隔可设为 5–3600 秒，每批可设为 1–25 个计划。启动时输出一行 JSON，此后仅在批次非空时输出一行 JSON。扫完队列后从头检查，因此补齐授权的受阻计划会再被尝试。按 Ctrl+C 停止。重新启动后，未完成的到期计划可利用已保存的回执继续。
 
 提交计划后，可以在活动库上用 `paos pilot.db resume-plan plan:office` 续跑，即使原 JSON 文件已丢失。PAOS 读取保存的定义，从第一步开始核验当前授权。已执行且仍获授权的步骤返回原回执，无需再次扣配额。受阻步骤会停止执行并报告原因。匿名计划仍用 `run-plan` 重新提交原文件。
 
