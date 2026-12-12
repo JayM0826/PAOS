@@ -21,6 +21,7 @@ We’re looking for contributors who want to help shape the foundations. A repro
 - **Rust and SQLite** — Reproduce the pilot on Linux or WSL in [the quickstart task](https://github.com/JayM0826/PAOS/issues/6), review the dependency lock, or exercise replay, quota, and revocation.
 - **Protocol and security review** — Help turn the English architecture into method contracts and review authority and recovery rules in the [WP-002 review task](https://github.com/JayM0826/PAOS/issues/2).
 - **Language evaluation** — Review the [WP-003 experiment plan](https://github.com/JayM0826/PAOS/issues/89) for fair, reproducible comparisons before any benchmark is approved.
+- **Storage and recovery** — Review the [WP-012 reserve design](https://github.com/JayM0826/PAOS/pull/83), especially real ENOSPC behavior, sizing, degraded-state ordering, and recovery evidence.
 - **Embedded systems** — Report the [first physical sensor bench result](https://github.com/JayM0826/PAOS/issues/26), then help design reproducible tests for FreeRTOS or Zephyr Micro.
 - **Documentation and localization** — Compare English and Chinese requirements by ID, and report wording that changes behavior.
 
