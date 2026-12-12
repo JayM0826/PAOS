@@ -81,16 +81,18 @@ exercise_full_storage() {
         busybox mkdir /state/paos
         busybox chown 65534:65534 /state/paos
         as_user paos "$db" init
-        as_user paos-locald prepare "$db" run:boot
         as_user paos-locald prepare "$db" run:capacity
         as_user paos "$db" grant grant:boot 600 1
         as_user paos "$db" grant grant:capacity 600 1
+        # The short-lived CLI closes its SQLite connection and checkpoints the
+        # seed receipt before the daemon opens a new WAL for the fixture.
+        emit_command prior_receipt as_user paos "$db" invoke grant:boot inv:boot
         start_daemon
-        emit_command prior_receipt call
-        stop_daemon
-        start_daemon
-        # Reopening checkpointed storage leaves no preallocated WAL pages to reuse.
-        test ! -s "$db-wal"
+        if [ -s "$db-wal" ]; then
+            printf 'Capacity fixture expected an empty WAL before the fill\n'
+            busybox ls -l "$db-wal"
+            exit 1
+        fi
         emit_command before as_user paos "$db" status
         emit_command audit as_user paos "$db" audit 0 20
         test ! -e "$filler"
@@ -101,8 +103,8 @@ exercise_full_storage() {
         printf '%s\n' "$fill" | busybox grep -Fq 'No space left on device'
         busybox sync
         available=$(free_state_kib)
-        test "$available" -eq 0
         emit available_kib "$available"
+        test "$available" -eq 0
         result=0
         denial=$(call_capacity 2>&1) || result=$?
         test "$result" -eq 1
@@ -124,7 +126,7 @@ exercise_full_storage() {
     emit_command before as_user paos "$db" status
     emit_command audit as_user paos "$db" audit 0 20
     emit_command queued as_user paos "$db" run-status run:capacity
-    emit_command prior_receipt call
+    emit_command prior_receipt as_user paos "$db" invoke grant:boot inv:boot
     emit_command receipt call_capacity
     emit_command replay call_capacity
     emit_command after as_user paos "$db" status
