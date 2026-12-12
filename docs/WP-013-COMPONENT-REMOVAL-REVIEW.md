@@ -22,6 +22,19 @@ The first candidate blocks disable and uninstall when an active dependent needs 
 
 For a future implementation with real runtimes, §26.4 also requires draining or reconciling running work, termination, and cleanup. An unknown external outcome needs a component-independent query path. Filesystem reclamation needs a crash-recoverable phase and a shared-reference check at deletion time. These policies require their own review and tests.
 
+## Scope against the canonical requirements
+
+| Requirement | First mock candidate | Explicitly outside this slice |
+| --- | --- | --- |
+| REQ-045 | Persist acceptance, finalization, operation receipt and essential audit in SQLite before each acknowledgement; resume an accepted operation after reopen. | Physical disk-full handling, reserve capacity and general storage recovery remain WP-012 / PR #83. This candidate does not prove CTS-049. |
+| REQ-046 | Treat the fixture as one optional, code-free demo deployment; leave profile requirements separate from install state. | No product default policy or profile downgrade flow. |
+| REQ-047 | Keep the demo artifact reference distinct from its per-domain deployment ID and references. | General manifests, signatures, SBOM/license verification, artifact publication and dependency resolution are not implemented. |
+| REQ-048 | None. | Install, update, staging, migration and rollback are outside this removal slice. |
+| REQ-049 | Exercise lifecycle state, new-start denial, deployment-grant revocation, dependency/last-provider blockers, reference detachment, and user-asset/history retention for code-free fixtures. | A fixture is not a dynamic executable component. No process termination, real job draining, external-effect reconciliation or filesystem reclamation is implemented; this evidence cannot satisfy REQ-049 for production components. |
+| REQ-050 | Record the durable operation phases, audit and stable retry receipt; preserve cross-domain artifact references and required providers. | Quarantine and unknown-provider reconciliation, reinstall with a fresh deployment identity/grants, subscription cancellation, data erasure and device unpairing remain separate work. |
+
+The candidate can inform CTS-049, CTS-050, CTS-054 and CTS-056 only for its mock state transitions. All canonical CTS remain `not_run`; CTS-055 requires a separate quarantine/reconciliation design. Passing this slice would not complete WP-013 or the component requirements.
+
 ## Evidence required before calling the first candidate ready
 
 | Case | Observable result | System CTS it can inform |
@@ -59,6 +72,19 @@ CTS-055 needs a real quarantine and provider reconciliation path. All referenced
 3. **恢复。** 重开数据库后，从已持久化的受理记录继续。完成前重新校验安全条件。出现阻塞时持久化原因，继续拒绝新任务，并允许在解除阻塞后重试。恢复不会重新激活部署或签发已撤销的授权。完成回执在重启后保持一致。受阻操作不产生完成回执。
 
 接入实际运行时后，第 26.4 节还要求处理运行中的任务、核对未决结果、终止进程并清理。外部结果不明时，要有独立于组件的查询路径。文件回收需要可在崩溃后继续的步骤，且删除时应重新检查共享引用。这些策略需要另行评审和测试。
+
+## 与规范需求的范围对应
+
+| 需求 | 首个模拟候选覆盖 | 明确不属于此切片 |
+| --- | --- | --- |
+| REQ-045 | 在每次确认前将受理、完成、操作回执和关键审计写入 SQLite；重开后继续已受理操作。 | 真实满盘处理、预留空间和通用存储恢复属于 WP-012 / PR #83。本候选不证明 CTS-049。 |
+| REQ-046 | 将固定样例归类为可选、无代码的演示部署；将 Profile 必需能力与安装状态分开。 | 不涵盖产品默认策略或 Profile 降级流程。 |
+| REQ-047 | 将演示 artifact 引用与各域独立的 deployment ID 和引用关系分开。 | 不实现通用 manifest、签名、SBOM/许可校验、artifact 发布和依赖解析。 |
+| REQ-048 | 无。 | 安装、更新、暂存、迁移和回滚不属于本卸载切片。 |
+| REQ-049 | 对无代码样例验证生命周期状态、拒绝新任务、撤销部署授权、依赖/最后提供者阻塞、解除引用及保留用户资产/历史。 | 样例不是真正动态可执行组件。未实现进程终止、真实任务排空、外部副作用对账或文件回收；此证据不能满足生产组件的 REQ-049。 |
+| REQ-050 | 记录持久操作阶段、审计和稳定重试回执；保留跨域 artifact 引用及必要提供者。 | 隔离/未知提供者对账、使用新部署身份和新授权重装、取消订阅、删除用户数据和设备解绑仍是独立工作。 |
+
+本候选仅能为模拟状态转换提供 CTS-049、CTS-050、CTS-054、CTS-056 的部分证据。所有规范 CTS 仍为 `not_run`；CTS-055 需要单独设计隔离与对账。即使此切片通过，也不代表 WP-013 或组件需求已完成。
 
 ## 首个候选实现所需的证据
 
