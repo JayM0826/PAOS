@@ -291,6 +291,63 @@ fn canceled_plan_persists_and_cannot_dispatch_remaining_steps() {
 }
 
 #[test]
+fn staged_utc_start_survives_restart_cancellation_and_snapshots() {
+    let dir = std::env::temp_dir().join(format!("paos-cli-scheduled-plan-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = Cleanup(dir.clone());
+    let database = dir.join("pilot.db");
+    let manifest = dir.join("timed.json");
+    let snapshot = dir.join("timed.sqlite");
+    let file = manifest.to_str().unwrap();
+    let saved = snapshot.to_str().unwrap();
+    let call = |path: &Path, args: &[&str], code: i32, stderr: bool| {
+        let output = Command::new(env!("CARGO_BIN_EXE_paos"))
+            .arg(path)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{args:?}: {output:?}");
+        serde_json::from_slice::<Value>(if stderr {
+            &output.stderr
+        } else {
+            &output.stdout
+        })
+        .unwrap()
+    };
+    call(&database, &["init"], 0, false);
+    call(&database, &["grant", "grant:timed", "120", "1"], 0, false);
+    let due = 4_102_444_800_i64;
+    let mut plan = serde_json::json!({
+        "format": "paos-local-plan-1",
+        "plan_id": "plan:timed",
+        "not_before_utc": due,
+        "steps": [{"invocation_id":"inv:timed", "grant_id":"grant:timed"}],
+    });
+    fs::write(&manifest, plan.to_string()).unwrap();
+    call(&database, &["stage-plan", file], 0, false);
+    let baseline = call(&database, &["status"], 0, false);
+    let early = call(&database, &["resume-plan", "plan:timed"], 1, false);
+    assert_eq!(early["failed"]["code"], "UNAVAILABLE");
+    assert_eq!(call(&database, &["status"], 0, false), baseline);
+    plan["not_before_utc"] = Value::from(due - 1);
+    fs::write(&manifest, plan.to_string()).unwrap();
+    assert_eq!(
+        call(&database, &["run-plan", file], 1, true)["error"],
+        "CONFLICT"
+    );
+    assert_eq!(call(&database, &["status"], 0, false), baseline);
+    let staged = call(&database, &["plan-status", "plan:timed"], 0, false);
+    assert_eq!(staged["not_before_utc"], due);
+    assert_eq!(staged["confirmed_steps"], 0);
+    call(&database, &["cancel-plan", "plan:timed"], 0, false);
+    call(&database, &["snapshot", saved], 0, false);
+    let archived = call(&snapshot, &["plan-status", "plan:timed"], 0, false);
+    assert_eq!(archived["not_before_utc"], due);
+    assert_eq!(archived["canceled"], true);
+    assert_eq!(archived["definition_sha256"], staged["definition_sha256"]);
+}
+
+#[test]
 fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
     let dir = std::env::temp_dir().join(format!("paos-cli-snapshot-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

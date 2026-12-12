@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 pub const LOCAL_PLAN_FORMAT: &str = "paos-local-plan-1";
+const MAX_UTC_SECONDS: i64 = 253_402_300_799;
 
 #[derive(Deserialize, PartialEq, Eq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -20,13 +21,21 @@ pub struct LocalPlanStep {
 #[serde(untagged, deny_unknown_fields)]
 enum SavedPlan {
     Active(Vec<LocalPlanStep>),
-    Canceled { canceled_steps: Vec<LocalPlanStep> },
+    Canceled {
+        canceled_steps: Vec<LocalPlanStep>,
+    },
+    Scheduled {
+        steps: Vec<LocalPlanStep>,
+        not_before_utc: i64,
+        canceled: bool,
+    },
 }
 
 impl SavedPlan {
     fn steps(&self) -> &[LocalPlanStep] {
         match self {
             Self::Active(steps)
+            | Self::Scheduled { steps, .. }
             | Self::Canceled {
                 canceled_steps: steps,
             } => steps,
@@ -34,7 +43,27 @@ impl SavedPlan {
     }
 
     fn is_canceled(&self) -> bool {
-        matches!(self, Self::Canceled { .. })
+        matches!(
+            self,
+            Self::Canceled { .. } | Self::Scheduled { canceled: true, .. }
+        )
+    }
+
+    fn not_before_utc(&self) -> Option<i64> {
+        match self {
+            Self::Scheduled { not_before_utc, .. } => Some(*not_before_utc),
+            _ => None,
+        }
+    }
+
+    fn into_steps(self) -> Vec<LocalPlanStep> {
+        match self {
+            Self::Active(steps)
+            | Self::Scheduled { steps, .. }
+            | Self::Canceled {
+                canceled_steps: steps,
+            } => steps,
+        }
     }
 }
 
@@ -66,6 +95,12 @@ fn saved_definition(conn: &Connection, id: &str) -> Result<Option<String>> {
 fn saved_plan(definition: &str) -> Result<SavedPlan> {
     let plan: SavedPlan = serde_json::from_str(definition).map_err(|_| Code::Internal)?;
     validate_local_plan(plan.steps()).map_err(|_| Code::Internal)?;
+    if plan
+        .not_before_utc()
+        .is_some_and(|due| !(0..=MAX_UTC_SECONDS).contains(&due))
+    {
+        return Err(Code::Internal);
+    }
     Ok(plan)
 }
 
@@ -73,7 +108,9 @@ pub(super) fn retain_plan(before: &str, after: &str) -> bool {
     let (Ok(before), Ok(after)) = (saved_plan(before), saved_plan(after)) else {
         return false;
     };
-    before.steps() == after.steps() && (!before.is_canceled() || after.is_canceled())
+    before.steps() == after.steps()
+        && before.not_before_utc() == after.not_before_utc()
+        && (!before.is_canceled() || after.is_canceled())
 }
 
 pub(super) fn verify_plan_step(
@@ -81,6 +118,7 @@ pub(super) fn verify_plan_step(
     id: &str,
     index: usize,
     req: &Request,
+    now: i64,
 ) -> Result<()> {
     let definition = saved_definition(conn, id)?.ok_or(Code::NotFound)?;
     let plan = saved_plan(&definition)?;
@@ -88,26 +126,53 @@ pub(super) fn verify_plan_step(
     if plan.is_canceled() || *req != Request::demo(&step.invocation_id, &step.grant_id) {
         return Err(Code::Conflict);
     }
+    if plan.not_before_utc().is_some_and(|due| now < due) {
+        return Err(Code::Unavailable);
+    }
     Ok(())
 }
 
 impl Core {
     /// Bind a plan ID to its complete ordered definition before running any steps.
     pub fn bind_local_plan(&mut self, id: &str, steps: &[LocalPlanStep], now: i64) -> Result<()> {
-        if !valid_id(id) || now < 0 {
+        self.bind_local_plan_with_start(id, steps, None, now)
+    }
+
+    /// Bind the ordered definition and, when supplied, an immutable UTC start boundary.
+    pub fn bind_local_plan_with_start(
+        &mut self,
+        id: &str,
+        steps: &[LocalPlanStep],
+        not_before_utc: Option<i64>,
+        now: i64,
+    ) -> Result<()> {
+        if !valid_id(id)
+            || now < 0
+            || not_before_utc.is_some_and(|due| !(0..=MAX_UTC_SECONDS).contains(&due))
+        {
             return Err(Code::InvalidArgument);
         }
         validate_local_plan(steps)?;
-        let definition = serde_json::to_string(steps).map_err(|_| Code::Internal)?;
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
         require_demo_operator(&tx)?;
         let existing = saved_definition(&tx, id)?;
         match existing {
-            Some(bound) if saved_plan(&bound)?.steps() == steps => {}
-            Some(_) => return Err(Code::Conflict),
+            Some(bound) => {
+                let plan = saved_plan(&bound)?;
+                if plan.steps() != steps || plan.not_before_utc() != not_before_utc {
+                    return Err(Code::Conflict);
+                }
+            }
             None => {
+                let definition = match not_before_utc {
+                    Some(due) => serde_json::to_string(&json!({
+                        "steps": steps, "not_before_utc": due, "canceled": false,
+                    })),
+                    None => serde_json::to_string(steps),
+                }
+                .map_err(|_| Code::Internal)?;
                 db(tx.execute(
                     "INSERT INTO local_plans VALUES (?1,?2)",
                     params![id, definition],
@@ -128,16 +193,29 @@ impl Core {
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
         require_demo_operator(&tx)?;
         let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
-        if let SavedPlan::Active(steps) = saved_plan(&definition)? {
-            if confirmed_count(&tx, &steps)? == steps.len() {
+        let plan = saved_plan(&definition)?;
+        if !plan.is_canceled() {
+            if confirmed_count(&tx, plan.steps())? == plan.steps().len() {
                 return Err(Code::Conflict);
             }
             // The terminal representation also makes older named-plan executors
             // reject the definition before they reach any invocation.
-            let canceled = serde_json::to_string(&SavedPlan::Canceled {
-                canceled_steps: steps,
-            })
-            .map_err(|_| Code::Internal)?;
+            let canceled = match plan {
+                SavedPlan::Active(steps) => SavedPlan::Canceled {
+                    canceled_steps: steps,
+                },
+                SavedPlan::Scheduled {
+                    steps,
+                    not_before_utc,
+                    ..
+                } => SavedPlan::Scheduled {
+                    steps,
+                    not_before_utc,
+                    canceled: true,
+                },
+                SavedPlan::Canceled { .. } => return Err(Code::Internal),
+            };
+            let canceled = serde_json::to_string(&canceled).map_err(|_| Code::Internal)?;
             db(tx.execute(
                 "UPDATE local_plans SET definition=?1 WHERE id=?2",
                 params![canceled, id],
@@ -157,12 +235,7 @@ impl Core {
             .transaction_with_behavior(TransactionBehavior::Deferred))?;
         require_demo_operator(&tx)?;
         let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
-        let steps = match saved_plan(&definition)? {
-            SavedPlan::Active(steps)
-            | SavedPlan::Canceled {
-                canceled_steps: steps,
-            } => steps,
-        };
+        let steps = saved_plan(&definition)?.into_steps();
         db(tx.commit())?;
         Ok(steps)
     }
@@ -219,7 +292,12 @@ pub(super) fn plan_page(
 fn plan_summary(conn: &Connection, id: &str, plan: &SavedPlan) -> Result<Value> {
     let steps = plan.steps();
     let confirmed_steps = confirmed_count(conn, steps)?;
-    let original = serde_json::to_vec(steps).map_err(|_| Code::Internal)?;
+    let start = plan.not_before_utc();
+    let original = match start {
+        Some(due) => serde_json::to_vec(&json!({"steps": steps, "not_before_utc": due})),
+        None => serde_json::to_vec(steps),
+    }
+    .map_err(|_| Code::Internal)?;
     let canceled = plan.is_canceled();
     Ok(json!({
         "plan_id": id,
@@ -228,6 +306,7 @@ fn plan_summary(conn: &Connection, id: &str, plan: &SavedPlan) -> Result<Value> 
         "confirmed_steps": confirmed_steps,
         "next_step": (!canceled && confirmed_steps < steps.len()).then_some(confirmed_steps + 1),
         "canceled": canceled,
+        "not_before_utc": start,
     }))
 }
 
@@ -263,4 +342,45 @@ fn confirmed_count(conn: &Connection, steps: &[LocalPlanStep]) -> Result<usize> 
         }
     }
     Ok(confirmed_steps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timed_plan_accepts_only_at_or_after_utc_start_with_current_grants() {
+        let mut core = Core::open(":memory:").unwrap();
+        core.bootstrap_demo().unwrap();
+        core.issue_demo_grant("grant:timed", 100, 4, 1).unwrap();
+        let request = Request::demo("inv:timed", "grant:timed");
+        let steps = [LocalPlanStep {
+            invocation_id: request.id.clone(),
+            grant_id: request.grant_id.clone(),
+        }];
+        core.bind_local_plan_with_start("plan:timed", &steps, Some(102), 100)
+            .unwrap();
+        let before = core.status().unwrap();
+        assert!(matches!(
+            core.invoke(&request, None, Some(("plan:timed", 0)), || Ok(101)),
+            Err(Code::Unavailable)
+        ));
+        assert_eq!(core.status().unwrap(), before);
+        assert!(
+            !core
+                .invoke(&request, None, Some(("plan:timed", 0)), || Ok(102))
+                .unwrap()
+                .replayed
+        );
+        assert!(
+            core.invoke(&request, None, Some(("plan:timed", 0)), || Ok(103))
+                .unwrap()
+                .replayed
+        );
+        assert!(matches!(
+            core.invoke(&request, None, Some(("plan:timed", 0)), || Ok(104)),
+            Err(Code::Expired)
+        ));
+        assert_eq!(core.status().unwrap()["consumed_calls"], 1);
+    }
 }

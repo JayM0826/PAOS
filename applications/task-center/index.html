@@ -129,6 +129,7 @@
         title: "Task Center", runs: "Runs", search: "Run ID", state: "Status", all: "All statuses",
         plans: "Saved plans", planId: "Plan ID", confirmed: "Confirmed steps",
         nextStep: "Next step", planFinished: "All confirmed", morePlans: "Export more plans with",
+        startTime: "Earliest start",
         active: "Active database export", snapshot: "Backup snapshot export",
         noRuns: "No runs were exported.", noMatches: "No runs match the filters.",
         invalid: "This report is missing its PAOS records.",
@@ -145,6 +146,7 @@
         title: "任务中心", runs: "运行记录", search: "运行 ID", state: "状态", all: "全部状态",
         plans: "已保存计划", planId: "计划 ID", confirmed: "已确认步骤",
         nextStep: "下一步", planFinished: "全部已确认", morePlans: "导出更多计划请用",
+        startTime: "最早启动",
         active: "活动库导出", snapshot: "备份快照导出",
         noRuns: "本次没有导出运行记录。", noMatches: "没有符合筛选条件的运行记录。",
         invalid: "此报告缺少 PAOS 记录。",
@@ -278,9 +280,15 @@
         const row = make("tr");
         const id = make("td");
         id.append(make("code", plan.plan_id));
-        row.append(id, make("td", `${plan.confirmed_steps} / ${plan.step_count}`, "step-count"),
-          make("td", plan.canceled ? t("canceled") :
-            plan.next_step === null ? t("planFinished") : plan.next_step));
+        const next = make("td", plan.canceled ? t("canceled") :
+          plan.next_step === null ? t("planFinished") : plan.next_step);
+        if (Number.isSafeInteger(plan.not_before_utc) && plan.next_step !== null) {
+          const utc = new Intl.DateTimeFormat(language, {
+            dateStyle: "medium", timeStyle: "short", timeZone: "UTC",
+          }).format(new Date(plan.not_before_utc * 1_000));
+          next.append(make("br"), make("small", `${t("startTime")} ${utc} UTC`));
+        }
+        row.append(id, make("td", `${plan.confirmed_steps} / ${plan.step_count}`, "step-count"), next);
         body.append(row);
       }
       const more = byId("more-plans");
