@@ -79,6 +79,10 @@ Stop the foreground server with Ctrl+C. Use a fresh demonstration directory for 
 
 用 Ctrl+C 停止前台后台。重新演示时用新的临时目录。目录及文件权限把这一原型限制在指定本机用户范围。同一 UID 下的进程仍能访问该账户的文件，属于同一信任边界。
 
+On SIGINT or SIGTERM, the daemon stops accepting connections and shuts down existing session sockets so idle workers wake immediately instead of waiting for their five-second read timeout. It then drains the workers within the existing five-second shutdown budget. A request already dispatched may commit while its reply socket closes; if the client loses the reply, retry with the same grant and invocation identifiers while the grant remains active.
+
+收到 SIGINT 或 SIGTERM 时，后台停止接收新连接并关闭已有会话套接字，让空闲工作线程立即醒来，而不是等满五秒读取超时；随后仍在原有五秒退出预算内清理线程。已派发请求可能在回执连接关闭时提交；若客户端丢失回执，应在授权仍有效时用相同授权和调用标识重试。
+
 ## Recovery test | 恢复测试
 
 The daemon accepts up to eight live sessions. If the local client's handshake is closed before completion, such as when every session slot is occupied, it reports `UNAVAILABLE` with `retryable: true`. At that point the client has yet to send an invocation. Wait briefly and retry with the same invocation ID and idempotency key.
