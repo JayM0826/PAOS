@@ -761,8 +761,15 @@ fn read_marker(path: &Path) -> Result<Option<(u64, bool)>> {
     };
     let meta = file.metadata().map_err(io_code)?;
     validate_metadata(path, &meta, 0o600, true)?;
-    let mut text = String::new();
-    file.take(256).read_to_string(&mut text).map_err(io_code)?;
+    if meta.len() > 256 {
+        return Err(Code::PermissionDenied);
+    }
+    let mut bytes = Vec::new();
+    file.take(257).read_to_end(&mut bytes).map_err(io_code)?;
+    if bytes.len() > 256 {
+        return Err(Code::PermissionDenied);
+    }
+    let text = String::from_utf8(bytes).map_err(|_| Code::PermissionDenied)?;
     let mut lines = text.lines();
     if lines.next() != Some(MARKER_HEADER) {
         return Err(Code::PermissionDenied);
