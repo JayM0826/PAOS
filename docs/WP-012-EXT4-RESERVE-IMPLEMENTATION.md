@@ -37,7 +37,7 @@ Recovery performs its pre-reserve phase using filesystem operations only. It pre
 
 ### Review boundary
 
-The physical ext4 loop-device fixture is rerun for this revision. It covers reserve release after a real `SQLITE_FULL`, unchanged invocation/quota state, degraded read-only behavior, recovery with a stable ID, duplicate recovery, competing writers, low-headroom refusal, and process-abort cuts through final marker removal. The earlier fixture began with 4 MiB free for a 32 MiB transactional audit write; its report recorded a 64 KiB reserve, 24 KiB recovery-transaction growth, and at least 1 MiB of recovery headroom. These measurements apply to that disposable CI fixture; they do not qualify every ext4 mount option, storage device, or sudden physical power loss. The database-owning service account and root remain trusted, and this local pilot reserve is not a backup or tamper-proof boundary. The x86_64 and ARM64 QEMU migration/crash suite is rerun for this revision as well.
+The current physical ext4 loop-device fixture passed in [Linux CI run #572](https://github.com/JayM0826/PAOS/actions/runs/49122152470). It covers reserve release after a real `SQLITE_FULL`, unchanged invocation/quota state, degraded read-only behavior, recovery with a stable ID, duplicate recovery, competing writers, low-headroom refusal on both new recovery and receipt replay, a live Core across a changed reserve size, marker repair after a changed-size recovery commit, and process-abort cuts through final marker removal. The run began with 4 MiB free for a 32 MiB audit write; its recovery probe reported a 128 KiB reserve, zero measured free-space delta for the bounded recovery commit after reserve preallocation, and the required 1 MiB headroom. These measurements apply to this disposable CI fixture; they do not qualify every ext4 mount option, storage device, or sudden physical power loss. The database-owning service account and root remain trusted, and this local pilot reserve is not a backup or tamper-proof boundary. The x86_64 and ARM64 QEMU migration/crash suite passed in [run #241](https://github.com/JayM0826/PAOS/actions/runs/49122152485).
 
 All canonical system CTS remain tracked separately. CTS-049 is not complete because the remaining crash, recovery, and system-level acceptance cases have not been run.
 
@@ -78,6 +78,6 @@ paos /var/lib/paos/pilot.db storage-recover recovery:incident-001 65536
 
 ### 评审边界
 
-真实 ext4 loop 设备夹具会随本次修订重新运行。它覆盖实际 `SQLITE_FULL` 后释放预留、调用与配额保持不变、降级只读、稳定 ID 恢复、重复恢复、竞争写入、低余量拒绝，以及直到最终标记删除的进程强制中止切点。此前夹具记录显示：写入 32 MiB 审计事务前有 4 MiB 可用空间；恢复报告预留 64 KiB、恢复事务增长 24 KiB，且至少保留 1 MiB 恢复余量。这些测量只适用于一次性 CI 夹具，不代表覆盖所有 ext4 挂载配置、存储设备或真实物理断电。数据库所属后台账户和 root 仍在信任边界内；本地预留机制不是备份，也不能防篡改。x86_64 和 ARM64 的 QEMU 迁移/崩溃套件也会随本次修订重新运行。
+当前真实 ext4 loop 设备夹具已在 [Linux CI run #572](https://github.com/JayM0826/PAOS/actions/runs/49122152470) 通过。它覆盖实际 `SQLITE_FULL` 后释放预留、调用与配额保持不变、降级只读、稳定 ID 恢复、重复恢复、竞争写入、新恢复与回执重放的低余量拒绝、变更预留容量时仍运行的 Core、提交后按回执修复标记，以及直到最终标记删除的进程强制中止切点。该次写入 32 MiB 审计数据前有 4 MiB 可用空间；恢复探针报告预留 128 KiB、预分配后的有界恢复提交没有观测到额外可用空间变化，并满足至少 1 MiB 恢复余量。这些测量只适用于一次性 CI 夹具，不代表覆盖所有 ext4 挂载配置、存储设备或真实物理断电。数据库所属后台账户和 root 仍在信任边界内；本地预留机制不是备份，也不能防篡改。x86_64 和 ARM64 的 QEMU 迁移/崩溃套件已在 [run #241](https://github.com/JayM0826/PAOS/actions/runs/49122152485) 通过。
 
 89 项规范系统 CTS 仍单独追踪。由于崩溃、恢复和系统级验收尚未全部运行，CTS-049 仍未完成。
