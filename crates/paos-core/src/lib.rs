@@ -1309,11 +1309,22 @@ fn append_lifecycle_event(
     }
     let source_id = lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"));
     let correlation_id = lifecycle_correlation_reference(correlation_id);
-    db(tx.execute(
-        "INSERT OR IGNORE INTO event_streams(domain_id,source_id,last_sequence,history_complete)
-         VALUES (?1,?2,0,1)",
-        params![DOMAIN, source_id],
-    ))?;
+    if event_type == "run.created" {
+        db(tx.execute(
+            "INSERT INTO event_streams(domain_id,source_id,last_sequence,history_complete)
+             VALUES (?1,?2,0,1)",
+            params![DOMAIN, source_id],
+        ))?;
+    } else {
+        let stream_exists: bool = db(tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM event_streams WHERE domain_id=?1 AND source_id=?2)",
+            params![DOMAIN, source_id],
+            |row| row.get(0),
+        ))?;
+        if !stream_exists {
+            return Err(Code::Internal);
+        }
+    }
     let previous: i64 = db(tx.query_row(
         "SELECT last_sequence FROM event_streams WHERE domain_id=?1 AND source_id=?2",
         params![DOMAIN, source_id],
