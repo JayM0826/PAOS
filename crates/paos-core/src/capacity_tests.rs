@@ -1,12 +1,10 @@
 use super::*;
-#[cfg(target_os = "linux")]
-use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::process::Stdio;
 use std::process::{Child, Command};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 struct StorageTestDir(PathBuf);
 
@@ -446,12 +444,15 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     store.try_acquire_recovery_lock(),
                     Err(Code::Unavailable)
                 ));
-                writeln!(std::io::stdout().lock(), "PAOS_EXT4_WRITER_BLOCKED").unwrap();
-                std::io::stdout().flush().unwrap();
+                std::fs::write(root.join("writer-blocked"), b"PAOS_EXT4_WRITER_BLOCKED\n").unwrap();
                 let mut core =
                     Core::open_existing(&db_path).expect("could not reopen protected database");
                 core.prepare_local_run("run:lock-writer").unwrap();
-                println!("PAOS_EXT4_LOCKED_WRITER_COMPLETED");
+                std::fs::write(
+                    root.join("writer-completed"),
+                    b"PAOS_EXT4_LOCKED_WRITER_COMPLETED\n",
+                )
+                .unwrap();
             }
             other => panic!("unexpected ext4 child mode {other}"),
         }
@@ -660,41 +661,48 @@ fn physical_ext4_enospc_rolls_back_invocation() {
 
     let mut core = Core::open_existing(&db_path).unwrap();
     let held_lock = core.storage.acquire_recovery_lock().unwrap();
-    let mut competing = Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "capacity_tests::physical_ext4_enospc_rolls_back_invocation",
-            "--ignored",
-            "--nocapture",
-        ])
-        .env(ROOT_ENV, &root)
-        .env(CHILD_ENV, "writer")
-        .env_remove("PAOS_STORAGE_CRASH_AT")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut writer_output = BufReader::new(competing.stdout.take().unwrap());
-    let mut blocked_line = String::new();
-    writer_output.read_line(&mut blocked_line).unwrap();
-    if blocked_line.trim() != "PAOS_EXT4_WRITER_BLOCKED" {
-        let status = competing.wait().unwrap();
-        let mut stderr = String::new();
-        if let Some(mut stream) = competing.stderr.take() {
-            stream.read_to_string(&mut stderr).unwrap();
-        }
-        panic!("writer child exited before lock observation: {status}; stderr: {stderr}");
+    let writer_blocked = root.join("writer-blocked");
+    let writer_completed = root.join("writer-completed");
+    assert!(!writer_blocked.exists() && !writer_completed.exists());
+    let mut competing = TestWriter(
+        Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "capacity_tests::physical_ext4_enospc_rolls_back_invocation",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(ROOT_ENV, &root)
+            .env(CHILD_ENV, "writer")
+            .env_remove("PAOS_STORAGE_CRASH_AT")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !writer_blocked.exists()
+        && Instant::now() < deadline
+        && competing.0.try_wait().unwrap().is_none()
+    {
+        thread::sleep(Duration::from_millis(10));
     }
-    assert!(competing.try_wait().unwrap().is_none());
+    assert_eq!(
+        std::fs::read(&writer_blocked).ok().as_deref(),
+        Some(b"PAOS_EXT4_WRITER_BLOCKED\n".as_slice()),
+        "writer child did not report its nonblocking lock result"
+    );
+    assert!(competing.0.try_wait().unwrap().is_none());
     drop(held_lock);
-    let mut writer_tail = String::new();
-    writer_output.read_to_string(&mut writer_tail).unwrap();
-    let writer_status = competing.wait().unwrap();
+    let writer_status = competing.0.wait().unwrap();
     assert!(
         writer_status.success(),
-        "competing writer failed: {writer_tail}"
+        "competing writer exited with {writer_status}"
     );
-    assert!(writer_tail.contains("PAOS_EXT4_LOCKED_WRITER_COMPLETED"));
+    assert_eq!(
+        std::fs::read(&writer_completed).unwrap(),
+        b"PAOS_EXT4_LOCKED_WRITER_COMPLETED\n"
+    );
 
     let admission = core.write_admission().unwrap();
     core.conn
