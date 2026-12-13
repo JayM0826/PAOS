@@ -54,6 +54,9 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Verify opt-in separate-account daemon / 验证显式启用的分账户后台
+        shell: bash
+        run: sudo --preserve-env=PATH -- bash tools/verify_two_account_daemon.sh target/debug
       - uses: actions/checkout@v4
         with:
           ref: 5afe9c6d8f441269bc3c197099b3279987e5dfaa
