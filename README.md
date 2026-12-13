@@ -4,7 +4,7 @@
 
 [Chinese / 中文](README.zh-CN.md) · [Architecture (EN)](spec/en/PAOS-Architecture-v0.3-en.md) · [Architecture (中文)](spec/zh/PAOS-Architecture-v0.3-zh.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Codex start](docs/CODEX-START.md)
 
-Personal agents are moving from conversation to action. As their power grows, people must remain in command. PAOS is our open effort to build the operating foundation for that future: one specification across devices, explicit authorization before action, durable evidence after it, and revocation when permission ends. This is a long road. We are taking it in public, one tested boundary at a time, and inviting builders, reviewers, and translators to help lay the ground.
+PAOS is a project to build a personal agent operating system around a simple conviction: people should decide what their agents can do, who can see their data, and when an authorization ends. We want every delegated action to have a clear scope, a durable record, and a way to revoke access. We want devices from different vendors to work together through a shared specification.
 
 **What PAOS is for:** PAOS is being built as a trusted control layer between personal agents and the capabilities on a person's computer and devices. Before an action runs, PAOS should be able to answer who requested it, what it may do, which task it belongs to, how long permission lasts, and whether the user has revoked it. The goal is to make assistants useful without giving them blanket access—not to provide a temperature or weather service.
 
@@ -25,6 +25,7 @@ The pre-alpha build runs the approved first Linux daemon slice: a local Unix soc
 We’re looking for contributors who want to help shape the foundations. A reproducible test report, a careful review of an authorization rule, or a precise translation can move this project forward.
 
 - **Rust and SQLite** — Reproduce the pilot on Linux or WSL in [the quickstart task](https://github.com/JayM0826/PAOS/issues/6), review the dependency lock, or exercise replay, quota, and revocation.
+- **Linux account isolation** — Review the default-off service/client boundary and disposable cross-account CI in [draft PR #115](https://github.com/JayM0826/PAOS/pull/115), stacked on the architecture proposal in PR #11.
 - **Protocol and security review** — Help turn the English architecture into method contracts and review authority and recovery rules in the [WP-002 review task](https://github.com/JayM0826/PAOS/issues/2).
 - **Language evaluation** — Review the [WP-003 experiment plan](https://github.com/JayM0826/PAOS/issues/89) for fair, reproducible comparisons before any benchmark is approved.
 - **Storage and recovery** — Review the [WP-012 reserve design](https://github.com/JayM0826/PAOS/pull/83), especially real ENOSPC behavior, sizing, degraded-state ordering, and recovery evidence.
@@ -124,7 +125,7 @@ To export the complete demo-domain audit history as JSON, run `./target/debug/pa
 
 ### Linux local daemon
 
-The WP-011 experiment runs the simulated temperature capability in a separate Linux process. Use the local operator CLI to manage grants and the daemon client to invoke the capability over its private socket. The socket verifies the connecting process's kernel-reported UID; processes with the same UID are treated as the same local principal, not isolated from one another. The proposal for separate daemon and client accounts is still under review in [PR #11](https://github.com/JayM0826/PAOS/pull/11). [Linux demo](docs/WP-011-LINUX-MOCK.md)
+The WP-011 experiment runs the simulated temperature capability in a separate Linux process. Use the local operator CLI to manage grants and the daemon client to invoke the capability over its private socket. The main-branch pilot verifies the connecting process's kernel-reported UID; processes with the same UID are treated as the same local principal, not isolated from one another. A default-off two-account implementation is under review in [draft PR #115](https://github.com/JayM0826/PAOS/pull/115), stacked on the architecture proposal in [PR #11](https://github.com/JayM0826/PAOS/pull/11). [Linux demo](docs/WP-011-LINUX-MOCK.md)
 
 ## Start developing with an AI agent
 

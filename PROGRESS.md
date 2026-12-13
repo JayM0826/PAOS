@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-011 opt-in Linux two-account implementation, 2026-12-13
+
+Added a default-off service/client account profile stacked on the architecture proposal in [PR #11](https://github.com/JayM0826/PAOS/pull/11). The daemon checks the configured kernel peer UID before reading the handshake; the client pins the server UID; and the socket path requires a service-owned `02710` directory and a verified `0620` socket. The single-account invocation remains the default. The new disposable-account CI script covers durable replay, revocation, rejection of a third UID in the access group, and denied client access to service data/socket management. Draft implementation review: [PR #115](https://github.com/JayM0826/PAOS/pull/115). Local Bash syntax and whitespace checks passed. The first GitHub run passed Rust format, workspace tests/build and Clippy on both architectures, but the account exercise could not execute binaries from the runner's private home directory. CI now stages test copies under `/tmp`; the rerun is pending. This Windows host has no Rust toolchain. All 89 canonical system CTS remain `not_run`; this mock profile does not complete G1 or the full system.
+
 ## WP-011 local message freshness and replay, 2026-12-13
 
 ADR-025 now fixes the first Linux mock envelope window at 30 seconds old / 2 seconds future, inclusive, for both requests and responses. The daemon rejects stale/future requests before Core dispatch; the client treats stale/future responses as `UNAVAILABLE` so an unknown invocation can be retried with the same logical binding. Reconnect still relies on Core's durable idempotency and authorization recheck; transport message IDs are only unique within a session and no cross-session ledger was added. GitHub Actions passed Rust format, workspace tests, build, Clippy, migration/rollback, TypeScript and Linux bundle checks on Ubuntu 24.04 x86_64 and ARM64; spec/oracle, layout, bilingual and WP-002 structural checks passed ([CI](https://github.com/JayM0826/PAOS/actions/runs/49051370510)). New Linux regressions verified stale/future requests leave completion and quota unchanged, exact time-window boundaries, response freshness and the pre-dispatch clock-failure gate. The Windows host had no Cargo/WSL, so Rust evidence comes from CI. Pre-Core stale/future rejects are now logged as transport security events by follow-up [PR #111](https://github.com/JayM0826/PAOS/pull/111), not invocation-audit rows; REQ-034 remains partial. All 89 canonical CTS, including CTS-023, remain `not_run`. [ADR-025](spec/adr/ADR-025-local-message-freshness-and-replay.md) · [PR #110](https://github.com/JayM0826/PAOS/pull/110)
@@ -143,6 +147,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-13 WP-011 Linux 显式双账户实现
+
+新增默认关闭的后台/客户端分账户配置，作为 [PR #11](https://github.com/JayM0826/PAOS/pull/11) 架构提案的后续草稿评审。后台在读取握手前核验配置的内核对端 UID；客户端固定核验后台 UID；套接字路径要求后台属主的 `02710` 目录及经过校验的 `0620` 套接字。原单账户命令仍是默认方式。新增一次性测试账户 CI 脚本，检查持久重放、撤权、接入组中第三个 UID 被握手前拒绝，以及客户端无法访问后台数据或管理套接字。[实现草稿 PR #115](https://github.com/JayM0826/PAOS/pull/115)。本机 Bash 语法、空白及 diff 检查通过。首轮 GitHub CI 的双架构 Rust 格式、工作区测试/构建和 Clippy 均通过；账户实测因 runner 的私有 home 目录阻止测试账户执行二进制而失败。现已改为将测试副本放到 `/tmp`，等待 CI 重跑。本机 Windows 没有 Rust 工具链。89 项规范系统 CTS 仍为 `not_run`；此模拟配置未完成 G1 或完整系统。
 
 ## 2026-12-12 WP-011 本地客户端结构化传输错误
 
