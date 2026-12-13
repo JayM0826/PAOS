@@ -331,7 +331,10 @@ fn stale_and_future_messages_are_rejected_before_quota_or_dispatch() {
     send(&mut stream, &request);
     let reply = receive(&mut stream).unwrap();
     assert_reply_matches(&request, &reply);
-    assert_eq!(reply["body"]["result"]["invocation_id"], request["body"]["invocation_id"]);
+    assert_eq!(
+        reply["body"]["result"]["invocation_id"],
+        request["body"]["invocation_id"]
+    );
     assert_eq!(fixture.status()["completed_invocations"], 1);
     assert_eq!(fixture.status()["consumed_calls"], 1);
 }

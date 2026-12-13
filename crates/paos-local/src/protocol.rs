@@ -239,12 +239,8 @@ impl<B> Envelope<B> {
 
 pub(crate) fn check_message_freshness(sent_at: &str, now: OffsetDateTime) -> Result<(), Code> {
     let sent_at = OffsetDateTime::parse(sent_at, &Rfc3339).map_err(|_| Code::InvalidArgument)?;
-    let oldest = now
-        .checked_sub(MAX_MESSAGE_AGE)
-        .ok_or(Code::Unavailable)?;
-    let newest = now
-        .checked_add(MAX_FUTURE_SKEW)
-        .ok_or(Code::Unavailable)?;
+    let oldest = now.checked_sub(MAX_MESSAGE_AGE).ok_or(Code::Unavailable)?;
+    let newest = now.checked_add(MAX_FUTURE_SKEW).ok_or(Code::Unavailable)?;
     if sent_at < oldest || sent_at > newest {
         return Err(Code::InvalidArgument);
     }
@@ -578,7 +574,11 @@ mod tests {
             "2023-11-14T22:14:00Z",
             "2023-11-14T22:14:02Z",
         ] {
-            assert_eq!(check_message_freshness(timestamp, now), Ok(()), "{timestamp}");
+            assert_eq!(
+                check_message_freshness(timestamp, now),
+                Ok(()),
+                "{timestamp}"
+            );
         }
         for timestamp in [
             "2023-11-14T22:13:29.999999999Z",
