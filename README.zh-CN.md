@@ -26,7 +26,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 
 - **Rust 与 SQLite** — 从 [Linux/WSL 入门复测任务](https://github.com/JayM0826/PAOS/issues/6) 开始，也可审查依赖锁定，或验证重放、配额与撤权。
 - **Linux 分账户隔离** — 欢迎复测[默认关闭的后台/客户端配置](https://github.com/JayM0826/PAOS/pull/115)并审查一次性跨账户检查；单账户仍是默认方式。
-- **协议与安全评审** — 从英文架构梳理逐方法契约，并在 [WP-002 评审任务](https://github.com/JayM0826/PAOS/issues/2) 中审查权限来源和故障恢复规则。
+- **协议与安全评审** — 从英文架构梳理逐方法契约。当前 WP-002 评审覆盖 capability.invoke（[PR #112](https://github.com/JayM0826/PAOS/pull/112)）、grant.issue（[PR #113](https://github.com/JayM0826/PAOS/pull/113)）和 grant.revoke（[PR #114](https://github.com/JayM0826/PAOS/pull/114)）；欢迎到[评审任务](https://github.com/JayM0826/PAOS/issues/2)分享具体决策和证据。
 - **语言评估** — 帮忙审阅 [WP-003 实验方案](https://github.com/JayM0826/PAOS/issues/89)，核对比较是否公平、可复现；基准测试须经批准后才能运行。
 - **存储与恢复** — 欢迎评审 [WP-012 容量预留方案](https://github.com/JayM0826/PAOS/pull/83)，重点检查 ENOSPC 行为、容量大小、降级状态顺序和恢复证据。
 - **嵌入式系统** — 欢迎评审 [Micro 数值契约](https://github.com/JayM0826/PAOS/issues/105)，或贡献[第一份实物传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)，再一起为 FreeRTOS 或 Zephyr Micro 设计可复现测试。
