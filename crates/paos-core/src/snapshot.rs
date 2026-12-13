@@ -269,11 +269,8 @@ impl Core {
         )?;
         // Snapshot v1 never recorded lifecycle events. If it already contained runs,
         // a v2 candidate can preserve run rows but cannot prove the missing event prefix.
-        let prior_run_count: i64 = db(prior.query_row(
-            "SELECT count(*) FROM runs",
-            [],
-            |row| row.get(0),
-        ))?;
+        let prior_run_count: i64 =
+            db(prior.query_row("SELECT count(*) FROM runs", [], |row| row.get(0)))?;
         let lifecycle_history_coverage = prior_format != LEGACY_SNAPSHOT_VERSION
             || next_format != SNAPSHOT_VERSION
             || prior_run_count == 0;
