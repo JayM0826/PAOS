@@ -115,10 +115,16 @@ fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> 
 }
 
 fn open_pilot_read_only(path: impl AsRef<Path>) -> Result<Connection> {
-    let store = storage::Store::open(path.as_ref())?;
+    let requested_path = path.as_ref();
+    let store = storage::Store::open(requested_path)?;
     store.validate_environment()?;
+    let database_path = if store.is_protected() {
+        store.path()
+    } else {
+        requested_path
+    };
     let conn = db(Connection::open_with_flags(
-        store.path(),
+        database_path,
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
@@ -210,16 +216,17 @@ impl Core {
     }
 
     fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags, seed_demo: bool) -> Result<Self> {
-        let store = storage::Store::open(path.as_ref())?;
-        // Open the same canonical database path that Store validated and
-        // whose sidecars it locks. Re-resolving a caller path through a
-        // replaceable parent symlink could otherwise split the lock from DB.
-        let path = store.path().to_path_buf();
+        let requested_path = path.as_ref();
+        let store = storage::Store::open(requested_path)?;
         if store.is_protected() {
+            // Open the same canonical database path that Store validated and
+            // whose sidecars it locks. Re-resolving a caller path through a
+            // replaceable parent symlink could otherwise split the lock from DB.
+            let path = store.path().to_path_buf();
             return Self::open_protected(&path, flags, seed_demo, store);
         }
         let allow_empty = flags.contains(OpenFlags::SQLITE_OPEN_CREATE);
-        let mut conn = db(Connection::open_with_flags(&path, flags))?;
+        let mut conn = db(Connection::open_with_flags(requested_path, flags))?;
         db(prepare_store(&mut conn, allow_empty, seed_demo)?.commit())?;
         Ok(Self {
             conn,
@@ -398,7 +405,7 @@ impl Core {
     /// Inspect the storage-reserve state without enabling or mutating it.
     pub fn storage_status(path: impl AsRef<Path>) -> Result<Value> {
         let store = storage::Store::open(path.as_ref())?;
-        let conn = open_pilot_read_only(store.path())?;
+        let conn = open_pilot_read_only(path)?;
         storage::storage_status(&conn, &store)
     }
 
@@ -986,7 +993,7 @@ impl Core {
     /// Read one snapshot from an existing pilot database as the local operator.
     pub fn read_status(path: impl AsRef<Path>) -> Result<Value> {
         let store = storage::Store::open(path.as_ref())?;
-        let conn = open_pilot_read_only(store.path())?;
+        let conn = open_pilot_read_only(path)?;
         let mut status = summarize_status(&conn)?;
         attach_storage_status(&mut status, &conn, &store)?;
         Ok(status)
