@@ -54,6 +54,19 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Verify opt-in separate-account daemon / 验证显式启用的分账户后台
+        shell: bash
+        run: |
+          set -euo pipefail
+          public_bin=$(mktemp -d /tmp/paos-two-account-bin.XXXXXX)
+          case "$public_bin" in
+            /tmp/paos-two-account-bin.*) ;;
+            *) echo "Unexpected temporary directory: $public_bin" >&2; exit 2 ;;
+          esac
+          chmod 0755 "$public_bin"
+          trap 'rm -f -- "$public_bin/paos" "$public_bin/paos-locald"; rmdir "$public_bin"' EXIT
+          install -m 0755 target/debug/paos target/debug/paos-locald "$public_bin/"
+          sudo --preserve-env=PATH -- bash tools/verify_two_account_daemon.sh "$public_bin"
       - uses: actions/checkout@v4
         with:
           ref: 5afe9c6d8f441269bc3c197099b3279987e5dfaa

@@ -25,6 +25,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 我们在找愿意一起打地基的小伙伴。一份可复现的测试报告、对一条权限规则的认真审查、一次消除歧义的翻译，都可以成为你的第一份贡献。
 
 - **Rust 与 SQLite** — 从 [Linux/WSL 入门复测任务](https://github.com/JayM0826/PAOS/issues/6) 开始，也可审查依赖锁定，或验证重放、配额与撤权。
+- **Linux 分账户隔离** — 欢迎审查[默认关闭的后台/客户端权限边界及一次性跨账户 CI 草稿 PR #115](https://github.com/JayM0826/PAOS/pull/115)，该实现基于 PR #11 的架构提案。
 - **协议与安全评审** — 从英文架构梳理逐方法契约，并在 [WP-002 评审任务](https://github.com/JayM0826/PAOS/issues/2) 中审查权限来源和故障恢复规则。
 - **语言评估** — 帮忙审阅 [WP-003 实验方案](https://github.com/JayM0826/PAOS/issues/89)，核对比较是否公平、可复现；基准测试须经批准后才能运行。
 - **存储与恢复** — 欢迎评审 [WP-012 容量预留方案](https://github.com/JayM0826/PAOS/pull/83)，重点检查 ENOSPC 行为、容量大小、降级状态顺序和恢复证据。
@@ -125,7 +126,7 @@ umask 077
 
 ### Linux 本地后台
 
-WP-011 实验将模拟温度能力放到独立 Linux 进程里运行。用本机操作者 CLI 管理授权，用后台客户端经专用套接字调用能力。套接字核验连接进程的内核报告 UID；同一 UID 的程序被视为同一本地主体，并未彼此隔离。将后台与客户端放到不同系统账户运行的方案仍在 [PR #11](https://github.com/JayM0826/PAOS/pull/11) 评审中。[Linux 演示](docs/WP-011-LINUX-MOCK.md)
+WP-011 实验将模拟温度能力放到独立 Linux 进程里运行。用本机操作者 CLI 管理授权，用后台客户端经专用套接字调用能力。main 分支原型核验连接进程的内核报告 UID；同一 UID 的程序被视为同一本地主体，并未彼此隔离。默认关闭的双账户实现正基于 [PR #11](https://github.com/JayM0826/PAOS/pull/11) 的架构提案，在[草稿 PR #115](https://github.com/JayM0826/PAOS/pull/115) 中评审。[Linux 演示](docs/WP-011-LINUX-MOCK.md)
 
 ## 使用 AI 开发
 

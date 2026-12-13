@@ -29,7 +29,14 @@ const LIFETIME: Duration = Duration::from_secs(30);
 const SESSION_LIMIT: usize = 8;
 const REQUEST_LIMIT: usize = 16;
 const PROFILE: &str = "paos-local-mock";
-const USAGE: &str = "Usage:\n  paos-locald prepare <db> <run-id>\n  paos-locald serve <db> <socket>\n  paos-locald call <socket> <grant-id> <run-id> <invocation-id> <idempotency-key>";
+const USAGE: &str = concat!(
+    "Usage:\n  paos-locald prepare <db> <run-id>\n",
+    "  paos-locald serve <db> <socket> [--client-uid <uid> --socket-gid <gid>]\n",
+    "  paos-locald call <socket> <grant-id> <run-id> <invocation-id> <idempotency-key> ",
+    "[--server-uid <uid> --socket-gid <gid>]\n\n",
+    "Omit both account options for the existing same-account profile. Supply both options ",
+    "to opt in to the separate-account profile."
+);
 
 type AnyResult<T> = Result<T, Box<dyn Error>>;
 
@@ -48,12 +55,43 @@ pub(crate) fn run() -> AnyResult<ExitCode> {
             Core::open_existing(db)?.prepare_local_run(run)?;
         }
         [cmd, db, socket] if cmd == "serve" => serve(Path::new(db), Path::new(socket))?,
+        [cmd, db, socket, client_flag, client_uid, group_flag, socket_gid]
+            if cmd == "serve" && client_flag == "--client-uid" && group_flag == "--socket-gid" =>
+        {
+            serve_split(
+                Path::new(db),
+                Path::new(socket),
+                parse_uid(client_uid)?,
+                parse_gid(socket_gid)?,
+            )?;
+        }
         [cmd, socket, grant, run, invocation, key] if cmd == "call" => {
             return call(Path::new(socket), grant, run, invocation, key);
+        }
+        [cmd, socket, grant, run, invocation, key, server_flag, server_uid, group_flag, socket_gid]
+            if cmd == "call" && server_flag == "--server-uid" && group_flag == "--socket-gid" =>
+        {
+            return call_split(
+                Path::new(socket),
+                grant,
+                run,
+                invocation,
+                key,
+                parse_uid(server_uid)?,
+                parse_gid(socket_gid)?,
+            );
         }
         _ => return Err(Code::InvalidArgument.into()),
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn parse_uid(value: &str) -> AnyResult<u32> {
+    value.parse().map_err(|_| Code::InvalidArgument.into())
+}
+
+fn parse_gid(value: &str) -> AnyResult<u32> {
+    value.parse().map_err(|_| Code::InvalidArgument.into())
 }
 
 fn unprivileged_uid() -> AnyResult<u32> {
@@ -65,6 +103,16 @@ fn unprivileged_uid() -> AnyResult<u32> {
 }
 
 fn checked_parent(path: &Path, uid: u32) -> AnyResult<&Path> {
+    let parent = checked_absolute_parent(path)?;
+    let directory = fs::symlink_metadata(parent)?;
+    if !directory.is_dir() || directory.uid() != uid || directory.mode() & 0o7777 != 0o700 {
+        return Err(Code::PermissionDenied.into());
+    }
+    check_safe_ancestors(parent, uid)?;
+    Ok(parent)
+}
+
+fn checked_absolute_parent(path: &Path) -> AnyResult<&Path> {
     let parent = path
         .parent()
         .filter(|p| p.is_absolute())
@@ -72,10 +120,10 @@ fn checked_parent(path: &Path, uid: u32) -> AnyResult<&Path> {
     if path.file_name().is_none() || fs::canonicalize(parent)? != parent {
         return Err(Code::InvalidArgument.into());
     }
-    let directory = fs::symlink_metadata(parent)?;
-    if !directory.is_dir() || directory.uid() != uid || directory.mode() & 0o777 != 0o700 {
-        return Err(Code::PermissionDenied.into());
-    }
+    Ok(parent)
+}
+
+fn check_safe_ancestors(parent: &Path, uid: u32) -> AnyResult<()> {
     for ancestor in parent.ancestors().skip(1) {
         let meta = fs::symlink_metadata(ancestor)?;
         if (meta.uid() != 0 && meta.uid() != uid)
@@ -84,13 +132,27 @@ fn checked_parent(path: &Path, uid: u32) -> AnyResult<&Path> {
             return Err(Code::PermissionDenied.into());
         }
     }
+    Ok(())
+}
+
+fn checked_split_socket_parent(path: &Path, service_uid: u32, socket_gid: u32) -> AnyResult<&Path> {
+    let parent = checked_absolute_parent(path)?;
+    let directory = fs::symlink_metadata(parent)?;
+    if !directory.is_dir()
+        || directory.uid() != service_uid
+        || directory.gid() != socket_gid
+        || directory.mode() & 0o7777 != 0o2710
+    {
+        return Err(Code::PermissionDenied.into());
+    }
+    check_safe_ancestors(parent, service_uid)?;
     Ok(parent)
 }
 
 fn check_database(path: &Path, uid: u32) -> AnyResult<&Path> {
     let parent = checked_parent(path, uid)?;
     let meta = fs::symlink_metadata(path)?;
-    if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o077 != 0 || meta.nlink() != 1 {
+    if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o7777 != 0o600 || meta.nlink() != 1 {
         return Err(Code::PermissionDenied.into());
     }
     Core::read_status(path)?;
@@ -100,6 +162,19 @@ fn check_database(path: &Path, uid: u32) -> AnyResult<&Path> {
 fn check_socket(path: &Path, uid: u32) -> AnyResult<fs::Metadata> {
     let meta = fs::symlink_metadata(path)?;
     if !meta.file_type().is_socket() || meta.uid() != uid {
+        return Err(Code::PermissionDenied.into());
+    }
+    Ok(meta)
+}
+
+fn check_socket_profile(
+    path: &Path,
+    socket_uid: u32,
+    socket_gid: u32,
+    expected_mode: u32,
+) -> AnyResult<fs::Metadata> {
+    let meta = check_socket(path, socket_uid)?;
+    if meta.gid() != socket_gid || meta.mode() & 0o7777 != expected_mode {
         return Err(Code::PermissionDenied.into());
     }
     Ok(meta)
@@ -125,7 +200,7 @@ struct Shared {
     core: Mutex<Core>,
     stopping: AtomicBool,
     response_seq: AtomicU64,
-    uid: u32,
+    peer_uid: u32,
 }
 
 struct Session {
@@ -138,25 +213,64 @@ fn serve(db: &Path, socket: &Path) -> AnyResult<()> {
     if check_database(db, uid)? != checked_parent(socket, uid)? {
         return Err(Code::InvalidArgument.into());
     }
+    serve_checked(db, socket, uid, uid, None)
+}
+
+fn serve_split(db: &Path, socket: &Path, client_uid: u32, socket_gid: u32) -> AnyResult<()> {
+    let service_uid = unprivileged_uid()?;
+    validate_account_pair(service_uid, client_uid, socket_gid)?;
+    check_database(db, service_uid)?;
+    checked_split_socket_parent(socket, service_uid, socket_gid)?;
+    serve_checked(db, socket, service_uid, client_uid, Some(socket_gid))
+}
+
+fn validate_account_pair(service_uid: u32, client_uid: u32, socket_gid: u32) -> AnyResult<()> {
+    if service_uid == 0 || client_uid == 0 || service_uid == client_uid || socket_gid == 0 {
+        return Err(Code::InvalidArgument.into());
+    }
+    Ok(())
+}
+
+fn serve_checked(
+    db: &Path,
+    socket: &Path,
+    service_uid: u32,
+    peer_uid: u32,
+    socket_gid: Option<u32>,
+) -> AnyResult<()> {
     umask(Mode::from_bits_truncate(0o077));
     let shared = Arc::new(Shared {
         core: Mutex::new(Core::open_for_local_daemon(db)?),
         stopping: AtomicBool::new(false),
         response_seq: AtomicU64::new(1),
-        uid,
+        peer_uid,
     });
     let on_signal = Arc::clone(&shared);
     ctrlc::set_handler(move || on_signal.stopping.store(true, Ordering::Relaxed))?;
 
     // bind fails if the path already exists; a stale pathname is never removed.
     let listener = UnixListener::bind(socket)?;
-    let bound = check_socket(socket, uid)?;
+    let bound = check_socket(socket, service_uid)?;
     let _socket_path = SocketPath {
         path: socket.to_owned(),
         device: bound.dev(),
         inode: bound.ino(),
     };
-    fs::set_permissions(socket, fs::Permissions::from_mode(0o600))?;
+    if socket_gid.is_some_and(|gid| bound.gid() != gid) {
+        return Err(Code::PermissionDenied.into());
+    }
+    let published_mode = if socket_gid.is_some() { 0o620 } else { 0o600 };
+    fs::set_permissions(socket, fs::Permissions::from_mode(published_mode))?;
+    match socket_gid {
+        Some(gid) => {
+            check_socket_profile(socket, service_uid, gid, published_mode)?;
+        }
+        None => {
+            if check_socket(socket, service_uid)?.mode() & 0o7777 != published_mode {
+                return Err(Code::PermissionDenied.into());
+            }
+        }
+    }
     listener.set_nonblocking(true)?;
 
     let mut sessions: Vec<Session> = Vec::new();
@@ -269,7 +383,7 @@ fn audit_transport_rejection(
 
 fn session(stream: UnixStream, shared: &Shared) -> AnyResult<()> {
     stream.set_nonblocking(false)?;
-    verify_peer(&stream, shared.uid)?;
+    verify_peer(&stream, shared.peer_uid)?;
     let expires = Instant::now() + LIFETIME;
     let hello = read_frame(&stream, Instant::now() + FRAME_TIME)?;
     let ack = protocol::accept_hello(&hello)?;
@@ -467,6 +581,36 @@ fn classify_client_failure(error: &(dyn Error + 'static)) -> (Code, bool) {
 }
 
 fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> AnyResult<ExitCode> {
+    call_with_profile(socket, grant, run, invocation, key, None)
+}
+
+fn call_split(
+    socket: &Path,
+    grant: &str,
+    run: &str,
+    invocation: &str,
+    key: &str,
+    server_uid: u32,
+    socket_gid: u32,
+) -> AnyResult<ExitCode> {
+    call_with_profile(
+        socket,
+        grant,
+        run,
+        invocation,
+        key,
+        Some((server_uid, socket_gid)),
+    )
+}
+
+fn call_with_profile(
+    socket: &Path,
+    grant: &str,
+    run: &str,
+    invocation: &str,
+    key: &str,
+    account_profile: Option<(u32, u32)>,
+) -> AnyResult<ExitCode> {
     let nonce = OffsetDateTime::now_utc().unix_timestamp_nanos();
     let message = format!("msg:client-{nonce}");
     let correlation = format!("corr:client-{nonce}");
@@ -488,14 +632,36 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
             );
         }
     };
-    if let Err(error) = checked_parent(socket, uid) {
+    let (peer_uid, socket_gid, expected_mode) = match account_profile {
+        Some((server_uid, socket_gid)) => {
+            if validate_account_pair(server_uid, uid, socket_gid).is_err() {
+                return report_client_error(
+                    Code::InvalidArgument,
+                    "The separate-account socket identity is invalid.",
+                    false,
+                    &correlation,
+                );
+            }
+            (server_uid, Some(socket_gid), 0o620)
+        }
+        None => (uid, None, 0o600),
+    };
+    let parent_result = match socket_gid {
+        Some(gid) => checked_split_socket_parent(socket, peer_uid, gid).map(|_| ()),
+        None => checked_parent(socket, uid).map(|_| ()),
+    };
+    if let Err(error) = parent_result {
         return report_client_failure(
             error.as_ref(),
-            "The local daemon socket path is unavailable or not private.",
+            "The local daemon socket path is unavailable or its directory permissions are not authorized.",
             &correlation,
         );
     }
-    let socket_metadata = match check_socket(socket, uid) {
+    let socket_result = match socket_gid {
+        Some(gid) => check_socket_profile(socket, peer_uid, gid, expected_mode),
+        None => check_socket(socket, uid),
+    };
+    let socket_metadata = match socket_result {
         Ok(metadata) => metadata,
         Err(error) => {
             return report_client_failure(
@@ -505,10 +671,10 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
             );
         }
     };
-    if socket_metadata.mode() & 0o777 != 0o600 {
+    if socket_metadata.mode() & 0o7777 != expected_mode {
         return report_client_error(
             Code::PermissionDenied,
-            "The local daemon socket permissions are not private.",
+            "The local daemon socket permissions do not match the configured profile.",
             false,
             &correlation,
         );
@@ -523,7 +689,7 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
             );
         }
     };
-    if let Err(error) = verify_peer(&stream, uid) {
+    if let Err(error) = verify_peer(&stream, peer_uid) {
         return report_client_failure(
             error.as_ref(),
             "The local daemon peer identity could not be verified.",
@@ -719,5 +885,14 @@ mod tests {
         let uid = geteuid().as_raw();
         assert!(verify_peer(&peer, uid).is_ok());
         assert!(verify_peer(&peer, uid ^ 1).is_err());
+    }
+
+    #[test]
+    fn separate_account_profile_rejects_root_equal_ids_and_root_group() {
+        assert!(validate_account_pair(1000, 1001, 1002).is_ok());
+        assert!(validate_account_pair(0, 1001, 1002).is_err());
+        assert!(validate_account_pair(1000, 0, 1002).is_err());
+        assert!(validate_account_pair(1000, 1000, 1002).is_err());
+        assert!(validate_account_pair(1000, 1001, 0).is_err());
     }
 }
