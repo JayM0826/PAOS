@@ -1,6 +1,7 @@
 //! Linux ext4 reserve profile. All paths are local to the pilot database.
 #![cfg(target_os = "linux")]
 
+use nix::errno::Errno;
 use nix::fcntl::{fallocate, FallocateFlags, Flock, FlockArg, OFlag};
 use nix::sys::statfs::statfs;
 use nix::sys::statvfs::statvfs;
@@ -265,7 +266,14 @@ impl Store {
     }
 
     pub fn reserve_complete(&self, expected: u64) -> Result<bool> {
-        let marker = read_marker(&suffix(&self.path, ".paos-storage"))?;
+        let marker = match read_marker(&suffix(&self.path, ".paos-storage")) {
+            Ok(marker) => marker,
+            // A malformed or unsafe marker means the reserve is not healthy,
+            // but it must not make read-only status and snapshot paths fail.
+            // Writers still fail closed because this returns `false`.
+            Err(Code::PermissionDenied) => return Ok(false),
+            Err(code) => return Err(code),
+        };
         if marker != Some((expected, true)) {
             return Ok(false);
         }
@@ -279,7 +287,15 @@ impl Store {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
             Err(error) => return Err(io_code(error)),
         };
-        validate_metadata(&reserve_path, &reserve, 0o600, true)?;
+        if let Err(code) = validate_metadata(&reserve_path, &reserve, 0o600, true) {
+            // Treat a reserve with unsafe metadata as degraded. It is never
+            // trusted for writes; an operator can inspect the database and
+            // recovery will still reject replacing an unexpected file.
+            if code == Code::PermissionDenied {
+                return Ok(false);
+            }
+            return Err(code);
+        }
         Ok(reserve.len() == expected && reserve.blocks().saturating_mul(512) >= expected)
     }
 
@@ -738,6 +754,9 @@ fn read_marker(path: &Path) -> Result<Option<(u64, bool)>> {
     {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.raw_os_error() == Some(Errno::ELOOP as i32) => {
+            return Err(Code::PermissionDenied);
+        }
         Err(error) => return Err(io_code(error)),
     };
     let meta = file.metadata().map_err(io_code)?;
