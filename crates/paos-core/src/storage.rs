@@ -630,7 +630,7 @@ fn read_application_id(path: &Path) -> std::io::Result<Option<u32>> {
 }
 
 fn read_marker(path: &Path) -> Result<Option<(u64, bool)>> {
-    let mut file = match OpenOptions::new()
+    let file = match OpenOptions::new()
         .read(true)
         .custom_flags(OFlag::O_NOFOLLOW.bits())
         .open(path)

@@ -485,7 +485,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .unwrap();
     drop(core);
     Core::enable_ext4_reserve(&db_path, RESERVE_BYTES).unwrap();
-    let mut core = Core::open_existing(&db_path).unwrap();
+    let core = Core::open_existing(&db_path).unwrap();
     let baseline_status = core.status().unwrap();
     let baseline_audit = Core::read_audit_page(&db_path, 0, 20).unwrap();
 
@@ -677,7 +677,14 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     let mut writer_output = BufReader::new(competing.stdout.take().unwrap());
     let mut blocked_line = String::new();
     writer_output.read_line(&mut blocked_line).unwrap();
-    assert_eq!(blocked_line.trim(), "PAOS_EXT4_WRITER_BLOCKED");
+    if blocked_line.trim() != "PAOS_EXT4_WRITER_BLOCKED" {
+        let status = competing.wait().unwrap();
+        let mut stderr = String::new();
+        if let Some(mut stream) = competing.stderr.take() {
+            stream.read_to_string(&mut stderr).unwrap();
+        }
+        panic!("writer child exited before lock observation: {status}; stderr: {stderr}");
+    }
     assert!(competing.try_wait().unwrap().is_none());
     drop(held_lock);
     let mut writer_tail = String::new();
