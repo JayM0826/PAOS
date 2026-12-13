@@ -137,6 +137,9 @@ impl Core {
         let mut conn = open_snapshot_reader(path)?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
         let format = validate_snapshot(&tx)?;
+        if format == SNAPSHOT_VERSION && !run_stream_coverage(&tx)? {
+            return Err(Code::Internal);
+        }
         let source_format = db(tx
             .query_row(
                 "SELECT value FROM metadata WHERE key='snapshot.source_format'",
@@ -212,7 +215,9 @@ impl Core {
                     && before.get_ref(1)? == after.get_ref(1)?
                     && before.get_ref(2)? == after.get_ref(2)?)
             },
-        )?;
+        )?
+            && run_stream_coverage(&prior)?
+            && run_stream_coverage(&next)?;
         let receipts = retained_rows::<String>(
             &prior,
             &next,
@@ -365,6 +370,13 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
     if foreign_key_violation {
         return Err(Code::Internal);
     }
+    Ok(())
+}
+
+fn run_stream_coverage(conn: &Connection) -> Result<bool> {
+    if !has_table(conn, "event_streams")? {
+        return Ok(true);
+    }
     let mut statement = db(conn.prepare("SELECT domain_id,id FROM runs ORDER BY domain_id,id"))?;
     let runs = db(statement.query_map([], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
@@ -374,20 +386,23 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
     let stream_count: i64 =
         db(conn.query_row("SELECT count(*) FROM event_streams", [], |row| row.get(0)))?;
     if run_count != stream_count {
-        return Err(Code::Internal);
+        return Ok(false);
     }
     for (domain_id, run_id) in runs {
-        let source_id = super::lifecycle_event_reference("run", &format!("{domain_id}\0{run_id}"));
+        let source_id = super::lifecycle_event_reference(
+            "run",
+            &format!("{domain_id}\\0{run_id}"),
+        );
         let stream_exists: bool = db(conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM event_streams WHERE domain_id=?1 AND source_id=?2)",
             rusqlite::params![domain_id, source_id],
             |row| row.get(0),
         ))?;
         if !stream_exists {
-            return Err(Code::Internal);
+            return Ok(false);
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 fn audit_watermark(conn: &Connection) -> Result<i64> {
