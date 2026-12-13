@@ -11,13 +11,13 @@ The English architecture requires intent and argument digest persistence before 
 ## Proposed decision
 
 1. Keep the first implementation opt-in and limited to the local Linux mock profile. The only dispatch target is a fixed deterministic mock provider. No user-configurable provider, network access, hardware call, payment, public RPC, or plugin loading is introduced.
-2. Store the original actor ID and admission-authentication provenance (authenticated session or OS-verified peer), immutable invocation binding, canonical argument digest, scoped idempotency key reference, quota reservation, lifecycle events and outbox intent in one SQLite transaction before any dispatch attempt. Persist the dispatching transition and its event before handing the request to the provider.
+2. Store the original actor ID and admission-authentication provenance (authenticated session or OS-verified peer), immutable invocation binding, a bounded/versioned canonical provider request that can be reconstructed byte-for-byte after restart, its argument digest, the durable provider idempotency key, quota reservation, lifecycle events and outbox intent in one SQLite transaction before any dispatch attempt. The request must not contain raw credentials. Persist the dispatching transition and its event before handing the exact request and same key to the provider.
 3. Keep the provider boundary outside the Core database transaction. The test fixture uses a separate durable mock-provider ledger so process-abort tests can distinguish “intent committed”, “provider accepted”, and “receipt committed”. That ledger is test infrastructure; it is not a shipped adapter or evidence of real-provider behavior.
 4. Bind a provider idempotency key to one invocation and argument digest. Reuse the same key and exact binding for a confirmed safe retry. A changed binding is a conflict. Providers lacking durable idempotency and authoritative status query cannot be retried automatically after an uncertain dispatch.
 5. On restart, treat a durable intent not known to have reached the provider as pending. Treat a committed dispatch marker without a committed receipt as outcome_unknown; query status first. Record a confirmed provider result and the corresponding invocation/event/outbox state atomically. Keep unresolved outcomes visible and block automatic retry or cancellation claims.
 6. Treat event delivery and effect dispatch as separate concerns. Event consumers receive stable event IDs and may observe duplicates; consumers deduplicate. No event is a command or authorization.
 7. Represent quota reservations as durable rows uniquely bound to an invocation, with reserved, consumed and released states. Under the writer transaction, admit a new invocation only when consumed calls plus active reservations remain below the grant limit. A confirmed successful receipt moves its reservation to consumed and increments the existing calls count atomically. A pre-dispatch denial or provider-confirmed no-effect terminal result moves it to released. An unresolved outcome retains the reservation and counts against the limit; never expire it automatically. Before dispatch, atomically revalidate the persisted actor's current membership/domain and the full durable authorization binding required by §7: grant issuer/subject/audience/scope/constraints/expiry, capability instance/provider/version, task, policy epoch/term, resource references/digests, approval/action digest, budget, and reservation. The actor ID must originate at admission from the authenticated local session or kernel-verified peer, never request JSON; worker/service identity remains separate and cannot replace the original actor. Whether the intent survives expiry/disconnect of the admission session while actor membership and grant remain valid is an approval question below. Any other mismatch denies dispatch and releases a reservation proven to be pre-dispatch in that transaction. The effect of revocation racing after the dispatch marker commits remains an approval question below.
-8. Preserve invocation, outbox and reconciliation history across schema migration, snapshot export/restore and component changes. Outbox mode requires the healthy ext4 reserve profile; storage exhaustion must fail closed before dispatch and preserve measured headroom for bounded settlement. The first release allows at most one unsettled intent per database and denies new effectful admissions while it remains unresolved.
+8. Preserve invocation, outbox and reconciliation history across schema migration, snapshot export/restore and component changes. Every schema upgrade must stop all older writers and keep the database offline until migration completes; a new binary cannot fence an already-open old writer. Outbox mode requires the healthy ext4 reserve profile; storage exhaustion must fail closed before dispatch and preserve measured headroom for bounded settlement. The first release allows at most one unsettled intent per database and denies new effectful admissions while it remains unresolved.
 
 The candidate never claims exactly-once execution. It aims for durable intent, provider deduplication, queryable outcomes and safe stopping behavior. It does not modify the canonical wire contract or claim completion of G1, REQ-014, REQ-034, REQ-038 or CTS-049.
 
@@ -57,6 +57,9 @@ The core failure model is sound, but this candidate is not yet ready for runtime
 2. **Reserve and unresolved-work bound.** Outbox mode must require the approved ext4 reserve profile to be initialized and healthy; otherwise the promised recovery headroom is absent. The first local pilot admits at most one nonterminal outbox intent per database and denies further effectful admissions until it is settled. An unknown outcome remains nonterminal indefinitely. It never auto-releases the reservation and exposes no manual “clear unknown” operation in this slice; only authoritative provider evidence can settle it. Measure the maximum intent/claim/settlement write against the configured reserve in the ext4 fixture and refuse activation if the reserve is insufficient. Keep settled records; compaction needs its own reviewed retention rule.
 3. **Single-worker claim.** “One worker” means one dispatcher for a database. Under the existing stable storage lock, an immediate SQLite transaction revalidates the persisted actor/grant and atomically claims the exact pending intent with a compare-and-set dispatch marker. Release the transaction before calling the provider. A competing or restarted worker that observes the marker must reconcile by the same key, never dispatch a second binding.
 4. **Mock-provider evidence boundary.** The shipped pilot remains fixed and effect-free. The separate durable provider ledger exists only in crash tests and demonstrates the protocol under injected acceptance/result cuts; it is not a shipped provider and cannot prove recovery from a real service. Keep all real provider, network, hardware and payment integrations out of this slice.
+5. **Exact replay material.** A digest detects argument changes but cannot reconstruct the provider request after restart. Persist a bounded, versioned canonical request and the same durable provider key; persist only non-sensitive mock arguments and immutable resource versions/digests, never raw credentials or mutable host paths.
+6. **Recovery trigger and query errors.** “Query on restart” does not define a recovery trigger, retry pace, timeout, unavailable/rate-limited response, or prolonged non-authoritative “not found.” The pilot needs a deterministic bounded trigger, such as one startup pass plus an explicit operator reconcile/status command. Transient or non-authoritative responses remain unknown, retain quota and never busy-loop or rotate keys.
+7. **Runtime provider boundary and no bypass.** The current invocation path completes inline, while the separate provider ledger is test-only. A test-only ledger does not prove that a shipped daemon can query unknown outcomes. Decide whether a fixed durable mock ledger is an opt-in local runtime service. When outbox mode is enabled, every eligible invocation must use the reservation/outbox/marker path; fail closed if the selected provider/status contract is absent.
 
 These constraints make a conservative implementation candidate reviewable without inventing a logout API, assuming unavailable storage, or overstating what the mock proves. They do not replace the eight owner decisions below; runtime work remains gated on acceptance of the policy and these boundaries.
 
@@ -76,6 +79,8 @@ These constraints make a conservative implementation candidate reviewable withou
 
 - Schema migration and rollback from the then-current pilot format; old writers must reject newer formats.
 - Fault cuts before intent commit, after intent commit, after provider acceptance, and after provider-result persistence but before PAOS receipt persistence.
+- Explicit cuts after the dispatch marker but before provider receipt, after provider acceptance with the response lost, after authoritative outcome discovery but before local settlement (including `ENOSPC`/process abort), and after final commit with acknowledgement lost. Verify one provider-ledger mutation and converged invocation, reservation, event and receipt state.
+- Restart reconstructs the exact canonical request and identical provider key; a digest-only record is insufficient. Provider timeout, unavailability, rate limit and non-authoritative “not found” remain unresolved without busy retry or reservation release.
 - Duplicate delivery with the same key returns one provider result; a changed argument digest conflicts.
 - Concurrent invocations cannot exceed a grant limit; a crash or denial releases only a reservation proven never to have been dispatched, while unknown outcomes retain it.
 - Migration preserves prior consumed-call counts and creates no fabricated historical reservations; snapshot restore retains unsettled reservations.
@@ -99,13 +104,13 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 ## 提议的决策
 
 1. 首次实现保持为可选配置，且仅用于 Linux 本地模拟配置。唯一派发目标是固定、确定性的模拟提供者；不加入用户自定义提供者、网络、硬件调用、支付、公开 RPC 或插件加载。
-2. 在任何派发尝试前，以一个 SQLite 事务持久化原始 actor ID 及其入场认证来源（认证会话或操作系统核验的对端）、不可变调用绑定、规范化参数摘要、限域幂等键引用、配额预留、生命周期事件和 outbox 意图。请求交给提供者之前，先持久化 dispatching 状态迁移及其事件。
+2. 在任何派发尝试前，以一个 SQLite 事务持久化原始 actor ID 及其入场认证来源（认证会话或操作系统核验的对端）、不可变调用绑定、可在重启后逐字节重建的有界/带版本规范提供者请求、参数摘要、持久化提供者幂等键、配额预留、生命周期事件和 outbox 意图。请求中不得包含原始凭据。将完全相同的请求和密钥交给提供者前，先持久化 dispatching 状态迁移及其事件。
 3. 提供者边界位于 Core 数据库事务之外。测试夹具使用独立、持久的模拟提供者账本，让进程中止测试可以区分“意图已提交”“提供者已接受”和“回执已提交”。该账本属于测试基础设施，不是随产品提供的适配器，也不能证明真实提供者行为。
 4. 将提供者幂等键绑定到一个调用及其参数摘要。确认可以安全重试时，复用相同密钥和完全相同的绑定；绑定变化必须冲突。若提供者缺少持久幂等能力和权威状态查询，派发结果不确定后不得自动重试。
 5. 重启后，尚无证据表明已送达提供者的持久意图保持待派发；已提交派发标记但未提交回执的调用转为 outcome_unknown，先按相同密钥查询状态。确认的提供者结果与对应的调用/事件/outbox 状态在同一事务中提交。未解决结果必须可见，禁止自动重试或声称已取消。
 6. 将事件投递与副作用派发分开处理。事件消费者收到稳定事件 ID，可能观察到重复，因此必须自行去重。事件不是命令，也不是授权。
 7. 以调用 ID 为唯一绑定保存持久配额预留行，状态为 reserved、consumed 或 released。在写事务中，仅当已用调用数加活动预留数仍低于 Grant 限额时才接纳新调用。确认成功后，在同一事务中将预留改为 consumed 并增加现有 calls 计数；派发前拒绝，或提供者确认无副作用的终态结果，则将预留改为 released。结果未决时保留预留并计入限额；不得自动过期释放。派发前，须在同一个事务中复核持久化 actor 当前的 membership/domain，并按第 7 节完整核验持久授权绑定：grant issuer/subject/audience/scope/constraints/expiry、capability instance/provider/version、task、policy epoch/term、资源引用/摘要、approval/action digest、预算和预留。actor ID 必须在调用入场时来自认证本地会话或操作系统核验的对端，不能来自请求 JSON；worker/service identity 不得替代原 actor。若原会话已过期或断开，但 actor、membership 和 grant 仍有效，该意图是否继续有效仍待确认。其他任何字段不匹配都拒绝派发，并在同一事务中释放已证明尚未派发的预留。dispatch 标记提交后再发生撤权时的语义仍待确认。
-8. 在 schema 迁移、快照导出/恢复及组件变更期间保留调用、outbox 和对账历史。Outbox 模式必须要求健康的 ext4 预留配置；存储耗尽须在派发前 fail-closed，并为有界结算保留经实测的余量。首版每个数据库最多允许一条未结清意图；只要结果未决，就拒绝新的副作用调用。
+8. 在 schema 迁移、快照导出/恢复及组件变更期间保留调用、outbox 和对账历史。每次升级格式都必须先停止所有旧版写入者，并保持数据库离线直到迁移完成；新版无法隔离已经打开的旧版写入进程。Outbox 模式必须要求健康的 ext4 预留配置；存储耗尽须在派发前 fail-closed，并为有界结算保留经实测的余量。首版每个数据库最多允许一条未结清意图；只要结果未决，就拒绝新的副作用调用。
 
 本候选不声称恰好一次执行，而是要求持久意图、提供者去重、可查询结果和安全停止行为。它不修改规范 wire 契约，也不声称 G1、REQ-014、REQ-034、REQ-038 或 CTS-049 已完成。
 
@@ -145,6 +150,10 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 2. **预留空间与未决工作上限。** Outbox 模式必须要求已初始化且健康的批准版 ext4 预留配置，否则没有承诺的恢复余量。首个本地试点每个数据库最多接纳一条非终态 outbox 意图；结清前拒绝新的副作用调用。结果未知时该意图会无限期保持非终态。预留不得自动释放；该切片不提供人工“清除未知”操作，只有提供者权威证据才能结清。须在 ext4 夹具中实测意图/领取/结算写入的最大空间，并在预留不足时拒绝启用。已结清记录继续保留；压缩须有单独审定的保留规则。
 3. **单 worker 领取。** “一个 worker”指每个数据库只有一个派发器。在现有稳定存储锁内，使用立即 SQLite 事务重新核验持久 actor/grant，并通过 compare-and-set 原子领取确切的待派发意图、提交派发标记。调用提供者前必须释放事务。竞争中的或重启后的 worker 若看到该标记，只能用同一密钥对账，不能重复派发不同绑定。
 4. **模拟提供者证据边界。** 产品原型仍保持固定且无外部副作用。独立持久化的提供者账本仅存在于崩溃测试中，用注入的接受/结果切点验证协议；它不是随产品交付的提供者，也不能证明真实服务的恢复能力。该切片不接入真实服务、网络、硬件或支付。
+5. **跨重启精确重放。** 当前说明只要求保存参数摘要和幂等键引用；摘要无法重建请求，易失引用也无法恢复原密钥。实现必须持久化有界、带版本的规范请求及可恢复的同一提供者密钥；只保存非敏感模拟参数，不存原始凭据或可变主机路径。
+6. **恢复驱动与查询错误。** “重启后查询”尚未定义由谁触发、何时重试、遇到 provider timeout/unavailable/rate limit 或长期 not-found 时如何处理。首版须定义有界启动扫描或显式操作者对账命令；暂时错误保持未知并占额，不得忙循环或创建新密钥。只有冻结权威状态和幂等保留契约后才能启用自动重试。
+7. **运行时路径一致性。** 当前产品模拟调用会内联完成，而独立 provider ledger 只用于测试。仅测试账本不能证明已部署后台可恢复未知结果。启用 outbox 的配置必须保证该模式下所有调用都经过 reservation/outbox/marker 路径，缺少指定提供者状态能力时 fail-closed；须先决定固定持久 mock ledger 是否属于可选运行时边界。
+8. **跨版本迁移窗口。** 仅保证旧程序重新打开新格式时拒绝，无法阻止迁移前已打开的 pilot-3 writer 继续写入并跳过新表。下一次 schema 升级必须先停止所有旧 writer、将数据库离线至迁移完成，或提供有证据的跨进程 fencing；应测试离线迁移和失败回滚。
 
 这些限制让保守实现候选可以接受评审，而不虚构 logout API、不假设当前缺少的存储能力，也不夸大模拟结果的证明范围。但它们不能代替下方八项所有者决策；运行时代码仍须等候对政策和这些边界的明确接受。
 
@@ -164,6 +173,8 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 
 - 从当时最新 pilot 格式迁移并验证回滚；旧写入程序必须拒绝更新格式。
 - 覆盖意图提交前、意图提交后、提供者接受后、提供者结果持久化但 PAOS 回执未持久化等崩溃切点。
+- 明确测试派发标记提交后、提供者应答前；提供者接受但响应丢失；获知权威结果后、本地结算前遇到 `ENOSPC`/进程中止；以及最终提交后调用方未收到确认。核对提供者账本只变更一次，并验证调用、预留、事件和回执最终收敛。
+- 跨重启后重建完全相同的规范请求与提供者密钥；只保存摘要不足以重放。provider timeout、unavailable、rate limit 和非权威 not-found 必须保持未决，不能忙循环或释放预留。
 - 相同密钥的重复投递返回同一提供者结果；参数摘要变化时冲突。
 - 并发调用不得突破 Grant 限额；仅在能证明从未派发时，崩溃恢复或拒绝流程才释放预留，未知结果必须保留。
 - 迁移须保留旧调用已用额度且不伪造历史预留；快照恢复须保留所有未决预留。
