@@ -53,6 +53,42 @@ The Rust Core currently performs authorization before receipt lookup, writes suc
 
 ---
 
+### Self-review: candidate `grant.issue` authority and recovery
+
+This is a proposal for a future authority method under REQ-009/010/011/012/014/034/036/069/070/072. It does not enable issuance over the local daemon. The current CLI method `issue_demo_grant` is explicitly a trusted-operator simulation with fixed demo identities and no trusted consent UI; it is not evidence that production consent or the shared method contract exists.
+
+#### Request fields and canonical grant mapping
+
+| Candidate request field | Required authority-side check and canonical mapping |
+| --- | --- |
+| Outer domain and authenticated caller | Derive the issuer from the authenticated session and active domain authority; never accept `issuer_id` as a caller assertion. Check current membership, issuer role, epoch and authority term on every new issue and retry. |
+| `task_id` | Resolve the task and its owner/domain from authoritative state; verify the subject and requested action are allowed for that task. The shared Grant record has no `task_id`, so persist a separate issuance-to-task binding and require invocation-time verification, or review a versioned canonical schema change. Do not discard the task binding after issue. |
+| `subject_id`, `audience_id` | Resolve active members. Subject receives authority; audience is the target device/service principal. Cross-domain authority requires both domain policies and resource-owner approval. |
+| `provider_id`, `capability_id`, `capability_version` | Resolve the capability instance and version from the registry. The canonical grant has capability ID/version collections but no `provider_id`; derive provider from the registered instance and verify its relationship to the audience. Do not assume provider and audience are always the same principal, as in the mock example. |
+| `ttl_seconds`, `max_calls` | Treat as requested bounds, not authority. Bind the exact effective duration and call limit to trusted approval or a standing rule. An approved authority time source determines `not_before`/`expires_at`; encode canonical UTC date-time strings with consistent expiry semantics. The current pilot's host wall clock is not protected against tampering or rollback, so it is not production time evidence. Reject a request outside the approved scope or obtain fresh consent; never silently enlarge it or change parameters after approval. |
+| Omitted canonical fields | Construct `capability_ids`/`capability_versions`, `resource_ids`, `constraints`, `policy_epoch`, `authority_term`, `parent_grant_id`, `delegation_depth` and `status` from authoritative policy. For this root-mock candidate: empty resources (no resource-read rights), offline disabled, current epoch/term, no parent, depth zero, active status; quotas/budgets and other scope must match the approval display. The current constraint schema has no argument predicate: the mock fixes `unit=celsius`, but general methods need reviewed argument constraints or per-invocation approval. A consent digest alone does not enforce argument scope. Delegation needs separate subset validation. |
+
+#### Consent and durable issue transaction
+
+The current proposal payload has no consent reference, and the method fixtures define no canonical consent-evidence record. REQ-010 and REQ-069 require trusted UI approval or an explicit standing rule bound to the actual action, arguments, resources, domain, provider, cost and validity. A candidate `approval_id` may only locate a server-owned approval record; it is not proof supplied by the caller. For one-time approval, Core verifies provenance, domain, actor, full effective-scope digest, expiry and unconsumed state. For a standing rule, it verifies the current rule and policy revision. For the mock, the approved argument is exactly `unit=celsius`; a broader method must either enforce approved argument constraints in its grant or ask for consent at invocation. Missing approval or a mismatch returns `APPROVAL_REQUIRED`; a self-asserted approval never issues authority.
+
+For a new operation, the candidate atomic transaction is: recheck issuer authority and policy; validate task/registry references; resolve the exact effective grant; validate and consume the bound approval (or record the standing-rule version); persist the canonical grant, task binding and idempotency binding; append the grant decision audit; then commit. The audit should record issuer/actor, domain, task, actual capability version, grant decision, time, result and a scope/approval digest, but not raw consent text or credentials. Any failed insert, audit write or commit must roll back grant creation and approval consumption together. The result identifies the issued grant and effective scope; its ID is not a bearer credential.
+
+Use a key scope of authenticated issuer + domain + `grant.issue` + idempotency key. Bind it to a canonical digest of every requested/effective field and approval or standing-rule reference. Same key with a different digest returns `CONFLICT`; concurrent identical requests create one grant. Keep a durable result/tombstone under an approved retention policy. If storage is full, fail closed with `RESOURCE_EXHAUSTED`; do not evict an unexpired binding.
+
+- **Lost reply after commit:** an identical retry on a fresh transport message ID rechecks current issuer authority and returns the same issuance result; it does not consume approval again or create another grant. Record the replay decision in audit without duplicating the grant. If that grant has since expired or been revoked, return a scoped lifecycle result/error and never reactivate it. A new grant requires a new operation key and any fresh approval required by policy.
+- **No commit / unknown commit:** an atomic transaction leaves the grant and idempotency result together or neither. Retry only with the same logical key and exact binding. If the service cannot establish durable outcome, return/query `OUTCOME_UNKNOWN`; never generate a replacement grant on a new key. Existing CLI retry by grant ID returns `CONFLICT` for a duplicate ID and has no operation-key receipt lookup, so it does not yet demonstrate this recovery behavior.
+
+#### Candidate outcomes and cases
+
+- Malformed shape → `SCHEMA_MISMATCH`; out-of-range TTL/quota → `INVALID_ARGUMENT`; unauthorized issuer or inaccessible task/subject/target → scoped `PERMISSION_DENIED`; missing or mismatched required approval → `APPROVAL_REQUIRED`; changed binding under a used key → `CONFLICT`; stale authority epoch → `STALE_EPOCH`. A visible but incompatible capability version needs a reviewed `VERSION_MISMATCH`/`UNSUPPORTED` mapping. Do not disclose whether an inaccessible task or principal exists. The current Rust `Code` enum lacks `SCHEMA_MISMATCH`, `APPROVAL_REQUIRED`, `TIMEOUT` and `OUTCOME_UNKNOWN`; adding these to a method contract needs explicit compatibility review.
+- **Positive:** an authenticated domain issuer requests one call to the registered mock capability for the resolved task and target. Trusted consent displays and approves the exact subject, capability/version, provider, argument `unit=celsius`, one-call limit and expiry. Core creates one root grant with empty resources and bounded constraints, returns its effective scope, and commits one `grant.issue` allow audit. An exact retry returns the same grant reference, appends a replay decision, and does not issue again.
+- **Denial:** approval binds `max_calls=1`, but the request changes it to 5. Return `APPROVAL_REQUIRED`; create no grant, do not consume the original approval, and record the denied decision when the caller is authenticated and audit storage commits. The changed request needs fresh trusted review. Also deny an issuer whose authority was revoked before retry, without returning stored grant details.
+
+The current pilot grant row uses local Unix seconds and `task_id`; `issue_demo_grant` inserts a fixed operator-issued row and audits it, but does not model consent, general issuer roles, provider resolution or idempotent lost-reply recovery ([Core implementation](../crates/paos-core/src/lib.rs), [pilot schema](../pilot/schema.sql)). Its time input comes from the host wall clock, not a rollback-protected authority clock. The proposed `grant_scope` result also differs from the shared Grant schema. Keep this method disabled until field mapping, consent source, trusted-time basis, receipt/retry semantics and retention are reviewed. No grant wire format is frozen and applicable CTS remain `not_run`.
+
+---
+
 ## Decisions before freezing the method contract
 
 These are maintainer decisions, not claims that the current mock has implemented the full contract. Keep grant administration disabled on the daemon until its consent, identity and persistence rules are approved.
@@ -60,9 +96,9 @@ These are maintainer decisions, not claims that the current mock has implemented
 | Decision | Draft and canonical contract | Resolve before |
 | --- | --- | --- |
 | Grant record mapping | The proposal adds `task_id` and `provider_id`, uses one `capability_id`, and accepts `ttl_seconds`/Unix-second validity. The canonical grant record has no `task_id` or `provider_id`, supports capability/version sets, and stores `not_before`/`expires_at` as date-time strings. Decide where task binding lives, how provider relates to audience/registry state, how the remaining canonical fields are populated, and how time is converted without weakening bounds. | Persisting grants through a shared method or freezing its IDL/migration. REQ-036, REQ-070, REQ-072; CTS-079/081 remain `not_run`. |
-| Trusted consent evidence | `grant.issue` requires consent or a standing rule bound to the actual operation, arguments, resources, domain, provider, cost and validity (REQ-010). The candidate request carries no consent receipt or trusted-session context. Define how the server obtains and durably binds that evidence; a caller-supplied claim cannot establish consent. | Enabling `grant.issue` or describing the consent path as implemented. |
+| Trusted consent evidence | `grant.issue` requires consent or a standing rule bound to the actual operation, arguments, resources, domain, provider, cost and validity (REQ-010). The candidate request has no consent reference and the repository has no canonical consent-evidence record schema. The self-review proposes an `approval_id` only as a reference to a server-owned record; decide its trusted producer, binding, expiry and one-use/replay rules. A caller-supplied claim cannot establish consent. | Enabling `grant.issue` or describing the consent path as implemented. |
 | Identity and storage boundary | The first daemon proposal maps all processes under one admitted UID to one principal. Those processes share the OS permissions of that UID, including access to files it can modify. Decide the trusted-user assumption and storage protection before admitting untrusted clients or claiming isolation. [PR #11](https://github.com/JayM0826/PAOS/pull/11) is a separate-account proposal awaiting review. | Expanding the daemon threat model or making isolation claims. REQ-009/071; CTS-079/080 remain `not_run`. |
-| Time and retry semantics | The local method uses relative TTL and Unix seconds; the canonical record uses date-time values. Trusted-clock behavior, time conversion, grant-issue lost-reply recovery, key retention and reboot behavior are not frozen. Define them consistently with offline-grant rules and idempotency. | Enabling grant administration or freezing retry behavior. REQ-012/014/036; CTS-012/014/023 remain `not_run`. |
+| Time and retry semantics | The local method uses relative TTL and Unix seconds; the canonical record uses date-time values. The self-review proposes a durable issuer/domain/method/key binding and atomic grant-plus-receipt commit, but trusted-clock behavior, time conversion, retention, lifecycle changes after issue and reboot recovery remain open. The current CLI returns `CONFLICT` for a repeated grant ID rather than recovering its prior result. | Enabling grant administration or freezing retry behavior. REQ-012/014/036; CTS-012/014/023 remain `not_run`. |
 | Method error mapping | The proposal lists only a subset of the canonical error catalog. Publish which errors can arise from each fixed mock method, how identity and object-existence disclosure are handled, and where canonical errors such as `SAFETY_BLOCKED` or `UNVERIFIED_SECURITY` apply. | Freezing the wire contract. REQ-009/036/070; applicable CTS remain `not_run`. |
 
 The existing `capability.invoke` mock slice remains limited to its pre-provisioned grant and simulated temperature operation. The proposal/schema verifiers check shapes and pairings only; they do not settle these decisions or prove runtime authority. After review, update the shared schema, migration/version rules and negative tests together.
@@ -127,6 +163,42 @@ Candidate traceability is REQ-009–014, REQ-017–019, REQ-023/034/036/038 and 
 
 ---
 
+### 自评审：候选 `grant.issue` 权限与恢复语义
+
+这是依据 REQ-009/010/011/012/014/034/036/069/070/072 写出的未来权威方法提案，不会开放本地后台签发。当前 CLI 方法 `issue_demo_grant` 明确是使用固定模拟身份的可信操作者演示，没有可信同意界面；它不能证明生产同意流程或共享方法契约已经存在。
+
+#### 请求字段与规范授权记录的映射
+
+| 候选请求字段 | 权威端检查及规范映射 |
+| --- | --- |
+| 外层域与已认证调用者 | 从认证会话及当前域权威中取得签发者；不得接受调用者自报的 `issuer_id`。每次新签发和重试都核验当前成员资格、签发角色、epoch 和 authority term。 |
+| `task_id` | 从权威状态解析任务、所有者及所属域，确认主体和请求动作适用于该任务。共享 Grant 记录没有 `task_id`；因此要单独持久化“签发记录到任务”的绑定，并在每次调用时核验，或评审带版本的规范 Schema 变更。签发后不能丢弃任务绑定。 |
+| `subject_id`、`audience_id` | 解析当前有效成员。subject 是取得权限的主体；audience 是目标设备/服务主体。跨域授权需同时满足两个域的规则及资源所有者批准。 |
+| `provider_id`、`capability_id`、`capability_version` | 从注册表解析能力实例及其公布版本。规范 Grant 有能力 ID/版本集合，但没有 `provider_id`；应从已注册实例解析提供者，并核验其与受众的关系。模拟样例里 provider 与 audience 相同，不应推广为通用假设。 |
+| `ttl_seconds`、`max_calls` | 这是请求边界，不是权限本身。须将最终生效时长和调用上限绑定到可信确认或常设规则。经批准的权威时间源决定 `not_before`/`expires_at`；规范使用 UTC 日期时间字符串，过期边界语义须保持一致。当前 pilot 的宿主墙上时钟可被回拨或篡改，不能作为生产时间证据。超出已批准范围时拒绝或重新确认；审批后不得静默扩大范围或改变参数。 |
+| 候选请求遗漏的规范字段 | 由权威策略生成 `capability_ids`/`capability_versions`、`resource_ids`、`constraints`、`policy_epoch`、`authority_term`、`parent_grant_id`、`delegation_depth` 和 `status`。本地根授权候选为：资源列表为空（不给资源读取权）、禁止离线、当前 epoch/term、无父授权、深度为零、状态 active；配额/预算及其他范围必须与审批展示一致。现有约束 Schema 没有参数谓词：模拟能力固定为 `unit=celsius`；通用方法需在授权中强制执行参数约束，或在每次调用时重新确认。仅保存同意摘要无法强制参数范围。委托需单独验证为父授权的子集。 |
+
+#### 同意依据与持久签发事务
+
+当前候选载荷没有同意引用；方法样例也没有规范的同意凭据记录。REQ-010 和 REQ-069 要求经可信 UI 确认或明确常设规则，并绑定实际动作、参数、资源、域、提供者、费用和有效期。候选 `approval_id` 只能作为服务器自有审批记录的索引，不能把调用者提交的字符串当成权威。一次性审批须核验来源、域、主体、完整生效范围摘要、有效期及尚未消费状态；常设规则则核验当前规则与策略版本。模拟能力的审批参数应精确为 `unit=celsius`；通用能力要么在授权中强制执行已批准的参数约束，要么在每次调用时重新确认。缺少所需审批或绑定不符时返回 `APPROVAL_REQUIRED`；调用者自称已经审批不得签发权限。
+
+新操作的候选原子事务：重新核验签发者权限和策略；验证任务与注册表引用；确定最终生效范围；验证并消费绑定审批（或记录常设规则版本）；持久化规范 Grant、任务绑定和幂等记录；追加授权决策审计；最后提交。审计应记录签发者/actor、域、任务、实际能力版本、授权决策、时间、结果及范围/审批摘要，不记录原始同意文本或凭据。任一步插入、审计写入或提交失败，都要一并回滚授权创建和审批消费。返回结果应标识已签发授权及生效范围，同时明确授权 ID 本身不是 bearer 凭据。
+
+幂等键作用域建议为“已认证签发者 + 域 + `grant.issue` + 幂等键”。以所有请求/生效字段及审批或常设规则引用的规范摘要绑定该键。同一键不同摘要返回 `CONFLICT`；并发相同请求只能生成一个授权。按获批保留策略持久保存结果/墓碑；存储容量不足时返回 `RESOURCE_EXHAUSTED` 并拒绝新签发，不能提前删除仍有效的幂等绑定。
+
+- **提交后应答丢失：** 换新的传输消息 ID、用完全相同的逻辑键重试；服务端重新核验当前签发权限并返回同一签发结果，不重复消费审批或创建授权；审计记录此次重放决定。如果原授权期间已过期/撤销，返回有作用域的生命周期结果/错误，不得重新激活。新授权使用新操作键，并按策略重新确认。
+- **未提交或提交状态未知：** 原子事务应保证授权和幂等结果同时存在或都不存在。仅按本幂等规则使用相同逻辑键及完全相同绑定重试。若服务端无法确认持久结果，应返回/查询 `OUTCOME_UNKNOWN`，不得换新键生成替代授权。当前 CLI 用授权 ID 重试时会返回 `CONFLICT`，也没有按操作键查询签发结果的功能，因此尚未证明这种恢复行为。
+
+#### 候选结果与用例
+
+- 载荷结构错误 → `SCHEMA_MISMATCH`；TTL/配额超界 → `INVALID_ARGUMENT`；签发者未授权或任务/主体/目标不可见 → 限定信息的 `PERMISSION_DENIED`；缺少必要审批或审批绑定参数不同 → `APPROVAL_REQUIRED`；已用幂等键绑定不同请求 → `CONFLICT`；authority epoch 过期 → `STALE_EPOCH`。可见能力版本不兼容时使用待评审的 `VERSION_MISMATCH`/`UNSUPPORTED` 映射。不得泄露调用者无权查看的任务或主体是否存在。当前 Rust `Code` 枚举缺少 `SCHEMA_MISMATCH`、`APPROVAL_REQUIRED`、`TIMEOUT`、`OUTCOME_UNKNOWN`；纳入方法契约前需明确兼容策略。
+- **成功：** 已认证的域签发者请求对解析到的任务和目标执行一次注册模拟能力。可信同意界面展示并批准确切主体、能力/版本、提供者、参数 `unit=celsius`、单次上限和有效期。Core 创建资源列表为空、约束有界的根授权，返回实际生效范围，并以同一事务提交一条 `grant.issue` allow 审计。完全相同的重试返回同一授权引用，追加重放决定审计，不重复签发。
+- **拒绝：** 审批只绑定 `max_calls=1`，请求却改为 5。返回 `APPROVAL_REQUIRED`；不创建授权、不消费原审批；若调用者已认证且审计存储成功，则记录拒绝决策。变更后的请求需重新走可信确认。若签发者在重试前已失去权限，也应拒绝且不泄露已存授权详情。
+
+当前 pilot 授权行使用本地 Unix 秒和 `task_id`；`issue_demo_grant` 会插入固定的操作者授权并记审计，但不模拟同意、通用签发角色、提供者解析或丢失应答的幂等恢复（见 [Core 实现](../crates/paos-core/src/lib.rs)、[pilot 数据库结构](../pilot/schema.sql)）。它使用宿主墙上时钟，并非可防回拨的权威时钟。候选 `grant_scope` 结果也不同于共享 Grant Schema。字段映射、同意来源、可信时间依据、回执/重试语义与保留期限完成评审前，应继续禁用该后台方法。Grant 方法的 wire 格式尚未冻结，适用 CTS 仍为 `not_run`。
+
+---
+
 ## 冻结方法契约前需决定的问题
 
 以下是维护者决策，不代表当前模拟已实现完整契约。授权签发的同意、身份和持久化规则获准前，后台继续禁用授权管理。
@@ -134,9 +206,9 @@ Candidate traceability is REQ-009–014, REQ-017–019, REQ-023/034/036/038 and 
 | 决策 | 草案与规范契约差异 | 编码前需解决 |
 | --- | --- | --- |
 | 授权记录映射 | 提案增加 `task_id` 和 `provider_id`，只用一个 `capability_id`，并接收 `ttl_seconds`/Unix 秒有效期。规范授权记录没有 `task_id` 或 `provider_id`，支持能力/版本集合，并以日期时间字符串保存 `not_before`/`expires_at`。需确定任务绑定位置、提供者与受众/注册表状态的关系、其余规范字段的填充方式，以及不放宽边界的时间转换。 | 通过共享方法持久化授权，或冻结 IDL/迁移前。REQ-036、070、072；CTS-079/081 仍为 `not_run`。 |
-| 可信同意证据 | 按 REQ-010，`grant.issue` 必须使用可信同意或常设规则，并绑定实际操作、参数、资源、域、提供者、费用及有效期。候选请求没有同意回执或可信会话上下文。需定义服务端如何取得并持久绑定该证据；客户端自报不能证明已取得同意。 | 开放 `grant.issue` 或宣称同意流程已实现前。 |
+| 可信同意证据 | 按 REQ-010，`grant.issue` 必须使用可信同意或常设规则，并绑定实际操作、参数、资源、域、提供者、费用及有效期。候选请求没有同意引用，仓库也没有规范的同意凭据记录 Schema。自评审建议的 `approval_id` 只能指向服务器自有记录；其可信签发方、绑定字段、有效期和一次性/重放规则仍需决定。客户端自报不能证明已取得同意。 | 开放 `grant.issue` 或宣称同意流程已实现前。 |
 | 身份与存储边界 | 首个后台提案将同一准入 UID 下的进程映射为一个主体。这些进程共享该 UID 的操作系统权限，包括修改其可写文件的权限。接纳不可信客户端或宣称隔离前，需确定可信用户假设和存储保护。[PR #11](https://github.com/JayM0826/PAOS/pull/11) 是待评审的独立账号提案。 | 扩大后台威胁模型或提出隔离承诺前。REQ-009/071；CTS-079/080 仍为 `not_run`。 |
-| 时间与重试语义 | 本地方法使用相对 TTL 和 Unix 秒；规范记录使用日期时间。可信时钟、时间转换、授权签发应答丢失恢复、幂等键保留和重启行为尚未冻结。需与离线授权规则和幂等要求一致。 | 开放授权管理或冻结重试行为前。REQ-012/014/036；CTS-012/014/023 仍为 `not_run`。 |
+| 时间与重试语义 | 本地方法使用相对 TTL 和 Unix 秒；规范记录使用日期时间。自评审建议以“签发者/域/方法/键”持久绑定，并原子提交授权和回执；可信时钟、时间转换、记录保留、签发后状态变化及重启恢复仍未解决。当前 CLI 重复使用授权 ID 会返回 `CONFLICT`，无法找回原结果。 | 开放授权管理或冻结重试行为前。REQ-012/014/036；CTS-012/014/023 仍为 `not_run`。 |
 | 方法错误映射 | 上文新增了 `capability.invoke` 候选错误表，并标明当前代码和审计的缺口。仍需决定身份/对象存在性披露、传输层安全事件审计、共享类型增加错误码的兼容规则，以及 `SAFETY_BLOCKED`、`UNVERIFIED_SECURITY` 的适用范围。 | 冻结 wire 契约前。REQ-009/036/070；适用 CTS 仍为 `not_run`。 |
 
 现有 `capability.invoke` 模拟切片仍只使用预置授权和模拟温度能力。提案及 Schema 校验器只检查结构和消息配对，不能决定上述问题或证明运行时权限。评审完成后，再同步更新共享 Schema、迁移/版本规则及负向测试。
