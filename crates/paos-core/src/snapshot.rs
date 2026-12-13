@@ -169,8 +169,8 @@ impl Core {
         let mut candidate = open_snapshot_reader(candidate)?;
         let prior = db(baseline.transaction_with_behavior(TransactionBehavior::Deferred))?;
         let next = db(candidate.transaction_with_behavior(TransactionBehavior::Deferred))?;
-        validate_snapshot(&prior)?;
-        validate_snapshot(&next)?;
+        let prior_format = validate_snapshot(&prior)?;
+        let next_format = validate_snapshot(&next)?;
         let audit = retained_rows::<i64>(
             &prior, &next,
             "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome FROM audit ORDER BY seq",
@@ -267,12 +267,22 @@ impl Core {
              FROM lifecycle_events ORDER BY id",
             same_row,
         )?;
+        // Snapshot v1 never recorded lifecycle events. If it already contained runs,
+        // a v2 candidate can preserve run rows but cannot prove the missing event prefix.
+        let prior_run_count: i64 = db(prior.query_row(
+            "SELECT count(*) FROM runs",
+            [],
+            |row| row.get(0),
+        ))?;
+        let lifecycle_history_coverage = prior_format != LEGACY_SNAPSHOT_VERSION
+            || next_format != SNAPSHOT_VERSION
+            || prior_run_count == 0;
         let summary = json!({
             "format": SNAPSHOT_VERSION,
             "baseline_audit_watermark": audit_watermark(&prior)?,
             "candidate_audit_watermark": audit_watermark(&next)?,
             "continuous": audit && domains && grants && tasks && runs && receipts && bindings
-                && plans && event_streams && lifecycle_events,
+                && plans && event_streams && lifecycle_events && lifecycle_history_coverage,
             "checks": {
                 "audit_prefix": audit,
                 "domain_epochs_and_terms": domains,
@@ -284,6 +294,7 @@ impl Core {
                 "local_plans": plans,
                 "event_stream_heads": event_streams,
                 "lifecycle_events": lifecycle_events,
+                "lifecycle_history_coverage": lifecycle_history_coverage,
             },
         });
         db(prior.commit())?;
