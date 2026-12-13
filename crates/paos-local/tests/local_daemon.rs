@@ -300,7 +300,7 @@ fn assert_reply_matches(request: &Value, reply: &Value) {
 
 #[test]
 fn stale_and_future_messages_are_rejected_before_quota_or_dispatch() {
-    let mut fixture = Fixture::start();
+    let fixture = Fixture::start();
     let now = OffsetDateTime::now_utc();
     let stale_at = (now - time::Duration::seconds(40))
         .format(&Rfc3339)
