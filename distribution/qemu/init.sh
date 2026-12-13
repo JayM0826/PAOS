@@ -43,6 +43,7 @@ call() {
 
 start_daemon() {
     /bin/setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+        /bin/busybox env SQLITE_TMPDIR=/state/paos \
         /bin/paos-locald serve "$db" "$socket" &
     daemon=$!
     tries=0
@@ -73,6 +74,10 @@ emit_command() (
 
 call_capacity() {
     as_user paos-locald call "$socket" grant:capacity run:capacity inv:capacity key:capacity
+}
+
+storage_cli() {
+    as_user busybox env SQLITE_TMPDIR=/state/paos /bin/paos "$@"
 }
 
 exercise_full_storage() {
@@ -133,6 +138,73 @@ exercise_full_storage() {
     emit_command replay call_capacity
     emit_command after as_user paos "$db" status
     emit_command final_audit as_user paos "$db" audit 0 20
+    stop_daemon
+}
+
+exercise_reserved_full_storage() {
+    filler=/state/paos/lab-owned-filler
+    if [ "$phase" = reserve-full-disk-cut ]; then
+        busybox mkdir /state/paos
+        busybox chown 65534:65534 /state/paos
+        busybox chmod 0700 /state/paos
+        storage_cli "$db" init
+        as_user paos-locald prepare "$db" run:capacity
+        storage_cli "$db" grant grant:boot 600 1
+        storage_cli "$db" grant grant:capacity 600 1
+        emit_command prior_receipt storage_cli "$db" invoke grant:boot inv:boot
+        emit_command enabled_storage storage_cli "$db" storage-init 65536
+        emit_command initial_storage storage_cli "$db" storage-status
+        start_daemon
+        if [ -s "$db-wal" ]; then
+            printf 'Reserve fixture expected an empty WAL before the fill\n'
+            busybox ls -l "$db-wal"
+            exit 1
+        fi
+        emit_command before storage_cli "$db" status
+        emit_command audit storage_cli "$db" audit 0 20
+        test ! -e "$filler"
+        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=1024 2>&1); then
+            exit 1
+        fi
+        printf '%s\n' "$fill"
+        printf '%s\n' "$fill" | busybox grep -Fq 'No space left on device'
+        busybox sync
+        available=$(free_state_kib)
+        emit available_kib "$available"
+        test "$available" -le 3
+        result=0
+        denial=$(call_capacity 2>&1) || result=$?
+        test "$result" -eq 1
+        emit denial "$denial"
+        emit_command after storage_cli "$db" status
+        emit_command degraded_storage storage_cli "$db" storage-status
+        emit_command degraded_audit storage_cli "$db" audit 0 20
+        emit_command queued storage_cli "$db" run-status run:capacity
+        busybox sync
+        printf 'PAOS_EXT4_RESERVE_CUT_READY\n'
+        busybox sleep 130
+        exit 1
+    fi
+
+    test -s "$filler"
+    emit_command reboot_kib free_state_kib
+    as_user busybox rm "$filler"
+    emit_command available_kib free_state_kib
+    emit_command before storage_cli "$db" status
+    emit_command storage_before storage_cli "$db" storage-status
+    emit_command audit storage_cli "$db" audit 0 20
+    emit_command queued storage_cli "$db" run-status run:capacity
+    emit_command recovery_receipt storage_cli "$db" storage-recover recovery:qemu-ext4-full 65536
+    emit_command after_recovery storage_cli "$db" status
+    emit_command storage_ready storage_cli "$db" storage-status
+    emit_command recovered_audit storage_cli "$db" audit 0 20
+    socket=/state/paos/paos-ext4-reserve-recovery.sock
+    start_daemon
+    emit_command prior_receipt storage_cli "$db" invoke grant:boot inv:boot
+    emit_command receipt call_capacity
+    emit_command replay call_capacity
+    emit_command after storage_cli "$db" status
+    emit_command final_audit storage_cli "$db" audit 0 20
     stop_daemon
 }
 
@@ -268,6 +340,13 @@ socket=/state/paos/paos.sock
 case $phase in
     full-disk-cut|full-disk-recovery)
         exercise_full_storage
+        busybox sync
+        busybox umount /state
+        printf 'PAOS_PASS %s\n' "$phase"
+        exit 0
+        ;;
+    reserve-full-disk-cut|reserve-full-disk-recovery)
+        exercise_reserved_full_storage
         busybox sync
         busybox umount /state
         printf 'PAOS_PASS %s\n' "$phase"

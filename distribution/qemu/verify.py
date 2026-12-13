@@ -85,6 +85,7 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
             "slot-write-cut": "PAOS_SLOT_WRITE_CUT_READY",
             "cut-after-commit": "PAOS_CUT_READY",
             "full-disk-cut": "PAOS_FULL_DISK_CUT_READY",
+            "reserve-full-disk-cut": "PAOS_EXT4_RESERVE_CUT_READY",
             "invocation-cut": "PAOS_INVOCATION_COMMIT_PENDING",
             "migration-cut": "PAOS_MIGRATION_COMMIT_PENDING",
         }[phase]
@@ -222,6 +223,86 @@ def verify_full_storage(evidence, arch):
         "expected only one completion for each request in the recovered audit",
     )
     print("PASS full guest disk and power cut: no failed commit, prior receipt intact, retry charged once")
+    return cut_id, recovery_id
+
+
+def verify_reserved_full_storage(evidence, arch):
+    cut_id, cut = read_boot(
+        evidence / "reserve-full-disk-cut.log", "reserve-full-disk-cut",
+        {"prior_receipt", "enabled_storage", "initial_storage", "before", "audit",
+         "available_kib", "denial", "after", "degraded_storage", "degraded_audit", "queued"},
+        arch=arch, interrupted=True,
+    )
+    recovery_id, recovery = read_boot(
+        evidence / "reserve-full-disk-recovery.log", "reserve-full-disk-recovery",
+        {"reboot_kib", "available_kib", "before", "storage_before", "audit", "queued",
+         "recovery_receipt", "after_recovery", "storage_ready", "recovered_audit",
+         "prior_receipt", "receipt", "replay", "after", "final_audit"},
+        arch=arch,
+    )
+    require(cut_id != recovery_id, "expected two distinct reserve-profile guest boots")
+    require(cut["initial_storage"]["status"] == "ready"
+            and cut["initial_storage"]["reserve_bytes"] == 65536,
+            "QEMU did not enable the expected ext4 reserve profile")
+    require(cut["available_kib"] <= 3, "the reserve profile fixture did not reach ENOSPC")
+    require(cut["denial"]["code"] == "RESOURCE_EXHAUSTED",
+            "the reserve-profile write did not fail closed on full storage")
+    require(cut["before"]["storage"]["status"] == "ready"
+            and cut["after"]["storage"]["status"] == "degraded"
+            and cut["degraded_storage"]["status"] == "degraded",
+            "ENOSPC did not durably enter degraded storage state")
+    for counter in ("consumed_calls", "completed_invocations"):
+        require(cut["before"][counter] == cut["after"][counter] == 1,
+                f"failed invocation changed {counter}")
+    require(cut["after"] == recovery["before"],
+            "the abrupt VM stop changed the committed degraded status")
+    require(cut["degraded_audit"] == recovery["audit"],
+            "degraded audit history did not survive the virtual power cut")
+    queued = cut["queued"]
+    require(queued == recovery["queued"] and queued["run_id"] == "run:capacity"
+            and queued["run_status"] == "queued" and queued["invocation_id"] is None,
+            "the rejected request did not remain queued across the virtual power cut")
+    degraded_events = cut["degraded_audit"]["events"]
+    require(any(event["action"] == "storage.reserve.enable" for event in degraded_events)
+            and degraded_events[-1]["action"] == "storage.degraded",
+            "reserve activation or ENOSPC degradation was not audited")
+    require(recovery["storage_before"]["status"] == "degraded",
+            "reboot did not preserve the degraded storage state")
+    receipt = recovery["recovery_receipt"]
+    require(receipt["status"] == "recovered"
+            and receipt["recovery_id"] == "recovery:qemu-ext4-full"
+            and receipt["reserve_bytes"] == 65536
+            and receipt["generation"] == 2,
+            "operator recovery returned the wrong durable receipt")
+    require(recovery["storage_ready"]["status"] == "ready"
+            and recovery["storage_ready"]["reserve_bytes"] == 65536
+            and recovery["storage_ready"]["generation"] == 2,
+            "operator recovery did not restore the configured reserve")
+    recovered_events = recovery["recovered_audit"]["events"]
+    require(recovered_events[:len(degraded_events)] == degraded_events
+            and recovered_events[-1]["action"] == "storage.recover",
+            "recovery did not preserve and extend the degraded audit history")
+    require(cut["prior_receipt"]["replayed"] is False
+            and recovery["prior_receipt"] == {**cut["prior_receipt"], "replayed": True},
+            "the committed receipt did not survive reserve recovery")
+    result = recovery["receipt"]
+    require(result["run_id"] == "run:capacity" and result["invocation_id"] == "inv:capacity"
+            and result["replayed"] is False
+            and recovery["replay"] == {**result, "replayed": True},
+            "the queued invocation did not complete and replay after recovery")
+    for counter in ("consumed_calls", "completed_invocations"):
+        require(cut["before"][counter] == 1 and recovery["after"][counter] == 2,
+                f"unexpected post-recovery change in {counter}")
+    final_events = recovery["final_audit"]["events"]
+    require(final_events[:len(recovered_events)] == recovered_events,
+            "invocation retry changed the committed recovery audit prefix")
+    require([(row["action"], row["request_id"]) for row in final_events[len(recovered_events):]] == [
+        ("invocation.replay", "inv:boot"),
+        ("invocation.authorize", "inv:capacity"),
+        ("invocation.complete", "inv:capacity"),
+        ("invocation.replay", "inv:capacity"),
+    ], "unexpected audit tail after ext4 reserve recovery")
+    print("PASS ext4 reserve ENOSPC, virtual power cut, durable recovery and one-charge retry")
     return cut_id, recovery_id
 
 
@@ -480,6 +561,7 @@ def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invoc
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
     boots = uefi + cut + verify_full_storage(evidence, arch)
+    boots += verify_reserved_full_storage(evidence, arch)
     if arch == "x86_64":
         boots += verify_pair(evidence, "first", "recovery", arch=arch)
         boots += verify_slots(evidence, arch)
