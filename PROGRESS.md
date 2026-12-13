@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-002 three-method self-review, 2026-12-13
+
+Self-reviews for capability.invoke, grant.issue, and grant.revoke are recorded in [PR #112](https://github.com/JayM0826/PAOS/pull/112), [PR #113](https://github.com/JayM0826/PAOS/pull/113), and [PR #114](https://github.com/JayM0826/PAOS/pull/114). They compare candidate authority, failure, retry, state, audit, and disclosure behavior with the English architecture. Self-review found that the candidate error tables do not yet define retryable for every condition; this remains a blocker before freezing the shared contract. The proposals and unresolved policy decisions are tracked in [issue #2](https://github.com/JayM0826/PAOS/issues/2). The daemon still permits only the approved mock invocation; grant issuance and revocation remain disabled. No runtime semantics changed. Previous documentation heads passed spec/pilot-oracle and Linux pilot CI on x86_64 and aarch64; see the review PRs for run links. Full-system CTS remain not_run (89 cases).
+
 ## WP-011 opt-in Linux two-account implementation, 2026-12-13
 
 Implemented the default-off service/client account profile accepted in [ADR-024](spec/adr/ADR-024-separate-linux-accounts.md) and merged through [PR #115](https://github.com/JayM0826/PAOS/pull/115). The daemon checks the configured kernel peer UID before reading the handshake; the client pins the server UID; and the socket path requires a service-owned `02710` directory and verified `0620` socket. The same-account invocation remains the default. Disposable-account CI checks wrong-GID startup without database changes, incomplete options, preserved symlink/stale paths, wrong server UID/GID pins, database/WAL/SHM ownership and access, third-UID rejection before handshake, replay, revocation, and authorization recheck on an established session. GitHub Actions passed Rust/spec CI on x86_64 and ARM64 ([run 49090918304](https://github.com/JayM0826/PAOS/actions/runs/49090918304)) and QEMU boot/persistent-state checks on both architectures ([run 49090918287](https://github.com/JayM0826/PAOS/actions/runs/49090918287)). The service account and root remain trusted; this does not establish production isolation. This Windows host has no Rust toolchain. All 89 canonical system CTS and all 10 language-evaluation tasks remain `not_run`.
@@ -147,6 +151,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-13 WP-002 三个方法自评审
+
+capability.invoke、grant.issue、grant.revoke 的自评审记录在 [PR #112](https://github.com/JayM0826/PAOS/pull/112)、[PR #113](https://github.com/JayM0826/PAOS/pull/113) 和 [PR #114](https://github.com/JayM0826/PAOS/pull/114)，对照英文架构梳理候选授权、失败、重试、状态、审计及信息披露规则。自审发现，候选错误表还没有为每种情况明确 retryable；冻结共享契约前必须解决这一问题。提案及待裁定的策略问题见 [issue #2](https://github.com/JayM0826/PAOS/issues/2)。后台仍只开放已批准的模拟调用，授权签发与撤销仍未开放。运行时语义没有变化。此前文档提交已通过 x86_64、aarch64 的规范/试点及 Linux 原型 CI；运行记录见相关评审 PR。完整系统 CTS 仍为 not_run（89 项）。
 
 ## 2026-12-13 WP-011 Linux 显式双账户实现
 
