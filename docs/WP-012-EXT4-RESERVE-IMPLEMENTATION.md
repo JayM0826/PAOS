@@ -25,7 +25,7 @@ There is no automatic reserve-size default. `65536` bytes is the current minimum
 
 Every Core mutation checks the profile while holding the stable sidecar `flock`. The lock file is service-owned, mode `0600`, and is never removed or replaced. For the protected database, SQLite temporary storage is set to file mode and must use the validated `SQLITE_TMPDIR` path.
 
-When a protected SQLite write returns `SQLITE_FULL`, the failed transaction unwinds first. The admission guard releases and syncs the reserve, writes a durable degraded marker, then attempts to record the degraded state and audit event. The missing/invalid reserve and marker both fail closed. Reads, status inspection, and snapshot/export remain available; new Core writes return `RESOURCE_EXHAUSTED` until recovery.
+When a protected SQLite write returns `SQLITE_FULL`, the failed transaction unwinds first. The admission guard releases and syncs the reserve, writes a durable degraded marker, then attempts to record the degraded state and audit event. The missing/invalid reserve and marker both fail closed. Even an unsafe degraded-marker sidecar is treated as a read-only degraded latch so status remains diagnosable; recovery refuses to replace it, and an operator must inspect and remove the unexpected sidecar before retrying recovery. Reads, status inspection, and snapshot/export remain available; new Core writes return `RESOURCE_EXHAUSTED` until recovery.
 
 After freeing disk space, the operator supplies a stable, globally unique recovery ID and an explicit reserve size:
 
@@ -66,7 +66,7 @@ paos /var/lib/paos/pilot.db storage-status
 
 Core 的每项写入都在持有同一个稳定旁路 `flock` 时核验配置。锁文件由后台账户持有，权限为 `0600`，不会删除或替换。受保护数据库将 SQLite 临时存储设为文件模式，并要求使用已核验的 `SQLITE_TMPDIR` 路径。
 
-受保护 SQLite 写入返回 `SQLITE_FULL` 时，失败事务先退出。准入锁随后释放并同步预留空间，写入持久降级标记，再尝试记录数据库降级状态与审计事件。预留文件缺失或不合规都会关闭写入。只读查询、状态检查和快照/导出仍可使用；恢复前，新的 Core 写入返回 `RESOURCE_EXHAUSTED`。
+受保护 SQLite 写入返回 `SQLITE_FULL` 时，失败事务先退出。准入锁随后释放并同步预留空间，写入持久降级标记，再尝试记录数据库降级状态与审计事件。预留文件缺失或不合规都会关闭写入。即使降级标记 sidecar 本身不安全，系统仍将其视为只读降级锁存，使状态查询可用；恢复流程不会替换它，操作者须先检查并移除异常 sidecar，再重试恢复。只读查询、状态检查和快照/导出仍可使用；恢复前，新的 Core 写入返回 `RESOURCE_EXHAUSTED`。
 
 操作者清出磁盘空间后，提供稳定且全局唯一的恢复 ID 和明确容量：
 

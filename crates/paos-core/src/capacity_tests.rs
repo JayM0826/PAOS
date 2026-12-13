@@ -519,6 +519,16 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 assert_eq!(status["storage"]["status"], "degraded");
                 println!("PAOS_EXT4_FIFO_MARKER_DIAGNOSED");
             }
+            "fifo-degraded-marker" => {
+                let mut core = Core::open_existing(&db_path)
+                    .expect("unsafe degraded marker blocked read-only startup");
+                assert_eq!(core.status().unwrap()["storage"]["status"], "degraded");
+                assert_eq!(
+                    core.prepare_local_run("run:fifo-degraded-marker-blocked"),
+                    Err(Code::ResourceExhausted)
+                );
+                println!("PAOS_EXT4_DEGRADED_FIFO_MARKER_DIAGNOSED");
+            }
             other => panic!("unexpected ext4 child mode {other}"),
         }
         return;
@@ -1066,5 +1076,35 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert!(
         String::from_utf8_lossy(&child.stdout).contains("PAOS_EXT4_FIFO_MARKER_DIAGNOSED"),
         "FIFO marker status inspection did not report degraded state"
+    );
+
+    std::fs::remove_file(&marker_path).expect("could not remove marker FIFO fixture");
+    let degraded_marker_path = root.join("pilot.db.paos-degraded");
+    let fifo = Command::new("mkfifo")
+        .arg(&degraded_marker_path)
+        .status()
+        .expect("mkfifo is required for the degraded-marker regression");
+    assert!(fifo.success(), "could not create degraded marker FIFO fixture");
+    let (completed, child) = ext4_child_with_timeout(
+        &root,
+        "fifo-degraded-marker",
+        Duration::from_secs(5),
+    );
+    assert!(
+        completed,
+        "degraded-marker inspection exceeded its deadline\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&child.stdout),
+        String::from_utf8_lossy(&child.stderr)
+    );
+    assert!(
+        child.status.success(),
+        "degraded-marker inspection failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&child.stdout),
+        String::from_utf8_lossy(&child.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&child.stdout)
+            .contains("PAOS_EXT4_DEGRADED_FIFO_MARKER_DIAGNOSED"),
+        "degraded-marker inspection did not report read-only degraded state"
     );
 }

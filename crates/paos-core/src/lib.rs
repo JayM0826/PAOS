@@ -118,7 +118,7 @@ fn open_pilot_read_only(path: impl AsRef<Path>) -> Result<Connection> {
     let store = storage::Store::open(path.as_ref())?;
     store.validate_environment()?;
     let conn = db(Connection::open_with_flags(
-        path,
+        store.path(),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
@@ -210,13 +210,16 @@ impl Core {
     }
 
     fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags, seed_demo: bool) -> Result<Self> {
-        let path = path.as_ref();
-        let store = storage::Store::open(path)?;
+        let store = storage::Store::open(path.as_ref())?;
+        // Open the same canonical database path that Store validated and
+        // whose sidecars it locks. Re-resolving a caller path through a
+        // replaceable parent symlink could otherwise split the lock from DB.
+        let path = store.path().to_path_buf();
         if store.is_protected() {
-            return Self::open_protected(path, flags, seed_demo, store);
+            return Self::open_protected(&path, flags, seed_demo, store);
         }
         let allow_empty = flags.contains(OpenFlags::SQLITE_OPEN_CREATE);
-        let mut conn = db(Connection::open_with_flags(path, flags))?;
+        let mut conn = db(Connection::open_with_flags(&path, flags))?;
         db(prepare_store(&mut conn, allow_empty, seed_demo)?.commit())?;
         Ok(Self {
             conn,
@@ -252,7 +255,10 @@ impl Core {
             files_healthy = store.files_healthy(Some(reserve_bytes))?;
         }
         if degraded || !files_healthy {
-            store.ensure_degraded_marker()?;
+            // Sidecar metadata is untrusted input. Its presence already
+            // closes writer admission; failure to validate/create the latch
+            // must not prevent read-only status and recovery diagnosis.
+            let _ = store.ensure_degraded_marker();
             if !degraded {
                 drop(read_conn);
                 let writable = db(Connection::open_with_flags(
@@ -345,7 +351,7 @@ impl Core {
         let path = path.as_ref();
         let (store, _admission) = storage::Store::begin_enable(path, reserve_bytes)?;
         let mut conn = db(Connection::open_with_flags(
-            path,
+            store.path(),
             OpenFlags::SQLITE_OPEN_READ_WRITE,
         ))?;
         db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
@@ -391,7 +397,7 @@ impl Core {
     /// Inspect the storage-reserve state without enabling or mutating it.
     pub fn storage_status(path: impl AsRef<Path>) -> Result<Value> {
         let store = storage::Store::open(path.as_ref())?;
-        let conn = open_pilot_read_only(path)?;
+        let conn = open_pilot_read_only(store.path())?;
         storage::storage_status(&conn, &store)
     }
 
@@ -407,7 +413,7 @@ impl Core {
         }
         let _lock = store.acquire_recovery_lock()?;
         let mut conn = db(Connection::open_with_flags(
-            path,
+            store.path(),
             OpenFlags::SQLITE_OPEN_READ_WRITE,
         ))?;
         db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
@@ -979,7 +985,7 @@ impl Core {
     /// Read one snapshot from an existing pilot database as the local operator.
     pub fn read_status(path: impl AsRef<Path>) -> Result<Value> {
         let store = storage::Store::open(path.as_ref())?;
-        let conn = open_pilot_read_only(path)?;
+        let conn = open_pilot_read_only(store.path())?;
         let mut status = summarize_status(&conn)?;
         attach_storage_status(&mut status, &conn, &store)?;
         Ok(status)
