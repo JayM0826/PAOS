@@ -248,6 +248,7 @@ impl Core {
         let mut files_healthy = store.files_healthy(Some(reserve_bytes))?;
         if !degraded
             && !files_healthy
+            && store.degraded_marker_safe_to_clear()?
             && store.repair_committed_recovery(&read_conn, reserve_bytes, generation)?
         {
             // The DB receipt, profile generation and correctly sized reserve

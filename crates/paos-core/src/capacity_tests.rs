@@ -1084,12 +1084,21 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .arg(&degraded_marker_path)
         .status()
         .expect("mkfifo is required for the degraded-marker regression");
-    assert!(fifo.success(), "could not create degraded marker FIFO fixture");
-    let (completed, child) = ext4_child_with_timeout(
-        &root,
-        "fifo-degraded-marker",
-        Duration::from_secs(5),
+    assert!(
+        fifo.success(),
+        "could not create degraded marker FIFO fixture"
     );
+    assert_eq!(
+        Core::recover_ext4_storage(
+            &db_path,
+            "recovery:unsafe-degraded-latch",
+            RESERVE_BYTES
+        ),
+        Err(Code::PermissionDenied),
+        "recovery must not replace an unexpected degraded-marker sidecar"
+    );
+    let (completed, child) =
+        ext4_child_with_timeout(&root, "fifo-degraded-marker", Duration::from_secs(5));
     assert!(
         completed,
         "degraded-marker inspection exceeded its deadline\nstdout:\n{}\nstderr:\n{}",
@@ -1103,8 +1112,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         String::from_utf8_lossy(&child.stderr)
     );
     assert!(
-        String::from_utf8_lossy(&child.stdout)
-            .contains("PAOS_EXT4_DEGRADED_FIFO_MARKER_DIAGNOSED"),
+        String::from_utf8_lossy(&child.stdout).contains("PAOS_EXT4_DEGRADED_FIFO_MARKER_DIAGNOSED"),
         "degraded-marker inspection did not report read-only degraded state"
     );
 }

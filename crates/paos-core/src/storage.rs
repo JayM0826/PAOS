@@ -371,6 +371,18 @@ impl Store {
         }
     }
 
+    /// Automatic receipt repair may clear only a marker with the exact
+    /// metadata expected for a marker created by this service. Unexpected
+    /// sidecars remain untouched and are handled by degraded read-only mode.
+    pub fn degraded_marker_safe_to_clear(&self) -> Result<bool> {
+        let marker = suffix(&self.path, ".paos-degraded");
+        match fs::symlink_metadata(&marker) {
+            Ok(meta) => Ok(validate_metadata(&marker, &meta, 0o600, true).is_ok()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+            Err(error) => Err(io_code(error)),
+        }
+    }
+
     pub fn recreate_reserve(&self, reserve_bytes: u64) -> Result<()> {
         if reserve_bytes < MIN_RESERVE_BYTES || reserve_bytes > i64::MAX as u64 {
             return Err(Code::InvalidArgument);
