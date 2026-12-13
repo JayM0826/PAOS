@@ -6,7 +6,7 @@ Drafted [ADR-026](spec/adr/ADR-026-durable-mock-outbox-and-reconciliation.md) fr
 
 Self-review found that the current WP-011 daemon has no durable session ID or logout operation. The implementation candidate therefore persists the admitted actor and kernel peer-UID provenance, preserves committed intent across disconnect/session expiry, and rechecks PAOS membership/grant before the dispatch marker; it makes no claim that a post-handshake OS group/account change cancels pending work. It also requires the healthy ext4 reserve profile, one dispatcher and at most one nonterminal intent per database, no manual “clear unknown” operation, and no shipped or real provider. The dispatcher must claim with compare-and-set under the stable storage lock, release the SQLite transaction before provider handoff, and retain unknown outcomes until authoritative evidence settles them. Settled-record compaction and human override remain separate decisions.
 
-These are design recommendations, not approved policy. No runtime code or canonical contract changed. Prior [CI #628](https://github.com/JayM0826/PAOS/actions/runs/49146131348) passed the earlier ADR-only revision; the self-review ADR head `0572c4fcb4bebfeb891a955c5280bdc0aa0f10f0` is awaiting [CI #642](https://github.com/JayM0826/PAOS/actions/runs/49149908723). All 89 canonical CTS remain `not_run`. Runtime work awaits owner acceptance of the eight listed dispatch, quota, provider, cancellation, worker, retention, session and storage boundaries.
+These are design recommendations, not approved policy. No runtime code or canonical contract changed. The latest ADR and bilingual progress content through commit `dced987ae2917419d53a897601eda76be23887a4` passed [CI #644](https://github.com/JayM0826/PAOS/actions/runs/49149981414), including spec/pilot-oracle and bilingual checks, Rust formatting/tests/build/Clippy on x86_64 and ARM64, and the ext4 ENOSPC fixture on x86_64. This validates repository consistency, not the proposed recovery policy or a real provider. All 89 canonical CTS remain `not_run`. Runtime work awaits owner acceptance of the eight listed dispatch, quota, provider, cancellation, worker, retention, session and storage boundaries.
 
 ## WP-012 持久 outbox 与未知结果设计提案，2026-12-13
 
@@ -14,7 +14,7 @@ These are design recommendations, not approved policy. No runtime code or canoni
 
 自审发现，当前 WP-011 后台没有持久会话 ID 或 logout 操作。实施候选因此保存入场 actor 和内核 peer-UID 凭据，断连/会话过期不取消已提交意图，并在派发标记前复核 PAOS membership/grant；不声称握手后的 OS 用户组/账户变更会取消待处理工作。候选还要求健康的 ext4 预留配置、每库一个派发器且最多一条非终态意图、不提供人工“清除未知”操作，也不交付或接入真实提供者。派发器须在稳定存储锁内通过 compare-and-set 领取，调用提供者前释放 SQLite 事务；未知结果保留至提供者权威证据完成结算。已结清记录压缩和人工覆盖仍需另行决策。
 
-以上均为设计建议，尚非批准政策。没有改变运行时代码或规范契约。较早的 ADR 版本通过 [CI #628](https://github.com/JayM0826/PAOS/actions/runs/49146131348)；自审 ADR 提交 `0572c4fcb4bebfeb891a955c5280bdc0aa0f10f0` 正等待 [CI #642](https://github.com/JayM0826/PAOS/actions/runs/49149908723)。89 项规范 CTS 仍全部为 `not_run`。运行时代码须等待所有者接受派发、配额、提供者、取消、worker、保留、会话及存储共八项边界。
+以上均为设计建议，尚非批准政策。没有改变运行时代码或规范契约。截至提交 `dced987ae2917419d53a897601eda76be23887a4` 的最新 ADR 与双语进度内容已通过 [CI #644](https://github.com/JayM0826/PAOS/actions/runs/49149981414)，覆盖规范/原型 oracle 和双语检查、x86_64 与 ARM64 的 Rust 格式/测试/构建/Clippy，以及 x86_64 ext4 ENOSPC 夹具。这证明仓库检查通过，不证明恢复政策或真实提供者。89 项规范 CTS 仍全部为 `not_run`。运行时代码须等待所有者接受派发、配额、提供者、取消、worker、保留、会话及存储共八项边界。
 
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
