@@ -365,6 +365,32 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
     if foreign_key_violation {
         return Err(Code::Internal);
     }
+    let mut statement = db(conn.prepare("SELECT domain_id,id FROM runs ORDER BY domain_id,id"))?;
+    let runs = db(statement.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    }))?;
+    let runs = db(runs.collect::<rusqlite::Result<Vec<_>>>())?;
+    let run_count = i64::try_from(runs.len()).map_err(|_| Code::Internal)?;
+    let stream_count: i64 = db(conn.query_row(
+        "SELECT count(*) FROM event_streams",
+        [],
+        |row| row.get(0),
+    ))?;
+    if run_count != stream_count {
+        return Err(Code::Internal);
+    }
+    for (domain_id, run_id) in runs {
+        let source_id =
+            super::lifecycle_event_reference("run", &format!("{domain_id}\\0{run_id}"));
+        let stream_exists: bool = db(conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM event_streams WHERE domain_id=?1 AND source_id=?2)",
+            rusqlite::params![domain_id, source_id],
+            |row| row.get(0),
+        ))?;
+        if !stream_exists {
+            return Err(Code::Internal);
+        }
+    }
     Ok(())
 }
 
