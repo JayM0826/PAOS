@@ -627,11 +627,7 @@ mod freshness_tests {
     #[test]
     fn freshness_or_clock_failure_prevents_dispatch() {
         let request = request();
-        let now = OffsetDateTime::parse(
-            "2023-11-14T22:14:00Z",
-            &Rfc3339,
-        )
-        .unwrap();
+        let now = OffsetDateTime::parse("2023-11-14T22:14:00Z", &Rfc3339).unwrap();
         let called = Cell::new(false);
         assert_eq!(
             dispatch_after_freshness(&request, Ok(now + time::Duration::seconds(31)), || {
