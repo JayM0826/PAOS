@@ -51,7 +51,7 @@ These are conservative candidate defaults for maintainer review, not approved po
 7. **Retention/restore:** unresolved intents, idempotency bindings, reservations, provider keys and journal records are non-evictable and included in snapshots. Restore must stop or fence every prior worker before retrying intents. Set a separate reviewed retention period for settled history before compaction; the first slice does not compact or manually release unresolved records.
 ## Implementation-readiness self-review (2026-12-13)
 
-The core failure model is sound, but this candidate is not yet ready for runtime implementation. Review against the currently implemented WP-011/WP-012 boundary found four conditions that must be explicit before code:
+The core failure model is sound, but this candidate is not yet ready for runtime implementation. Review against the currently implemented WP-011/WP-012 boundary found eight conditions that must be explicit before code:
 
 1. **Admission identity and session limits.** The current Linux mock verifies the kernel peer UID at connection setup, maps the approved client to the fixed pilot actor, and limits an established session to 30 seconds or 16 requests. It has no durable session ID or logout operation ([WP-011 guide](../../docs/WP-011-LINUX-MOCK.md)). Therefore the first outbox slice must persist the original actor and peer-UID provenance; it cannot promise per-session logout cancellation or immediate cancellation when an OS account/group changes after handshake. A committed intent survives disconnect/session expiry, while dispatch rechecks the PAOS membership and grant stored in the database. Add logout-aware cancellation only with a reviewed session contract.
 2. **Reserve and unresolved-work bound.** Outbox mode must require the approved ext4 reserve profile to be initialized and healthy; otherwise the promised recovery headroom is absent. The first local pilot admits at most one nonterminal outbox intent per database and denies further effectful admissions until it is settled. An unknown outcome remains nonterminal indefinitely. It never auto-releases the reservation and exposes no manual “clear unknown” operation in this slice; only authoritative provider evidence can settle it. Measure the maximum intent/claim/settlement write against the configured reserve in the ext4 fixture and refuse activation if the reserve is insufficient. Keep settled records; compaction needs its own reviewed retention rule.
@@ -144,7 +144,7 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 7. **保留/恢复：** 未决意图、幂等绑定、预留、提供者密钥和日志不可淘汰，并须包含在快照中。恢复后，重试意图前必须停止或隔离所有旧 worker。已结算历史的压缩期限须另行评审；首版不压缩，也不允许人工释放未决记录。
 ## 实施就绪度自审（2026-12-13）
 
-核心故障模型合理，但该候选尚未达到运行时代码实施条件。对照当前 WP-011/WP-012 边界后，自审发现必须先明确四点：
+核心故障模型合理，但该候选尚未达到运行时代码实施条件。对照当前 WP-011/WP-012 边界后，自审发现必须先明确八点：
 
 1. **入场身份与会话限制。** 当前 Linux 模拟后台在连接时核验内核提供的 peer UID，将获准客户端映射到固定 pilot actor；已建立会话最长持续 30 秒或处理 16 个请求。它没有持久会话 ID 或 logout 操作（[WP-011 指南](../../docs/WP-011-LINUX-MOCK.md)）。因此首个 outbox 切片必须保存原始 actor 和 peer-UID 入场凭据；不能承诺按会话 logout 取消，也不能声称握手后 OS 账户/用户组变更会立即取消意图。已提交意图在断连/会话过期后继续存在，派发前重新核验数据库中的 PAOS membership 和 grant。只有另行审定会话契约后，才能加入感知 logout 的取消行为。
 2. **预留空间与未决工作上限。** Outbox 模式必须要求已初始化且健康的批准版 ext4 预留配置，否则没有承诺的恢复余量。首个本地试点每个数据库最多接纳一条非终态 outbox 意图；结清前拒绝新的副作用调用。结果未知时该意图会无限期保持非终态。预留不得自动释放；该切片不提供人工“清除未知”操作，只有提供者权威证据才能结清。须在 ext4 夹具中实测意图/领取/结算写入的最大空间，并在预留不足时拒绝启用。已结清记录继续保留；压缩须有单独审定的保留规则。
