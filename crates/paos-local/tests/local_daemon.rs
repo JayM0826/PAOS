@@ -300,7 +300,11 @@ fn assert_reply_matches(request: &Value, reply: &Value) {
 
 #[test]
 fn stale_and_future_messages_are_rejected_before_quota_or_dispatch() {
-    let fixture = Fixture::start();
+    let mut fixture = Fixture::start();
+    let audit_before = Core::read_audit_page(&fixture.db, 0, 100).unwrap()["events"]
+        .as_array()
+        .unwrap()
+        .len();
     let now = OffsetDateTime::now_utc();
     let stale_at = (now - time::Duration::seconds(40))
         .format(&Rfc3339)
@@ -324,6 +328,37 @@ fn stale_and_future_messages_are_rejected_before_quota_or_dispatch() {
         assert_eq!(fixture.status()["consumed_calls"], 0);
     }
 
+    let events = Core::read_audit_page(&fixture.db, 0, 100).unwrap()["events"].clone();
+    let transport_events = events
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["action"] == "transport.request.reject")
+        .collect::<Vec<_>>();
+    assert_eq!(transport_events.len(), 2);
+    assert_eq!(events.as_array().unwrap().len(), audit_before + 2);
+    assert_eq!(transport_events[0]["request_id"], "msg:stale");
+    assert_eq!(transport_events[0]["outcome"], "STALE");
+    assert_eq!(transport_events[1]["request_id"], "msg:future");
+    assert_eq!(transport_events[1]["outcome"], "FUTURE");
+    for event in &transport_events {
+        assert_eq!(event["actor_id"], "principal:demo-agent");
+        assert_eq!(event["domain_id"], "domain:demo");
+        assert_eq!(event["action"], "transport.request.reject");
+        assert!(event.get("grant_id").is_none());
+        assert!(event.get("arguments").is_none());
+        assert!(event.get("temperature").is_none());
+    }
+    let invocation_rows: i64 = Connection::open(&fixture.db)
+        .unwrap()
+        .query_row("SELECT count(*) FROM invocations", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(invocation_rows, 0);
+
+    fixture.restart();
+    let after_reopen = Core::read_audit_page(&fixture.db, 0, 100).unwrap()["events"].clone();
+    assert_eq!(after_reopen, events);
+
     // The same logical invocation can proceed with a fresh message timestamp;
     // rejected messages did not claim its idempotency binding or consume quota.
     let request = request("msg:fresh-after-rejection");
@@ -337,6 +372,45 @@ fn stale_and_future_messages_are_rejected_before_quota_or_dispatch() {
     );
     assert_eq!(fixture.status()["completed_invocations"], 1);
     assert_eq!(fixture.status()["consumed_calls"], 1);
+}
+
+#[test]
+fn transport_rejection_audit_failure_fails_closed() {
+    let fixture = Fixture::start();
+    Connection::open(&fixture.db)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER fail_transport_rejection_audit
+             BEFORE INSERT ON audit
+             WHEN NEW.action='transport.request.reject'
+             BEGIN SELECT RAISE(ABORT,'forced audit failure'); END",
+        )
+        .unwrap();
+
+    let stale_at = (OffsetDateTime::now_utc() - time::Duration::seconds(40))
+        .format(&Rfc3339)
+        .unwrap();
+    let request = request_at("msg:audit-write-failure", &stale_at);
+    let mut stream = fixture.connect();
+    send(&mut stream, &request);
+    let reply = receive(&mut stream).unwrap();
+    assert_reply_matches(&request, &reply);
+    assert_eq!(reply["body"]["error"]["code"], "UNAVAILABLE");
+    assert_eq!(reply["body"]["error"]["retryable"], true);
+    assert_eq!(fixture.status()["completed_invocations"], 0);
+    assert_eq!(fixture.status()["consumed_calls"], 0);
+    let invocation_rows: i64 = Connection::open(&fixture.db)
+        .unwrap()
+        .query_row("SELECT count(*) FROM invocations", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(invocation_rows, 0);
+    let transport_events = Core::read_audit_page(&fixture.db, 0, 100).unwrap()["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["action"] == "transport.request.reject")
+        .count();
+    assert_eq!(transport_events, 0);
 }
 
 #[test]

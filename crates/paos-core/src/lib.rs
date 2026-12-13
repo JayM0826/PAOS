@@ -34,6 +34,21 @@ const LOCAL_DAEMON_BUSY_TIMEOUT: Duration = Duration::from_secs(3);
 /// Identifier of the only capability instance implemented by the local mock.
 pub const DEMO_INSTANCE: &str = "instance:mock-temperature";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalTransportRejection {
+    Stale,
+    Future,
+}
+
+impl LocalTransportRejection {
+    fn outcome(self) -> &'static str {
+        match self {
+            Self::Stale => "STALE",
+            Self::Future => "FUTURE",
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct LocalInvocation<'a> {
     run_id: &'a str,
@@ -177,6 +192,30 @@ impl Core {
         let core = Self::open_existing(path)?;
         db(core.conn.busy_timeout(LOCAL_DAEMON_BUSY_TIMEOUT))?;
         Ok(core)
+    }
+
+    /// Record a validated, authenticated local transport rejection without
+    /// fabricating an invocation ID or persisting request-body data.
+    pub fn record_local_transport_rejection(
+        &mut self,
+        message_id: &str,
+        rejection: LocalTransportRejection,
+    ) -> Result<()> {
+        if !valid_transport_message_id(message_id) {
+            return Err(Code::InvalidArgument);
+        }
+        let timestamp = current_time().map_err(|_| Code::Unavailable)?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|_| Code::Unavailable)?;
+        tx.execute(
+            "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
+             VALUES (?1,?2,?3,?4,'transport.request.reject',?5)",
+            params![timestamp, ACTOR, DOMAIN, message_id, rejection.outcome()],
+        )
+        .map_err(|_| Code::Unavailable)?;
+        tx.commit().map_err(|_| Code::Unavailable)
     }
 
     pub fn bootstrap_demo(&mut self) -> Result<()> {
@@ -767,6 +806,14 @@ impl Core {
 fn valid_pilot_run_id(run_id: &str) -> bool {
     // The direct CLI prefixes the original, validated request ID.
     valid_id(run_id) || run_id.strip_prefix("run:").is_some_and(valid_id)
+}
+
+fn valid_transport_message_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || b":._-".contains(&b)
+        })
 }
 
 fn audit_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
