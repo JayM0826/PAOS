@@ -11,9 +11,9 @@
 | Task | Candidate set | Shared input and evidence to freeze |
 | --- | --- | --- |
 | B01 | Rust, Go, Python, TypeScript | Allow/deny vectors covering default deny, wrong domain, expiry and replay. Compare decisions and documented state changes. |
-| B02 | Rust, Go, Python, TypeScript | State and cancellation traces with allowed and invalid transitions. Compare terminal states, errors and persisted history where applicable. |
+| B02 | Rust, Go, Python, TypeScript | State and cancellation traces with allowed and invalid transitions. Compare terminal states and error mappings only. Keep journal durability, restart history and commit/recovery evidence in B04 so persistence is not a candidate-specific optional feature in B02. |
 | B03 | Rust, Go, TypeScript, Python | Identical request schedule, concurrency and capacity, with a burst and deadlines. Compare queue bounds, backpressure, timeout and completion order where specified. |
-| B04 | Rust, Go, Python, TypeScript | Same SQLite version and settings, seeded database, concurrent writers and controlled interruptions at declared transaction points. Compare reopened state and audit outcomes. |
+| B04 | Rust, Go, Python, TypeScript | Freeze the same SQLite version, schema, settings, seeded state and atomic write/audit contract. Use harness-controlled abrupt process termination without graceful shutdown at common semantic cut points: after mutation/audit are staged but before commit, and after durable commit but before acknowledgment. Reopen the same database and compare state/audit outcomes. This is process-crash evidence, not power-loss evidence; any power-cut test needs a separate controlled target procedure. |
 | B05 | Rust, Go, TypeScript | Approved local-only identity and framing contract, fixed peer policy, size limits and reconnect sequence. Compare admission, denials, bounded traffic and recovery results in isolation. |
 | B06 | Python, TypeScript, Rust | Shared fictional spreadsheet/CSV, agreed cell types and output format, and expected output from an independent oracle. Record errors and resource use on the same inputs. |
 | B07 | Rust, Go | Identical mock dependency graph and fixture-owned state. Compare drain, uninstall, rollback and retained assets after an interrupted operation. |
@@ -57,9 +57,9 @@ CTS-086 calls for the paired trial records and uncertainty. CTS-087 calls for ac
 | 任务 | 候选项 | 需要固定的共享输入与证据 |
 | --- | --- | --- |
 | B01 | Rust、Go、Python、TypeScript | 覆盖默认拒绝、错误域、过期与重放的允许/拒绝向量。核对决策和应发生的状态变化。 |
-| B02 | Rust、Go、Python、TypeScript | 包含允许转换、非法转换和取消的状态轨迹。核对终态、错误与适用的持久化历史。 |
+| B02 | Rust、Go、Python、TypeScript | 包含允许转换、非法转换和取消的状态轨迹。仅核对终态与错误映射。journal 持久性、重启历史及提交/恢复证据统一放入 B04，避免 B02 中的持久化范围变成候选项自行选择的可选功能。 |
 | B03 | Rust、Go、TypeScript、Python | 相同请求时序、并发度和容量，包含突发负载与期限。核对队列上界、背压、超时及已约定的完成顺序。 |
-| B04 | Rust、Go、Python、TypeScript | 相同 SQLite 版本及设置、初始库、并发写入，以及声明的事务时点中断。核对重开后的状态与审计结果。 |
+| B04 | Rust、Go、Python、TypeScript | 冻结相同的 SQLite 版本、Schema、设置、初始状态及原子数据/审计写入契约。由测试 Harness 在两个共同的语义切点强制终止子进程，不执行正常关闭：数据和审计已暂存但尚未提交；以及持久提交后、应答前。用同一个数据库文件重新打开，核对状态/审计结果。这只证明进程崩溃恢复，不证明断电恢复；任何断电测试都需使用单独且受控的目标环境。 |
 | B05 | Rust、Go、TypeScript | 经评审的仅本地身份和分帧契约、固定对端策略、大小限制与重连序列。在隔离环境核对准入、拒绝、流量上界和恢复。 |
 | B06 | Python、TypeScript、Rust | 共享虚构电子表格/CSV，约定单元格类型和输出格式，由独立 oracle 产生预期结果。记录同一输入下的错误和资源消耗。 |
 | B07 | Rust、Go | 相同模拟依赖图与样例状态。核对排空、卸载、回滚及中断后保留的资产。 |

@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-003 paired-trial scope clarification, 2026-12-13
+
+Self-review found that B02's “persisted history where applicable” allowed candidate-specific persistence, while B04 did not distinguish abrupt process termination from power loss or require shared semantic cut points. The bilingual plan now limits B02 to transition outcomes/errors and assigns persistence to B04. B04 freezes a shared SQLite schema and atomic write/audit contract, kills a child process at pre-commit and post-commit/pre-reply points, then reopens the same database. This is process-crash evidence only, not power-loss evidence. No language benchmark ran; B01–B10 remain `not_run`. `python spec/validate.py`, `python tools/verify_bilingual.py`, `python tools/verify_layout.py`, and `git diff --check` pass. These checks do not validate a benchmark execution or hardware result. [WP-003 plan](docs/WP-003-EVALUATION-PLAN.md) · [review issue #89](https://github.com/JayM0826/PAOS/issues/89)
+
+## WP-003 配对试验范围澄清，2026-12-13
+
+自评审发现，B02 原有“适用的持久化历史”会允许候选项采用不同持久化范围；B04 也未区分进程被中断与断电，或要求候选使用一致的语义切点。双语方案现将 B02 限定为状态转换结果/错误映射，把持久性归入 B04。B04 冻结共用 SQLite Schema 和原子数据/审计契约，在提交前、持久提交后但应答前分别强制终止子进程，再重新打开同一数据库。这只是进程崩溃证据，不证明断电恢复。本轮未运行语言基准，B01–B10 继续为 `not_run`。`python spec/validate.py`、`python tools/verify_bilingual.py`、`python tools/verify_layout.py` 和 `git diff --check` 均通过；这些检查不验证基准执行或硬件结果。[WP-003 方案](docs/WP-003-EVALUATION-PLAN.md) · [评审 issue #89](https://github.com/JayM0826/PAOS/issues/89)
+
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
 [PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.
