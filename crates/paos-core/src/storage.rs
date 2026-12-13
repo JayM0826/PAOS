@@ -138,16 +138,16 @@ impl Store {
         // The Core may have read an older profile before waiting on this lock.
         // Re-read the database's current profile under the lock so recovery
         // cannot race a stale writer into downgrading the new reserve size.
-        let conn = Connection::open_with_flags(
-            &self.path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .map_err(map_sqlite)?;
-        let (current_bytes, degraded, _) = profile_metadata(&conn)?.ok_or(Code::ResourceExhausted)?;
+        let conn =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(map_sqlite)?;
+        let (current_bytes, degraded, _) =
+            profile_metadata(&conn)?.ok_or(Code::ResourceExhausted)?;
         drop(conn);
         let mut admitted_store = self.clone();
         admitted_store.marker_bytes = Some(current_bytes);
-        if degraded || path_exists(&suffix(&self.path, ".paos-degraded"))
+        if degraded
+            || path_exists(&suffix(&self.path, ".paos-degraded"))
             || !admitted_store.files_healthy(Some(current_bytes))?
         {
             let _ = admitted_store.ensure_degraded_marker();
@@ -212,11 +212,9 @@ impl Store {
         {
             return Err(Code::Conflict);
         }
-        let conn = Connection::open_with_flags(
-            &store.path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .map_err(map_sqlite)?;
+        let conn =
+            Connection::open_with_flags(&store.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(map_sqlite)?;
         if profile_metadata(&conn)?.is_some() {
             return Err(Code::Conflict);
         }

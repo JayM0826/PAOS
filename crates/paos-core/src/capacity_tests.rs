@@ -453,19 +453,13 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 panic!("the reserve recreation crash cut did not abort");
             }
             "recovery-commit" => {
-                let _ = Core::recover_ext4_storage(
-                    &db_path,
-                    "recovery:ext4-first",
-                    RESERVE_BYTES * 2,
-                );
+                let _ =
+                    Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2);
                 panic!("the recovery commit crash cut did not abort");
             }
             "recovery-marker-removed" => {
-                let _ = Core::recover_ext4_storage(
-                    &db_path,
-                    "recovery:ext4-finalize",
-                    RESERVE_BYTES,
-                );
+                let _ =
+                    Core::recover_ext4_storage(&db_path, "recovery:ext4-finalize", RESERVE_BYTES);
                 panic!("the final recovery-marker crash cut did not abort");
             }
             "degrade-marker" => {
@@ -696,9 +690,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .expect("could not sync reserve removal before changed-size recovery");
     let recovery_store = storage::Store::open(&db_path).unwrap();
     let recovery_lock = recovery_store.acquire_recovery_lock().unwrap();
-    recovery_store
-        .recreate_reserve(RESERVE_BYTES * 2)
-        .unwrap();
+    recovery_store.recreate_reserve(RESERVE_BYTES * 2).unwrap();
     drop(recovery_lock);
 
     let free_before_commit = ext4_available_bytes(&root);
@@ -764,7 +756,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Err(Code::ResourceExhausted)
     );
     assert!(!root.join("pilot.db.paos-reserve").exists());
-    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "degraded");
+    assert_eq!(
+        Core::storage_status(&db_path).unwrap()["status"],
+        "degraded"
+    );
     std::fs::remove_file(&replay_pressure).unwrap();
     std::fs::File::open(&root)
         .unwrap()
