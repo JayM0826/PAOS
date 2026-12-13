@@ -963,7 +963,8 @@ fn decode_recovery_receipt(
         reserve_bytes: u64,
     }
 
-    let receipt: RecoveryReceipt = serde_json::from_str(receipt_text).map_err(|_| Code::Internal)?;
+    let receipt: RecoveryReceipt =
+        serde_json::from_str(receipt_text).map_err(|_| Code::Internal)?;
     if receipt.mode != "LOCAL_SIMULATION_ONLY"
         || receipt.storage != "ext4-reserve-v1"
         || receipt.status != "recovered"
