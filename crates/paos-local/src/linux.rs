@@ -152,11 +152,7 @@ fn checked_split_socket_parent(path: &Path, service_uid: u32, socket_gid: u32) -
 fn check_database(path: &Path, uid: u32) -> AnyResult<&Path> {
     let parent = checked_parent(path, uid)?;
     let meta = fs::symlink_metadata(path)?;
-    if !meta.is_file()
-        || meta.uid() != uid
-        || meta.mode() & 0o7777 != 0o600
-        || meta.nlink() != 1
-    {
+    if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o7777 != 0o600 || meta.nlink() != 1 {
         return Err(Code::PermissionDenied.into());
     }
     Core::read_status(path)?;
