@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-012 durable outbox and unknown-outcome design proposal, 2026-12-13
+
+Drafted [ADR-026](spec/adr/ADR-026-durable-mock-outbox-and-reconciliation.md) from English architecture §10 and related recovery/storage requirements. It proposes a local fixed-mock-only dispatch boundary, atomic intent/journal/quota reservation, provider idempotency and status lookup, explicit unknown-outcome recovery, and fault-cut evidence. Self-review surfaced unresolved authorization/revocation linearization, reservation release, provider “not found” guarantees, cancellation, worker fencing and retention decisions. This is a design proposal only; no runtime behavior or canonical contract changed, no real effects are allowed, and implementation remains pending maintainer decisions. The proposal is published independently of the open, stacked [PR #124](https://github.com/JayM0826/PAOS/pull/124) and [PR #125](https://github.com/JayM0826/PAOS/pull/125). All 89 canonical CTS remain not_run.
+
+## WP-012 持久 outbox 与未知结果设计提案，2026-12-13
+
+依据英文架构第 10 节及相关恢复/存储需求，起草了 [ADR-026](spec/adr/ADR-026-durable-mock-outbox-and-reconciliation.md)。提案限定为固定模拟提供者，描述意图/日志/配额预留的原子提交、提供者幂等与状态查询、未知结果恢复和崩溃切点证据。自审发现授权/撤权线性化、预留释放、提供者“未找到”的保证、取消、worker fencing 及保留策略仍待决。当前仅为设计提案；未改变运行时行为或规范契约，不允许真实副作用；须等维护者确认规则后再实现。该提案独立于仍开放且相互依赖的 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 和 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 发布。89 项规范 CTS 仍全部为 not_run。
+
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
 [PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.

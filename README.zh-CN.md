@@ -28,7 +28,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 - **Linux 分账户隔离** — 欢迎复测[默认关闭的后台/客户端配置](https://github.com/JayM0826/PAOS/pull/115)并审查一次性跨账户检查；单账户仍是默认方式。
 - **协议与安全评审** — 从英文架构梳理逐方法契约。当前 WP-002 评审覆盖 capability.invoke（[PR #112](https://github.com/JayM0826/PAOS/pull/112)）、grant.issue（[PR #113](https://github.com/JayM0826/PAOS/pull/113)）和 grant.revoke（[PR #114](https://github.com/JayM0826/PAOS/pull/114)）；欢迎到[评审任务](https://github.com/JayM0826/PAOS/issues/2)分享具体决策和证据。
 - **语言评估** — 帮忙审阅 [WP-003 实验方案](https://github.com/JayM0826/PAOS/issues/89)，核对比较是否公平、可复现；基准测试须经批准后才能运行。
-- **存储与恢复** — 欢迎结合 [ext4 ENOSPC 基线实测](https://github.com/JayM0826/PAOS/pull/118)评审 [WP-012 容量预留方案](https://github.com/JayM0826/PAOS/pull/83)。容量大小、降级状态顺序和恢复策略仍需评审。
+- **存储、生命周期与恢复** — 首个 ext4 容量预留/恢复实现已在 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 开放评审；依赖它的逐运行日志见 [PR #125](https://github.com/JayM0826/PAOS/pull/125)。欢迎检查迁移、事件顺序、预留恢复和崩溃切点。下一步 outbox 方案记录在[提议中的 ADR-026](spec/adr/ADR-026-durable-mock-outbox-and-reconciliation.md)；运行时实现前仍需所有者确认待决规则，且方案不接入真实外部副作用。
 - **嵌入式系统** — 欢迎评审 [Micro 数值契约](https://github.com/JayM0826/PAOS/issues/105)，或贡献[第一份实物传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)，再一起为 FreeRTOS 或 Zephyr Micro 设计可复现测试。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
 

@@ -1,0 +1,115 @@
+# ADR-026 | Durable mock outbox and unknown-outcome recovery
+
+Status — Proposed for maintainer review. This ADR records a design candidate; it does not authorize runtime changes or real effects. Related: English architecture §§10, 20, 21 and 25.3; REQ-014, 017–019, 034, 038 and 045; [ADR-021](ADR-021-local-pilot.md); the approved storage design [PR #83](https://github.com/JayM0826/PAOS/pull/83); ext4 implementation [PR #124](https://github.com/JayM0826/PAOS/pull/124); lifecycle-journal candidate [PR #125](https://github.com/JayM0826/PAOS/pull/125).
+
+## Context
+
+PILOT-001 currently commits a pure simulated invocation, quota and receipt in one SQLite transaction. It has no dispatch boundary, durable outbox or provider receipt protocol. Its atomicity therefore says nothing about a process stopping after an external provider acts but before PAOS records the receipt.
+
+The English architecture requires intent and argument digest persistence before dispatch, an atomic journal/outbox commit, at-least-once events with deduplication, and outcome_unknown when a success receipt is missing. It requires querying provider state before retry and leaves an unresolved result for user handling. Provider-specific idempotency and status retention, the authorization/revocation race at dispatch, and quota reservation during an unknown outcome need a concrete decision before implementation.
+
+## Proposed decision
+
+1. Keep the first implementation opt-in and limited to the local Linux mock profile. The only dispatch target is a fixed deterministic mock provider. No user-configurable provider, network access, hardware call, payment, public RPC, or plugin loading is introduced.
+2. Store the immutable invocation binding, canonical argument digest, scoped idempotency key reference, quota reservation, lifecycle events and outbox intent in one SQLite transaction before any dispatch attempt. Persist the dispatching transition and its event before handing the request to the provider.
+3. Keep the provider boundary outside the Core database transaction. The test fixture uses a separate durable mock-provider ledger so process-abort tests can distinguish “intent committed”, “provider accepted”, and “receipt committed”. That ledger is test infrastructure; it is not a shipped adapter or evidence of real-provider behavior.
+4. Bind a provider idempotency key to one invocation and argument digest. Reuse the same key and exact binding for a confirmed safe retry. A changed binding is a conflict. Providers lacking durable idempotency and authoritative status query cannot be retried automatically after an uncertain dispatch.
+5. On restart, treat a durable intent not known to have reached the provider as pending. Treat a committed dispatch marker without a committed receipt as outcome_unknown; query status first. Record a confirmed provider result and the corresponding invocation/event/outbox state atomically. Keep unresolved outcomes visible and block automatic retry or cancellation claims.
+6. Treat event delivery and effect dispatch as separate concerns. Event consumers receive stable event IDs and may observe duplicates; consumers deduplicate. No event is a command or authorization.
+7. Reserve one quota unit before dispatch. A confirmed successful receipt consumes the unit; a provider-confirmed no-effect terminal result releases it. An unresolved outcome retains the reservation and counts against the grant limit. When transitioning an intent to dispatching, atomically re-read the grant, expiry, policy epoch and bound task/domain/capability; if authorization has changed, deny dispatch and release the reservation in that transaction. The effect of revocation racing after this transition commits remains an approval question below.
+8. Preserve invocation, outbox and reconciliation history across schema migration, snapshot export/restore and component changes. Storage exhaustion must fail closed before the dispatch boundary and preserve enough recovery headroom for bounded reconciliation.
+
+The candidate never claims exactly-once execution. It aims for durable intent, provider deduplication, queryable outcomes and safe stopping behavior. It does not modify the canonical wire contract or claim completion of G1, REQ-014, REQ-034, REQ-038 or CTS-049.
+
+This proposal covers the invocation side-effect outbox only. It does not add event subscriptions or a durable event-notification delivery worker; the lifecycle journal continues to record events, while any future subscriber-delivery queue needs its own authorization, cursor, retention and deduplication review.
+
+## Candidate state and crash behavior
+
+| Durable point | Recovery action |
+| --- | --- |
+| Before intent transaction commits | No dispatch is allowed; no quota reservation or invocation is visible. |
+| Intent committed, dispatch marker absent | Recheck current authorization and reservation atomically. If still valid, the fixed mock may receive the same immutable request and idempotency key; if not, deny dispatch, release the reservation and record the denial. |
+| Dispatch marker committed, provider result not recorded | Mark outcome_unknown; query the provider by the same key before considering any retry. |
+| Provider result recorded, PAOS receipt not committed | Query/replay by the same provider key; require the provider to return the original result without applying the effect again. |
+| Result is still unknown or provider status is unsupported | Preserve the reservation and journal, expose unresolved state, and require operator/user resolution. |
+| Confirmed final result committed | Return the stored result on an authorized, identical replay; never charge quota twice. |
+
+The production implementation must additionally define bounded retry/backoff, deadline handling, provider receipt authenticity, lease/fencing if multiple workers are introduced, and retention/compaction without deleting unsettled effects.
+
+## Decisions requested before runtime implementation
+
+1. **Authorization linearization:** Does the committed dispatching transition authorize the exact bound effect if revocation commits before the provider receives it? If not, what mechanism closes that race without holding a database write transaction across an external call?
+2. **Quota reservation:** Should an unresolved outcome reserve quota indefinitely, expire into a human decision, or use a bounded reconciliation deadline? Which operator action can release a reservation, and what evidence is required?
+3. **Provider status contract:** What proves that “not found” means no effect occurred? Specify the provider idempotency retention period, status-query consistency, key scope, and behavior after provider-side data expiry.
+4. **Terminal failures and cancellation:** Which provider results prove that no effect occurred? When does cancellation remain a request, and when may PAOS record canceled?
+5. **Worker ownership and concurrency:** Is a single local worker sufficient for the pilot? If multiple workers are required, approve the lease clock, fencing token and stale-worker rejection before implementation.
+6. **Retention and export:** Which unresolved records are non-evictable, how are completed records archived, and how should restored snapshots prevent an old worker from replaying already-settled intents?
+
+## Required implementation evidence after approval
+
+- Schema migration and rollback from the then-current pilot format; old writers must reject newer formats.
+- Fault cuts before intent commit, after intent commit, after provider acceptance, and after provider-result persistence but before PAOS receipt persistence.
+- Duplicate delivery with the same key returns one provider result; a changed argument digest conflicts.
+- Grant expiry/revocation before dispatch denies execution; recovery and status query never fabricate success or cancellation.
+- Disk-full and ext4 reserve tests prove failure before dispatch and bounded reconciliation after intent commit.
+- Event ordering, per-stream cursors, deduplication, snapshot continuity and incomplete legacy history remain verifiable.
+- Linux x86_64 and ARM64 build/test evidence; full canonical CTS statuses stay unchanged unless those complete acceptance scenarios are run.
+
+---
+
+# ADR-026｜持久化模拟 outbox 与未知结果恢复
+
+状态——提议，等待维护者评审。本文记录设计候选，不授权修改运行时代码或执行真实副作用。关联：英文架构第 10、20、21、25.3 节；REQ-014、017–019、034、038、045；[ADR-021](ADR-021-local-pilot.md)；已批准的存储设计 [PR #83](https://github.com/JayM0826/PAOS/pull/83)；ext4 实现 [PR #124](https://github.com/JayM0826/PAOS/pull/124)；生命周期日志候选 [PR #125](https://github.com/JayM0826/PAOS/pull/125)。
+
+## 背景
+
+PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回执。它没有派发边界、持久 outbox 或提供者回执协议。因此，这种事务原子性不能说明：外部提供者已执行操作、而 PAOS 尚未记录回执时，进程中止后会发生什么。
+
+英文架构要求在派发前持久化意图和参数摘要，原子提交事务日志与 outbox，事件采用至少一次投递并去重；丢失成功回执时记录 outcome_unknown。重试前先查询提供者状态，仍无法确认时交由用户处理。提供者专属幂等与状态保留、派发时的授权/撤权竞争，以及未知结果期间的配额预留，仍需在实现前作出具体决定。
+
+## 提议的决策
+
+1. 首次实现保持为可选配置，且仅用于 Linux 本地模拟配置。唯一派发目标是固定、确定性的模拟提供者；不加入用户自定义提供者、网络、硬件调用、支付、公开 RPC 或插件加载。
+2. 在任何派发尝试前，以一个 SQLite 事务持久化不可变调用绑定、规范化参数摘要、限域幂等键引用、配额预留、生命周期事件和 outbox 意图。请求交给提供者之前，先持久化 dispatching 状态迁移及其事件。
+3. 提供者边界位于 Core 数据库事务之外。测试夹具使用独立、持久的模拟提供者账本，让进程中止测试可以区分“意图已提交”“提供者已接受”和“回执已提交”。该账本属于测试基础设施，不是随产品提供的适配器，也不能证明真实提供者行为。
+4. 将提供者幂等键绑定到一个调用及其参数摘要。确认可以安全重试时，复用相同密钥和完全相同的绑定；绑定变化必须冲突。若提供者缺少持久幂等能力和权威状态查询，派发结果不确定后不得自动重试。
+5. 重启后，尚无证据表明已送达提供者的持久意图保持待派发；已提交派发标记但未提交回执的调用转为 outcome_unknown，先按相同密钥查询状态。确认的提供者结果与对应的调用/事件/outbox 状态在同一事务中提交。未解决结果必须可见，禁止自动重试或声称已取消。
+6. 将事件投递与副作用派发分开处理。事件消费者收到稳定事件 ID，可能观察到重复，因此必须自行去重。事件不是命令，也不是授权。
+7. 派发前预留一个配额单位；确认成功后计入已用额度，提供者确认无副作用的终态结果后释放。未知结果保留预留并计入授权限额。将意图迁移到 dispatching 时，在同一事务中重新读取 Grant、有效期、policy epoch 和绑定的 task/domain/capability；若授权已变化，拒绝派发并在该事务中释放预留。此迁移提交后再发生撤权时的语义，仍需评审确认。
+8. 在 schema 迁移、快照导出/恢复及组件变更期间保留调用、outbox 和对账历史。存储耗尽必须在派发边界前 fail-closed，并保留足以完成有界对账的空间。
+
+本候选不声称恰好一次执行，而是要求持久意图、提供者去重、可查询结果和安全停止行为。它不修改规范 wire 契约，也不声称 G1、REQ-014、REQ-034、REQ-038 或 CTS-049 已完成。
+
+本提案只覆盖调用副作用 outbox，不加入事件订阅或持久化事件通知 worker；生命周期日志继续记录事件。未来的订阅投递队列须另行评审授权、游标、保留及去重规则。
+
+## 候选状态与崩溃恢复
+
+| 持久化位置 | 恢复动作 |
+| --- | --- |
+| 意图事务提交前 | 不允许派发；不显示配额预留或调用。 |
+| 意图已提交、派发标记未提交 | 在同一事务中重新核验当前授权与预留。仍有效时，固定模拟提供者可收到相同的不可变请求和幂等键；若授权失效，则拒绝派发、释放预留并记录拒绝。 |
+| 派发标记已提交、提供者结果未记录 | 标记为 outcome_unknown；考虑重试前先使用相同密钥查询提供者。 |
+| 已记录提供者结果、PAOS 回执尚未提交 | 使用相同提供者密钥查询/重放；要求提供者返回原结果且不再次执行副作用。 |
+| 结果仍未知，或提供者不支持状态查询 | 保留配额预留和日志，公开未决状态，并要求操作者/用户处理。 |
+| 已提交确认的终态结果 | 在授权与请求绑定一致时返回已存结果；不得重复扣配额。 |
+
+生产实现还须明确有界重试/退避、截止时间、提供者回执真实性、多 worker 场景下的租约/fencing，以及未决副作用不能删除前提下的保留/压缩规则。
+
+## 运行时代码实现前请确认
+
+1. **授权线性化：**若撤权事务在提供者收到请求前提交，已提交的 dispatching 状态是否仍授权执行这个精确绑定的副作用？如果不允许，如何在不跨外部调用持有数据库写锁的情况下消除竞争？
+2. **配额预留：**未知结果应无限期占用配额、到期后交由人工处理，还是设置有界对账期限？什么操作者操作可以释放预留，需要什么证据？
+3. **提供者状态契约：**什么证据能证明“未找到”代表副作用从未发生？请明确提供者幂等保留时长、状态查询一致性、密钥范围，以及提供者数据过期后的行为。
+4. **终态失败与取消：**哪些提供者结果能证明未发生副作用？取消何时仍只是请求，PAOS 何时可以记录 canceled？
+5. **worker 所有权与并发：**首个原型是否只需一个本地 worker？若需要多个 worker，实施前须批准租约时钟、fencing token 和旧 worker 拒绝规则。
+6. **保留与导出：**哪些未决记录不可淘汰、已完成记录如何归档，以及恢复快照后如何防止旧 worker 重放已结算意图？
+
+## 批准后实施所需证据
+
+- 从当时最新 pilot 格式迁移并验证回滚；旧写入程序必须拒绝更新格式。
+- 覆盖意图提交前、意图提交后、提供者接受后、提供者结果持久化但 PAOS 回执未持久化等崩溃切点。
+- 相同密钥的重复投递返回同一提供者结果；参数摘要变化时冲突。
+- 派发前 Grant 到期/撤销会拒绝执行；恢复和状态查询不得伪造成功或取消。
+- 磁盘写满及 ext4 预留测试证明派发前失败，并能在意图提交后完成有界对账。
+- 事件顺序、逐流游标、去重、快照连续性和旧历史不完整标记仍可核验。
+- 提供 Linux x86_64 与 ARM64 构建/测试证据；除非完整执行验收场景，不改变规范 CTS 状态。
