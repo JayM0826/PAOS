@@ -20,7 +20,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const FRAME_TIME: Duration = Duration::from_secs(2);
@@ -233,6 +233,27 @@ fn verify_peer(stream: &UnixStream, uid: u32) -> AnyResult<()> {
     Ok(())
 }
 
+fn system_utc_now() -> Result<OffsetDateTime, Code> {
+    utc_from_system_time(SystemTime::now())
+}
+
+fn utc_from_system_time(now: SystemTime) -> Result<OffsetDateTime, Code> {
+    let elapsed = now
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Code::Unavailable)?;
+    let nanos = i128::try_from(elapsed.as_nanos()).map_err(|_| Code::Unavailable)?;
+    OffsetDateTime::from_unix_timestamp_nanos(nanos).map_err(|_| Code::Unavailable)
+}
+
+fn dispatch_after_freshness<T>(
+    request: &InvocationEnvelope,
+    now: Result<OffsetDateTime, Code>,
+    dispatch: impl FnOnce() -> T,
+) -> Result<T, Code> {
+    request.validate_freshness(now?)?;
+    Ok(dispatch())
+}
+
 fn session(stream: UnixStream, shared: &Shared) -> AnyResult<()> {
     stream.set_nonblocking(false)?;
     verify_peer(&stream, shared.uid)?;
@@ -261,8 +282,16 @@ fn session(stream: UnixStream, shared: &Shared) -> AnyResult<()> {
         if Instant::now() >= expires {
             return Err(Code::Unavailable.into());
         }
-        let result = dispatch(shared, &request);
-        let sent_at = OffsetDateTime::now_utc().format(&Rfc3339)?;
+        let result = match dispatch_after_freshness(&request, system_utc_now(), || {
+            dispatch(shared, &request)
+        }) {
+            Ok(result) => result,
+            Err(Code::Unavailable) => return Err(Code::Unavailable.into()),
+            Err(code) => Err(InvocationFailure::Rejected(code)),
+        };
+        let sent_at = system_utc_now()
+            .map_err(|_| Code::Unavailable)?
+            .format(&Rfc3339)?;
         let seq = shared.response_seq.fetch_add(1, Ordering::Relaxed);
         let response_id = format!("msg:daemon-{}-{seq}", std::process::id());
         let bytes = protocol::response(&request, &response_id, &sent_at, result);
@@ -499,7 +528,17 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
             &correlation,
         );
     }
-    let now = OffsetDateTime::now_utc();
+    let now = match system_utc_now() {
+        Ok(now) => now,
+        Err(code) => {
+            return report_client_error(
+                code,
+                "The local UTC clock is unavailable; the invocation was not sent.",
+                true,
+                &correlation,
+            );
+        }
+    };
     let request = json!({
         "kind":"envelope", "schema_version":"0.1", "protocol_version":"0.1",
         "message_type":"request", "id":message, "correlation_id":correlation,
@@ -527,13 +566,24 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
         }
     };
 
-    let reply = match protocol::parse_response(&response, &request) {
+    let response_now = match system_utc_now() {
+        Ok(now) => now,
+        Err(code) => {
+            return report_client_error(
+                code,
+                "The local UTC clock is unavailable; the invocation outcome could not be verified.",
+                true,
+                &correlation,
+            );
+        }
+    };
+    let reply = match protocol::parse_response(&response, &request, response_now) {
         Ok(reply) => reply,
         Err(code) => {
             return report_client_error(
                 code,
-                "The local daemon returned an invalid invocation response.",
-                false,
+                "The local daemon response could not be validated. If the outcome is unknown, retry with the same invocation ID and idempotency key.",
+                code == Code::Unavailable,
                 &correlation,
             );
         }
@@ -556,6 +606,53 @@ fn call(socket: &Path, grant: &str, run: &str, invocation: &str, key: &str) -> A
     };
     writeln!(io::stderr().lock(), "{}", serde_json::to_string(&error)?)?;
     Ok(ExitCode::FAILURE)
+}
+
+#[cfg(test)]
+mod freshness_tests {
+    use super::*;
+    use serde_json::Value;
+    use std::cell::Cell;
+
+    fn request() -> InvocationEnvelope {
+        let request: Value = serde_json::from_str(include_str!(
+            "../../../spec/proposals/wp-002-envelope-examples.json"
+        ))
+        .unwrap();
+        let mut envelope = request["messages"]["invoke-request"].clone();
+        envelope["sent_at"] = json!("2023-11-14T22:14:00Z");
+        protocol::parse_request(&serde_json::to_vec(&envelope).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn freshness_or_clock_failure_prevents_dispatch() {
+        let request = request();
+        let now = OffsetDateTime::parse(
+            "2023-11-14T22:14:00Z",
+            &Rfc3339,
+        )
+        .unwrap();
+        let called = Cell::new(false);
+        assert_eq!(
+            dispatch_after_freshness(&request, Ok(now + time::Duration::seconds(31)), || {
+                called.set(true)
+            }),
+            Err(Code::InvalidArgument)
+        );
+        assert!(!called.get());
+
+        assert_eq!(
+            dispatch_after_freshness(&request, Err(Code::Unavailable), || called.set(true)),
+            Err(Code::Unavailable)
+        );
+        assert!(!called.get());
+    }
+
+    #[test]
+    fn system_clock_before_unix_epoch_is_unavailable() {
+        let before_epoch = UNIX_EPOCH - Duration::from_secs(1);
+        assert_eq!(utc_from_system_time(before_epoch), Err(Code::Unavailable));
+    }
 }
 
 #[cfg(test)]
