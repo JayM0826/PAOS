@@ -245,6 +245,7 @@ fn utc_from_system_time(now: SystemTime) -> Result<OffsetDateTime, Code> {
     OffsetDateTime::from_unix_timestamp_nanos(nanos).map_err(|_| Code::Unavailable)
 }
 
+#[cfg(test)]
 fn dispatch_after_freshness<T>(
     request: &InvocationEnvelope,
     now: Result<OffsetDateTime, Code>,

@@ -258,6 +258,7 @@ impl<B> Envelope<B> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn check_message_freshness(sent_at: &str, now: OffsetDateTime) -> Result<(), Code> {
     check_message_freshness_detail(sent_at, now).map_err(FreshnessFailure::code)
 }
