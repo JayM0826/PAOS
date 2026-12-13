@@ -31,7 +31,7 @@ The [exchange fixtures](../spec/proposals/wp-002-envelope-examples.json) show a 
 
 ## First local mock: message-time and replay decision
 
-[ADR-025](../spec/adr/ADR-025-local-message-freshness-and-replay.md) freezes the first `paos-local-mock` profile only: both request and response timestamps are accepted inclusively from 30 seconds old through 2 seconds in the future. Freshness is checked before Core dispatch and before the client accepts a receipt. A clock/conversion failure fails closed as `UNAVAILABLE`; a stale/future request is `INVALID_ARGUMENT` with no invocation dispatch or quota charge. The profile has session-local message-ID uniqueness but no persistent cross-session message-ID ledger. Reconnect uses a fresh transport ID and Core's durable logical idempotency binding with current authorization rechecked. This decision does not apply to external effects, grant administration or other transports, and does not complete CTS-023.
+[ADR-025](../spec/adr/ADR-025-local-message-freshness-and-replay.md) freezes the first `paos-local-mock` profile only: both request and response timestamps are accepted inclusively from 30 seconds old through 2 seconds in the future. Freshness is checked before Core dispatch and before the client accepts a receipt. A clock/conversion failure fails closed as `UNAVAILABLE`; a stale/future request is `INVALID_ARGUMENT` with no invocation dispatch or quota charge. After peer, message-shape and route checks, the daemon commits a separate `transport.request.reject` audit event containing the fixed authenticated actor/domain, server time, validated message ID and `STALE`/`FUTURE` outcome; it omits request bodies and credentials. If this audit write fails, it returns retryable `UNAVAILABLE` without dispatch. The event uses the existing append-only local audit stream, which remains mutable by the database owner and has no automatic retention. The profile has session-local message-ID uniqueness but no persistent cross-session message-ID ledger. Reconnect uses a fresh transport ID and Core's durable logical idempotency binding with current authorization rechecked. This decision does not apply to external effects, grant administration or other transports, and does not complete CTS-023 or CTS-034.
 
 ## Failure, retry and shutdown
 
@@ -87,7 +87,7 @@ On shutdown, stop accepts, reject new dispatch, discard incomplete requests and 
 
 ## 首个本地模拟：消息时间与重放决策
 
-[ADR-025](../spec/adr/ADR-025-local-message-freshness-and-replay.md)仅冻结首个 `paos-local-mock` 配置：请求和响应的时间戳均接受从早 30 秒到晚 2 秒的闭区间。Core 派发前和客户端接收回执前都会检查时效。时钟/转换失败时 fail-closed 并返回 `UNAVAILABLE`；过旧或超前请求返回 `INVALID_ARGUMENT`，不派发调用、不扣配额。配置只在同一会话保证消息 ID 唯一，不建立持久化跨会话消息 ID 账本。重连使用新的传输 ID，并依赖 Core 持久逻辑幂等绑定，且重新核验当前授权。此决策不适用于外部副作用、授权管理或其他传输，也不代表 CTS-023 已完成。
+[ADR-025](../spec/adr/ADR-025-local-message-freshness-and-replay.md)仅冻结首个 `paos-local-mock` 配置：请求和响应的时间戳均接受从早 30 秒到晚 2 秒的闭区间。Core 派发前和客户端接收回执前都会检查时效。时钟/转换失败时 fail-closed 并返回 `UNAVAILABLE`；过旧或超前请求返回 `INVALID_ARGUMENT`，不派发调用、不扣配额。核验对端、消息结构和路由后，后台会提交一条独立的 `transport.request.reject` 审计事件，记录固定的已核验主体/域、服务端时间、已验证消息 ID 与 `STALE`/`FUTURE` 结果，不写入请求正文或凭证。审计写入失败时返回可重试的 `UNAVAILABLE` 且不派发。事件沿用本机只追加审计流；数据库属主仍可篡改，且无自动保留策略。配置只在同一会话保证消息 ID 唯一，不建立持久化跨会话消息 ID 账本。重连使用新的传输 ID，并依赖 Core 持久逻辑幂等绑定，且重新核验当前授权。此决策不适用于外部副作用、授权管理或其他传输，也不代表 CTS-023 或 CTS-034 已完成。
 
 ### 失败、重试与退出
 

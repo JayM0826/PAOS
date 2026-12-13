@@ -160,6 +160,23 @@ pub struct Envelope<B> {
 
 pub type InvocationEnvelope = Envelope<Invocation>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FreshnessFailure {
+    Stale,
+    Future,
+    InvalidArgument,
+    Unavailable,
+}
+
+impl FreshnessFailure {
+    pub(crate) fn code(self) -> Code {
+        match self {
+            Self::Stale | Self::Future | Self::InvalidArgument => Code::InvalidArgument,
+            Self::Unavailable => Code::Unavailable,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Invocation {
@@ -233,18 +250,38 @@ impl<B> Envelope<B> {
     }
 
     pub(crate) fn validate_freshness(&self, now: OffsetDateTime) -> Result<(), Code> {
-        check_message_freshness(&self.sent_at, now)
+        self.freshness_failure(now).map_err(FreshnessFailure::code)
+    }
+
+    pub(crate) fn freshness_failure(&self, now: OffsetDateTime) -> Result<(), FreshnessFailure> {
+        check_message_freshness_detail(&self.sent_at, now)
     }
 }
 
+#[cfg(test)]
 pub(crate) fn check_message_freshness(sent_at: &str, now: OffsetDateTime) -> Result<(), Code> {
-    let sent_at = OffsetDateTime::parse(sent_at, &Rfc3339).map_err(|_| Code::InvalidArgument)?;
-    let oldest = now.checked_sub(MAX_MESSAGE_AGE).ok_or(Code::Unavailable)?;
-    let newest = now.checked_add(MAX_FUTURE_SKEW).ok_or(Code::Unavailable)?;
-    if sent_at < oldest || sent_at > newest {
-        return Err(Code::InvalidArgument);
+    check_message_freshness_detail(sent_at, now).map_err(FreshnessFailure::code)
+}
+
+fn check_message_freshness_detail(
+    sent_at: &str,
+    now: OffsetDateTime,
+) -> Result<(), FreshnessFailure> {
+    let sent_at =
+        OffsetDateTime::parse(sent_at, &Rfc3339).map_err(|_| FreshnessFailure::InvalidArgument)?;
+    let oldest = now
+        .checked_sub(MAX_MESSAGE_AGE)
+        .ok_or(FreshnessFailure::Unavailable)?;
+    let newest = now
+        .checked_add(MAX_FUTURE_SKEW)
+        .ok_or(FreshnessFailure::Unavailable)?;
+    if sent_at < oldest {
+        Err(FreshnessFailure::Stale)
+    } else if sent_at > newest {
+        Err(FreshnessFailure::Future)
+    } else {
+        Ok(())
     }
-    Ok(())
 }
 
 pub fn parse_request(bytes: &[u8]) -> Result<InvocationEnvelope, Code> {

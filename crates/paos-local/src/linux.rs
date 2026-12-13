@@ -1,10 +1,10 @@
-use crate::protocol::{self, InvocationEnvelope, InvocationFailure};
+use crate::protocol::{self, FreshnessFailure, InvocationEnvelope, InvocationFailure};
 use nix::errno::Errno;
 use nix::poll::{poll, PollFd, PollFlags};
 use nix::sys::socket::{getsockopt, sockopt};
 use nix::sys::stat::{umask, Mode};
 use nix::unistd::geteuid;
-use paos_core::{Core, DEMO_INSTANCE};
+use paos_core::{Core, LocalTransportRejection, DEMO_INSTANCE};
 use paos_types::{valid_id, Code, Request, ACTOR, CAPABILITY, DOMAIN, PROVIDER, TASK, VERSION};
 use serde_json::json;
 use std::collections::HashSet;
@@ -245,6 +245,7 @@ fn utc_from_system_time(now: SystemTime) -> Result<OffsetDateTime, Code> {
     OffsetDateTime::from_unix_timestamp_nanos(nanos).map_err(|_| Code::Unavailable)
 }
 
+#[cfg(test)]
 fn dispatch_after_freshness<T>(
     request: &InvocationEnvelope,
     now: Result<OffsetDateTime, Code>,
@@ -252,6 +253,18 @@ fn dispatch_after_freshness<T>(
 ) -> Result<T, Code> {
     request.validate_freshness(now?)?;
     Ok(dispatch())
+}
+
+fn audit_transport_rejection(
+    shared: &Shared,
+    request: &InvocationEnvelope,
+    rejection: LocalTransportRejection,
+) -> Result<(), Code> {
+    let mut core = shared.core.try_lock().map_err(|_| Code::Unavailable)?;
+    if shared.stopping.load(Ordering::Relaxed) {
+        return Err(Code::Unavailable);
+    }
+    core.record_local_transport_rejection(&request.id, rejection)
 }
 
 fn session(stream: UnixStream, shared: &Shared) -> AnyResult<()> {
@@ -282,12 +295,28 @@ fn session(stream: UnixStream, shared: &Shared) -> AnyResult<()> {
         if Instant::now() >= expires {
             return Err(Code::Unavailable.into());
         }
-        let result = match dispatch_after_freshness(&request, system_utc_now(), || {
-            dispatch(shared, &request)
-        }) {
-            Ok(result) => result,
-            Err(Code::Unavailable) => return Err(Code::Unavailable.into()),
-            Err(code) => Err(InvocationFailure::Rejected(code)),
+        let freshness_now = system_utc_now().map_err(|_| Code::Unavailable)?;
+        let result = match request.freshness_failure(freshness_now) {
+            Ok(()) => dispatch(shared, &request),
+            Err(failure @ (FreshnessFailure::Stale | FreshnessFailure::Future)) => {
+                let rejection = match failure {
+                    FreshnessFailure::Stale => LocalTransportRejection::Stale,
+                    FreshnessFailure::Future => LocalTransportRejection::Future,
+                    FreshnessFailure::InvalidArgument | FreshnessFailure::Unavailable => {
+                        unreachable!("matched a transport rejection")
+                    }
+                };
+                let code = if audit_transport_rejection(shared, &request, rejection).is_ok() {
+                    Code::InvalidArgument
+                } else {
+                    Code::Unavailable
+                };
+                Err(InvocationFailure::Rejected(code))
+            }
+            Err(FreshnessFailure::Unavailable) => return Err(Code::Unavailable.into()),
+            Err(FreshnessFailure::InvalidArgument) => {
+                Err(InvocationFailure::Rejected(Code::InvalidArgument))
+            }
         };
         let sent_at = system_utc_now()
             .map_err(|_| Code::Unavailable)?
