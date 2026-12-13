@@ -30,7 +30,7 @@ Core now commits audit outcomes for valid-ID grant issue/revoke denials, includi
 
 ## WP-012 storage reserve review proposal, 2026-12-12
 
-The current SQLite `max_page_count` test proves rollback after an injected `SQLITE_FULL`; it does not reserve host filesystem blocks or prove recovery from `ENOSPC`. A bilingual proposal for a same-filesystem reserve, degraded state, crash ordering and Linux near-full evidence is open for maintainer review. No storage implementation or CTS status changed. [Design review](docs/WP-012-STORAGE-RESERVE-REVIEW.md)
+The current SQLite `max_page_count` test proves rollback after an injected `SQLITE_FULL`; it does not reserve host filesystem blocks or prove recovery from `ENOSPC`. The bilingual design proposal is open for maintainer review. Self-review added the requirement for operator-provided headroom beyond a recreated reserve before the final recovery commit; insufficient capacity must keep the store degraded. The matching negative evidence case is specified but not run. No storage implementation or CTS status changed. [Design review](docs/WP-012-STORAGE-RESERVE-REVIEW.md)
 
 ## WP-012 complete local audit export, 2026-12-12
 
@@ -141,7 +141,7 @@ Core 现在会在同一事务中记录合法 ID 的授权签发/撤销拒绝结�
 
 ## 2026-12-12 WP-012 存储预留评审提案
 
-现有 SQLite `max_page_count` 用例只证明注入 `SQLITE_FULL` 后事务回滚，并未预留宿主文件系统块，也未证明 `ENOSPC` 恢复。现有中英文提案请维护者评审同文件系统预留、降级状态、崩溃顺序和 Linux 满盘证据。尚未实现存储功能，也未改变 CTS 状态。[设计评审](docs/WP-012-STORAGE-RESERVE-REVIEW.md)
+现有 SQLite `max_page_count` 用例只证明注入 `SQLITE_FULL` 后事务回滚，并未预留宿主文件系统块，也未证明 `ENOSPC` 恢复。中英文设计提案仍待维护者评审。自审补上了恢复前置条件：重建预留后，最终恢复提交还需要操作者额外释放的空间；容量不足时必须保持降级。对应负向证据案例已写入方案，尚未实测。没有实现存储功能，也未改变 CTS 状态。[设计评审](docs/WP-012-STORAGE-RESERVE-REVIEW.md)
 
 ## 2026-12-12 WP-012 本地完整审计导出
 
