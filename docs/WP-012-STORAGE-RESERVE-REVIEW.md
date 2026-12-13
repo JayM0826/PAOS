@@ -27,6 +27,15 @@ The crash-safe ordering is: on storage failure, roll back/confirm transaction st
 
 **Self-review finding — recovery needs post-reserve headroom.** The proposal allocates a replacement reserve before committing the final recovery state. Because [`fallocate()`](https://man7.org/linux/man-pages/man2/fallocate.2.html) allocates blocks to that reserve file, the subsequent SQLite/WAL transaction needs additional free capacity; a still-full filesystem cannot be presumed recoverable. Make this a precondition and verify failed recovery stays degraded.
 
+**Independent self-review — freeze blockers before runtime implementation.** The failure ordering is coherent only if the implementation can enforce these additional invariants:
+
+- The phrase “idempotent recovery receipt” needs an operation identity. Require an operator-supplied stable `recovery_id`; store it with the recovery receipt in the same transaction that clears degraded state. A retry with the same ID and binding returns the stored receipt; reuse with a different binding conflicts. The caller must reuse the ID after an unknown result. Test both a lost reply after commit and a retry after a crash before commit.
+- The reserve and lock are security-sensitive pathnames. Keep their parent directory service-owned and mode `0700`; create reserve temporaries exclusively without following symlinks; validate the final reserve as a regular, singly linked file owned by the service with mode `0600`, expected size, and the database filesystem device. Create the lock file once with the same ownership/mode checks and never unlink or replace it, so concurrent processes cannot lock different inodes at the same pathname.
+- “Every PAOS writer” must include startup/schema migration, WAL mode changes, operator CLI, daemon, scheduler, snapshot-import and recovery paths. No connection-opening path may perform a write before it has acquired the admission lock and checked storage state; a code audit must show every mutation passes through this gate.
+- The first supported filesystem is ext4, so verify its filesystem type as well as matching `st_dev` for the database parent, temp directory, reserve and lock. Set and validate the temp directory in every process before any SQLite connection opens; keep it private and ensure the SQLite build/application does not override it through a higher-precedence setting.
+
+Until these four points are reflected in the accepted contract and have executable evidence, the design is not ready for runtime code. The existing CI run cannot establish these invariants.
+
 ## Required evidence before calling this slice complete
 
 - Use the Linux `fallocate(fd, 0, 0, bytes)` operation directly; do not fall back to `set_len` or a libc emulation. Fail startup if allocation is unsupported or fails. The first qualification target is a disposable ext4 filesystem. XFS, Btrfs, overlay, network and removable filesystems remain unsupported claims until their actual allocation and ENOSPC behavior is separately recorded. A successful `fallocate()` documents that later writes in its allocated range will not fail for lack of disk space; `posix_fallocate()` emulation has concurrency caveats. See [`fallocate(2)`](https://man7.org/linux/man-pages/man2/fallocate.2.html) and [`posix_fallocate(3)`](https://man7.org/linux/man-pages/man3/posix_fallocate.3.html).
@@ -36,15 +45,16 @@ The crash-safe ordering is: on storage failure, roll back/confirm transaction st
 - Interrupt the process after reserve release, marker creation, reserve recreation, recovery audit commit and marker removal. Restart must either remain degraded or recover exactly once; it must never silently resume writes with missing reserve.
 - Attempt recovery with enough space to recreate the reserve but not enough for the final state/audit transaction. Verify writes remain denied and recovery succeeds exactly once only after the operator frees additional capacity.
 - Race a second writer with the failing transaction and with recovery; verify it cannot pass the degraded check.
+- Replay a recovery request after a lost reply with the same `recovery_id`; require one stored receipt, and reject a changed binding. Verify secure reserve/lock creation and startup rejection for symlinks, hard links, wrong owner/mode/size, filesystem mismatch, or an altered lock inode. Audit every database-open and mutation path, including migrations, and test that none bypasses the admission gate.
 - Keep physical-device power-loss, removable/network storage, encrypted production stores and all canonical CTS separate and `not_run` until independently executed and reviewed.
 
 ## Proposed decisions for maintainer review
 
 1. Approve a same-local-filesystem reserve beside the pilot database. Audit/recovery state remains in SQLite; separate audit/outbox stores are excluded.
-2. Require SQLite temporary files to resolve to the private database parent on the same filesystem. Set `SQLITE_TMPDIR` before the first SQLite open and reject a store when the placement cannot be established.
+2. Require SQLite temporary files to resolve to a private database parent on the same ext4 filesystem. Every process sets and validates `SQLITE_TMPDIR` before its first SQLite connection; reject startup if the filesystem or placement cannot be established, or if another SQLite setting overrides it.
 3. Use direct Linux `fallocate(fd, 0, 0, bytes)` with no fallback. Fail closed when unsupported. Qualify ext4 first; do not claim support for another filesystem until its allocation and ENOSPC paths are recorded.
-4. Use one private sidecar `flock(LOCK_EX)` for every PAOS writer, acquired before SQLite write transactions and held through storage-state checks and commit/rollback. This is cooperative process serialization within the existing trusted-UID pilot boundary.
-5. Use reserve absence as an additional fail-closed signal. Persist the degraded marker and audit after freeing the reserve; before recovery, require operator-provided headroom beyond the recreated reserve for the final bounded database/WAL and metadata writes. Restore and sync the reserve before clearing the marker and committing an idempotent recovery receipt. Inspect `Connection::is_autocommit()` after SQLite errors, roll back only when still active, and refuse writes if the state remains ambiguous.
+4. Use one stable, private sidecar lock file with `flock(LOCK_EX)` for every PAOS mutation, including startup and schema migration. Create it securely once and never unlink or replace it. Acquire it before any SQLite write or open path that may mutate state, then hold it through storage checks and commit/rollback. This is cooperative process serialization within the existing trusted-UID pilot boundary.
+5. Use reserve absence as an additional fail-closed signal. Persist the degraded marker and audit after freeing the reserve; before recovery, require operator-provided headroom beyond the recreated reserve for the final bounded database/WAL and metadata writes. Restore and sync the validated reserve before clearing the marker and committing a receipt keyed by an operator-supplied stable `recovery_id`. Same-ID retries replay the receipt; changed bindings conflict. Inspect `Connection::is_autocommit()` after SQLite errors, roll back only when still active, and refuse writes if the state remains ambiguous.
 6. Freeze the reserve size only after a disposable ext4 ENOSPC exercise measures the largest bounded database/WAL write, marker/audit write and filesystem margin. No numeric default is supported by current evidence.
 
 Cross-platform Core tests may inject SQLite failures, but the storage-reserve claim belongs to the Linux local daemon and its qualified filesystem. The proposal remains design-only until the maintainer approves these choices; CTS-049 stays `not_run`.
@@ -82,6 +92,15 @@ REQ-045 要求存储受压时保留关键控制状态。第 25.3 节要求预留
 
 **自评审发现——恢复时必须为预留文件之外的最终提交留出空间。** 当前顺序先重新分配预留，再提交恢复状态。Linux [`fallocate()`](https://man7.org/linux/man-pages/man2/fallocate.2.html) 会把磁盘块分配给预留文件，因此后续 SQLite/WAL 事务还需要额外可用空间；不能假定仍然满盘时可以完成恢复。应把剩余容量写成前置条件，并验证恢复失败后仍保持降级。
 
+**独立自评审发现——进入运行时代码前还须冻结以下不变量。** 只有实现能保证下列条件，当前失败处理顺序才成立：
+
+- “幂等恢复回执”必须有操作身份。要求操作者提供稳定的 `recovery_id`，并在清除降级状态的同一事务中与恢复回执一起保存。相同 ID、相同绑定的重试返回原回执；同一 ID 改绑则冲突。结果未知时调用方必须复用原 ID。测试需覆盖提交后丢失应答，以及提交前崩溃后的重试。
+- 预留与锁是敏感路径。其父目录须由后台账户拥有且权限为 `0700`；创建预留临时文件时必须排斥已存在路径且不跟随符号链接；最终预留必须核验为后台属主、权限 `0600`、预期大小、同一文件系统上的普通单链接文件。锁文件应安全创建一次并核验属主/权限，之后不得删除或替换，以免并发进程在相同路径上锁住不同 inode。
+- “每个 PAOS 写入者”必须包括启动/Schema 迁移、WAL 模式调整、操作者 CLI、后台、调度器、快照导入和恢复路径。任何打开数据库的路径都不得在取得 admission 锁并检查存储状态前写库；代码审查须确认每个变更入口都经过该门禁。
+- 首版只支持 ext4，因此除数据库父目录、临时目录、预留和锁的 `st_dev` 一致外，还须核验文件系统类型。每个进程都必须在打开任何 SQLite 连接前设置并验证私有临时目录；SQLite 构建或应用不得以优先级更高的设置覆盖该目录。
+
+在上述四项写入获接受的契约并有可执行证据前，方案尚不适合进入运行时代码。现有 CI 不能证明这些不变量。
+
 ## 声称此切片完成前所需证据
 
 - 直接使用 Linux `fallocate(fd, 0, 0, bytes)`；不得回退到 `set_len` 或 libc 模拟实现。分配不受支持或失败时拒绝启动。首个资格验证目标为一次性 ext4 文件系统；XFS、Btrfs、overlay、网络及可移动文件系统，在实际分配与 ENOSPC 行为有记录前均不宣称支持。成功的 `fallocate()` 明确保证后续对已分配范围的写入不会因空间不足失败；`posix_fallocate()` 的模拟实现存在并发限制。参见 [`fallocate(2)`](https://man7.org/linux/man-pages/man2/fallocate.2.html) 和 [`posix_fallocate(3)`](https://man7.org/linux/man-pages/man3/posix_fallocate.3.html)。
@@ -91,15 +110,16 @@ REQ-045 要求存储受压时保留关键控制状态。第 25.3 节要求预留
 - 在预留释放、标记创建、预留恢复、恢复审计提交、标记删除之后分别中断进程并重启。系统必须保持降级或恰好恢复一次；预留缺失时绝不能悄然恢复写入。
 - 测试操作者释放的空间刚够重建预留、却不够写入最终状态/审计事务的情况。确认写入仍被拒绝，只有操作者进一步释放容量后恢复才恰好成功一次。
 - 让第二个写进程与失败事务及恢复操作竞争，确认它无法绕过降级检查。
+- 使用相同 `recovery_id` 重放丢失应答的恢复请求，确认只存在一份回执，并拒绝改绑。验证预留/锁的安全创建；遇到符号链接、硬链接、属主/权限/大小错误、文件系统不匹配或锁 inode 被替换时，启动必须拒绝。审查包括迁移在内的所有数据库打开/变更路径，并测试它们不能绕过 admission 门禁。
 - 实体设备断电、可移动/网络存储、生产加密存储及全部规范 CTS 仍需独立执行和评审；未完成前继续标记 `not_run`。
 
 ## 请求维护者评审的具体决定
 
 1. 批准 pilot 数据库旁、同一本地文件系统上的预留文件；审计与恢复状态继续保存在 SQLite，排除独立审计/outbox 存储。
-2. 要求 SQLite 临时文件落在数据库私有父目录和同一文件系统。首次打开 SQLite 前设置 `SQLITE_TMPDIR`，无法确定位置时拒绝该存储。
+2. 要求 SQLite 临时文件落在私有数据库父目录和同一块 ext4 文件系统上。每个进程须在首次连接 SQLite 前设置并验证 `SQLITE_TMPDIR`；无法核验文件系统/路径或被其他 SQLite 设置覆盖时拒绝启动。
 3. 使用 Linux 直接 `fallocate(fd, 0, 0, bytes)`，不采用回退。文件系统不支持时拒绝运行。先验证 ext4；其他文件系统须等分配和 ENOSPC 证据完成后再声明支持。
-4. 所有 PAOS 写入者在 SQLite 写事务之前取得同一个私有 sidecar `flock(LOCK_EX)`，并持有到存储状态检查及提交/回滚结束。这是在现有可信 UID 原型范围内的合作式进程串行化。
-5. 将预留缺失作为额外的拒绝写入信号。删除并同步预留后写入降级标记及审计；恢复前要求操作者先额外腾出空间，以容纳重建预留后的最终数据库/WAL 和元数据写入。恢复预留并同步后，再清除标记并提交幂等恢复回执。SQLite 错误后检查 `Connection::is_autocommit()`，仅在事务仍活动时回滚；状态不确定时拒绝写入。
+4. 所有 PAOS 变更（包括启动和 Schema 迁移）在任何可能改变数据库的连接操作前取得同一个稳定私有 sidecar 锁文件的 `flock(LOCK_EX)`，并持有到存储检查及提交/回滚结束。锁文件安全创建后不得删除或替换。这是在现有可信 UID 原型范围内的合作式进程串行化。
+5. 将预留缺失作为额外的拒绝写入信号。释放并同步预留后写入降级标记及审计；恢复前要求操作者先额外腾出空间，以容纳重建预留后的最终数据库/WAL 和元数据写入。恢复预留并同步后，再清除标记并提交带稳定 `recovery_id` 的回执；相同 ID 重试返回原回执，改绑冲突。预留、锁文件须核验属主、权限、类型、链接数、大小及文件系统；SQLite 错误后检查 `Connection::is_autocommit()`，仅在事务仍活动时回滚；状态不确定时拒绝写入。
 6. 仅在一次性 ext4 ENOSPC 试验测出最大有界数据库/WAL 写入、标记/审计写入和文件系统余量后，冻结预留容量。现有证据不支持任何数值默认值。
 
 跨平台 Core 可注入 SQLite 错误，但预留空间的保证只针对 Linux 本地后台和经验证的文件系统。维护者批准前，本提案仍只有设计，CTS-049 继续为 `not_run`。
