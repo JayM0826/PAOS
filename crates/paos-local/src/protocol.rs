@@ -253,10 +253,7 @@ impl<B> Envelope<B> {
         self.freshness_failure(now).map_err(FreshnessFailure::code)
     }
 
-    pub(crate) fn freshness_failure(
-        &self,
-        now: OffsetDateTime,
-    ) -> Result<(), FreshnessFailure> {
+    pub(crate) fn freshness_failure(&self, now: OffsetDateTime) -> Result<(), FreshnessFailure> {
         check_message_freshness_detail(&self.sent_at, now)
     }
 }
@@ -269,8 +266,8 @@ fn check_message_freshness_detail(
     sent_at: &str,
     now: OffsetDateTime,
 ) -> Result<(), FreshnessFailure> {
-    let sent_at = OffsetDateTime::parse(sent_at, &Rfc3339)
-        .map_err(|_| FreshnessFailure::InvalidArgument)?;
+    let sent_at =
+        OffsetDateTime::parse(sent_at, &Rfc3339).map_err(|_| FreshnessFailure::InvalidArgument)?;
     let oldest = now
         .checked_sub(MAX_MESSAGE_AGE)
         .ok_or(FreshnessFailure::Unavailable)?;

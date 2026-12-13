@@ -811,9 +811,9 @@ fn valid_pilot_run_id(run_id: &str) -> bool {
 fn valid_transport_message_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128
-        && id.bytes().all(|b| {
-            b.is_ascii_alphanumeric() || b":._-".contains(&b)
-        })
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b":._-".contains(&b))
 }
 
 fn audit_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
