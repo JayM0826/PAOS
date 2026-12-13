@@ -22,6 +22,21 @@ emit_revoked() {
     emit denial "$denied"
 }
 
+reject_legacy_command() {
+    rc=0
+    output=$(as_user paos "$db" "$@" 2>&1) || rc=$?
+    test "$rc" -eq 1
+    printf '%s\n' "$output" | busybox grep -Fq '"error":"VERSION_MISMATCH"'
+}
+
+verify_legacy_rejections() {
+    reject_legacy_command status
+    reject_legacy_command invoke grant:legacy inv:legacy
+    reject_legacy_command invoke grant:revoked inv:revoked
+    reject_legacy_command revoke grant:new
+    emit legacy_guard '["status","active-replay","revoked-invoke","revoke-new"]'
+}
+
 migration_probe() {
     as_user busybox env PAOS_QEMU_MIGRATION_DB="$db" PAOS_QEMU_MIGRATION_MODE="$1" \
         /bin/paos-migration-probe --ignored --exact migration_tests::qemu_schema_migration --nocapture
@@ -40,7 +55,7 @@ run_database_upgrade() {
             ;;
         *) return 1 ;;
     esac
-    if [ "$phase" != migration-seed ]; then
+    if [ "$phase" != migration-seed ] && [ "$phase" != migration-return ]; then
         emit_command before as_user paos "$db" status
     fi
     case $phase in
@@ -71,12 +86,12 @@ run_database_upgrade() {
             stop_daemon
             ;;
         migration-return)
-            emit_command legacy_receipt legacy_receipt
-            emit_revoked grant:revoked inv:revoked
-            as_user paos "$db" revoke grant:legacy
+            verify_legacy_rejections
+            return 0
             ;;
         migration-recover)
             start_daemon
+            as_user paos "$db" revoke grant:legacy
             emit_revoked grant:legacy inv:legacy
             emit_command current_receipt daemon_receipt
             stop_daemon

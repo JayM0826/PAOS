@@ -398,55 +398,60 @@ def verify_database_upgrade(evidence, arch, *, migration_cut):
     builds = (evidence / "migration-builds.txt").read_text().splitlines()
     old_binary, new_binary, old_image, new_image = (line.split()[0] for line in builds)
     require(old_binary != new_binary and old_image != new_image, "migration used the same build twice")
-    common = {"build", "audit", "after"}
+    common = {"build"}
     cases = [
-        ("migration-seed", {"legacy_receipt"}, 1, 1, [
+        ("migration-seed", {"legacy_receipt", "audit", "after"}, 1, 1, [
             ("grant.issue", "ALLOW"), ("invocation.authorize", "ALLOW"),
             ("invocation.complete", "SIMULATED"), ("grant.issue", "ALLOW"), ("grant.revoke", "ALLOW"),
         ]),
-        ("migration-upgrade", {"before", "legacy_receipt", "current_receipt", "denial"}, 2, 1, [
+        ("migration-upgrade", {"before", "legacy_receipt", "current_receipt", "denial", "audit", "after"}, 2, 1, [
             ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"),
             ("grant.issue", "ALLOW"), ("invocation.authorize", "ALLOW"), ("invocation.complete", "SIMULATED"),
         ]),
-        ("migration-return", {"before", "legacy_receipt", "denial"}, 2, 2, [
-            ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"), ("grant.revoke", "ALLOW"),
-        ]),
-        ("migration-recover", {"before", "current_receipt", "denial"}, 2, 2, [
-            ("invocation.deny", "REVOKED"), ("invocation.replay", "ALLOW"),
+        ("migration-return", {"legacy_guard"}, 2, 1, None),
+        ("migration-recover", {"before", "current_receipt", "denial", "audit", "after"}, 2, 2, [
+            ("grant.revoke", "ALLOW"), ("invocation.deny", "REVOKED"), ("invocation.replay", "ALLOW"),
         ]),
     ]
     historical = "5afe9c6d8f441269bc3c197099b3279987e5dfaa"
     boots = []
     records = []
     prior_events = []
+    last_status = None
     for phase, fields, completions, revoked, actions in cases:
         boot, record = read_boot(evidence / f"{phase}.log", phase, common | fields, arch=arch)
         boots.append(boot)
         expected_build = historical if phase in {"migration-seed", "migration-return"} else "current"
         require(record["build"] == expected_build, f"{phase}: wrong boot image")
-        if records:
-            require(record["before"] == records[-1]["after"], f"{phase}: storage changed across reboot")
+        if "before" in record and last_status is not None:
+            require(record["before"] == last_status, f"{phase}: storage changed across reboot")
         records.append(record)
-        events = record["audit"]["events"]
-        require(events[:len(prior_events)] == prior_events, f"{phase}: earlier audit records changed")
-        require([(event["action"], event["outcome"]) for event in events[len(prior_events):]] == actions,
-                f"{phase}: unexpected audit changes")
-        status = record["after"]
-        require(status["completed_invocations"] == status["consumed_calls"] == completions,
-                f"{phase}: completion or quota changed unexpectedly")
-        require(status["revoked_grants"] == revoked, f"{phase}: wrong number of revoked grants")
+        if "audit" in record:
+            events = record["audit"]["events"]
+            require(events[:len(prior_events)] == prior_events, f"{phase}: earlier audit records changed")
+            require([(event["action"], event["outcome"]) for event in events[len(prior_events):]] == actions,
+                    f"{phase}: unexpected audit changes")
+            prior_events = events
+        if "after" in record:
+            status = record["after"]
+            require(status["completed_invocations"] == status["consumed_calls"] == completions,
+                    f"{phase}: completion or quota changed unexpectedly")
+            require(status["revoked_grants"] == revoked, f"{phase}: wrong number of revoked grants")
+            last_status = status
+        if phase == "migration-return":
+            require(record["legacy_guard"] == ["status", "active-replay", "revoked-invoke", "revoke-new"],
+                    "legacy binary did not reject every migrated-database operation")
         if "denial" in fields:
             require(record["denial"]["error"] == "REVOKED", f"{phase}: revoked grant was accepted")
-        prior_events = events
 
     seed, upgrade, rollback, recovered = records
     original = seed["legacy_receipt"]
     fresh = upgrade["current_receipt"]
     require(not original["replayed"] and not fresh["replayed"], "the seed receipts must be fresh")
-    require(upgrade["legacy_receipt"] == rollback["legacy_receipt"] == {**original, "replayed": True},
-            "legacy receipt changed during upgrade or rollback")
+    require(upgrade["legacy_receipt"] == {**original, "replayed": True},
+            "legacy receipt changed during upgrade")
     require(recovered["current_receipt"] == {**fresh, "replayed": True},
-            "current receipt or binding did not survive rollback")
+            "current receipt or binding did not survive the rejected legacy access")
     if migration_cut:
         cut_id, cut = read_boot(
             evidence / "migration-cut.log", "migration-cut",
@@ -465,7 +470,7 @@ def verify_database_upgrade(evidence, arch, *, migration_cut):
                 "the interrupted migration changed durable audit records")
         boots.extend((cut_id, unchanged_id))
         print("PASS power cut before migration commit: prior schema and state recovered, upgrade retry succeeded")
-    print("PASS booted historical → current → historical → current: both receipts, quota and revocations preserved")
+    print("PASS historical → current → rejected legacy access → current: receipts, quota and revocations preserved")
     return tuple(boots)
 
 
