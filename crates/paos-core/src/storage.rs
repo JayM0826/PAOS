@@ -330,13 +330,7 @@ impl Store {
         let Some((recovery_id, receipt_text)) = receipt else {
             return Ok(false);
         };
-        if decode_recovery_receipt(
-            &receipt_text,
-            &recovery_id,
-            generation,
-            reserve_bytes,
-        )
-        .is_err()
+        if decode_recovery_receipt(&receipt_text, &recovery_id, generation, reserve_bytes).is_err()
         {
             return Ok(false);
         }
@@ -958,20 +952,28 @@ fn decode_recovery_receipt(
     generation: i64,
     reserve_bytes: u64,
 ) -> Result<Value> {
-    let receipt: Value = serde_json::from_str(receipt_text).map_err(|_| Code::Internal)?;
-    if receipt
-        .as_object()
-        .map_or(true, |fields| fields.len() != 6)
-        || receipt.get("mode").and_then(Value::as_str) != Some("LOCAL_SIMULATION_ONLY")
-        || receipt.get("storage").and_then(Value::as_str) != Some("ext4-reserve-v1")
-        || receipt.get("status").and_then(Value::as_str) != Some("recovered")
-        || receipt.get("recovery_id").and_then(Value::as_str) != Some(recovery_id)
-        || receipt.get("generation").and_then(Value::as_i64) != Some(generation)
-        || receipt.get("reserve_bytes").and_then(Value::as_u64) != Some(reserve_bytes)
+    #[derive(serde::Deserialize, serde::Serialize)]
+    #[serde(deny_unknown_fields)]
+    struct RecoveryReceipt {
+        mode: String,
+        storage: String,
+        status: String,
+        recovery_id: String,
+        generation: i64,
+        reserve_bytes: u64,
+    }
+
+    let receipt: RecoveryReceipt = serde_json::from_str(receipt_text).map_err(|_| Code::Internal)?;
+    if receipt.mode != "LOCAL_SIMULATION_ONLY"
+        || receipt.storage != "ext4-reserve-v1"
+        || receipt.status != "recovered"
+        || receipt.recovery_id != recovery_id
+        || receipt.generation != generation
+        || receipt.reserve_bytes != reserve_bytes
     {
         return Err(Code::Internal);
     }
-    Ok(receipt)
+    serde_json::to_value(receipt).map_err(|_| Code::Internal)
 }
 
 #[cfg(test)]

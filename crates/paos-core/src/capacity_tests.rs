@@ -835,6 +835,22 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Err(Code::Internal),
         "a persisted receipt with unknown fields must not be replayed"
     );
+    let duplicate_key_receipt = format!(
+        r#"{{"mode":"LOCAL_SIMULATION_ONLY","storage":"ext4-reserve-v1","status":"recovered","recovery_id":"recovery:ext4-first","generation":{},"reserve_bytes":{},"status":"corrupt"}}"#,
+        recovery["generation"].as_i64().unwrap(),
+        recovery["reserve_bytes"].as_u64().unwrap(),
+    );
+    receipt_tamper
+        .execute(
+            "UPDATE storage_recovery_receipts SET receipt_json=?1 WHERE recovery_id=?2",
+            rusqlite::params![duplicate_key_receipt, "recovery:ext4-first"],
+        )
+        .unwrap();
+    assert_eq!(
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2),
+        Err(Code::Internal),
+        "a persisted receipt with duplicate keys must not be replayed"
+    );
     receipt_tamper
         .execute(
             "UPDATE storage_recovery_receipts SET receipt_json=?1 WHERE recovery_id=?2",
