@@ -17,7 +17,7 @@ The English architecture requires intent and argument digest persistence before 
 5. On restart, treat a durable intent not known to have reached the provider as pending. Treat a committed dispatch marker without a committed receipt as outcome_unknown; query status first. Record a confirmed provider result and the corresponding invocation/event/outbox state atomically. Keep unresolved outcomes visible and block automatic retry or cancellation claims.
 6. Treat event delivery and effect dispatch as separate concerns. Event consumers receive stable event IDs and may observe duplicates; consumers deduplicate. No event is a command or authorization.
 7. Represent quota reservations as durable rows uniquely bound to an invocation, with reserved, consumed and released states. Under the writer transaction, admit a new invocation only when consumed calls plus active reservations remain below the grant limit. A confirmed successful receipt moves its reservation to consumed and increments the existing calls count atomically. A pre-dispatch denial or provider-confirmed no-effect terminal result moves it to released. An unresolved outcome retains the reservation and counts against the limit; never expire it automatically. Before dispatch, atomically revalidate the persisted actor's current membership/domain and the full durable authorization binding required by §7: grant issuer/subject/audience/scope/constraints/expiry, capability instance/provider/version, task, policy epoch/term, resource references/digests, approval/action digest, budget, and reservation. The actor ID must originate at admission from the authenticated local session or kernel-verified peer, never request JSON; worker/service identity remains separate and cannot replace the original actor. Whether the intent survives expiry/disconnect of the admission session while actor membership and grant remain valid is an approval question below. Any other mismatch denies dispatch and releases a reservation proven to be pre-dispatch in that transaction. The effect of revocation racing after the dispatch marker commits remains an approval question below.
-8. Preserve invocation, outbox and reconciliation history across schema migration, snapshot export/restore and component changes. Storage exhaustion must fail closed before the dispatch boundary and preserve enough recovery headroom for bounded reconciliation.
+8. Preserve invocation, outbox and reconciliation history across schema migration, snapshot export/restore and component changes. Outbox mode requires the healthy ext4 reserve profile; storage exhaustion must fail closed before dispatch and preserve measured headroom for bounded settlement. The first release allows at most one unsettled intent per database and denies new effectful admissions while it remains unresolved.
 
 The candidate never claims exactly-once execution. It aims for durable intent, provider deduplication, queryable outcomes and safe stopping behavior. It does not modify the canonical wire contract or claim completion of G1, REQ-014, REQ-034, REQ-038 or CTS-049.
 
@@ -43,12 +43,12 @@ The production implementation must additionally define bounded retry/backoff, de
 These are conservative candidate defaults for maintainer review, not approved policy. Runtime implementation remains gated on explicit acceptance and matching failure-path evidence.
 
 1. **Dispatch/revocation linearization:** the durable dispatch marker is the commit point for the exact, already revalidated effect. Recheck current membership, grant, approval, scope, expiry, task, provider/version, resources, budget and reservation in the same transaction that commits the marker. A revocation committed before that marker prevents dispatch. A revocation after it blocks new invocations but cannot claim to undo this in-flight effect; use the separate cancellation rule below.
-2. **Session expiry:** a committed intent survives ordinary transport disconnect or session expiry. Before dispatch, revalidate the original actor's current membership and grant. Explicit logout invalidates pre-marker intents admitted through that session. Credential revocation/compromise or account disable invalidates pre-marker intents bound to the affected credential or actor, with an audited denial.
-3. **Unknown quota:** keep the reservation active and non-evictable indefinitely while the outcome is unresolved. Release it only after authoritative provider evidence proves no effect, or an explicitly authorized human resolution records its evidence and audit reason. Restart and elapsed time never release it automatically.
+2. **Session and admission identity:** the current WP-011 Linux mock checks the peer UID at handshake and maps an approved client to the fixed pilot actor; it has bounded sessions but no durable session ID or logout operation. Persist the original actor and peer-UID provenance. A committed intent survives disconnect or session expiry; before dispatch, revalidate current PAOS membership and grant. Do not claim that an OS group/account change after handshake or a logout cancels pending intent until WP-011 defines a durable session/revocation signal.
+3. **Unknown quota:** keep the reservation active and non-evictable indefinitely while the outcome is unresolved. In the first slice, release/settle it only from authoritative provider evidence; expose no manual “clear unknown” operation. Restart and elapsed time never release it automatically. A human override needs a separate reviewed contract that distinguishes a risk acceptance from proof that no effect occurred.
 4. **Provider “not found”:** treat it as unknown unless the provider contract guarantees an authoritative query and retains the same idempotency binding for the full unsettled lifetime. The fixed mock ledger can provide that guarantee for this pilot; any provider that cannot must not be retried automatically.
 5. **Cancellation:** before the dispatch marker, cancellation can prevent dispatch and release the proven pre-dispatch reservation. After the marker, cancellation is only a request. Mark canceled or release quota only after provider evidence proves no effect or confirms cancellation with no unresolved effect; otherwise retain `outcome_unknown`.
-6. **Worker ownership:** use one local dispatch worker for the first mock implementation. If multiple workers are later introduced, require a durable monotonic generation/fencing token checked by Core before dispatch and settlement; stale workers must be rejected.
-7. **Retention/restore:** unresolved intents, idempotency bindings, reservations, provider keys and journal records are non-evictable and included in snapshots. Restore must stop or fence every prior worker before retrying intents. Set a separate reviewed retention period for settled history before compaction.
+6. **Worker ownership:** permit exactly one dispatcher per database and at most one unsettled intent. Claim with an atomic compare-and-set under the stable storage lock and an immediate SQLite transaction; release the transaction before provider handoff. A competing/restarted worker that sees the dispatch marker must reconcile by the same key and never issue a second binding. Multiple workers require a separately reviewed fencing design.
+7. **Retention/restore:** unresolved intents, idempotency bindings, reservations, provider keys and journal records are non-evictable and included in snapshots. Restore must stop or fence every prior worker before retrying intents. Set a separate reviewed retention period for settled history before compaction; the first slice does not compact or manually release unresolved records.
 ## Implementation-readiness self-review (2026-12-13)
 
 The core failure model is sound, but this candidate is not yet ready for runtime implementation. Review against the currently implemented WP-011/WP-012 boundary found four conditions that must be explicit before code:
@@ -63,12 +63,14 @@ These constraints make a conservative implementation candidate reviewable withou
 ## Decisions requested before runtime implementation
 
 1. **Authorization linearization:** Does the committed dispatching transition authorize the exact bound effect if revocation commits before the provider receives it? If not, what mechanism closes that race without holding a database write transaction across an external call?
-2. **Quota reservation:** Should an unresolved outcome reserve quota indefinitely, expire into a human decision, or use a bounded reconciliation deadline? Which operator action can release a reservation, and what evidence is required?
+2. **Quota reservation:** Approve the first-slice default of an indefinite non-evictable reservation, one unsettled intent per database, and no manual clear operation; only provider-authoritative success/no-effect evidence settles it. Any future human override needs its own contract.
 3. **Provider status contract:** What proves that “not found” means no effect occurred? Specify the provider idempotency retention period, status-query consistency, key scope, and behavior after provider-side data expiry.
 4. **Terminal failures and cancellation:** Which provider results prove that no effect occurred? When does cancellation remain a request, and when may PAOS record canceled?
 5. **Worker ownership and concurrency:** Is a single local worker sufficient for the pilot? If multiple workers are required, approve the lease clock, fencing token and stale-worker rejection before implementation.
 6. **Retention and export:** Which unresolved records are non-evictable, how are completed records archived, and how should restored snapshots prevent an old worker from replaying already-settled intents?
-7. **Session lifetime and pending intent:** Does a durable intent survive expiry/disconnect of the admission session when the actor, membership and grant remain valid? Which explicit logout, credential revocation/compromise or account-disable actions cancel pending intents and prevent dispatch?
+7. **Session lifetime and pending intent:** Approve the bounded first-slice behavior supported by current WP-011: persist the admitted actor and kernel peer UID; disconnect/session expiry do not cancel committed intent; current PAOS membership and grant are rechecked before the dispatch marker. No session-specific logout or post-handshake OS account/group revocation claim is made until WP-011 exposes a durable signal.
+
+8. **Storage recovery bound:** Approve requiring the healthy ext4 reserve profile and at most one unsettled intent per database in the first slice. The exact worst-case settlement write must be measured in the physical ext4 fixture before enabling the feature.
 
 ## Required implementation evidence after approval
 
@@ -103,7 +105,7 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 5. 重启后，尚无证据表明已送达提供者的持久意图保持待派发；已提交派发标记但未提交回执的调用转为 outcome_unknown，先按相同密钥查询状态。确认的提供者结果与对应的调用/事件/outbox 状态在同一事务中提交。未解决结果必须可见，禁止自动重试或声称已取消。
 6. 将事件投递与副作用派发分开处理。事件消费者收到稳定事件 ID，可能观察到重复，因此必须自行去重。事件不是命令，也不是授权。
 7. 以调用 ID 为唯一绑定保存持久配额预留行，状态为 reserved、consumed 或 released。在写事务中，仅当已用调用数加活动预留数仍低于 Grant 限额时才接纳新调用。确认成功后，在同一事务中将预留改为 consumed 并增加现有 calls 计数；派发前拒绝，或提供者确认无副作用的终态结果，则将预留改为 released。结果未决时保留预留并计入限额；不得自动过期释放。派发前，须在同一个事务中复核持久化 actor 当前的 membership/domain，并按第 7 节完整核验持久授权绑定：grant issuer/subject/audience/scope/constraints/expiry、capability instance/provider/version、task、policy epoch/term、资源引用/摘要、approval/action digest、预算和预留。actor ID 必须在调用入场时来自认证本地会话或操作系统核验的对端，不能来自请求 JSON；worker/service identity 不得替代原 actor。若原会话已过期或断开，但 actor、membership 和 grant 仍有效，该意图是否继续有效仍待确认。其他任何字段不匹配都拒绝派发，并在同一事务中释放已证明尚未派发的预留。dispatch 标记提交后再发生撤权时的语义仍待确认。
-8. 在 schema 迁移、快照导出/恢复及组件变更期间保留调用、outbox 和对账历史。存储耗尽必须在派发边界前 fail-closed，并保留足以完成有界对账的空间。
+8. 在 schema 迁移、快照导出/恢复及组件变更期间保留调用、outbox 和对账历史。Outbox 模式必须要求健康的 ext4 预留配置；存储耗尽须在派发前 fail-closed，并为有界结算保留经实测的余量。首版每个数据库最多允许一条未结清意图；只要结果未决，就拒绝新的副作用调用。
 
 本候选不声称恰好一次执行，而是要求持久意图、提供者去重、可查询结果和安全停止行为。它不修改规范 wire 契约，也不声称 G1、REQ-014、REQ-034、REQ-038 或 CTS-049 已完成。
 
@@ -129,12 +131,12 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 以下是供维护者评审的保守候选值，不是已批准政策。运行时代码仍须等明确批准，并补齐相应故障路径证据后才能实现。
 
 1. **派发/撤权线性化：** 持久化派发标记是精确操作已通过复核后的提交点。提交该标记的同一事务中，重新核验当前 membership、grant、approval、scope、expiry、task、provider/version、资源、预算和预留。若撤权先于该标记提交，则禁止派发；标记提交后的撤权会阻止新调用，但不能声称它撤销了这项已进入派发阶段的操作；按下方取消规则处理。
-2. **会话过期：** 已提交的意图不因普通传输断开或会话过期而取消。派发前重新核验原 actor 当前的 membership 和 grant。显式登出应使该会话接纳、尚未越过派发标记的意图失效；凭据撤销/泄露或账户停用应使绑定到受影响凭据/主体的此类意图失效，并留下审计拒绝记录。
-3. **未知结果配额：** 结果未决期间，配额预留保持有效且不可淘汰，不设自动释放期限。只有提供者的权威证据确认未产生副作用，或获授权的人工处理记录了证据与审计原因，才释放预留。重启和时间流逝均不得自动释放。
+2. **会话与入场身份：** 当前 WP-011 Linux 模拟仅在握手时核验 peer UID，并将获准客户端映射为固定 pilot actor；会话有时长/请求数上限，但没有持久会话 ID 或 logout 操作。必须保存原始 actor 和 peer-UID 入场凭据。已提交意图不因断连或会话过期而取消；派发前重新核验当前 PAOS membership 和 grant。在 WP-011 提供持久会话/撤权信号前，不得声称握手后的 OS 用户组/账户变更或 logout 会取消待处理意图。
+3. **未知结果配额：** 结果未决期间，配额预留保持有效且不可淘汰。首版仅允许依据提供者权威证据结算，不提供人工“清除未知”操作。重启和时间流逝均不得自动释放。人工覆盖须另行审定，并区分风险接受与“已证明未产生副作用”。
 4. **提供者“未找到”：** 除非提供者契约保证查询权威，且在未决记录的整个存续期保留同一幂等绑定，否则“未找到”仍视为未知。首版固定模拟账本可以为本试点提供该保证；不具备此保证的提供者不得自动重试。
 5. **取消：** 派发标记提交前，取消可以阻止派发并释放已证明尚未派发的预留。标记提交后，取消只是请求。只有提供者证据证明没有副作用，或确认取消且没有未决副作用后，才能标记为 canceled 或释放配额；否则继续保留 `outcome_unknown`。
-6. **worker 所有权：** 首个模拟实现使用一个本地派发 worker。若以后引入多个 worker，须使用持久、单调递增的 generation/fencing token，并由 Core 在派发与结算前核验；旧 token 的 worker 必须被拒绝。
-7. **保留/恢复：** 未决意图、幂等绑定、预留、提供者密钥和日志不可淘汰，并须包含在快照中。恢复后，重试意图前必须停止或隔离所有旧 worker。已结算历史的压缩期限须另行评审并确定。
+6. **worker 所有权：** 每个数据库只允许一个派发器，首版最多一条未结清意图。领取必须在稳定存储锁和立即 SQLite 事务内用 compare-and-set 原子完成，调用提供者前释放事务。竞争或重启后的 worker 看到派发标记时只能按相同密钥对账，不得使用不同绑定再次派发。多 worker 需另行评审 fencing 设计。
+7. **保留/恢复：** 未决意图、幂等绑定、预留、提供者密钥和日志不可淘汰，并须包含在快照中。恢复后，重试意图前必须停止或隔离所有旧 worker。已结算历史的压缩期限须另行评审；首版不压缩，也不允许人工释放未决记录。
 ## 实施就绪度自审（2026-12-13）
 
 核心故障模型合理，但该候选尚未达到运行时代码实施条件。对照当前 WP-011/WP-012 边界后，自审发现必须先明确四点：
@@ -149,12 +151,14 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 ## 运行时代码实现前请确认
 
 1. **授权线性化：**若撤权事务在提供者收到请求前提交，已提交的 dispatching 状态是否仍授权执行这个精确绑定的副作用？如果不允许，如何在不跨外部调用持有数据库写锁的情况下消除竞争？
-2. **配额预留：**未知结果应无限期占用配额、到期后交由人工处理，还是设置有界对账期限？什么操作者操作可以释放预留，需要什么证据？
+2. **配额预留：** 是否批准首版采用“无限期占额、每库最多一条未决意图、无人工清除”默认值；仅提供者权威的成功/无副作用证据可以结算？未来人工覆盖须另有明确契约。
 3. **提供者状态契约：**什么证据能证明“未找到”代表副作用从未发生？请明确提供者幂等保留时长、状态查询一致性、密钥范围，以及提供者数据过期后的行为。
 4. **终态失败与取消：**哪些提供者结果能证明未发生副作用？取消何时仍只是请求，PAOS 何时可以记录 canceled？
 5. **worker 所有权与并发：**首个原型是否只需一个本地 worker？若需要多个 worker，实施前须批准租约时钟、fencing token 和旧 worker 拒绝规则。
 6. **保留与导出：**哪些未决记录不可淘汰、已完成记录如何归档，以及恢复快照后如何防止旧 worker 重放已结算意图？
-7. **会话时限与待处理意图：**若 actor、membership 和 grant 仍有效，持久意图是否能在入场会话过期/断开后继续？显式登出、凭据撤销/泄露或账户停用中的哪些操作会取消待处理意图并阻止派发？
+7. **会话时限与待处理意图：** 是否批准首版采用当前 WP-011 能支持的行为：保存入场 actor 与内核 peer UID；断连/会话过期不取消已提交意图；派发标记前重新核验当前 PAOS membership 和 grant。WP-011 暂无持久 logout 或 OS 账户/组撤权信号，因此首版不声称支持按会话登出或握手后撤权取消。
+
+8. **存储恢复边界：** 是否批准首版强制要求健康的 ext4 预留配置，并把每库未结清意图限制为一条？启用前须在真实 ext4 夹具中测出最坏结算写入余量。
 
 ## 批准后实施所需证据
 
