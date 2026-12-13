@@ -47,6 +47,8 @@ The candidate can inform CTS-049, CTS-050, CTS-054 and CTS-056 only for its mock
 
 CTS-055 needs a real quarantine and provider reconciliation path. All referenced system CTS remain planned. Review is requested on the plan binding and expiry, transaction ordering, the local authority and error mapping, and which state must be observable before finalization. Freeze the method IDL and failure vectors after those decisions.
 
+Self-review against REQ-004/009: before freezing the IDL, name the authenticated target-domain context and make plan/status lookups scoped to it. A deployment or operation ID supplied in a request is only a lookup key, never proof of authority. For both plan and status, an absent target and a target outside the caller's authorized domain must produce the same externally observable structured error; define the exact code and retryability in the IDL.
+
 ---
 
 # 组件停用与卸载方案评审
@@ -97,3 +99,5 @@ CTS-055 needs a real quarantine and provider reconciliation path. All referenced
 | 两个域引用同一内容 | 仅解除获准卸载的部署，另一部署及其内容引用保留，跨域请求看不到目标详情。 | CTS-056 |
 
 CTS-055 需要实际的隔离与提供方对账路径。此处提及的系统 CTS 均仍在计划中。请评审计划绑定与时限、事务顺序、本地授权与错误映射，以及完成前需要可查询的状态。决定后再冻结方法 IDL 和失败用例。
+
+对照 REQ-004/009 的自审发现：冻结 IDL 前，须明确来自认证调用上下文的目标域，并将计划/状态查询限制在该域内。请求中的部署或操作 ID 只是查找键，不能作为授权证明。对于计划和状态查询，目标不存在与目标位于调用者无权访问的域时，对外必须返回相同的结构化错误；具体错误码和可重试属性应由 IDL 明确。
