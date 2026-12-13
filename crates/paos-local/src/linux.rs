@@ -152,7 +152,11 @@ fn checked_split_socket_parent(path: &Path, service_uid: u32, socket_gid: u32) -
 fn check_database(path: &Path, uid: u32) -> AnyResult<&Path> {
     let parent = checked_parent(path, uid)?;
     let meta = fs::symlink_metadata(path)?;
-    if !meta.is_file() || meta.uid() != uid || meta.mode() & 0o077 != 0 || meta.nlink() != 1 {
+    if !meta.is_file()
+        || meta.uid() != uid
+        || meta.mode() & 0o7777 != 0o600
+        || meta.nlink() != 1
+    {
         return Err(Code::PermissionDenied.into());
     }
     Core::read_status(path)?;
@@ -251,14 +255,14 @@ fn serve_checked(
     // bind fails if the path already exists; a stale pathname is never removed.
     let listener = UnixListener::bind(socket)?;
     let bound = check_socket(socket, service_uid)?;
-    if socket_gid.is_some_and(|gid| bound.gid() != gid) {
-        return Err(Code::PermissionDenied.into());
-    }
     let _socket_path = SocketPath {
         path: socket.to_owned(),
         device: bound.dev(),
         inode: bound.ino(),
     };
+    if socket_gid.is_some_and(|gid| bound.gid() != gid) {
+        return Err(Code::PermissionDenied.into());
+    }
     let published_mode = if socket_gid.is_some() { 0o620 } else { 0o600 };
     fs::set_permissions(socket, fs::Permissions::from_mode(published_mode))?;
     match socket_gid {

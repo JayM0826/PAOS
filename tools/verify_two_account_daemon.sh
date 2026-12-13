@@ -85,6 +85,25 @@ third_uid=$(id -u "$third")
 [[ $service_uid != 0 && $client_uid != 0 && $third_uid != 0 ]]
 [[ $service_uid != "$client_uid" && $service_uid != "$third_uid" && $client_uid != "$third_uid" ]]
 
+check_service_file() {
+  local path=$1 mode
+  [[ ! -L $path && -f $path ]]
+  [[ $(stat -c '%u' "$path") == "$service_uid" ]]
+  mode=$(stat -c '%a' "$path")
+  [[ $mode == 600 ]]
+}
+
+check_service_storage() {
+  [[ $(stat -c '%u:%a' "$data_dir") == "$service_uid:700" ]]
+  check_service_file "$db"
+  [[ $(stat -c '%h' "$db") == 1 ]]
+  for sidecar in "$db-wal" "$db-shm"; do
+    if [[ -e $sidecar || -L $sidecar ]]; then
+      check_service_file "$sidecar"
+    fi
+  done
+}
+
 data_dir="$root_dir/data"
 socket_dir="$root_dir/run"
 db="$data_dir/pilot.db"
@@ -97,6 +116,61 @@ install -d -o "$service" -g "$access_group" -m 02710 "$socket_dir"
 runuser -u "$service" -- "$paos" "$db" init >/dev/null
 runuser -u "$service" -- "$paos" "$db" grant grant:two-account 300 1 >/dev/null
 runuser -u "$service" -- "$locald" prepare "$db" run:two-account
+
+# A wrong GID must fail before binding or opening the writable daemon Core.
+wrong_gid=4294967294
+if [[ $wrong_gid == "$socket_gid" ]]; then wrong_gid=4294967293; fi
+wrong_gid_socket="$socket_dir/wrong-gid.sock"
+db_before=$(sha256sum "$db" | cut -d' ' -f1)
+if runuser -u "$service" -- "$locald" serve "$db" "$wrong_gid_socket" \
+  --client-uid "$client_uid" --socket-gid "$wrong_gid" \
+  >/dev/null 2>"$root_dir/wrong-gid-server.err"; then
+  echo "Daemon unexpectedly accepted a socket directory with the wrong GID." >&2
+  exit 1
+fi
+[[ ! -e $wrong_gid_socket && ! -L $wrong_gid_socket ]]
+[[ $(sha256sum "$db" | cut -d' ' -f1) == "$db_before" ]]
+
+partial_socket="$socket_dir/partial-config.sock"
+if runuser -u "$service" -- "$locald" serve "$db" "$partial_socket" \
+  --client-uid "$client_uid" >/dev/null 2>"$root_dir/partial-config.err"; then
+  echo "Daemon unexpectedly accepted incomplete account configuration." >&2
+  exit 1
+fi
+[[ ! -e $partial_socket && ! -L $partial_socket ]]
+
+# A symlink or stale socket pathname is never removed or followed at startup.
+sentinel="$root_dir/socket-sentinel"
+printf 'keep-this-state\n' >"$sentinel"
+symlink_socket="$socket_dir/symlink.sock"
+ln -s "$sentinel" "$symlink_socket"
+if runuser -u "$service" -- "$locald" serve "$db" "$symlink_socket" \
+  --client-uid "$client_uid" --socket-gid "$socket_gid" \
+  >/dev/null 2>"$root_dir/symlink-server.err"; then
+  echo "Daemon unexpectedly replaced a symlink socket path." >&2
+  exit 1
+fi
+[[ -L $symlink_socket && $(cat "$sentinel") == keep-this-state ]]
+rm -- "$symlink_socket"
+
+stale_socket="$socket_dir/stale.sock"
+runuser -u "$service" -- python3 - "$stale_socket" <<'PY'
+import socket
+import sys
+
+stale = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+stale.bind(sys.argv[1])
+stale.close()
+PY
+stale_identity=$(stat -c '%d:%i:%u:%g' "$stale_socket")
+if runuser -u "$service" -- "$locald" serve "$db" "$stale_socket" \
+  --client-uid "$client_uid" --socket-gid "$socket_gid" \
+  >/dev/null 2>"$root_dir/stale-server.err"; then
+  echo "Daemon unexpectedly replaced a stale socket path." >&2
+  exit 1
+fi
+[[ -S $stale_socket && $(stat -c '%d:%i:%u:%g' "$stale_socket") == "$stale_identity" ]]
+rm -- "$stale_socket"
 
 runuser -u "$service" -- sh -c \
   'printf "%s\n" "$$" > "$1"; exec "$2" serve "$3" "$4" --client-uid "$5" --socket-gid "$6"' \
@@ -126,12 +200,16 @@ if [[ $ready != true ]]; then
   echo "Separate-account daemon did not publish mode 0620 with the configured group." >&2
   exit 1
 fi
-[[ $(stat -c '%a' "$socket_dir") == 2710 ]]
+[[ $(stat -c '%u:%g:%a' "$root_dir") == "0:0:711" ]]
+[[ $(stat -c '%u:%g:%a' "$socket_dir") == "$service_uid:$socket_gid:2710" ]]
+[[ $(stat -c '%u:%g:%a' "$socket") == "$service_uid:$socket_gid:620" ]]
+check_service_storage
 
 first="$root_dir/first.json"
 second="$root_dir/second.json"
 runuser -u "$client" -- "$locald" call "$socket" grant:two-account run:two-account inv:two-account key:two-account --server-uid "$service_uid" --socket-gid "$socket_gid" >"$first"
 runuser -u "$client" -- "$locald" call "$socket" grant:two-account run:two-account inv:two-account key:two-account --server-uid "$service_uid" --socket-gid "$socket_gid" >"$second"
+check_service_storage
 python3 - "$first" "$second" <<'PY'
 import json
 import sys
@@ -146,6 +224,21 @@ expected_replay = dict(first)
 expected_replay["replayed"] = True
 assert replay == expected_replay
 PY
+
+wrong_server_uid=4294967294
+if [[ $wrong_server_uid == "$service_uid" || $wrong_server_uid == "$client_uid" ]]; then
+  wrong_server_uid=4294967293
+fi
+if runuser -u "$client" -- "$locald" call "$socket" grant:two-account run:two-account inv:wrong-server key:wrong-server --server-uid "$wrong_server_uid" --socket-gid "$socket_gid" >"$root_dir/wrong-server.out" 2>"$root_dir/wrong-server.err"; then
+  echo "Client unexpectedly accepted the wrong server UID." >&2
+  exit 1
+fi
+grep -q 'PERMISSION_DENIED' "$root_dir/wrong-server.err"
+if runuser -u "$client" -- "$locald" call "$socket" grant:two-account run:two-account inv:wrong-group key:wrong-group --server-uid "$service_uid" --socket-gid "$wrong_gid" >"$root_dir/wrong-group.out" 2>"$root_dir/wrong-group.err"; then
+  echo "Client unexpectedly accepted the wrong socket GID." >&2
+  exit 1
+fi
+grep -q 'PERMISSION_DENIED' "$root_dir/wrong-group.err"
 
 runuser -u "$third" -- python3 - "$socket" <<'PY'
 import socket
@@ -165,6 +258,18 @@ if runuser -u "$client" -- sh -c 'printf x >> "$1"' sh "$db"; then
   echo "Client unexpectedly wrote the service database." >&2
   exit 1
 fi
+for sidecar in "$db-wal" "$db-shm"; do
+  if [[ -e $sidecar || -L $sidecar ]]; then
+    if runuser -u "$client" -- test -r "$sidecar"; then
+      echo "Client unexpectedly read a SQLite sidecar." >&2
+      exit 1
+    fi
+    if runuser -u "$client" -- sh -c 'printf x >> "$1"' sh "$sidecar"; then
+      echo "Client unexpectedly wrote a SQLite sidecar." >&2
+      exit 1
+    fi
+  fi
+done
 if runuser -u "$client" -- sh -c 'printf x > "$1/client-state"' sh "$data_dir"; then
   echo "Client unexpectedly created state beside the database." >&2
   exit 1
