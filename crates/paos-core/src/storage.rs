@@ -246,10 +246,7 @@ impl Store {
             Err(error) => return Err(io_code(error)),
         };
         validate_metadata(&reserve_path, &reserve, 0o600, true)?;
-        if reserve.len() != expected || reserve.blocks().saturating_mul(512) < expected {
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(reserve.len() == expected && reserve.blocks().saturating_mul(512) >= expected)
     }
 
     pub fn ensure_degraded_marker(&self) -> Result<()> {
@@ -544,14 +541,15 @@ impl Store {
     fn degrade_after_full(&self) {
         let reserve = suffix(&self.path, ".paos-reserve");
         if let Ok(meta) = fs::symlink_metadata(&reserve) {
-            if validate_metadata(&reserve, &meta, 0o600, true).is_ok() {
-                if fs::remove_file(&reserve).is_ok() && sync_parent(&self.path).is_ok() {
-                    crash_at("after-reserve-release");
-                    let _ = self.ensure_degraded_marker();
-                    crash_at("after-degraded-marker");
-                    let _ = self.persist_degraded_database();
-                    crash_at("after-degraded-audit");
-                }
+            if validate_metadata(&reserve, &meta, 0o600, true).is_ok()
+                && fs::remove_file(&reserve).is_ok()
+                && sync_parent(&self.path).is_ok()
+            {
+                crash_at("after-reserve-release");
+                let _ = self.ensure_degraded_marker();
+                crash_at("after-degraded-marker");
+                let _ = self.persist_degraded_database();
+                crash_at("after-degraded-audit");
             }
         }
     }
