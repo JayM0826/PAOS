@@ -4,7 +4,7 @@
 
 [Chinese / 中文](README.zh-CN.md) · [Architecture (EN)](spec/en/PAOS-Architecture-v0.3-en.md) · [Architecture (中文)](spec/zh/PAOS-Architecture-v0.3-zh.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Codex start](docs/CODEX-START.md)
 
-PAOS is a project to build a personal agent operating system around a simple conviction: people should decide what their agents can do, who can see their data, and when an authorization ends. We want every delegated action to have a clear scope, a durable record, and a way to revoke access. We want devices from different vendors to work together through a shared specification.
+Personal agents are moving from conversation to action. As their power grows, people must remain in command. PAOS is our open effort to build the operating foundation for that future: one specification across devices, explicit authorization before action, durable evidence after it, and revocation when permission ends. This is a long road. We are taking it in public, one tested boundary at a time, and inviting builders, reviewers, and translators to help lay the ground.
 
 **What PAOS is for:** PAOS is being built as a trusted control layer between personal agents and the capabilities on a person's computer and devices. Before an action runs, PAOS should be able to answer who requested it, what it may do, which task it belongs to, how long permission lasts, and whether the user has revoked it. The goal is to make assistants useful without giving them blanket access—not to provide a temperature or weather service.
 
