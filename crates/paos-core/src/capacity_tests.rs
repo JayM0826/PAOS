@@ -496,10 +496,16 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         String::from_utf8_lossy(&child.stdout),
         String::from_utf8_lossy(&child.stderr)
     );
+    let child_stdout = String::from_utf8_lossy(&child.stdout);
     assert!(
-        String::from_utf8_lossy(&child.stdout).contains("PAOS_EXT4_SQLITE_FULL_OBSERVED"),
+        child_stdout.contains("PAOS_EXT4_SQLITE_FULL_OBSERVED"),
         "the child did not report the observed physical SQLITE_FULL path"
     );
+    let observation = child_stdout
+        .lines()
+        .find(|line| line.starts_with("PAOS_EXT4_SQLITE_FULL_OBSERVED"))
+        .unwrap();
+    eprintln!("{observation}");
     eprintln!(
         "PAOS_EXT4_AFTER_WRITE available_bytes={}",
         ext4_available_bytes(&root)
