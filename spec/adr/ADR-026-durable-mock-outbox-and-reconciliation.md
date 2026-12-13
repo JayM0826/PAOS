@@ -49,6 +49,17 @@ These are conservative candidate defaults for maintainer review, not approved po
 5. **Cancellation:** before the dispatch marker, cancellation can prevent dispatch and release the proven pre-dispatch reservation. After the marker, cancellation is only a request. Mark canceled or release quota only after provider evidence proves no effect or confirms cancellation with no unresolved effect; otherwise retain `outcome_unknown`.
 6. **Worker ownership:** use one local dispatch worker for the first mock implementation. If multiple workers are later introduced, require a durable monotonic generation/fencing token checked by Core before dispatch and settlement; stale workers must be rejected.
 7. **Retention/restore:** unresolved intents, idempotency bindings, reservations, provider keys and journal records are non-evictable and included in snapshots. Restore must stop or fence every prior worker before retrying intents. Set a separate reviewed retention period for settled history before compaction.
+## Implementation-readiness self-review (2026-12-13)
+
+The core failure model is sound, but this candidate is not yet ready for runtime implementation. Review against the currently implemented WP-011/WP-012 boundary found four conditions that must be explicit before code:
+
+1. **Admission identity and session limits.** The current Linux mock verifies the kernel peer UID at connection setup, maps the approved client to the fixed pilot actor, and limits an established session to 30 seconds or 16 requests. It has no durable session ID or logout operation ([WP-011 guide](../../docs/WP-011-LINUX-MOCK.md)). Therefore the first outbox slice must persist the original actor and peer-UID provenance; it cannot promise per-session logout cancellation or immediate cancellation when an OS account/group changes after handshake. A committed intent survives disconnect/session expiry, while dispatch rechecks the PAOS membership and grant stored in the database. Add logout-aware cancellation only with a reviewed session contract.
+2. **Reserve and unresolved-work bound.** Outbox mode must require the approved ext4 reserve profile to be initialized and healthy; otherwise the promised recovery headroom is absent. The first local pilot admits at most one unsettled outbox intent per database and denies further effectful admissions while an outcome is unknown. It never auto-releases the reservation and exposes no manual “clear unknown” operation in this slice; only authoritative provider evidence can settle it. Measure the maximum intent/claim/settlement write against the configured reserve in the ext4 fixture and refuse activation if the reserve is insufficient. Keep settled records; compaction needs its own reviewed retention rule.
+3. **Single-worker claim.** “One worker” means one dispatcher for a database. Under the existing stable storage lock, an immediate SQLite transaction revalidates the persisted actor/grant and atomically claims the exact pending intent with a compare-and-set dispatch marker. Release the transaction before calling the provider. A competing or restarted worker that observes the marker must reconcile by the same key, never dispatch a second binding.
+4. **Mock-provider evidence boundary.** The shipped pilot remains fixed and effect-free. The separate durable provider ledger exists only in crash tests and demonstrates the protocol under injected acceptance/result cuts; it is not a shipped provider and cannot prove recovery from a real service. Keep all real provider, network, hardware and payment integrations out of this slice.
+
+These constraints make a conservative implementation candidate reviewable without inventing a logout API, assuming unavailable storage, or overstating what the mock proves. They do not replace the seven owner decisions below; runtime work remains gated on acceptance of the policy and these boundaries.
+
 ## Decisions requested before runtime implementation
 
 1. **Authorization linearization:** Does the committed dispatching transition authorize the exact bound effect if revocation commits before the provider receives it? If not, what mechanism closes that race without holding a database write transaction across an external call?
@@ -124,6 +135,17 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 5. **取消：** 派发标记提交前，取消可以阻止派发并释放已证明尚未派发的预留。标记提交后，取消只是请求。只有提供者证据证明没有副作用，或确认取消且没有未决副作用后，才能标记为 canceled 或释放配额；否则继续保留 `outcome_unknown`。
 6. **worker 所有权：** 首个模拟实现使用一个本地派发 worker。若以后引入多个 worker，须使用持久、单调递增的 generation/fencing token，并由 Core 在派发与结算前核验；旧 token 的 worker 必须被拒绝。
 7. **保留/恢复：** 未决意图、幂等绑定、预留、提供者密钥和日志不可淘汰，并须包含在快照中。恢复后，重试意图前必须停止或隔离所有旧 worker。已结算历史的压缩期限须另行评审并确定。
+## 实施就绪度自审（2026-12-13）
+
+核心故障模型合理，但该候选尚未达到运行时代码实施条件。对照当前 WP-011/WP-012 边界后，自审发现必须先明确四点：
+
+1. **入场身份与会话限制。** 当前 Linux 模拟后台在连接时核验内核提供的 peer UID，将获准客户端映射到固定 pilot actor；已建立会话最长持续 30 秒或处理 16 个请求。它没有持久会话 ID 或 logout 操作（[WP-011 指南](../../docs/WP-011-LINUX-MOCK.md)）。因此首个 outbox 切片必须保存原始 actor 和 peer-UID 入场凭据；不能承诺按会话 logout 取消，也不能声称握手后 OS 账户/用户组变更会立即取消意图。已提交意图在断连/会话过期后继续存在，派发前重新核验数据库中的 PAOS membership 和 grant。只有另行审定会话契约后，才能加入感知 logout 的取消行为。
+2. **预留空间与未决工作上限。** Outbox 模式必须要求已初始化且健康的批准版 ext4 预留配置，否则没有承诺的恢复余量。首个本地试点每个数据库最多接纳一条未结清 outbox 意图；结果未知时拒绝新的副作用调用。预留不得自动释放；该切片不提供人工“清除未知”操作，只有提供者权威证据才能结清。须在 ext4 夹具中实测意图/领取/结算写入的最大空间，并在预留不足时拒绝启用。已结清记录继续保留；压缩须有单独审定的保留规则。
+3. **单 worker 领取。** “一个 worker”指每个数据库只有一个派发器。在现有稳定存储锁内，使用立即 SQLite 事务重新核验持久 actor/grant，并通过 compare-and-set 原子领取确切的待派发意图、提交派发标记。调用提供者前必须释放事务。竞争中的或重启后的 worker 若看到该标记，只能用同一密钥对账，不能重复派发不同绑定。
+4. **模拟提供者证据边界。** 产品原型仍保持固定且无外部副作用。独立持久化的提供者账本仅存在于崩溃测试中，用注入的接受/结果切点验证协议；它不是随产品交付的提供者，也不能证明真实服务的恢复能力。该切片不接入真实服务、网络、硬件或支付。
+
+这些限制让保守实现候选可以接受评审，而不虚构 logout API、不假设当前缺少的存储能力，也不夸大模拟结果的证明范围。但它们不能代替下方七项所有者决策；运行时代码仍须等候对政策和这些边界的明确接受。
+
 ## 运行时代码实现前请确认
 
 1. **授权线性化：**若撤权事务在提供者收到请求前提交，已提交的 dispatching 状态是否仍授权执行这个精确绑定的副作用？如果不允许，如何在不跨外部调用持有数据库写锁的情况下消除竞争？
