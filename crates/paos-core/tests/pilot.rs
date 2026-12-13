@@ -200,7 +200,7 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
         let result = Core::compare_snapshots(&older, &target).unwrap();
         assert_eq!(result["continuous"], false, "{check} was not rejected");
         let checks = result["checks"].as_object().unwrap();
-        assert_eq!(checks.len(), 10);
+        assert_eq!(checks.len(), 11);
         for (name, pass) in checks {
             assert_eq!(
                 *pass,
@@ -1139,6 +1139,13 @@ fn pilot_two_migration_marks_existing_event_history_incomplete() {
         after_new_event["events"][0]["event_type"],
         "run.state_changed"
     );
+
+    let upgraded_snapshot = scratch.0.join("pilot-three.sqlite");
+    drop(upgraded);
+    Core::create_snapshot(&path, &upgraded_snapshot).unwrap();
+    let comparison = Core::compare_snapshots(&legacy_snapshot, &upgraded_snapshot).unwrap();
+    assert_eq!(comparison["continuous"], false);
+    assert_eq!(comparison["checks"]["lifecycle_history_coverage"], false);
 }
 
 #[test]
