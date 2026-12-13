@@ -38,6 +38,17 @@ Migration must preserve the existing grant calls count as consumed usage and cre
 
 The production implementation must additionally define bounded retry/backoff, deadline handling, provider receipt authenticity, lease/fencing if multiple workers are introduced, and retention/compaction without deleting unsettled effects.
 
+## Self-review recommendations for the unresolved decisions
+
+These are conservative candidate defaults for maintainer review, not approved policy. Runtime implementation remains gated on explicit acceptance and matching failure-path evidence.
+
+1. **Dispatch/revocation linearization:** the durable dispatch marker is the commit point for the exact, already revalidated effect. Recheck current membership, grant, approval, scope, expiry, task, provider/version, resources, budget and reservation in the same transaction that commits the marker. A revocation committed before that marker prevents dispatch. A revocation after it blocks new invocations but cannot claim to undo this in-flight effect; use the separate cancellation rule below.
+2. **Session expiry:** a committed intent survives ordinary transport disconnect or session expiry. Before dispatch, revalidate the original actor's current membership and grant. Explicit logout, credential revocation/compromise or account disable invalidates that actor's intents that have not crossed the dispatch marker, with an audited denial.
+3. **Unknown quota:** keep the reservation active and non-evictable indefinitely while the outcome is unresolved. Release it only after authoritative provider evidence proves no effect, or an explicitly authorized human resolution records its evidence and audit reason. Restart and elapsed time never release it automatically.
+4. **Provider “not found”:** treat it as unknown unless the provider contract guarantees an authoritative query and retains the same idempotency binding for the full unsettled lifetime. The fixed mock ledger can provide that guarantee for this pilot; any provider that cannot must not be retried automatically.
+5. **Cancellation:** before the dispatch marker, cancellation can prevent dispatch and release the proven pre-dispatch reservation. After the marker, cancellation is only a request. Mark canceled or release quota only after provider evidence proves no effect or confirms cancellation with no unresolved effect; otherwise retain `outcome_unknown`.
+6. **Worker ownership:** use one local dispatch worker for the first mock implementation. If multiple workers are later introduced, require a durable monotonic generation/fencing token checked by Core before dispatch and settlement; stale workers must be rejected.
+7. **Retention/restore:** unresolved intents, idempotency bindings, reservations, provider keys and journal records are non-evictable and included in snapshots. Restore must stop or fence every prior worker before retrying intents. Set a separate reviewed retention period for settled history before compaction.
 ## Decisions requested before runtime implementation
 
 1. **Authorization linearization:** Does the committed dispatching transition authorize the exact bound effect if revocation commits before the provider receives it? If not, what mechanism closes that race without holding a database write transaction across an external call?
@@ -102,6 +113,17 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 
 生产实现还须明确有界重试/退避、截止时间、提供者回执真实性、多 worker 场景下的租约/fencing，以及未决副作用不能删除前提下的保留/压缩规则。
 
+## 自评审建议：未决问题的保守候选默认值
+
+以下是供维护者评审的保守候选值，不是已批准政策。运行时代码仍须等明确批准，并补齐相应故障路径证据后才能实现。
+
+1. **派发/撤权线性化：** 持久化派发标记是精确操作已通过复核后的提交点。提交该标记的同一事务中，重新核验当前 membership、grant、approval、scope、expiry、task、provider/version、资源、预算和预留。若撤权先于该标记提交，则禁止派发；标记提交后的撤权会阻止新调用，但不能声称它撤销了这项已进入派发阶段的操作；按下方取消规则处理。
+2. **会话过期：** 已提交的意图不因普通传输断开或会话过期而取消。派发前重新核验原 actor 当前的 membership 和 grant。显式登出、凭据撤销/泄露或账户停用，应使尚未越过派发标记的该主体意图失效，并留下审计拒绝记录。
+3. **未知结果配额：** 结果未决期间，配额预留保持有效且不可淘汰，不设自动释放期限。只有提供者的权威证据确认未产生副作用，或获授权的人工处理记录了证据与审计原因，才释放预留。重启和时间流逝均不得自动释放。
+4. **提供者“未找到”：** 除非提供者契约保证查询权威，且在未决记录的整个存续期保留同一幂等绑定，否则“未找到”仍视为未知。首版固定模拟账本可以为本试点提供该保证；不具备此保证的提供者不得自动重试。
+5. **取消：** 派发标记提交前，取消可以阻止派发并释放已证明尚未派发的预留。标记提交后，取消只是请求。只有提供者证据证明没有副作用，或确认取消且没有未决副作用后，才能标记为 canceled 或释放配额；否则继续保留 `outcome_unknown`。
+6. **worker 所有权：** 首个模拟实现使用一个本地派发 worker。若以后引入多个 worker，须使用持久、单调递增的 generation/fencing token，并由 Core 在派发与结算前核验；旧 token 的 worker 必须被拒绝。
+7. **保留/恢复：** 未决意图、幂等绑定、预留、提供者密钥和日志不可淘汰，并须包含在快照中。恢复后，重试意图前必须停止或隔离所有旧 worker。已结算历史的压缩期限须另行评审并确定。
 ## 运行时代码实现前请确认
 
 1. **授权线性化：**若撤权事务在提供者收到请求前提交，已提交的 dispatching 状态是否仍授权执行这个精确绑定的副作用？如果不允许，如何在不跨外部调用持有数据库写锁的情况下消除竞争？
