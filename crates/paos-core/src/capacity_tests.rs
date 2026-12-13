@@ -300,7 +300,7 @@ fn ext4_available_bytes(path: &Path) -> u64 {
     String::from_utf8_lossy(&output.stdout)
         .lines()
         .filter_map(|line| line.trim().parse::<u64>().ok())
-        .last()
+        .next_back()
         .expect("df did not report available bytes")
 }
 
