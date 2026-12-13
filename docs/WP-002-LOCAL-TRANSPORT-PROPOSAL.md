@@ -31,11 +31,11 @@ The [exchange fixtures](../spec/proposals/wp-002-envelope-examples.json) show a 
 
 ## First local mock: message-time and replay decision
 
-[ADR-024](../spec/adr/ADR-024-local-message-freshness-and-replay.md) freezes the first `paos-local-mock` profile only: both request and response timestamps are accepted inclusively from 30 seconds old through 2 seconds in the future. Freshness is checked before Core dispatch and before the client accepts a receipt. A clock/conversion failure fails closed as `UNAVAILABLE`; a stale/future request is `INVALID_ARGUMENT` with no invocation dispatch or quota charge. The profile has session-local message-ID uniqueness but no persistent cross-session message-ID ledger. Reconnect uses a fresh transport ID and Core's durable logical idempotency binding with current authorization rechecked. This decision does not apply to external effects, grant administration or other transports, and does not complete CTS-023.
+[ADR-025](../spec/adr/ADR-025-local-message-freshness-and-replay.md) freezes the first `paos-local-mock` profile only: both request and response timestamps are accepted inclusively from 30 seconds old through 2 seconds in the future. Freshness is checked before Core dispatch and before the client accepts a receipt. A clock/conversion failure fails closed as `UNAVAILABLE`; a stale/future request is `INVALID_ARGUMENT` with no invocation dispatch or quota charge. The profile has session-local message-ID uniqueness but no persistent cross-session message-ID ledger. Reconnect uses a fresh transport ID and Core's durable logical idempotency binding with current authorization rechecked. This decision does not apply to external effects, grant administration or other transports, and does not complete CTS-023.
 
 ## Failure, retry and shutdown
 
-Record distinct message, correlation and logical invocation identities. Reject a reused transport message ID within the session. For the first mock, ADR-024 accepts no durable cross-session message-ID ledger: a retry on a newly authenticated connection uses a fresh message ID and the same invocation ID, idempotency key, instance and argument binding. Core rechecks current authorization and returns the stored receipt or rejects a changed binding. A confirmed commit survives loss of its reply. A timeout alone establishes neither success nor cancellation. Resolve an unknown commit outcome from durable state. External effects and grant issuance remain outside this retry rule until their own recovery behavior is reviewed.
+Record distinct message, correlation and logical invocation identities. Reject a reused transport message ID within the session. For the first mock, ADR-025 accepts no durable cross-session message-ID ledger: a retry on a newly authenticated connection uses a fresh message ID and the same invocation ID, idempotency key, instance and argument binding. Core rechecks current authorization and returns the stored receipt or rejects a changed binding. A confirmed commit survives loss of its reply. A timeout alone establishes neither success nor cancellation. Resolve an unknown commit outcome from durable state. External effects and grant issuance remain outside this retry rule until their own recovery behavior is reviewed.
 
 On shutdown, stop accepts, reject new dispatch, discard incomplete requests and allow up to 5 s for the current pure mock to reach a commit or rollback. A terminated connection cannot report success for unconfirmed work. Verify the journal after restart and avoid synthetic receipts. Do not pass file descriptors, open network listeners, or accept traffic from untrusted extension runtimes for this slice.
 
@@ -87,11 +87,11 @@ On shutdown, stop accepts, reject new dispatch, discard incomplete requests and 
 
 ## 首个本地模拟：消息时间与重放决策
 
-[ADR-024](../spec/adr/ADR-024-local-message-freshness-and-replay.md)仅冻结首个 `paos-local-mock` 配置：请求和响应的时间戳均接受从早 30 秒到晚 2 秒的闭区间。Core 派发前和客户端接收回执前都会检查时效。时钟/转换失败时 fail-closed 并返回 `UNAVAILABLE`；过旧或超前请求返回 `INVALID_ARGUMENT`，不派发调用、不扣配额。配置只在同一会话保证消息 ID 唯一，不建立持久化跨会话消息 ID 账本。重连使用新的传输 ID，并依赖 Core 持久逻辑幂等绑定，且重新核验当前授权。此决策不适用于外部副作用、授权管理或其他传输，也不代表 CTS-023 已完成。
+[ADR-025](../spec/adr/ADR-025-local-message-freshness-and-replay.md)仅冻结首个 `paos-local-mock` 配置：请求和响应的时间戳均接受从早 30 秒到晚 2 秒的闭区间。Core 派发前和客户端接收回执前都会检查时效。时钟/转换失败时 fail-closed 并返回 `UNAVAILABLE`；过旧或超前请求返回 `INVALID_ARGUMENT`，不派发调用、不扣配额。配置只在同一会话保证消息 ID 唯一，不建立持久化跨会话消息 ID 账本。重连使用新的传输 ID，并依赖 Core 持久逻辑幂等绑定，且重新核验当前授权。此决策不适用于外部副作用、授权管理或其他传输，也不代表 CTS-023 已完成。
 
 ### 失败、重试与退出
 
-消息标识、关联标识与逻辑调用身份应彼此区分。拒绝同一会话重复消息 ID。ADR-024 决定首个模拟配置不建立持久化跨会话消息 ID 账本：新连接重试使用新消息 ID，同时保留调用 ID、幂等键、实例和参数绑定。Core 重新检查当前授权，返回已存回执或拒绝绑定变化。确认提交后，即使应答丢失也不影响结果；超时本身不能证明成功或取消。结果未知时查阅持久状态。外部副作用与授权签发的恢复规则获准前，不纳入此重试规则。
+消息标识、关联标识与逻辑调用身份应彼此区分。拒绝同一会话重复消息 ID。ADR-025 决定首个模拟配置不建立持久化跨会话消息 ID 账本：新连接重试使用新消息 ID，同时保留调用 ID、幂等键、实例和参数绑定。Core 重新检查当前授权，返回已存回执或拒绝绑定变化。确认提交后，即使应答丢失也不影响结果；超时本身不能证明成功或取消。结果未知时查阅持久状态。外部副作用与授权签发的恢复规则获准前，不纳入此重试规则。
 
 退出时停止接受连接，拒绝新派发，丢弃未完成请求，并给正在执行的纯模拟操作最多 5 秒完成提交或回滚。已断开的会话不能把未确认操作当成成功。重启后核对日志，不生成虚构回执。本切片不传递文件描述符，不开启网络监听，不接受不可信扩展运行时的请求。
 

@@ -1,4 +1,4 @@
-# ADR-024 | Local message freshness and replay
+# ADR-025 | Local message freshness and replay
 
 Status — Accepted for the first `paos-local-mock` Linux profile. This decision is limited to the pure simulated capability in the owner-local daemon; it does not complete CTS-023 or authorize other transports, external effects or administrative methods. Related: [ADR-023](ADR-023-first-local-daemon.md), [REQ-014/023](../en/PAOS-Architecture-v0.3-en.md), [CTS-023](../tests/acceptance.json), [WP-002 transport proposal](../../docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md).
 
@@ -17,7 +17,7 @@ At `2023-11-14T22:14:00Z`, the oldest accepted timestamp is `2023-11-14T22:13:30
 
 ---
 
-# ADR-024｜本地消息时效与重放
+# ADR-025｜本地消息时效与重放
 
 状态——批准用于首个 `paos-local-mock` Linux 配置。本决策仅适用于属主本机后台中的纯模拟能力；不代表 CTS-023 已完成，也不授权其他传输、外部副作用或管理方法。关联：[ADR-023](ADR-023-first-local-daemon.md)、[REQ-014/023](../zh/PAOS-Architecture-v0.3-zh.md)、[CTS-023](../tests/acceptance.json)、[WP-002 传输提案](../../docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)。
 
