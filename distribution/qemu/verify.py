@@ -459,7 +459,7 @@ def verify_database_upgrade(evidence, arch, *, migration_cut):
         )
         unchanged_log = evidence / "migration-unchanged.log"
         unchanged_id, unchanged = read_boot(
-            unchanged_log, "migration-unchanged", common | {"before"}, arch=arch,
+            unchanged_log, "migration-unchanged", common | {"before", "audit", "after"}, arch=arch,
         )
         require(unchanged_log.read_text().splitlines().count("PAOS_MIGRATION_LEGACY_SCHEMA") == 1,
                 "the post-cut probe did not confirm the legacy schema")
