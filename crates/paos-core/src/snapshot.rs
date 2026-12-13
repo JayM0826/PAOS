@@ -391,7 +391,7 @@ fn run_stream_coverage(conn: &Connection) -> Result<bool> {
     for (domain_id, run_id) in runs {
         let source_id = super::lifecycle_event_reference(
             "run",
-            &format!("{domain_id}\\0{run_id}"),
+            &format!("{domain_id}\0{run_id}"),
         );
         let stream_exists: bool = db(conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM event_streams WHERE domain_id=?1 AND source_id=?2)",
