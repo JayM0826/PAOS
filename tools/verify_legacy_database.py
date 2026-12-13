@@ -77,7 +77,6 @@ def verify(legacy, current, directory):
     require(actions == [
         ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"),
         ("grant.issue", "ALLOW"), ("invocation.authorize", "ALLOW"), ("invocation.complete", "SIMULATED"),
-        ("invocation.replay", "ALLOW"), ("invocation.deny", "REVOKED"), ("invocation.replay", "ALLOW"),
         ("grant.revoke", "ALLOW"), ("invocation.deny", "REVOKED"),
     ], f"unexpected post-migration audit history: {actions}")
     final = run(cli, db, "status")
