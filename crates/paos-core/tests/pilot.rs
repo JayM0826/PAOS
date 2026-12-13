@@ -231,6 +231,20 @@ fn snapshot_rejects_an_inconsistent_lifecycle_journal() {
     let mut core = Core::initialize_demo(&source).unwrap();
     core.prepare_local_run("run:snapshot-events").unwrap();
     Core::create_snapshot(&source, &snapshot).unwrap();
+
+    let missing_stream = scratch.0.join("missing-stream.sqlite");
+    std::fs::copy(&snapshot, &missing_stream).unwrap();
+    Connection::open(&missing_stream)
+        .unwrap()
+        .execute_batch(
+            "DROP TRIGGER lifecycle_events_no_delete;
+             DROP TRIGGER event_streams_no_delete;
+             DELETE FROM lifecycle_events;
+             DELETE FROM event_streams;",
+        )
+        .unwrap();
+    assert_eq!(Core::inspect_snapshot(&missing_stream), Err(Code::Internal));
+
     let fixture = Connection::open(&snapshot).unwrap();
     fixture
         .execute_batch(
