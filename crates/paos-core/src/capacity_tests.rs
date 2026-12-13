@@ -888,12 +888,20 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     // marker can be repaired by the normal recovery path; an unexpected
     // reserve file must first be explicitly removed by the operator.
     let marker_path = root.join("pilot.db.paos-storage");
+    let reserve_path = root.join("pilot.db.paos-reserve");
     std::fs::write(&marker_path, b"\xff").expect("could not corrupt the marker fixture");
     assert_eq!(
         Core::read_status(&db_path).unwrap()["storage"]["status"],
         "degraded",
         "invalid UTF-8 in the marker must still expose read-only status"
     );
+    // Prevent the startup repair path from treating an earlier recovery
+    // receipt plus a complete reserve as proof that only marker cleanup failed.
+    std::fs::remove_file(&reserve_path).expect("could not remove reserve for marker test");
+    std::fs::File::open(&root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync marker-test reserve removal");
     let mut damaged_marker_core = Core::open_existing(&db_path).unwrap();
     assert_eq!(
         damaged_marker_core.status().unwrap()["storage"]["status"],
@@ -904,19 +912,13 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Err(Code::ResourceExhausted)
     );
     drop(damaged_marker_core);
-    Core::recover_ext4_storage(
-        &db_path,
-        "recovery:ext4-invalid-marker",
-        RESERVE_BYTES,
-    )
-    .unwrap();
+    Core::recover_ext4_storage(&db_path, "recovery:ext4-invalid-marker", RESERVE_BYTES).unwrap();
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
 
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::fs::PermissionsExt;
 
-        let reserve_path = root.join("pilot.db.paos-reserve");
         std::fs::set_permissions(&reserve_path, std::fs::Permissions::from_mode(0o644))
             .expect("could not make the reserve metadata unsafe");
         assert_eq!(
@@ -931,11 +933,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         );
         drop(unsafe_reserve_core);
         assert_eq!(
-            Core::recover_ext4_storage(
-                &db_path,
-                "recovery:ext4-unsafe-reserve",
-                RESERVE_BYTES,
-            ),
+            Core::recover_ext4_storage(&db_path, "recovery:ext4-unsafe-reserve", RESERVE_BYTES,),
             Err(Code::PermissionDenied),
             "recovery must not replace a reserve file with unsafe metadata"
         );
