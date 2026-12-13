@@ -11,12 +11,12 @@ The English architecture requires intent and argument digest persistence before 
 ## Proposed decision
 
 1. Keep the first implementation opt-in and limited to the local Linux mock profile. The only dispatch target is a fixed deterministic mock provider. No user-configurable provider, network access, hardware call, payment, public RPC, or plugin loading is introduced.
-2. Store the authenticated original actor/session binding, immutable invocation binding, canonical argument digest, scoped idempotency key reference, quota reservation, lifecycle events and outbox intent in one SQLite transaction before any dispatch attempt. Persist the dispatching transition and its event before handing the request to the provider.
+2. Store the original actor ID and admission-authentication provenance (authenticated session or OS-verified peer), immutable invocation binding, canonical argument digest, scoped idempotency key reference, quota reservation, lifecycle events and outbox intent in one SQLite transaction before any dispatch attempt. Persist the dispatching transition and its event before handing the request to the provider.
 3. Keep the provider boundary outside the Core database transaction. The test fixture uses a separate durable mock-provider ledger so process-abort tests can distinguish “intent committed”, “provider accepted”, and “receipt committed”. That ledger is test infrastructure; it is not a shipped adapter or evidence of real-provider behavior.
 4. Bind a provider idempotency key to one invocation and argument digest. Reuse the same key and exact binding for a confirmed safe retry. A changed binding is a conflict. Providers lacking durable idempotency and authoritative status query cannot be retried automatically after an uncertain dispatch.
 5. On restart, treat a durable intent not known to have reached the provider as pending. Treat a committed dispatch marker without a committed receipt as outcome_unknown; query status first. Record a confirmed provider result and the corresponding invocation/event/outbox state atomically. Keep unresolved outcomes visible and block automatic retry or cancellation claims.
 6. Treat event delivery and effect dispatch as separate concerns. Event consumers receive stable event IDs and may observe duplicates; consumers deduplicate. No event is a command or authorization.
-7. Represent quota reservations as durable rows uniquely bound to an invocation, with reserved, consumed and released states. Under the writer transaction, admit a new invocation only when consumed calls plus active reservations remain below the grant limit. A confirmed successful receipt moves its reservation to consumed and increments the existing calls count atomically. A pre-dispatch denial or provider-confirmed no-effect terminal result moves it to released. An unresolved outcome retains the reservation and counts against the limit; never expire it automatically. Before dispatch, atomically revalidate the full authorization binding required by §7: authenticated actor/session and current membership/domain, grant issuer/subject/audience/scope/constraints/expiry, capability instance/provider/version, task, policy epoch/term, resource references/digests, approval/action digest, budget, and reservation. Actor identity comes only from the authenticated local session or kernel-verified peer, never request JSON; worker/service identity remains separate from the original actor. Any mismatch denies dispatch and releases a reservation proven to be pre-dispatch in that transaction. The effect of revocation racing after the dispatch marker commits remains an approval question below.
+7. Represent quota reservations as durable rows uniquely bound to an invocation, with reserved, consumed and released states. Under the writer transaction, admit a new invocation only when consumed calls plus active reservations remain below the grant limit. A confirmed successful receipt moves its reservation to consumed and increments the existing calls count atomically. A pre-dispatch denial or provider-confirmed no-effect terminal result moves it to released. An unresolved outcome retains the reservation and counts against the limit; never expire it automatically. Before dispatch, atomically revalidate the persisted actor's current membership/domain and the full durable authorization binding required by §7: grant issuer/subject/audience/scope/constraints/expiry, capability instance/provider/version, task, policy epoch/term, resource references/digests, approval/action digest, budget, and reservation. The actor ID must originate at admission from the authenticated local session or kernel-verified peer, never request JSON; worker/service identity remains separate and cannot replace the original actor. Whether the intent survives expiry/disconnect of the admission session while actor membership and grant remain valid is an approval question below. Any other mismatch denies dispatch and releases a reservation proven to be pre-dispatch in that transaction. The effect of revocation racing after the dispatch marker commits remains an approval question below.
 8. Preserve invocation, outbox and reconciliation history across schema migration, snapshot export/restore and component changes. Storage exhaustion must fail closed before the dispatch boundary and preserve enough recovery headroom for bounded reconciliation.
 
 The candidate never claims exactly-once execution. It aims for durable intent, provider deduplication, queryable outcomes and safe stopping behavior. It does not modify the canonical wire contract or claim completion of G1, REQ-014, REQ-034, REQ-038 or CTS-049.
@@ -46,6 +46,7 @@ The production implementation must additionally define bounded retry/backoff, de
 4. **Terminal failures and cancellation:** Which provider results prove that no effect occurred? When does cancellation remain a request, and when may PAOS record canceled?
 5. **Worker ownership and concurrency:** Is a single local worker sufficient for the pilot? If multiple workers are required, approve the lease clock, fencing token and stale-worker rejection before implementation.
 6. **Retention and export:** Which unresolved records are non-evictable, how are completed records archived, and how should restored snapshots prevent an old worker from replaying already-settled intents?
+7. **Session lifetime and pending intent:** Does a durable intent survive expiry/disconnect of the admission session when the actor, membership and grant remain valid? Which explicit logout, credential revocation/compromise or account-disable actions cancel pending intents and prevent dispatch?
 
 ## Required implementation evidence after approval
 
@@ -54,7 +55,7 @@ The production implementation must additionally define bounded retry/backoff, de
 - Duplicate delivery with the same key returns one provider result; a changed argument digest conflicts.
 - Concurrent invocations cannot exceed a grant limit; a crash or denial releases only a reservation proven never to have been dispatched, while unknown outcomes retain it.
 - Migration preserves prior consumed-call counts and creates no fabricated historical reservations; snapshot restore retains unsettled reservations.
-- Negative revalidation tests change the authenticated actor/session, membership/domain, grant issuer/subject/audience/scope/epoch, task, provider/capability instance/version, resource binding, approval digest or budget before dispatch; dispatch is denied and only a proven pre-dispatch reservation is released. The worker/service identity never replaces the original actor. Revocation after the dispatch marker follows the approved linearization decision. Recovery and status query never fabricate success or cancellation.
+- Negative revalidation tests change the stored actor attribution, membership/domain, grant issuer/subject/audience/scope/epoch, task, provider/capability instance/version, resource binding, approval digest or budget before dispatch; dispatch is denied and only a proven pre-dispatch reservation is released. The worker/service identity never replaces the original actor. Test session expiry/disconnect and explicit logout/credential revocation according to the approved session-lifetime decision. Revocation after the dispatch marker follows the approved linearization decision. Recovery and status query never fabricate success or cancellation.
 - Disk-full and ext4 reserve tests prove failure before dispatch and bounded reconciliation after intent commit.
 - Event ordering, per-stream cursors, deduplication, snapshot continuity and incomplete legacy history remain verifiable.
 - Linux x86_64 and ARM64 build/test evidence; full canonical CTS statuses stay unchanged unless those complete acceptance scenarios are run.
@@ -74,12 +75,12 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 ## 提议的决策
 
 1. 首次实现保持为可选配置，且仅用于 Linux 本地模拟配置。唯一派发目标是固定、确定性的模拟提供者；不加入用户自定义提供者、网络、硬件调用、支付、公开 RPC 或插件加载。
-2. 在任何派发尝试前，以一个 SQLite 事务持久化不可变调用绑定、规范化参数摘要、限域幂等键引用、配额预留、生命周期事件和 outbox 意图。请求交给提供者之前，先持久化 dispatching 状态迁移及其事件。
+2. 在任何派发尝试前，以一个 SQLite 事务持久化原始 actor ID 及其入场认证来源（认证会话或操作系统核验的对端）、不可变调用绑定、规范化参数摘要、限域幂等键引用、配额预留、生命周期事件和 outbox 意图。请求交给提供者之前，先持久化 dispatching 状态迁移及其事件。
 3. 提供者边界位于 Core 数据库事务之外。测试夹具使用独立、持久的模拟提供者账本，让进程中止测试可以区分“意图已提交”“提供者已接受”和“回执已提交”。该账本属于测试基础设施，不是随产品提供的适配器，也不能证明真实提供者行为。
 4. 将提供者幂等键绑定到一个调用及其参数摘要。确认可以安全重试时，复用相同密钥和完全相同的绑定；绑定变化必须冲突。若提供者缺少持久幂等能力和权威状态查询，派发结果不确定后不得自动重试。
 5. 重启后，尚无证据表明已送达提供者的持久意图保持待派发；已提交派发标记但未提交回执的调用转为 outcome_unknown，先按相同密钥查询状态。确认的提供者结果与对应的调用/事件/outbox 状态在同一事务中提交。未解决结果必须可见，禁止自动重试或声称已取消。
 6. 将事件投递与副作用派发分开处理。事件消费者收到稳定事件 ID，可能观察到重复，因此必须自行去重。事件不是命令，也不是授权。
-7. 以调用 ID 为唯一绑定保存持久配额预留行，状态为 reserved、consumed 或 released。在写事务中，仅当已用调用数加活动预留数仍低于 Grant 限额时才接纳新调用。确认成功后，在同一事务中将预留改为 consumed 并增加现有 calls 计数；派发前拒绝，或提供者确认无副作用的终态结果，则将预留改为 released。结果未决时保留预留并计入限额；不得自动过期释放。派发前，须在同一个事务中按第 7 节要求完整复核授权绑定：认证 actor/session 及当前 membership/domain、grant issuer/subject/audience/scope/constraints/expiry、capability instance/provider/version、task、policy epoch/term、资源引用/摘要、approval/action digest、预算和预留。actor identity 只能来自认证本地会话或内核核验的对端，不能来自请求 JSON；worker/service identity 不得替代原 actor。任何字段不匹配都拒绝派发，并在同一事务中释放已证明尚未派发的预留。dispatch 标记提交后再发生撤权时的语义仍待确认。
+7. 以调用 ID 为唯一绑定保存持久配额预留行，状态为 reserved、consumed 或 released。在写事务中，仅当已用调用数加活动预留数仍低于 Grant 限额时才接纳新调用。确认成功后，在同一事务中将预留改为 consumed 并增加现有 calls 计数；派发前拒绝，或提供者确认无副作用的终态结果，则将预留改为 released。结果未决时保留预留并计入限额；不得自动过期释放。派发前，须在同一个事务中复核持久化 actor 当前的 membership/domain，并按第 7 节完整核验持久授权绑定：grant issuer/subject/audience/scope/constraints/expiry、capability instance/provider/version、task、policy epoch/term、资源引用/摘要、approval/action digest、预算和预留。actor ID 必须在调用入场时来自认证本地会话或操作系统核验的对端，不能来自请求 JSON；worker/service identity 不得替代原 actor。若原会话已过期或断开，但 actor、membership 和 grant 仍有效，该意图是否继续有效仍待确认。其他任何字段不匹配都拒绝派发，并在同一事务中释放已证明尚未派发的预留。dispatch 标记提交后再发生撤权时的语义仍待确认。
 8. 在 schema 迁移、快照导出/恢复及组件变更期间保留调用、outbox 和对账历史。存储耗尽必须在派发边界前 fail-closed，并保留足以完成有界对账的空间。
 
 本候选不声称恰好一次执行，而是要求持久意图、提供者去重、可查询结果和安全停止行为。它不修改规范 wire 契约，也不声称 G1、REQ-014、REQ-034、REQ-038 或 CTS-049 已完成。
@@ -109,6 +110,7 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 4. **终态失败与取消：**哪些提供者结果能证明未发生副作用？取消何时仍只是请求，PAOS 何时可以记录 canceled？
 5. **worker 所有权与并发：**首个原型是否只需一个本地 worker？若需要多个 worker，实施前须批准租约时钟、fencing token 和旧 worker 拒绝规则。
 6. **保留与导出：**哪些未决记录不可淘汰、已完成记录如何归档，以及恢复快照后如何防止旧 worker 重放已结算意图？
+7. **会话时限与待处理意图：**若 actor、membership 和 grant 仍有效，持久意图是否能在入场会话过期/断开后继续？显式登出、凭据撤销/泄露或账户停用中的哪些操作会取消待处理意图并阻止派发？
 
 ## 批准后实施所需证据
 
@@ -117,7 +119,7 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 - 相同密钥的重复投递返回同一提供者结果；参数摘要变化时冲突。
 - 并发调用不得突破 Grant 限额；仅在能证明从未派发时，崩溃恢复或拒绝流程才释放预留，未知结果必须保留。
 - 迁移须保留旧调用已用额度且不伪造历史预留；快照恢复须保留所有未决预留。
-- 负向复核应在派发前分别改变认证 actor/session、membership/domain、grant issuer/subject/audience/scope/epoch、task、provider/capability instance/version、资源绑定、approval digest 或预算，并验证系统拒绝派发、仅释放可证明尚未派发的预留；worker/service identity 不得替代原 actor。dispatch 标记提交后的撤权按获批的线性化决策处理。恢复和状态查询不得伪造成功或取消。
+- 负向复核应在派发前分别改变持久化 actor 归属、membership/domain、grant issuer/subject/audience/scope/epoch、task、provider/capability instance/version、资源绑定、approval digest 或预算，并验证系统拒绝派发、仅释放可证明尚未派发的预留；worker/service identity 不得替代原 actor。按获批的会话时限决策测试会话过期/断开及显式登出/凭据撤销。dispatch 标记提交后的撤权按获批的线性化决策处理。恢复和状态查询不得伪造成功或取消。
 - 磁盘写满及 ext4 预留测试证明派发前失败，并能在意图提交后完成有界对账。
 - 事件顺序、逐流游标、去重、快照连续性和旧历史不完整标记仍可核验。
 - 提供 Linux x86_64 与 ARM64 构建/测试证据；除非完整执行验收场景，不改变规范 CTS 状态。
