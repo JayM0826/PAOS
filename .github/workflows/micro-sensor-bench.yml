@@ -112,7 +112,7 @@ jobs:
             printf 'Source=esp-emu v1.5.0, BME280 register fixture, after five samples\n'
             grep -F 'paos_memory: libc_heap_free_bytes=' "$RUNNER_TEMP/zephyr-emulation.log"
           } > RUNTIME.txt
-          grep -F 'paos_micro_temperature status=' "$RUNNER_TEMP/zephyr-emulation.log" > MICRO-RESULTS.txt
+          grep -E 'temperature_contract_vectors=PASS|paos_micro_temperature status=' "$RUNNER_TEMP/zephyr-emulation.log" > MICRO-RESULTS.txt
           sha256sum RUNTIME.txt MICRO-RESULTS.txt >> SHA256SUMS
           sha256sum --check --quiet SHA256SUMS
       - name: Upload sensor bench package
@@ -174,7 +174,7 @@ jobs:
             printf 'Source=esp-emu v1.5.0, BME280 register fixture, after five samples\n'
             grep -F 'paos_sensor_bench: internal_heap_free_bytes=' "$RUNNER_TEMP/esp-idf-emulation.log"
           } > "$bundle/RUNTIME.txt"
-          grep -F 'paos_micro_temperature status=' "$RUNNER_TEMP/esp-idf-emulation.log" > "$bundle/MICRO-RESULTS.txt"
+          grep -E 'temperature_contract_vectors=PASS|paos_micro_temperature status=' "$RUNNER_TEMP/esp-idf-emulation.log" > "$bundle/MICRO-RESULTS.txt"
           cp -r "$bench/build/licenses/esp-idf" "$bundle/licenses/"
           cp LICENSE "$bundle/licenses/PAOS"
           cp NOTICE "$bundle/licenses/PAOS-NOTICE"

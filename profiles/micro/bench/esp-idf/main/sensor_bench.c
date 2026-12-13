@@ -7,6 +7,7 @@
 #include "freertos/task.h"
 #include "i2c_bus.h"
 #include "micro_temperature.h"
+#include "micro_temperature_vectors.h"
 
 #include <inttypes.h>
 
@@ -39,6 +40,12 @@ static void report_memory(void)
 
 void app_main(void)
 {
+    if (!paos_micro_temperature_vectors_pass()) {
+        ESP_LOGE(TAG, "temperature_contract_vectors=FAIL");
+        return;
+    }
+    ESP_LOGI(TAG, "temperature_contract_vectors=PASS");
+
     const i2c_config_t config = {
         .mode = I2C_MODE_MASTER,
         .sda_io_num = 1,

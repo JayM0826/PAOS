@@ -25,6 +25,19 @@ case "$profile" in
     ;;
 esac
 
+check_numeric_contract() {
+  local output
+  output=$(boot "temperature_contract_vectors=PASS") || {
+    printf '%s\n' "$output" >&2
+    return 1
+  }
+  grep -Fq 'temperature_contract_vectors=PASS' <<<"$output"
+  if grep -Fq 'temperature_contract_vectors=FAIL' <<<"$output"; then
+    printf 'numeric contract vectors failed on %s\n' "$profile" >&2
+    return 1
+  fi
+}
+
 boot() {
   local stop=$1
   shift
@@ -52,6 +65,7 @@ check_fault() {
 
 check_fault "unpopulated I2C address"
 check_fault "unsupported chip ID" --i2c-dev 0:0x76,reg=0xd0=0x42
+check_numeric_contract
 
 # BME280 chip ID, little-endian temperature calibration words
 # (27504, 26435, -1000), and the 20-bit raw temperature 519888.

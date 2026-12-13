@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-020 Micro binary64 conversion proposal, 2026-12-13
+
+Self-review selected the WP-020 issue's candidate boundary: the C `double` input is the value, not decimal text. The SDK now rejects builds outside binary64/double-evaluation requirements and fast-math, while a shared vector set covers exact positive/negative ties, adjacent representable values, `0.145`, endpoints and invalid samples. The host test and both emulated firmware benches run the same vectors before sensor initialization; the bilingual SDK proposal links REQ-072 and issue #105. Local GCC host execution passed without UBSan; this Windows toolchain lacks the UBSan runtime. GitHub CI and target emulation are pending. No system CTS status or Micro wire/authentication behavior changed. [WP-020 proposal](sdk/README.md) · [review issue #105](https://github.com/JayM0826/PAOS/issues/105)
+
+## 2026-12-13 WP-020 Micro binary64 换算提案
+
+自审后采用 WP-020 issue 中的候选边界：C `double` 入参本身就是数值，不按十进制文本还原。SDK 现在会拒绝不满足 binary64/双精度计算要求的构建，也拒绝 fast-math；共用向量覆盖正负精确中点、相邻可表示值、`0.145`、范围端点和无效样本。主机测试及两种仿真固件都会在初始化传感器前运行同一组向量；双语 SDK 提案关联 REQ-072 与 issue #105。Windows 上的 GCC 主机运行通过，但本机工具链没有 UBSan 运行库。GitHub CI 和目标仿真待完成。没有改变任何系统 CTS 状态，也没有改 Micro 线协议或认证行为。[WP-020 提案](sdk/README.md) · [评审 issue #105](https://github.com/JayM0826/PAOS/issues/105)
+
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
 [PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.
