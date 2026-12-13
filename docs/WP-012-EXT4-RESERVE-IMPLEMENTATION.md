@@ -35,7 +35,7 @@ Recovery preallocates and syncs the reserve before a bounded SQLite transaction 
 
 ### Review boundary
 
-The candidate's physical ext4 test covers reserve release after a real `SQLITE_FULL`, unchanged invocation/quota state, degraded read-only behavior, recovery with a stable ID, duplicate recovery, competing writers, and process-abort cuts after reserve release, degraded-marker creation, reserve recreation, and recovery commit. Linux CI must still compile and run this disposable loop-device fixture before the candidate is treated as qualified. The test does not simulate sudden power loss or qualify every ext4 mount option. The database-owning service account and root remain trusted, and this local pilot reserve is not a backup or tamper-proof boundary.
+The physical ext4 loop-device fixture passed in [Linux CI run #566](https://github.com/JayM0826/PAOS/actions/runs/49117918046). It covers reserve release after a real `SQLITE_FULL`, unchanged invocation/quota state, degraded read-only behavior, recovery with a stable ID, duplicate recovery, competing writers, and process-abort cuts after reserve release, degraded-marker creation, reserve recreation, and recovery commit. The recorded run began with 4 MiB free for a 32 MiB transactional audit write; its recovery report recorded a 64 KiB reserve, 24 KiB recovery-transaction growth, and at least 1 MiB of recovery headroom. These measurements apply to this disposable CI fixture; they do not qualify every ext4 mount option, storage device, or sudden physical power loss. The database-owning service account and root remain trusted, and this local pilot reserve is not a backup or tamper-proof boundary. The x86_64 and ARM64 QEMU migration/crash suite also passed in [run #236](https://github.com/JayM0826/PAOS/actions/runs/49117918175).
 
 All canonical system CTS remain tracked separately. CTS-049 is not complete because the remaining crash, recovery, and system-level acceptance cases have not been run.
 
@@ -74,6 +74,6 @@ paos /var/lib/paos/pilot.db storage-recover recovery:incident-001 65536
 
 ### 评审边界
 
-候选实现的真实 ext4 测试覆盖了实际 `SQLITE_FULL` 后释放预留、调用与配额保持不变、降级只读、稳定 ID 恢复、重复恢复、竞争写入，以及预留释放、降级标记创建、预留重建和恢复提交后的进程强制中止切点。Linux CI 仍须实际编译并运行一次性 loop 设备夹具，候选实现才可视为通过验证。测试并未模拟突然断电，也没有覆盖所有 ext4 挂载选项。数据库所属后台账户和 root 仍在信任边界内；本地预留机制不是备份，也不能防篡改。
+真实 ext4 loop 设备夹具已在 [Linux CI run #566](https://github.com/JayM0826/PAOS/actions/runs/49117918046) 通过。它覆盖实际 `SQLITE_FULL` 后释放预留、调用与配额保持不变、降级只读、稳定 ID 恢复、重复恢复、竞争写入，以及预留释放、降级标记创建、预留重建和恢复提交后的进程强制中止切点。该次记录显示：写入 32 MiB 审计事务前有 4 MiB 可用空间；恢复报告预留 64 KiB、恢复事务增长 24 KiB，且至少保留 1 MiB 恢复余量。这些测量只适用于此次一次性 CI 夹具，不代表覆盖所有 ext4 挂载配置、存储设备或真实物理断电。数据库所属后台账户和 root 仍在信任边界内；本地预留机制不是备份，也不能防篡改。x86_64 和 ARM64 的 QEMU 迁移/崩溃套件也已在 [run #236](https://github.com/JayM0826/PAOS/actions/runs/49117918175) 通过。
 
 89 项规范系统 CTS 仍单独追踪。由于崩溃、恢复和系统级验收尚未全部运行，CTS-049 仍未完成。
