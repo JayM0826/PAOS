@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
+
+[PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.
+
 ## WP-002 three-method self-review, 2026-12-13
 
 Self-reviews for capability.invoke, grant.issue, and grant.revoke are recorded in [PR #112](https://github.com/JayM0826/PAOS/pull/112), [PR #113](https://github.com/JayM0826/PAOS/pull/113), and [PR #114](https://github.com/JayM0826/PAOS/pull/114). They compare candidate authority, failure, retry, state, audit, and disclosure behavior with the English architecture. Self-review found that the candidate error tables do not yet define retryable for every condition; this remains a blocker before freezing the shared contract. The proposals and unresolved policy decisions are tracked in [issue #2](https://github.com/JayM0826/PAOS/issues/2). The daemon still permits only the approved mock invocation; grant issuance and revocation remain disabled. No runtime semantics changed. Previous documentation heads passed spec/pilot-oracle and Linux pilot CI on x86_64 and aarch64; see the review PRs for run links. Full-system CTS remain not_run (89 cases).
@@ -151,6 +155,10 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-13 WP-012 ext4 真实空间耗尽基线
+
+[PR #118](https://github.com/JayM0826/PAOS/pull/118) 增加了显式启用的 Linux 集成验证，使用一次性 ext4 loop 镜像。在 [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129) 中，调用开始时文件系统剩余 4 MiB；审计事务尝试写入 32 MiB 数据，子进程观察到 `SQLITE_FULL` 映射为 `RESOURCE_EXHAUSTED`，当时可用空间为 0。随后验证了事务回滚、状态与审计不变、任务仍排队且未绑定、旧回执可重放，并在删除填充文件后成功重试一次。这只证明当前 SQLite 回滚路径；尚未实现存储预留、降级模式或断电恢复策略。CTS-049 仍为 `not_run`。
 
 ## 2026-12-13 WP-002 三个方法自评审
 

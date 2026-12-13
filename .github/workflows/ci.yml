@@ -131,3 +131,19 @@ jobs:
           path: ${{ runner.temp }}/paos-linux-pilot-${{ matrix.arch }}-unknown-linux-gnu.tar.gz
           if-no-files-found: error
           retention-days: 30
+  physical-ext4-enospc:
+    name: physical-ext4-enospc (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Toolchain / 工具链
+        run: |
+          channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$channel" --profile minimal
+          rustc --version --verbose
+          cargo --version
+      - name: Verify physical ext4 ENOSPC rollback / 验证 ext4 真实空间耗尽后的回滚
+        run: bash tools/verify_ext4_enospc.sh
