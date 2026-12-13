@@ -13,7 +13,7 @@ Status — Accepted for the first `paos-local-mock` Linux profile. This decision
 
 ## Test vectors and evidence
 
-At `2023-11-14T22:14:00Z`, the oldest accepted timestamp is `2023-11-14T22:13:30Z`, and the newest is `2023-11-14T22:14:02Z`. One nanosecond outside either bound is rejected. Tests also cover malformed UTC, stale/future requests with no dispatch or quota change, stale/future responses, clock-conversion failure before dispatch, and fresh-ID reconnect after a committed reply is lost. These are implementation tests for this local profile; canonical CTS-023 remains `not_run` until its complete acceptance scenario is executed.
+At `2023-11-14T22:14:00Z`, the oldest accepted timestamp is `2023-11-14T22:13:30Z`, and the newest is `2023-11-14T22:14:02Z`. One nanosecond outside either bound is rejected. Tests also cover malformed UTC, stale/future requests with no dispatch or quota change and with one classified audit entry each, audit persistence after daemon restart and visibility through the audit page/export, fail-closed behavior when an audit insert fails, stale/future responses, clock-conversion failure before dispatch, and fresh-ID reconnect after a committed reply is lost. These are implementation tests for this local profile; canonical CTS-023 and CTS-034 remain `not_run` until their complete acceptance scenarios are executed.
 
 ---
 
@@ -32,4 +32,4 @@ At `2023-11-14T22:14:00Z`, the oldest accepted timestamp is `2023-11-14T22:13:30
 
 ## 测试向量与证据
 
-当 `now` 为 `2023-11-14T22:14:00Z`，最早接受时间是 `2023-11-14T22:13:30Z`，最晚接受时间是 `2023-11-14T22:14:02Z`。任一边界之外 1 纳秒均拒绝。实现测试还覆盖无效 UTC、过旧/超前请求不派发且不扣配额、过旧/超前响应、派发前的时钟转换失败，以及提交后回执丢失再以新消息 ID 重连。它们是该本地配置的实现测试；在完整执行验收场景前，规范 CTS-023 仍为 `not_run`。
+当 `now` 为 `2023-11-14T22:14:00Z`，最早接受时间是 `2023-11-14T22:13:30Z`，最晚接受时间是 `2023-11-14T22:14:02Z`。任一边界之外 1 纳秒均拒绝。实现测试还覆盖无效 UTC、过旧/超前请求不派发且不扣配额并各写入一条分类审计事件、后台重启后事件保留且可从审计分页/导出读取、审计插入失败时 fail-closed、过旧/超前响应、派发前的时钟转换失败，以及提交后回执丢失再以新消息 ID 重连。它们是该本地配置的实现测试；在完整执行验收场景前，规范 CTS-023 和 CTS-034 仍为 `not_run`。
