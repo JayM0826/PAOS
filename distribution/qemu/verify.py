@@ -11,6 +11,69 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
+def read_key_values(path, expected_keys, label):
+    require(path.is_file(), f"missing {label}: {path.name}")
+    records = {}
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        require("=" in line, f"{label}:{line_number}: expected key=value")
+        key, value = line.split("=", 1)
+        require(key and value and key not in records,
+                f"{label}:{line_number}: empty or duplicate key")
+        records[key] = value
+    require(set(records) == expected_keys, f"{label}: unexpected keys {set(records)}")
+    return records
+
+
+def verify_build_provenance(evidence, arch):
+    host_keys = {
+        "source_commit", "target_arch", "machine_arch", "runner_os", "runner_arch",
+        "runner_image_os", "runner_image_version", "host_os", "kernel", "bash",
+        "rustc", "cargo", "cc", "libc", "git", "docker_client", "docker_server",
+        "python3", "jq", "setpriv", "github_actions",
+    }
+    host = read_key_values(evidence / "host-provenance.txt", host_keys, "host provenance")
+    require(host["target_arch"] == arch and host["machine_arch"] == arch,
+            "host provenance: target and machine architecture do not match the verifier")
+    expected_runner_arch = {
+        "x86_64": {"x64", "x86_64"},
+        "aarch64": {"arm64", "aarch64"},
+    }[arch]
+    require(host["runner_os"].lower() == "linux", "host provenance: expected a Linux runner")
+    require(host["runner_arch"].lower() in expected_runner_arch,
+            "host provenance: runner architecture does not match the target")
+    require(host["github_actions"] in {"true", "false"}, "host provenance: invalid GitHub Actions flag")
+    tool_versions = {
+        "host_os", "kernel", "bash", "rustc", "cargo", "cc", "libc", "git",
+        "docker_client", "docker_server", "python3", "jq", "setpriv",
+    }
+    require(all(host[key] != "not-reported" for key in tool_versions),
+            "host provenance: a required host tool or OS version is missing")
+    if host["github_actions"] == "true":
+        require(host["runner_image_os"] != "not-reported" and host["runner_image_version"] != "not-reported",
+                "host provenance: hosted runner image metadata is missing")
+    else:
+        require(host["runner_image_os"] == "not-reported" and host["runner_image_version"] == "not-reported",
+                "host provenance: local runs must identify hosted image metadata as not-reported")
+    source = host["source_commit"]
+    require(len(source) == 40 and all(char in "0123456789abcdefABCDEF" for char in source),
+            "host provenance: invalid source commit")
+    build_lines = (evidence / "build.txt").read_text(encoding="utf-8").splitlines()
+    source_lines = [line.split("=", 1)[1] for line in build_lines if line.startswith("Source=")]
+    require(source_lines == [source], "host provenance: source commit differs from build.txt")
+    lock = read_key_values(evidence / "container-build-lock.txt", {
+        "base_image", "apt_snapshot", "apt_suites",
+    }, "container build lock")
+    expected_lock = {
+        "base_image": (
+            "debian:trixie-20261123-slim@sha256:"
+            "8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0"
+        ),
+        "apt_snapshot": "20261123T000000Z",
+        "apt_suites": "trixie,trixie-updates,trixie-security",
+    }
+    require(lock == expected_lock, "container build lock does not match the reviewed builder inputs")
+
+
 def read_boot(path, phase, expected_records, *, arch, interrupted=False):
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     guest_phase = phase.removeprefix("uefi-")
@@ -408,6 +471,7 @@ def verify_database_upgrade(evidence, arch, *, migration_cut):
 
 def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invocation_cut=False):
     require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
+    verify_build_provenance(evidence, arch)
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
     boots = uefi + cut + verify_full_storage(evidence, arch)

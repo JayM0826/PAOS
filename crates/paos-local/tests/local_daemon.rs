@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const GRANT_ID: &str = "grant:linux-test";
 const RUN_ID: &str = "run:linux-test";
@@ -34,12 +35,20 @@ struct Fixture {
 
 impl Fixture {
     fn start() -> Self {
-        let mut fixture = Self::prepare();
+        Self::start_with_max_calls(1)
+    }
+
+    fn start_with_max_calls(max_calls: i64) -> Self {
+        let mut fixture = Self::prepare_with_max_calls(max_calls);
         fixture.start_process();
         fixture
     }
 
     fn prepare() -> Self {
+        Self::prepare_with_max_calls(1)
+    }
+
+    fn prepare_with_max_calls(max_calls: i64) -> Self {
         let base = std::env::temp_dir().canonicalize().unwrap();
         let dir = loop {
             let n = NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed);
@@ -66,7 +75,8 @@ impl Fixture {
         {
             let mut core = Core::open(&fixture.db).unwrap();
             core.bootstrap_demo().unwrap();
-            core.issue_demo_grant(GRANT_ID, now(), 300, 1).unwrap();
+            core.issue_demo_grant(GRANT_ID, now(), 300, max_calls)
+                .unwrap();
         }
 
         let prepared = Command::new(env!("CARGO_BIN_EXE_paos-locald"))
@@ -250,12 +260,18 @@ fn now() -> i64 {
 }
 
 fn request(id: &str) -> Value {
+    let sent_at = OffsetDateTime::now_utc().format(&Rfc3339).unwrap();
+    request_at(id, &sent_at)
+}
+
+fn request_at(id: &str, sent_at: &str) -> Value {
     let fixture: Value = serde_json::from_str(include_str!(
         "../../../spec/proposals/wp-002-envelope-examples.json"
     ))
     .unwrap();
     let mut request = fixture["messages"]["invoke-request"].clone();
     request["id"] = json!(id);
+    request["sent_at"] = json!(sent_at);
     request["body"]["grant_id"] = json!(GRANT_ID);
     request["body"]["run_id"] = json!(RUN_ID);
     request
@@ -289,6 +305,131 @@ fn assert_reply_matches(request: &Value, reply: &Value) {
     assert_eq!(reply["domain_id"], request["domain_id"]);
     assert_eq!(reply["sender_id"], request["recipient_id"]);
     assert_eq!(reply["recipient_id"], request["sender_id"]);
+}
+
+#[test]
+fn stale_and_future_messages_are_rejected_before_quota_or_dispatch() {
+    let mut fixture = Fixture::start();
+    let audit_before = Core::read_audit_page(&fixture.db, 0, 100).unwrap()["events"]
+        .as_array()
+        .unwrap()
+        .len();
+    let now = OffsetDateTime::now_utc();
+    let stale_at = (now - time::Duration::seconds(40))
+        .format(&Rfc3339)
+        .unwrap();
+    let future_at = (now + time::Duration::seconds(10))
+        .format(&Rfc3339)
+        .unwrap();
+
+    for (id, sent_at) in [
+        ("msg:stale", stale_at.as_str()),
+        ("msg:future", future_at.as_str()),
+    ] {
+        let request = request_at(id, sent_at);
+        let mut stream = fixture.connect();
+        send(&mut stream, &request);
+        let reply = receive(&mut stream).unwrap();
+        assert_reply_matches(&request, &reply);
+        assert_eq!(reply["body"]["error"]["code"], "INVALID_ARGUMENT");
+        assert_eq!(reply["body"]["error"]["retryable"], false);
+        assert_eq!(fixture.status()["completed_invocations"], 0);
+        assert_eq!(fixture.status()["consumed_calls"], 0);
+    }
+
+    let events = Core::read_audit_page(&fixture.db, 0, 100).unwrap()["events"].clone();
+    let transport_events = events
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["action"] == "transport.request.reject")
+        .collect::<Vec<_>>();
+    assert_eq!(transport_events.len(), 2);
+    assert_eq!(events.as_array().unwrap().len(), audit_before + 2);
+    assert_eq!(transport_events[0]["request_id"], "msg:stale");
+    assert_eq!(transport_events[0]["outcome"], "STALE");
+    assert_eq!(transport_events[1]["request_id"], "msg:future");
+    assert_eq!(transport_events[1]["outcome"], "FUTURE");
+    for event in &transport_events {
+        assert_eq!(event["actor_id"], "principal:demo-agent");
+        assert_eq!(event["domain_id"], "domain:demo");
+        assert_eq!(event["action"], "transport.request.reject");
+        assert!(event.get("grant_id").is_none());
+        assert!(event.get("arguments").is_none());
+        assert!(event.get("temperature").is_none());
+    }
+    let mut exported = Vec::new();
+    Core::write_audit_export(&fixture.db, &mut exported).unwrap();
+    let exported: Value = serde_json::from_slice(&exported).unwrap();
+    let exported_transport_events = exported["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["action"] == "transport.request.reject")
+        .count();
+    assert_eq!(exported_transport_events, 2);
+    let invocation_rows: i64 = Connection::open(&fixture.db)
+        .unwrap()
+        .query_row("SELECT count(*) FROM invocations", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(invocation_rows, 0);
+
+    fixture.restart();
+    let after_reopen = Core::read_audit_page(&fixture.db, 0, 100).unwrap()["events"].clone();
+    assert_eq!(after_reopen, events);
+
+    // The same logical invocation can proceed with a fresh message timestamp;
+    // rejected messages did not claim its idempotency binding or consume quota.
+    let request = request("msg:fresh-after-rejection");
+    let mut stream = fixture.connect();
+    send(&mut stream, &request);
+    let reply = receive(&mut stream).unwrap();
+    assert_reply_matches(&request, &reply);
+    assert_eq!(
+        reply["body"]["result"]["invocation_id"],
+        request["body"]["invocation_id"]
+    );
+    assert_eq!(fixture.status()["completed_invocations"], 1);
+    assert_eq!(fixture.status()["consumed_calls"], 1);
+}
+
+#[test]
+fn transport_rejection_audit_failure_fails_closed() {
+    let fixture = Fixture::start();
+    Connection::open(&fixture.db)
+        .unwrap()
+        .execute_batch(
+            "CREATE TRIGGER fail_transport_rejection_audit
+             BEFORE INSERT ON audit
+             WHEN NEW.action='transport.request.reject'
+             BEGIN SELECT RAISE(ABORT,'forced audit failure'); END",
+        )
+        .unwrap();
+
+    let stale_at = (OffsetDateTime::now_utc() - time::Duration::seconds(40))
+        .format(&Rfc3339)
+        .unwrap();
+    let request = request_at("msg:audit-write-failure", &stale_at);
+    let mut stream = fixture.connect();
+    send(&mut stream, &request);
+    let reply = receive(&mut stream).unwrap();
+    assert_reply_matches(&request, &reply);
+    assert_eq!(reply["body"]["error"]["code"], "UNAVAILABLE");
+    assert_eq!(reply["body"]["error"]["retryable"], true);
+    assert_eq!(fixture.status()["completed_invocations"], 0);
+    assert_eq!(fixture.status()["consumed_calls"], 0);
+    let invocation_rows: i64 = Connection::open(&fixture.db)
+        .unwrap()
+        .query_row("SELECT count(*) FROM invocations", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(invocation_rows, 0);
+    let transport_events = Core::read_audit_page(&fixture.db, 0, 100).unwrap()["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["action"] == "transport.request.reject")
+        .count();
+    assert_eq!(transport_events, 0);
 }
 
 #[test]
@@ -358,6 +499,36 @@ fn authorized_invocation_replays_durably_and_denies_after_revocation() {
         request_three["correlation_id"]
     );
     assert!(denied["body"].get("result").is_none());
+    assert_eq!(fixture.status()["completed_invocations"], 1);
+    assert_eq!(fixture.status()["consumed_calls"], 1);
+}
+
+#[test]
+fn established_session_rechecks_grant_after_revocation() {
+    let fixture = Fixture::start_with_max_calls(2);
+    let mut stream = fixture.connect();
+
+    let first_request = request("msg:session-before-revoke");
+    send(&mut stream, &first_request);
+    let first_reply = receive(&mut stream).unwrap();
+    assert_reply_matches(&first_request, &first_reply);
+    assert!(first_reply["body"].get("result").is_some());
+    assert_eq!(fixture.status()["completed_invocations"], 1);
+    assert_eq!(fixture.status()["consumed_calls"], 1);
+
+    Core::open(&fixture.db)
+        .unwrap()
+        .revoke_demo_grant(GRANT_ID, now())
+        .unwrap();
+
+    let mut second_request = request("msg:session-after-revoke");
+    second_request["body"]["invocation_id"] = json!("inv:session-after-revoke");
+    second_request["body"]["idempotency_key"] = json!("key:session-after-revoke");
+    send(&mut stream, &second_request);
+    let second_reply = receive(&mut stream).unwrap();
+    assert_reply_matches(&second_request, &second_reply);
+    assert_eq!(second_reply["body"]["error"]["code"], "REVOKED");
+    assert_eq!(second_reply["body"]["error"]["retryable"], false);
     assert_eq!(fixture.status()["completed_invocations"], 1);
     assert_eq!(fixture.status()["consumed_calls"], 1);
 }

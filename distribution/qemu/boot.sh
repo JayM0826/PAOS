@@ -175,6 +175,7 @@ done
     printf 'Boot ISO bytes: %s\n' "$(stat -c '%s' "$iso")"
 } > "$evidence/inputs.txt"
 dpkg-query -W > "$evidence/container-packages.txt"
+cp /usr/local/share/paos/container-build-lock.txt "$evidence/container-build-lock.txt"
 xorriso -indev "$iso" -report_el_torito plain > "$evidence/iso-boot-catalog.txt"
 
 qemu=("$emulator" "${machine[@]}"
