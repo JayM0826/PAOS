@@ -1,7 +1,10 @@
 use super::*;
+#[cfg(target_os = "linux")]
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+#[cfg(target_os = "linux")]
+use std::process::Stdio;
+use std::process::{Child, Command};
 use std::thread;
 use std::time::Instant;
 
@@ -117,19 +120,6 @@ fn sqlite_capacity_failure_preserves_committed_receipts_and_allows_retry() {
     assert_eq!(core.status().unwrap()["consumed_calls"], 2);
 
     drop(core);
-    let marker_crash = ext4_child(&root, "degrade-marker", Some("after-degraded-marker"));
-    assert!(!marker_crash.status.success());
-    assert!(!root.join("pilot.db.paos-reserve").exists());
-    assert!(root.join("pilot.db.paos-degraded").is_file());
-    assert_eq!(Core::read_status(&db_path).unwrap()["storage"]["status"], "degraded");
-
-    let core = Core::open_existing(&db_path).unwrap();
-    assert_eq!(core.status().unwrap()["storage"]["status"], "degraded");
-    drop(core);
-    let recovery = Core::recover_ext4_storage(&db_path, "recovery:ext4-second", RESERVE_BYTES)
-        .unwrap();
-    assert_eq!(recovery["status"], "recovered");
-    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
 }
 
 // Reap the test writer even if an observation fails before the planned kill.
@@ -404,9 +394,16 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     if let Ok(child_mode) = std::env::var(CHILD_ENV) {
         match child_mode.as_str() {
             "full" => {
-                assert!(db_path.is_file(), "missing initialized disposable test database");
-                assert!(root.join("filesystem-pressure.bin").is_file(), "missing disposable pressure file");
-                let mut core = Core::open_existing(&db_path).expect("could not reopen ext4 pilot database");
+                assert!(
+                    db_path.is_file(),
+                    "missing initialized disposable test database"
+                );
+                assert!(
+                    root.join("filesystem-pressure.bin").is_file(),
+                    "missing disposable pressure file"
+                );
+                let mut core =
+                    Core::open_existing(&db_path).expect("could not reopen ext4 pilot database");
                 let request = Request::demo("req:ext4-full", "grant:ext4");
                 assert_eq!(
                     core.invoke_local(
@@ -419,8 +416,14 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     Err(Code::ResourceExhausted),
                     "the 32 MiB transaction must encounter real filesystem exhaustion"
                 );
-                assert!(core.conn.is_autocommit(), "failed transaction was not rolled back");
-                println!("PAOS_EXT4_SQLITE_FULL_OBSERVED available_bytes={}", ext4_available_bytes(&root));
+                assert!(
+                    core.conn.is_autocommit(),
+                    "failed transaction was not rolled back"
+                );
+                println!(
+                    "PAOS_EXT4_SQLITE_FULL_OBSERVED available_bytes={}",
+                    ext4_available_bytes(&root)
+                );
             }
             "recovery-reserve" => {
                 let _ = Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES);
@@ -445,7 +448,8 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 ));
                 writeln!(std::io::stdout().lock(), "PAOS_EXT4_WRITER_BLOCKED").unwrap();
                 std::io::stdout().flush().unwrap();
-                let mut core = Core::open_existing(&db_path).expect("could not reopen protected database");
+                let mut core =
+                    Core::open_existing(&db_path).expect("could not reopen protected database");
                 core.prepare_local_run("run:lock-writer").unwrap();
                 println!("PAOS_EXT4_LOCKED_WRITER_COMPLETED");
             }
@@ -570,16 +574,28 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     drop(core);
 
     let degraded_status = Core::read_status(&db_path).unwrap();
-    assert_eq!(degraded_status["consumed_calls"], baseline_status["consumed_calls"]);
+    assert_eq!(
+        degraded_status["consumed_calls"],
+        baseline_status["consumed_calls"]
+    );
     assert_eq!(
         degraded_status["completed_invocations"],
         baseline_status["completed_invocations"]
     );
-    assert_eq!(degraded_status["audit_records"], baseline_status["audit_records"].as_i64().unwrap() + 1);
+    assert_eq!(
+        degraded_status["audit_records"],
+        baseline_status["audit_records"].as_i64().unwrap() + 1
+    );
     assert_eq!(degraded_status["storage"]["status"], "degraded");
     let degraded_audit = Core::read_audit_page(&db_path, 0, 20).unwrap();
-    assert_eq!(degraded_audit["events"].as_array().unwrap().len(), baseline_audit["events"].as_array().unwrap().len() + 1);
-    assert_eq!(degraded_audit["events"][baseline_audit["events"].as_array().unwrap().len()]["action"], "storage.degraded");
+    assert_eq!(
+        degraded_audit["events"].as_array().unwrap().len(),
+        baseline_audit["events"].as_array().unwrap().len() + 1
+    );
+    assert_eq!(
+        degraded_audit["events"][baseline_audit["events"].as_array().unwrap().len()]["action"],
+        "storage.degraded"
+    );
 
     let core = Core::open_existing(&db_path).unwrap();
     let run: (String, bool) = core
@@ -601,13 +617,18 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(spill_rows, 0);
     drop(core);
 
-    let crash_before_recovery_commit = ext4_child(&root, "recovery-reserve", Some("after-reserve-recreated"));
+    let crash_before_recovery_commit =
+        ext4_child(&root, "recovery-reserve", Some("after-reserve-recreated"));
     assert!(!crash_before_recovery_commit.status.success());
     assert!(root.join("pilot.db.paos-reserve").is_file());
-    assert_eq!(Core::read_status(&db_path).unwrap()["storage"]["status"], "degraded");
+    assert_eq!(
+        Core::read_status(&db_path).unwrap()["storage"]["status"],
+        "degraded"
+    );
 
     let free_before_commit = ext4_available_bytes(&root);
-    let crash_after_recovery_commit = ext4_child(&root, "recovery-commit", Some("after-recovery-commit"));
+    let crash_after_recovery_commit =
+        ext4_child(&root, "recovery-commit", Some("after-recovery-commit"));
     assert!(!crash_after_recovery_commit.status.success());
     let free_after_commit = ext4_available_bytes(&root);
     let recovery_transaction_growth = free_before_commit.saturating_sub(free_after_commit);
@@ -622,8 +643,8 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         baseline_status["audit_records"].as_i64().unwrap() + 2
     );
 
-    let recovery = Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES)
-        .unwrap();
+    let recovery =
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES).unwrap();
     eprintln!("PAOS_EXT4_RECOVERY reserve={RESERVE_BYTES} transaction_growth={recovery_transaction_growth} headroom_min=1048576");
     assert_eq!(
         recovery,
@@ -662,7 +683,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     let mut writer_tail = String::new();
     writer_output.read_to_string(&mut writer_tail).unwrap();
     let writer_status = competing.wait().unwrap();
-    assert!(writer_status.success(), "competing writer failed: {writer_tail}");
+    assert!(
+        writer_status.success(),
+        "competing writer failed: {writer_tail}"
+    );
     assert!(writer_tail.contains("PAOS_EXT4_LOCKED_WRITER_COMPLETED"));
 
     let admission = core.write_admission().unwrap();
@@ -698,4 +722,22 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert!(!retry.replayed);
     assert_eq!(core.status().unwrap()["completed_invocations"], 2);
     assert_eq!(core.status().unwrap()["consumed_calls"], 2);
+
+    drop(core);
+    let marker_crash = ext4_child(&root, "degrade-marker", Some("after-degraded-marker"));
+    assert!(!marker_crash.status.success());
+    assert!(!root.join("pilot.db.paos-reserve").exists());
+    assert!(root.join("pilot.db.paos-degraded").is_file());
+    assert_eq!(
+        Core::read_status(&db_path).unwrap()["storage"]["status"],
+        "degraded"
+    );
+
+    let core = Core::open_existing(&db_path).unwrap();
+    assert_eq!(core.status().unwrap()["storage"]["status"], "degraded");
+    drop(core);
+    let recovery =
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-second", RESERVE_BYTES).unwrap();
+    assert_eq!(recovery["status"], "recovered");
+    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
 }

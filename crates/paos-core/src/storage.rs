@@ -67,9 +67,14 @@ impl Store {
             .ok()
             .flatten()
             .map(|(bytes, _)| bytes);
-        let sidecars = [".paos-storage", ".paos-reserve", ".paos-lock", ".paos-degraded"]
-            .iter()
-            .any(|suffix_text| path_exists(&suffix(&path, suffix_text)));
+        let sidecars = [
+            ".paos-storage",
+            ".paos-reserve",
+            ".paos-lock",
+            ".paos-degraded",
+        ]
+        .iter()
+        .any(|suffix_text| path_exists(&suffix(&path, suffix_text)));
         let protected = read_application_id(&path)
             .ok()
             .flatten()
@@ -118,7 +123,10 @@ impl Store {
     pub fn acquire(&self, expected_bytes: Option<u64>) -> Result<Admission> {
         if !self.protected {
             DISK_FULL_SEEN.with(|seen| seen.set(false));
-            return Ok(Admission { store: None, lock: None });
+            return Ok(Admission {
+                store: None,
+                lock: None,
+            });
         }
         self.validate_environment()?;
         let lock = Flock::lock(
@@ -161,7 +169,9 @@ impl Store {
         }
         validate_database_file(&path, false)?;
         fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(io_code)?;
-        if read_application_id(&path).map_err(io_code)?.is_some_and(|application_id| application_id != 0)
+        if read_application_id(&path)
+            .map_err(io_code)?
+            .is_some_and(|application_id| application_id != 0)
             || path_exists(&suffix(&path, ".paos-degraded"))
         {
             return Err(Code::Conflict);
@@ -196,7 +206,13 @@ impl Store {
         if read_marker(&suffix(&store.path, ".paos-storage"))?.is_none() {
             write_marker(&store.path, reserve_bytes, "initializing")?;
         }
-        Ok((store.clone(), Admission { store: Some(store), lock: Some(lock) }))
+        Ok((
+            store.clone(),
+            Admission {
+                store: Some(store),
+                lock: Some(lock),
+            },
+        ))
     }
 
     pub fn finish_enable(&self, reserve_bytes: u64) -> Result<()> {
@@ -276,7 +292,8 @@ impl Store {
         match fs::symlink_metadata(&final_path) {
             Ok(meta) => {
                 validate_metadata(&final_path, &meta, 0o600, true)?;
-                if meta.len() != reserve_bytes || meta.blocks().saturating_mul(512) < reserve_bytes {
+                if meta.len() != reserve_bytes || meta.blocks().saturating_mul(512) < reserve_bytes
+                {
                     return Err(Code::Conflict);
                 }
                 return Ok(());
@@ -303,7 +320,8 @@ impl Store {
     }
 
     pub fn available_bytes(&self) -> Result<u64> {
-        let stat = statvfs(self.path.parent().ok_or(Code::InvalidArgument)?).map_err(|_| Code::Unsupported)?;
+        let stat = statvfs(self.path.parent().ok_or(Code::InvalidArgument)?)
+            .map_err(|_| Code::Unsupported)?;
         (stat.blocks_available() as u64)
             .checked_mul(stat.fragment_size() as u64)
             .ok_or(Code::Internal)
@@ -423,7 +441,10 @@ impl Store {
         )
         .map_err(|_| Code::Unavailable)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
-        Ok(Admission { store: Some(self.clone()), lock: Some(lock) })
+        Ok(Admission {
+            store: Some(self.clone()),
+            lock: Some(lock),
+        })
     }
 
     #[cfg(test)]
@@ -435,16 +456,14 @@ impl Store {
         )
         .map_err(|_| Code::Unavailable)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
-        Ok(Admission { store: Some(self.clone()), lock: Some(lock) })
+        Ok(Admission {
+            store: Some(self.clone()),
+            lock: Some(lock),
+        })
     }
 
-    pub fn mark_degraded_in_database(
-        conn: &Connection,
-        reserve_bytes: Option<u64>,
-    ) -> Result<()> {
-        let tx = conn
-            .unchecked_transaction()
-            .map_err(map_sqlite)?;
+    pub fn mark_degraded_in_database(conn: &Connection, reserve_bytes: Option<u64>) -> Result<()> {
+        let tx = conn.unchecked_transaction().map_err(map_sqlite)?;
         tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS storage_recovery_receipts (
                 generation INTEGER NOT NULL CHECK(generation >= 0),
@@ -496,19 +515,29 @@ impl Store {
         tx.execute(
             "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
              VALUES (?1,?2,?3,?4,'storage.degraded','ENOSPC')",
-            params![current_time()?, ACTOR, DOMAIN, format!("storage:degraded:{generation}")],
+            params![
+                current_time()?,
+                ACTOR,
+                DOMAIN,
+                format!("storage:degraded:{generation}")
+            ],
         )
         .map_err(map_sqlite)?;
         tx.commit().map_err(map_sqlite)
     }
 
     fn persist_degraded_database(&self) -> Result<()> {
-        let conn = Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        let conn =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+                .map_err(map_sqlite)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))
             .map_err(map_sqlite)?;
-        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(map_sqlite)?;
-        conn.pragma_update(None, "synchronous", "FULL").map_err(map_sqlite)?;
-        conn.pragma_update(None, "temp_store", "FILE").map_err(map_sqlite)?;
-        conn.pragma_update(None, "application_id", APPLICATION_ID as i64).map_err(map_sqlite)?;
+        conn.pragma_update(None, "synchronous", "FULL")
+            .map_err(map_sqlite)?;
+        conn.pragma_update(None, "temp_store", "FILE")
+            .map_err(map_sqlite)?;
+        conn.pragma_update(None, "application_id", APPLICATION_ID as i64)
+            .map_err(map_sqlite)?;
         Self::mark_degraded_in_database(&conn, self.marker_bytes)
     }
 
@@ -542,7 +571,11 @@ pub fn set_application_id(conn: &Connection) -> Result<()> {
 
 pub fn profile_metadata(conn: &Connection) -> Result<Option<(u64, bool, i64)>> {
     let mode: Option<String> = conn
-        .query_row("SELECT value FROM metadata WHERE key='storage.mode'", [], |row| row.get(0))
+        .query_row(
+            "SELECT value FROM metadata WHERE key='storage.mode'",
+            [],
+            |row| row.get(0),
+        )
         .optional()
         .map_err(map_sqlite)?;
     if mode.is_none() {
@@ -578,11 +611,9 @@ pub fn storage_status(conn: &Connection, store: &Store) -> Result<Value> {
 }
 
 fn metadata_integer(conn: &Connection, key: &str) -> Result<i64> {
-    conn.query_row(
-        "SELECT value FROM metadata WHERE key=?1",
-        [key],
-        |row| row.get::<_, String>(0),
-    )
+    conn.query_row("SELECT value FROM metadata WHERE key=?1", [key], |row| {
+        row.get::<_, String>(0)
+    })
     .map_err(|_| Code::VersionMismatch)?
     .parse::<i64>()
     .map_err(|_| Code::VersionMismatch)
@@ -599,7 +630,11 @@ fn read_application_id(path: &Path) -> std::io::Result<Option<u32>> {
 }
 
 fn read_marker(path: &Path) -> Result<Option<(u64, bool)>> {
-    let mut file = match OpenOptions::new().read(true).custom_flags(OFlag::O_NOFOLLOW.bits()).open(path) {
+    let mut file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(OFlag::O_NOFOLLOW.bits())
+        .open(path)
+    {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(io_code(error)),
@@ -668,7 +703,12 @@ fn create_reserve(path: &Path, reserve_bytes: u64) -> Result<()> {
 
 fn open_stable_lock(path: &Path) -> Result<File> {
     let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true).mode(0o600).custom_flags(OFlag::O_NOFOLLOW.bits());
+    options
+        .read(true)
+        .write(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags(OFlag::O_NOFOLLOW.bits());
     let file = options.open(path).map_err(io_code)?;
     let meta = file.metadata().map_err(io_code)?;
     validate_metadata(path, &meta, 0o600, true)?;

@@ -94,10 +94,7 @@ impl Core {
         if changed != 1 {
             return Err(Code::VersionMismatch);
         }
-        snapshot_db(copy.execute(
-            "DELETE FROM metadata WHERE key LIKE 'storage.%'",
-            [],
-        ))?;
+        snapshot_db(copy.execute("DELETE FROM metadata WHERE key LIKE 'storage.%'", []))?;
         snapshot_db(copy.pragma_update(None, "application_id", 0_i64))?;
         snapshot_db(copy.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
         drop(copy);

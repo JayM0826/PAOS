@@ -315,9 +315,9 @@ impl Core {
         self.storage.acquire(None)
     }
 
-    fn verify_write_profile(&self, tx: &Transaction<'_>) -> Result<()> {
+    fn verify_write_profile(storage: &storage::Store, tx: &Transaction<'_>) -> Result<()> {
         let profile = storage::profile_metadata(tx)?;
-        if self.storage.is_protected() {
+        if storage.is_protected() {
             match profile {
                 Some((_, false, _)) => Ok(()),
                 _ => Err(Code::ResourceExhausted),
@@ -433,7 +433,7 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        self.verify_write_profile(&tx)?;
+        Self::verify_write_profile(&self.storage, &tx)?;
         db(tx.execute(
             "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
              VALUES (?1,?2,?3,?4,'transport.request.reject',?5)",
@@ -447,7 +447,7 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        self.verify_write_profile(&tx)?;
+        Self::verify_write_profile(&self.storage, &tx)?;
         // INSERT OR IGNORE never reactivates revoked fixtures on restart.
         db(tx.execute_batch(SEED))?;
         db(tx.commit())
@@ -464,7 +464,7 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        self.verify_write_profile(&tx)?;
+        Self::verify_write_profile(&self.storage, &tx)?;
         let context = match load_context(&tx, now) {
             Ok(context) => context,
             Err(Code::PermissionDenied) => {
@@ -501,7 +501,7 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        self.verify_write_profile(&tx)?;
+        Self::verify_write_profile(&self.storage, &tx)?;
         if let Err(code) = require_demo_operator(&tx) {
             if code == Code::PermissionDenied {
                 return deny_admin(tx, now, id, "grant.revoke", code);
@@ -538,7 +538,7 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        self.verify_write_profile(&tx)?;
+        Self::verify_write_profile(&self.storage, &tx)?;
         let context = load_context(&tx, 0)?;
         if !context.all_active
             || context.issuer_id != ISSUER
@@ -566,7 +566,7 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        self.verify_write_profile(&tx)?;
+        Self::verify_write_profile(&self.storage, &tx)?;
         require_demo_operator(&tx)?;
         let (status, has_invocation): (String, bool) = db(tx
             .query_row(
@@ -693,7 +693,7 @@ impl Core {
                     Code::Internal
                 }
             })?;
-        self.verify_write_profile(&tx)?;
+        Self::verify_write_profile(&self.storage, &tx)?;
         let now = clock()?;
         if let Some((id, index)) = plan {
             plans::verify_plan_step(&tx, id, index, req, now)?;

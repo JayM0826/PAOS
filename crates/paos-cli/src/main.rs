@@ -33,8 +33,10 @@ fn run(args: &[String]) -> Result<Value> {
     };
     let valid = matches!(
         (command, args.len()),
-        ("init" | "status" | "storage-status" | "discover" | "snapshot-info", 2)
-            | ("storage-init", 3)
+        (
+            "init" | "status" | "storage-status" | "discover" | "snapshot-info",
+            2
+        ) | ("storage-init", 3)
             | ("storage-recover", 4)
             | ("grant", 5)
             | ("audit" | "invoke", 4)

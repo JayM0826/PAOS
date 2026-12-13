@@ -168,7 +168,7 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        self.verify_write_profile(&tx)?;
+        Core::verify_write_profile(&self.storage, &tx)?;
         require_demo_operator(&tx)?;
         let existing = saved_definition(&tx, id)?;
         match existing {
@@ -205,7 +205,7 @@ impl Core {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
-        self.verify_write_profile(&tx)?;
+        Core::verify_write_profile(&self.storage, &tx)?;
         require_demo_operator(&tx)?;
         let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
         let plan = saved_plan(&definition)?;
