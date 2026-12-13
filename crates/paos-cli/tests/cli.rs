@@ -490,11 +490,7 @@ fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
     assert_eq!(lifecycle["events"][0]["event_type"], "run.created");
     assert_eq!(lifecycle["events"][1]["sequence"], 2);
     assert_eq!(lifecycle["next_cursor"], 2);
-    let lifecycle_tail = run(
-        &db,
-        &["run-events", "run:req:recorded", "10", "2"],
-        0,
-    );
+    let lifecycle_tail = run(&db, &["run-events", "run:req:recorded", "10", "2"], 0);
     assert_eq!(lifecycle_tail["events"].as_array().unwrap().len(), 5);
     assert!(lifecycle_tail["next_cursor"].is_null());
     let archived = run(&snapshot, &["run-history", "run:req:recorded", "1", "2"], 0);

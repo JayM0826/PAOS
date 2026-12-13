@@ -79,7 +79,10 @@ fn qemu_schema_migration() {
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
                 )
                 .unwrap();
-            assert_eq!(stream_count, tx.query_row("SELECT count(*) FROM runs", [], |row| row.get(0)).unwrap());
+            let run_count: i64 = tx
+                .query_row("SELECT count(*) FROM runs", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(stream_count, run_count);
             assert_eq!(fake_event_count, 0, "migration fabricated old events");
             assert_eq!(complete_stream_count, 0, "legacy run history must be incomplete");
             let reader = open_pilot_read_only(path).unwrap();

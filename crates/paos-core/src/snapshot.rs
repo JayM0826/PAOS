@@ -1,8 +1,8 @@
-use super::{
-    check_pilot_version, db, open_pilot_read_only, status_counts, Core, DB_BUSY_TIMEOUT, DB_VERSION,
-};
+use super::{db, open_pilot_read_only, status_counts, Core, DB_BUSY_TIMEOUT, DB_VERSION};
 use paos_types::{transition, Code, Result};
-use rusqlite::{types::FromSql, Connection, OpenFlags, Row, TransactionBehavior};
+use rusqlite::{
+    types::FromSql, Connection, OpenFlags, OptionalExtension, Row, TransactionBehavior,
+};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
 use std::fs::{self, DirBuilder, OpenOptions};

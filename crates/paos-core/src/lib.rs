@@ -212,10 +212,7 @@ fn prepare_store(
             db(rows.collect::<rusqlite::Result<Vec<_>>>())?
         };
         for (domain_id, run_id) in prior_runs {
-            let source_id = lifecycle_event_reference(
-                "run",
-                &format!("{domain_id}\0{run_id}"),
-            );
+            let source_id = lifecycle_event_reference("run", &format!("{domain_id}\0{run_id}"));
             db(tx.execute(
                 "INSERT OR IGNORE INTO event_streams(domain_id,source_id,last_sequence,history_complete)
                  VALUES (?1,?2,0,0)",
@@ -948,7 +945,15 @@ impl Core {
             "invocation.authorize",
             "ALLOW",
         )?;
-        advance_invocation(&tx, &run_id, &req.id, "authorized", "dispatching", None, now)?;
+        advance_invocation(
+            &tx,
+            &run_id,
+            &req.id,
+            "authorized",
+            "dispatching",
+            None,
+            now,
+        )?;
         // A deterministic pure mock result; no GPIO, network, real order or script.
         let result = Reading {
             temperature: 25.3,
@@ -1253,7 +1258,7 @@ fn load_grant(tx: &Transaction<'_>, id: &str) -> Result<Option<Grant>> {
     ).optional())
 }
 
-pub(super) fn lifecycle_event_reference(kind: &str, value: &str) -> String {
+fn lifecycle_event_reference(kind: &str, value: &str) -> String {
     format!("{kind}:{:x}", Sha256::digest(value.as_bytes()))
 }
 
@@ -1268,9 +1273,9 @@ fn lifecycle_correlation_reference(value: &str) -> String {
                     byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_-".contains(&byte)
                 }
             })
-            && id.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || b"._-".contains(&byte)
-            })
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
     });
     if canonical {
         value.to_owned()

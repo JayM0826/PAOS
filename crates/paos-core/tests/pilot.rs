@@ -996,9 +996,7 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
         Err(Code::Internal)
     );
     assert_eq!(core.status().unwrap()["consumed_calls"], 0);
-    let before_retry = core
-        .read_run_events("run:event-journal", 0, 10)
-        .unwrap();
+    let before_retry = core.read_run_events("run:event-journal", 0, 10).unwrap();
     assert_eq!(before_retry["events"].as_array().unwrap().len(), 1);
     assert_eq!(before_retry["high_water"], 1);
     assert_eq!(
@@ -1018,9 +1016,7 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
         )
         .unwrap();
     assert!(!receipt.replayed);
-    let first = core
-        .read_run_events("run:event-journal", 0, 3)
-        .unwrap();
+    let first = core.read_run_events("run:event-journal", 0, 3).unwrap();
     assert_eq!(first["history_complete"], true);
     assert_eq!(first["high_water"], 7);
     assert_eq!(first["events"].as_array().unwrap().len(), 3);
@@ -1037,17 +1033,18 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
         assert!(event["source_id"].as_str().unwrap().starts_with("run:"));
         assert!(event["occurred_at"].as_str().unwrap().ends_with('Z'));
     }
-    let second = core
-        .read_run_events("run:event-journal", 3, 100)
-        .unwrap();
+    let second = core.read_run_events("run:event-journal", 3, 100).unwrap();
     assert_eq!(second["events"].as_array().unwrap().len(), 4);
     assert!(second["next_cursor"].is_null());
-    assert_eq!(second["events"][2]["event_type"], "invocation.state_changed");
+    assert_eq!(
+        second["events"][2]["event_type"],
+        "invocation.state_changed"
+    );
     assert_eq!(second["events"][2]["payload"]["to"], "succeeded");
     assert_eq!(second["events"][3]["event_type"], "run.state_changed");
 
-    assert!(core
-        .invoke_local(
+    assert!(
+        core.invoke_local(
             &request,
             "run:event-journal",
             DEMO_INSTANCE,
@@ -1055,10 +1052,10 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
             103,
         )
         .unwrap()
-        .replayed);
+        .replayed
+    );
     assert_eq!(
-        core.read_run_events("run:event-journal", 0, 100)
-            .unwrap()["high_water"],
+        core.read_run_events("run:event-journal", 0, 100).unwrap()["high_water"],
         7,
         "a replay must not append duplicate lifecycle events"
     );
@@ -1070,6 +1067,12 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
         .execute(
             "UPDATE lifecycle_events SET payload_json='{}' WHERE sequence=1",
             [],
+        )
+        .is_err());
+    assert!(sql
+        .execute(
+            "DELETE FROM event_streams WHERE source_id=?1",
+            [first["source_id"].as_str().unwrap()],
         )
         .is_err());
 }
@@ -1085,13 +1088,14 @@ fn pilot_two_migration_marks_existing_event_history_incomplete() {
     drop(core);
 
     let legacy = Connection::open(&path).unwrap();
-    legacy.execute_batch(
-        "PRAGMA foreign_keys=OFF;
+    legacy
+        .execute_batch(
+            "PRAGMA foreign_keys=OFF;
          DROP TABLE lifecycle_events;
          DROP TABLE event_streams;
          UPDATE metadata SET value='pilot-2' WHERE key='version';",
-    )
-    .unwrap();
+        )
+        .unwrap();
     drop(legacy);
 
     let legacy_snapshot = scratch.0.join("pilot-two.sqlite");
@@ -1117,7 +1121,10 @@ fn pilot_two_migration_marks_existing_event_history_incomplete() {
     assert_eq!(after_new_event["history_complete"], false);
     assert_eq!(after_new_event["high_water"], 1);
     assert_eq!(after_new_event["events"][0]["sequence"], 1);
-    assert_eq!(after_new_event["events"][0]["event_type"], "run.state_changed");
+    assert_eq!(
+        after_new_event["events"][0]["event_type"],
+        "run.state_changed"
+    );
 }
 
 #[test]

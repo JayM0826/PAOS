@@ -1,6 +1,5 @@
 use super::{
-    audit_event, check_pilot_version, db, valid_pilot_run_id, Core,
-    DB_BUSY_TIMEOUT, DB_VERSION,
+    audit_event, check_pilot_version, db, valid_pilot_run_id, Core, DB_BUSY_TIMEOUT, DB_VERSION,
 };
 use paos_types::{valid_id, Code, Reading, Result, ACTOR, DOMAIN, ISSUER, TASK};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
@@ -70,10 +69,7 @@ impl Core {
         if !has_journal {
             return Err(Code::Internal);
         }
-        let source_id = super::lifecycle_event_reference(
-            "run",
-            &format!("{DOMAIN}\0{run_id}"),
-        );
+        let source_id = super::lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"));
         let stream: Option<(i64, bool)> = db(tx
             .query_row(
                 "SELECT last_sequence,history_complete FROM event_streams
@@ -128,11 +124,22 @@ impl Core {
         rows.truncate(page_len);
         let mut expected = after_sequence.checked_add(1).ok_or(Code::InvalidArgument)?;
         let mut events = Vec::with_capacity(rows.len());
-        for (id, domain_id, source_id, sequence, event_type, occurred_at, correlation_id, payload_json) in rows {
-            if sequence != expected || domain_id != DOMAIN || source_id != super::lifecycle_event_reference(
-                "run",
-                &format!("{DOMAIN}\0{run_id}"),
-            ) {
+        for (
+            id,
+            domain_id,
+            source_id,
+            sequence,
+            event_type,
+            occurred_at,
+            correlation_id,
+            payload_json,
+        ) in rows
+        {
+            if sequence != expected
+                || domain_id != DOMAIN
+                || source_id
+                    != super::lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"))
+            {
                 return Err(Code::Internal);
             }
             expected = expected.checked_add(1).ok_or(Code::Internal)?;
