@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | storage-init <reserve-bytes> | storage-status | storage-recover <recovery-id> <reserve-bytes> | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | audit-export | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | watch-due <interval-seconds> <limit> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | storage-init <reserve-bytes> | storage-status | storage-recover <recovery-id> <reserve-bytes> | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | run-events <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | audit-export | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | watch-due <interval-seconds> <limit> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -55,6 +55,7 @@ fn run(args: &[String]) -> Result<Value> {
             )
             | ("runs", 3 | 4)
             | ("run-history", 4 | 5)
+            | ("run-events", 4 | 5)
             | ("run-due", 3 | 5)
     );
     if !valid || path == ":memory:" {
@@ -161,6 +162,14 @@ fn run(args: &[String]) -> Result<Value> {
         ("revoke", [id]) => {
             core.revoke_demo_grant(id, now()?)?;
             Ok(json!({"mode":"LOCAL_SIMULATION_ONLY","grant_id":id,"status":"revoked"}))
+        }
+        ("run-events", [run_id, limit, after @ ..]) => {
+            let limit = limit.parse::<u16>().map_err(|_| Code::InvalidArgument)?;
+            let after_sequence = after
+                .first()
+                .map_or(Ok(0), |cursor| cursor.parse::<i64>())
+                .map_err(|_| Code::InvalidArgument)?;
+            core.read_run_events(run_id, after_sequence, limit)
         }
         ("cancel-run", [id]) => {
             core.cancel_local_run(id, now()?)?;

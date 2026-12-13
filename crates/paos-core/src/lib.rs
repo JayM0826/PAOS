@@ -32,7 +32,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const SCHEMA: &str = include_str!("../../../pilot/schema.sql");
 const SEED: &str = include_str!("../../../pilot/seed.sql");
-const DB_VERSION: &str = "pilot-2";
+const DB_VERSION: &str = "pilot-3";
+const PREVIOUS_DB_VERSION: &str = "pilot-2";
 const LEGACY_DB_VERSION: &str = "pilot-1";
 const DB_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCAL_DAEMON_BUSY_TIMEOUT: Duration = Duration::from_secs(3);
@@ -106,9 +107,12 @@ fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> 
             |row| row.get(0),
         )
         .optional())?;
-    if version.as_deref() != Some(expected)
-        && !(expected == DB_VERSION && version.as_deref() == Some(LEGACY_DB_VERSION))
-    {
+    let upgradeable = expected == DB_VERSION
+        && matches!(
+            version.as_deref(),
+            Some(LEGACY_DB_VERSION) | Some(PREVIOUS_DB_VERSION)
+        );
+    if version.as_deref() != Some(expected) && !upgradeable {
         return Err(Code::VersionMismatch);
     }
     Ok(true)
@@ -187,6 +191,37 @@ fn prepare_store(
         |row| row.get(0),
     ))?;
     if version == LEGACY_DB_VERSION {
+        db(tx.execute(
+            "UPDATE metadata SET value=?1 WHERE key='version'",
+            [PREVIOUS_DB_VERSION],
+        ))?;
+    }
+    let version: String = db(tx.query_row(
+        "SELECT value FROM metadata WHERE key='version'",
+        [],
+        |row| row.get(0),
+    ))?;
+    if version == PREVIOUS_DB_VERSION {
+        // Do not fabricate prior events from the security audit projection.
+        // Existing runs begin a new, explicitly incomplete lifecycle stream.
+        let prior_runs = {
+            let mut statement = db(tx.prepare("SELECT domain_id,id FROM runs ORDER BY id"))?;
+            let rows = db(statement.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            }))?;
+            db(rows.collect::<rusqlite::Result<Vec<_>>>())?
+        };
+        for (domain_id, run_id) in prior_runs {
+            let source_id = lifecycle_event_reference(
+                "run",
+                &format!("{domain_id}\0{run_id}"),
+            );
+            db(tx.execute(
+                "INSERT OR IGNORE INTO event_streams(domain_id,source_id,last_sequence,history_complete)
+                 VALUES (?1,?2,0,0)",
+                params![domain_id, source_id],
+            ))?;
+        }
         db(tx.execute(
             "UPDATE metadata SET value=?1 WHERE key='version'",
             [DB_VERSION],
@@ -546,7 +581,7 @@ impl Core {
 
     /// Provision one queued mock run through the trusted operator path.
     pub fn prepare_local_run(&mut self, run_id: &str) -> Result<()> {
-        if !valid_id(run_id) {
+        if !valid_pilot_run_id(run_id) {
             return Err(Code::InvalidArgument);
         }
         let _admission = self.write_admission()?;
@@ -569,6 +604,14 @@ impl Core {
         if changed != 1 {
             return Err(Code::Conflict);
         }
+        append_lifecycle_event(
+            &tx,
+            run_id,
+            "run.created",
+            current_time()?,
+            run_id,
+            json!({"status":"queued"}),
+        )?;
         db(tx.commit())
     }
 
@@ -594,7 +637,7 @@ impl Core {
         .ok_or(Code::NotFound)?;
         match (status.as_str(), has_invocation) {
             ("queued", false) => {
-                advance_run(&tx, run_id, "queued", "canceled")?;
+                advance_run(&tx, run_id, "queued", "canceled", now, run_id)?;
                 audit(&tx, now, ISSUER, DOMAIN, run_id, "run.cancel", "ALLOW")?;
             }
             ("canceled", false) => {}
@@ -847,9 +890,17 @@ impl Core {
                 "INSERT INTO runs VALUES (?1,?2,?3,'queued')",
                 params![run_id, req.task_id, req.domain_id],
             ))?;
+            append_lifecycle_event(
+                &tx,
+                &run_id,
+                "run.created",
+                now,
+                &req.id,
+                json!({"status":"queued"}),
+            )?;
             run_id
         };
-        advance_run(&tx, &run_id, "queued", "running")?;
+        advance_run(&tx, &run_id, "queued", "running", now, &req.id)?;
         db(tx.execute(
             "INSERT INTO invocations VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'pending',NULL)",
             params![
@@ -864,6 +915,14 @@ impl Core {
                 req.unit
             ],
         ))?;
+        append_lifecycle_event(
+            &tx,
+            &run_id,
+            "invocation.created",
+            now,
+            &req.id,
+            json!({"invocation_id":req.id,"status":"pending"}),
+        )?;
         if let Some((local, arguments_digest)) = local.zip(arguments_digest.as_deref()) {
             db(tx.execute(
                 "INSERT INTO local_invocation_bindings
@@ -879,7 +938,7 @@ impl Core {
                 ],
             ))?;
         }
-        advance_invocation(&tx, &req.id, "pending", "authorized", None)?;
+        advance_invocation(&tx, &run_id, &req.id, "pending", "authorized", None, now)?;
         audit(
             &tx,
             now,
@@ -889,7 +948,7 @@ impl Core {
             "invocation.authorize",
             "ALLOW",
         )?;
-        advance_invocation(&tx, &req.id, "authorized", "dispatching", None)?;
+        advance_invocation(&tx, &run_id, &req.id, "authorized", "dispatching", None, now)?;
         // A deterministic pure mock result; no GPIO, network, real order or script.
         let result = Reading {
             temperature: 25.3,
@@ -897,8 +956,16 @@ impl Core {
             simulated: true,
         };
         let payload = serde_json::to_string(&result).map_err(|_| Code::Internal)?;
-        advance_invocation(&tx, &req.id, "dispatching", "succeeded", Some(&payload))?;
-        advance_run(&tx, &run_id, "running", "succeeded")?;
+        advance_invocation(
+            &tx,
+            &run_id,
+            &req.id,
+            "dispatching",
+            "succeeded",
+            Some(&payload),
+            now,
+        )?;
+        advance_run(&tx, &run_id, "running", "succeeded", now, &req.id)?;
         audit(
             &tx,
             now,
@@ -1186,6 +1253,108 @@ fn load_grant(tx: &Transaction<'_>, id: &str) -> Result<Option<Grant>> {
     ).optional())
 }
 
+pub(super) fn lifecycle_event_reference(kind: &str, value: &str) -> String {
+    format!("{kind}:{:x}", Sha256::digest(value.as_bytes()))
+}
+
+fn lifecycle_correlation_reference(value: &str) -> String {
+    let canonical = value.split_once(':').is_some_and(|(kind, id)| {
+        !kind.is_empty()
+            && !id.is_empty()
+            && kind.bytes().enumerate().all(|(index, byte)| {
+                if index == 0 {
+                    byte.is_ascii_lowercase()
+                } else {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_-".contains(&byte)
+                }
+            })
+            && id.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || b"._-".contains(&byte)
+            })
+    });
+    if canonical {
+        value.to_owned()
+    } else {
+        lifecycle_event_reference("correlation", value)
+    }
+}
+
+fn append_lifecycle_event(
+    tx: &Transaction<'_>,
+    run_id: &str,
+    event_type: &str,
+    occurred_at: i64,
+    correlation_id: &str,
+    payload: Value,
+) -> Result<i64> {
+    if !valid_pilot_run_id(run_id)
+        || !valid_id(correlation_id)
+        || occurred_at < 0
+        || !matches!(
+            event_type,
+            "run.created" | "run.state_changed" | "invocation.created" | "invocation.state_changed"
+        )
+        || !payload.is_object()
+    {
+        return Err(Code::InvalidArgument);
+    }
+    let payload_json = serde_json::to_string(&payload).map_err(|_| Code::Internal)?;
+    if payload_json.len() > 2048 {
+        return Err(Code::ResourceExhausted);
+    }
+    let source_id = lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"));
+    let correlation_id = lifecycle_correlation_reference(correlation_id);
+    db(tx.execute(
+        "INSERT OR IGNORE INTO event_streams(domain_id,source_id,last_sequence,history_complete)
+         VALUES (?1,?2,0,1)",
+        params![DOMAIN, source_id],
+    ))?;
+    let previous: i64 = db(tx.query_row(
+        "SELECT last_sequence FROM event_streams WHERE domain_id=?1 AND source_id=?2",
+        params![DOMAIN, source_id],
+        |row| row.get(0),
+    ))?;
+    let sequence = previous.checked_add(1).ok_or(Code::ResourceExhausted)?;
+    let changed = db(tx.execute(
+        "UPDATE event_streams SET last_sequence=?1
+         WHERE domain_id=?2 AND source_id=?3 AND last_sequence=?4",
+        params![sequence, DOMAIN, source_id, previous],
+    ))?;
+    if changed != 1 {
+        return Err(Code::Conflict);
+    }
+    let mut digest = Sha256::new();
+    digest.update(b"PAOS-local-lifecycle-event-v1\0");
+    for value in [DOMAIN.as_bytes(), source_id.as_bytes()] {
+        digest.update((value.len() as u64).to_be_bytes());
+        digest.update(value);
+    }
+    digest.update(sequence.to_be_bytes());
+    let event_id = format!("event:{:x}", digest.finalize());
+    let occurred_at: Option<String> = db(tx.query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%SZ',?1,'unixepoch')",
+        [occurred_at],
+        |row| row.get(0),
+    ))?;
+    let occurred_at = occurred_at.ok_or(Code::InvalidArgument)?;
+    db(tx.execute(
+        "INSERT INTO lifecycle_events
+         (id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        params![
+            event_id,
+            DOMAIN,
+            source_id,
+            sequence,
+            event_type,
+            occurred_at,
+            correlation_id,
+            payload_json
+        ],
+    ))?;
+    Ok(sequence)
+}
+
 fn audit(
     tx: &Transaction<'_>,
     now: i64,
@@ -1227,13 +1396,28 @@ fn deny_admin<T>(
     Err(code)
 }
 
-fn advance_run(tx: &Transaction<'_>, id: &str, from: &str, to: &str) -> Result<()> {
+fn advance_run(
+    tx: &Transaction<'_>,
+    id: &str,
+    from: &str,
+    to: &str,
+    occurred_at: i64,
+    correlation_id: &str,
+) -> Result<()> {
     transition("run", from, to)?;
     let n = db(tx.execute(
         "UPDATE runs SET status=?1 WHERE id=?2 AND status=?3",
         params![to, id, from],
     ))?;
     if n == 1 {
+        append_lifecycle_event(
+            tx,
+            id,
+            "run.state_changed",
+            occurred_at,
+            correlation_id,
+            json!({"from":from,"to":to}),
+        )?;
         Ok(())
     } else {
         Err(Code::Conflict)
@@ -1242,10 +1426,12 @@ fn advance_run(tx: &Transaction<'_>, id: &str, from: &str, to: &str) -> Result<(
 
 fn advance_invocation(
     tx: &Transaction<'_>,
+    run_id: &str,
     id: &str,
     from: &str,
     to: &str,
     result: Option<&str>,
+    occurred_at: i64,
 ) -> Result<()> {
     transition("invocation", from, to)?;
     let n = db(tx.execute(
@@ -1253,6 +1439,14 @@ fn advance_invocation(
         params![to, result, id, from],
     ))?;
     if n == 1 {
+        append_lifecycle_event(
+            tx,
+            run_id,
+            "invocation.state_changed",
+            occurred_at,
+            id,
+            json!({"invocation_id":id,"from":from,"to":to}),
+        )?;
         Ok(())
     } else {
         Err(Code::Conflict)

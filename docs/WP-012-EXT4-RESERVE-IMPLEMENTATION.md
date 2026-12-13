@@ -21,6 +21,8 @@ There is no automatic reserve-size default. `65536` bytes is the current minimum
 
 `storage-init` creates a preallocated same-directory reserve, a stable sidecar lock, and a profile marker. It changes the database format from `pilot-1` to `pilot-2`; older PAOS writers reject that format rather than bypassing the new storage admission path. The reserve profile is opt-in. Databases that have not enabled it keep the existing pilot behavior.
 
+The follow-on local lifecycle-journal slice is stacked on this implementation and advances `pilot-2` to `pilot-3`. It preserves the ext4 profile, seeds existing runs with empty `history_complete=false` streams, and rejects older writers at the new version. It does not change the ext4 reserve behavior described here.
+
 ### Full-disk and recovery behavior
 
 Every Core mutation checks the profile while holding the stable sidecar `flock`. The lock file is service-owned, mode `0600`, and is never removed or replaced. For the protected database, SQLite temporary storage is set to file mode and must use the validated `SQLITE_TMPDIR` path.
@@ -61,6 +63,8 @@ paos /var/lib/paos/pilot.db storage-status
 系统不会自动猜测预留容量。`65536` 字节是当前候选下限，必须由一次性 ext4 测试持续验证；操作者也可明确指定更大容量。恢复时，重新建立预留文件后还必须留有至少 1 MiB ext4 可用空间。Linux CI 夹具会报告实际分配和恢复写入所需余量。
 
 `storage-init` 会创建同目录预留文件、稳定的旁路锁及配置标记，并将数据库格式从 `pilot-1` 升至 `pilot-2`。旧版 PAOS 写入程序会拒绝该格式，避免绕过新的存储准入流程。预留配置默认关闭；未启用的数据库保持原有原型行为。
+
+后续的本地生命周期日志切片以此实现为基础，将格式从 `pilot-2` 升至 `pilot-3`。它保留 ext4 配置，为已有运行建立 `history_complete=false` 的空日志流，并拒绝旧版写入程序。该切片不改变本文所述 ext4 预留行为。
 
 ### 磁盘写满与恢复
 

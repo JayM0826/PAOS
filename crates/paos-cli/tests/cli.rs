@@ -457,8 +457,8 @@ fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
     assert_eq!(original["consumed_calls"], 1);
 
     let summary = run(&db, &["snapshot", path], 0);
-    assert_eq!(summary["format"], "pilot-snapshot-1");
-    assert_eq!(summary["source_format"], "pilot-2");
+    assert_eq!(summary["format"], "pilot-snapshot-2");
+    assert_eq!(summary["source_format"], "pilot-3");
     assert_eq!(summary["integrity"], "ok");
     assert_eq!(summary["audit_watermark"], 3);
     assert_eq!(summary["status"], original);
@@ -483,6 +483,20 @@ fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
     assert_eq!(live["invocation"]["reading"]["temperature"], 25.3);
     assert_eq!(live["events"][0]["action"], "invocation.authorize");
     assert_eq!(live["next_cursor"], 2);
+    let lifecycle = run(&db, &["run-events", "run:req:recorded", "2"], 0);
+    assert_eq!(lifecycle["history_complete"], true);
+    assert_eq!(lifecycle["high_water"], 7);
+    assert_eq!(lifecycle["events"].as_array().unwrap().len(), 2);
+    assert_eq!(lifecycle["events"][0]["event_type"], "run.created");
+    assert_eq!(lifecycle["events"][1]["sequence"], 2);
+    assert_eq!(lifecycle["next_cursor"], 2);
+    let lifecycle_tail = run(
+        &db,
+        &["run-events", "run:req:recorded", "10", "2"],
+        0,
+    );
+    assert_eq!(lifecycle_tail["events"].as_array().unwrap().len(), 5);
+    assert!(lifecycle_tail["next_cursor"].is_null());
     let archived = run(&snapshot, &["run-history", "run:req:recorded", "1", "2"], 0);
     assert_eq!(archived["source"], "snapshot");
     assert_eq!(archived["invocation"]["grant_revoked"], false);

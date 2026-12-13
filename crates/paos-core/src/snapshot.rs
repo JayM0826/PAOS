@@ -10,7 +10,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub(super) const SNAPSHOT_VERSION: &str = "pilot-snapshot-1";
+pub(super) const SNAPSHOT_VERSION: &str = "pilot-snapshot-2";
+pub(super) const LEGACY_SNAPSHOT_VERSION: &str = "pilot-snapshot-1";
 
 struct StagingDirectory(PathBuf);
 
@@ -35,6 +36,16 @@ impl Core {
         destination: impl AsRef<Path>,
     ) -> Result<Value> {
         let source = open_pilot_read_only(source)?;
+        let source_format: String = snapshot_db(source.query_row(
+            "SELECT value FROM metadata WHERE key='version'",
+            [],
+            |row| row.get(0),
+        ))?;
+        let snapshot_format = if source_format == DB_VERSION {
+            SNAPSHOT_VERSION
+        } else {
+            LEGACY_SNAPSHOT_VERSION
+        };
         let destination = destination.as_ref();
         let name = destination.file_name().ok_or(Code::InvalidArgument)?;
         let filename = name
@@ -87,9 +98,13 @@ impl Core {
             OpenFlags::SQLITE_OPEN_READ_WRITE,
         ))?;
         snapshot_db(copy.pragma_update(None, "synchronous", "FULL"))?;
+        snapshot_db(copy.execute(
+            "INSERT OR REPLACE INTO metadata(key,value) VALUES('snapshot.source_format',?1)",
+            [&source_format],
+        ))?;
         let changed = snapshot_db(copy.execute(
             "UPDATE metadata SET value=?1 WHERE key='version' AND value=?2",
-            [SNAPSHOT_VERSION, DB_VERSION],
+            [snapshot_format, &source_format],
         ))?;
         if changed != 1 {
             return Err(Code::VersionMismatch);
@@ -121,13 +136,21 @@ impl Core {
     pub fn inspect_snapshot(path: impl AsRef<Path>) -> Result<Value> {
         let mut conn = open_snapshot_reader(path)?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
-        validate_snapshot(&tx)?;
+        let format = validate_snapshot(&tx)?;
+        let source_format = db(tx
+            .query_row(
+                "SELECT value FROM metadata WHERE key='snapshot.source_format'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional())?
+        .unwrap_or_else(|| "unknown-legacy-source".to_owned());
         let audit_watermark = audit_watermark(&tx)?;
         let status = status_counts(&tx)?;
         db(tx.commit())?;
         Ok(json!({
-            "format": SNAPSHOT_VERSION,
-            "source_format": DB_VERSION,
+            "format": format,
+            "source_format": source_format,
             "audit_watermark": audit_watermark,
             "integrity": "ok",
             "status": status,
@@ -219,11 +242,33 @@ impl Core {
                 ))
             },
         )?;
+        let event_streams = retained_optional_table(
+            &prior,
+            &next,
+            "event_streams",
+            "SELECT domain_id||char(0)||source_id,domain_id,source_id,last_sequence,history_complete
+             FROM event_streams ORDER BY domain_id,source_id",
+            |before, after| {
+                Ok(before.get::<_, String>(1)? == after.get::<_, String>(1)?
+                    && before.get::<_, String>(2)? == after.get::<_, String>(2)?
+                    && after.get::<_, i64>(3)? >= before.get::<_, i64>(3)?
+                    && before.get::<_, i64>(4)? == after.get::<_, i64>(4)?)
+            },
+        )?;
+        let lifecycle_events = retained_optional_table(
+            &prior,
+            &next,
+            "lifecycle_events",
+            "SELECT id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json
+             FROM lifecycle_events ORDER BY id",
+            same_row,
+        )?;
         let summary = json!({
             "format": SNAPSHOT_VERSION,
             "baseline_audit_watermark": audit_watermark(&prior)?,
             "candidate_audit_watermark": audit_watermark(&next)?,
-            "continuous": audit && domains && grants && tasks && runs && receipts && bindings && plans,
+            "continuous": audit && domains && grants && tasks && runs && receipts && bindings
+                && plans && event_streams && lifecycle_events,
             "checks": {
                 "audit_prefix": audit,
                 "domain_epochs_and_terms": domains,
@@ -233,6 +278,8 @@ impl Core {
                 "completed_receipts": receipts,
                 "replay_bindings": bindings,
                 "local_plans": plans,
+                "event_stream_heads": event_streams,
+                "lifecycle_events": lifecycle_events,
             },
         });
         db(prior.commit())?;
@@ -250,14 +297,72 @@ fn open_snapshot_reader(path: impl AsRef<Path>) -> Result<Connection> {
     Ok(conn)
 }
 
-fn validate_snapshot(conn: &Connection) -> Result<()> {
-    check_pilot_version(conn, false, SNAPSHOT_VERSION)?;
-    validate_snapshot_integrity(conn)
+pub(super) fn snapshot_format(conn: &Connection) -> Result<&'static str> {
+    let version: Option<String> = db(conn
+        .query_row(
+            "SELECT value FROM metadata WHERE key='version'",
+            [],
+            |row| row.get(0),
+        )
+        .optional())?;
+    match version.as_deref() {
+        Some(SNAPSHOT_VERSION) => Ok(SNAPSHOT_VERSION),
+        Some(LEGACY_SNAPSHOT_VERSION) => Ok(LEGACY_SNAPSHOT_VERSION),
+        _ => Err(Code::VersionMismatch),
+    }
+}
+
+fn validate_snapshot(conn: &Connection) -> Result<&'static str> {
+    let format = snapshot_format(conn)?;
+    validate_snapshot_integrity(conn)?;
+    validate_event_journal(conn, format == SNAPSHOT_VERSION)?;
+    Ok(format)
 }
 
 pub(super) fn validate_snapshot_integrity(conn: &Connection) -> Result<()> {
     let integrity: String = db(conn.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0)))?;
     if integrity != "ok" {
+        return Err(Code::Internal);
+    }
+    Ok(())
+}
+
+fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
+    let streams = has_table(conn, "event_streams")?;
+    let events = has_table(conn, "lifecycle_events")?;
+    if streams != events || (required && !streams) {
+        return Err(Code::Internal);
+    }
+    if !streams {
+        return Ok(());
+    }
+    let invalid_stream: bool = db(conn.query_row(
+        "SELECT EXISTS(
+            SELECT 1 FROM event_streams s
+            LEFT JOIN lifecycle_events e
+              ON e.domain_id=s.domain_id AND e.source_id=s.source_id
+            GROUP BY s.domain_id,s.source_id,s.last_sequence,s.history_complete
+            HAVING s.last_sequence <> coalesce(max(e.sequence),0)
+                OR (count(e.id)>0 AND (min(e.sequence)<>1 OR count(e.id)<>max(e.sequence)))
+                OR (s.history_complete=1 AND count(e.id)=0)
+        ) OR EXISTS(
+            SELECT 1 FROM lifecycle_events e
+            LEFT JOIN event_streams s
+              ON s.domain_id=e.domain_id AND s.source_id=e.source_id
+            WHERE s.source_id IS NULL
+        )",
+        [],
+        |row| row.get(0),
+    ))?;
+    if invalid_stream {
+        return Err(Code::Internal);
+    }
+    let foreign_key_violation: bool = db(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)",
+        [],
+        |row| row.get(0),
+    ))?;
+    if foreign_key_violation {
         return Err(Code::Internal);
     }
     Ok(())

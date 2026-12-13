@@ -12,6 +12,10 @@ from verify_linux_quickstart import require, run, running_daemon
 
 def snapshot(db):
     with closing(sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)) as conn:
+        tables = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_schema WHERE type='table'")
+        }
         return {
             "version": conn.execute("SELECT value FROM metadata WHERE key='version'").fetchone(),
             "domains": conn.execute("SELECT id,epoch,term,active FROM domains ORDER BY id").fetchall(),
@@ -23,6 +27,15 @@ def snapshot(db):
                 "SELECT count(*) FROM sqlite_schema WHERE type='table' "
                 "AND name='local_invocation_bindings'"
             ).fetchone()[0],
+            "event_stream_table": "event_streams" in tables,
+            "event_table": "lifecycle_events" in tables,
+            "event_streams": conn.execute("SELECT count(*) FROM event_streams").fetchone()[0]
+            if "event_streams" in tables else 0,
+            "lifecycle_events": conn.execute("SELECT count(*) FROM lifecycle_events").fetchone()[0]
+            if "lifecycle_events" in tables else 0,
+            "incomplete_event_streams": conn.execute(
+                "SELECT count(*) FROM event_streams WHERE history_complete=0 AND last_sequence=0"
+            ).fetchone()[0] if "event_streams" in tables else 0,
         }
 
 
@@ -47,8 +60,16 @@ def verify(legacy, current, directory):
 
     call = (locald, "call", socket, "grant:new", "run:new", "inv:new", "key:new")
     with running_daemon(locald, db, socket):
-        require(snapshot(db) == {**before, "version": ("pilot-2",), "binding_table": 1},
-                "opening legacy state changed more than the additive schema")
+        require(snapshot(db) == {
+            **before,
+            "version": ("pilot-3",),
+            "binding_table": 1,
+            "event_stream_table": True,
+            "event_table": True,
+            "event_streams": 1,
+            "lifecycle_events": 0,
+            "incomplete_event_streams": 1,
+        }, "opening legacy state fabricated history or changed prior data")
         require(run(cli, *active) == {**receipt, "replayed": True}, "legacy receipt changed on upgrade")
         require(run(cli, *denied, expected=1)["error"] == "REVOKED", "upgrade restored an old grant")
         run(cli, db, "grant", "grant:new", "600", "1")
@@ -89,4 +110,4 @@ if __name__ == "__main__":
     require(len(sys.argv) == 3, "usage: verify_legacy_database.py LEGACY_PAOS CURRENT_BIN_DIR")
     with tempfile.TemporaryDirectory(prefix="paos-legacy-", dir="/tmp") as directory:
         verify(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(directory))
-    print("PASS legacy database upgrade and version isolation: schema, receipts, quota, revocation, audit")
+    print("PASS legacy database upgrade and version isolation: schema, event-history boundary, receipts, quota, revocation, audit")
