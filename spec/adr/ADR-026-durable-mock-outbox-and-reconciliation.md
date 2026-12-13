@@ -31,7 +31,7 @@ This proposal covers the invocation side-effect outbox only. It does not add eve
 | Intent committed, dispatch marker absent | Recheck current authorization and reservation atomically. If still valid, the fixed mock may receive the same immutable request and idempotency key; if not, deny dispatch, release the reservation and record the denial. |
 | Dispatch marker committed, provider result not recorded | Mark outcome_unknown; query the provider by the same key before considering any retry. |
 | Provider result recorded, PAOS receipt not committed | Query/replay by the same provider key; require the provider to return the original result without applying the effect again. |
-| Result is still unknown or provider status is unsupported | Preserve the reservation and journal, expose unresolved state, and require operator/user resolution. |
+| Result is still unknown or provider status is unsupported | Preserve the reservation and journal, expose unresolved state, and require operator/user review; no manual clear operation exists in this slice. |
 | Confirmed final result committed | Return the stored result on an authorized, identical replay; never charge quota twice. |
 
 Migration must preserve the existing grant calls count as consumed usage and create no reservations for historical invocations; those invocations have no pending outbox work. Snapshot comparison must preserve reservation identity/binding/state and reject a restored or changed snapshot that silently releases an unresolved reservation.
@@ -58,7 +58,7 @@ The core failure model is sound, but this candidate is not yet ready for runtime
 3. **Single-worker claim.** “One worker” means one dispatcher for a database. Under the existing stable storage lock, an immediate SQLite transaction revalidates the persisted actor/grant and atomically claims the exact pending intent with a compare-and-set dispatch marker. Release the transaction before calling the provider. A competing or restarted worker that observes the marker must reconcile by the same key, never dispatch a second binding.
 4. **Mock-provider evidence boundary.** The shipped pilot remains fixed and effect-free. The separate durable provider ledger exists only in crash tests and demonstrates the protocol under injected acceptance/result cuts; it is not a shipped provider and cannot prove recovery from a real service. Keep all real provider, network, hardware and payment integrations out of this slice.
 
-These constraints make a conservative implementation candidate reviewable without inventing a logout API, assuming unavailable storage, or overstating what the mock proves. They do not replace the seven owner decisions below; runtime work remains gated on acceptance of the policy and these boundaries.
+These constraints make a conservative implementation candidate reviewable without inventing a logout API, assuming unavailable storage, or overstating what the mock proves. They do not replace the eight owner decisions below; runtime work remains gated on acceptance of the policy and these boundaries.
 
 ## Decisions requested before runtime implementation
 
@@ -119,7 +119,7 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 | 意图已提交、派发标记未提交 | 在同一事务中重新核验当前授权与预留。仍有效时，固定模拟提供者可收到相同的不可变请求和幂等键；若授权失效，则拒绝派发、释放预留并记录拒绝。 |
 | 派发标记已提交、提供者结果未记录 | 标记为 outcome_unknown；考虑重试前先使用相同密钥查询提供者。 |
 | 已记录提供者结果、PAOS 回执尚未提交 | 使用相同提供者密钥查询/重放；要求提供者返回原结果且不再次执行副作用。 |
-| 结果仍未知，或提供者不支持状态查询 | 保留配额预留和日志，公开未决状态，并要求操作者/用户处理。 |
+| 结果仍未知，或提供者不支持状态查询 | 保留配额预留和日志，公开未决状态，并供操作者/用户查看；首版不提供人工清除操作。 |
 | 已提交确认的终态结果 | 在授权与请求绑定一致时返回已存结果；不得重复扣配额。 |
 
 迁移应把既有 Grant calls 数原样保留为已用额度，且不为旧调用创建预留；旧调用没有待处理 outbox。快照比较必须保留预留的身份/绑定/状态，并拒绝静默释放未决预留的恢复或变更。
@@ -146,7 +146,7 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 3. **单 worker 领取。** “一个 worker”指每个数据库只有一个派发器。在现有稳定存储锁内，使用立即 SQLite 事务重新核验持久 actor/grant，并通过 compare-and-set 原子领取确切的待派发意图、提交派发标记。调用提供者前必须释放事务。竞争中的或重启后的 worker 若看到该标记，只能用同一密钥对账，不能重复派发不同绑定。
 4. **模拟提供者证据边界。** 产品原型仍保持固定且无外部副作用。独立持久化的提供者账本仅存在于崩溃测试中，用注入的接受/结果切点验证协议；它不是随产品交付的提供者，也不能证明真实服务的恢复能力。该切片不接入真实服务、网络、硬件或支付。
 
-这些限制让保守实现候选可以接受评审，而不虚构 logout API、不假设当前缺少的存储能力，也不夸大模拟结果的证明范围。但它们不能代替下方七项所有者决策；运行时代码仍须等候对政策和这些边界的明确接受。
+这些限制让保守实现候选可以接受评审，而不虚构 logout API、不假设当前缺少的存储能力，也不夸大模拟结果的证明范围。但它们不能代替下方八项所有者决策；运行时代码仍须等候对政策和这些边界的明确接受。
 
 ## 运行时代码实现前请确认
 
