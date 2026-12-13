@@ -8,6 +8,8 @@ This is the first opt-in storage-reserve slice for the local PAOS pilot. It buil
 
 The database parent must be owned by the service account with mode `0700`; the initialized database must be a regular file with one hard link. Set `SQLITE_TMPDIR` in the shell or service manager **before starting every PAOS process that opens this database**. It must name that same private directory. The database directory and SQLite temporary directory must both be ext4 on the same device.
 
+Before `storage-init`, stop every process that can write this database and keep it offline through initialization. This pilot's sidecar lock cannot fence a still-running `pilot-1` writer that predates the reserve profile. If initialization is interrupted after the profile transaction but before it reports success, do not retry blindly; inspect the database and sidecars while all writers remain stopped. After `storage-recover`, restart any daemon that was opened while the database was degraded; that instance intentionally stays read-only.
+
 ```sh
 export SQLITE_TMPDIR=/var/lib/paos
 paos /var/lib/paos/pilot.db init
@@ -31,11 +33,11 @@ After freeing disk space, the operator supplies a stable, globally unique recove
 paos /var/lib/paos/pilot.db storage-recover recovery:incident-001 65536
 ```
 
-Recovery preallocates and syncs the reserve before a bounded SQLite transaction stores the receipt, clears the database degraded flag, and appends the recovery audit event. It clears the sidecar marker last. A retry with the same ID and reserve size returns the stored receipt; reusing that ID with a different size or generation conflicts. If space is still insufficient, the database remains closed to writes.
+Recovery performs its pre-reserve phase using filesystem operations only. It preallocates and syncs the reserve, verifies at least 1 MiB of free ext4 space, then starts bounded SQLite writes to store the receipt, clear the database degraded flag, and append the recovery audit event. It clears the sidecar marker last. A retry with the same ID and reserve size returns the stored receipt; reusing that ID with a different size or generation conflicts. Recreating a missing reserve during a retry also requires the 1 MiB headroom. If space is still insufficient, the database remains closed to writes.
 
 ### Review boundary
 
-The physical ext4 loop-device fixture passed in [Linux CI run #566](https://github.com/JayM0826/PAOS/actions/runs/49117918046). It covers reserve release after a real `SQLITE_FULL`, unchanged invocation/quota state, degraded read-only behavior, recovery with a stable ID, duplicate recovery, competing writers, and process-abort cuts after reserve release, degraded-marker creation, reserve recreation, and recovery commit. The recorded run began with 4 MiB free for a 32 MiB transactional audit write; its recovery report recorded a 64 KiB reserve, 24 KiB recovery-transaction growth, and at least 1 MiB of recovery headroom. These measurements apply to this disposable CI fixture; they do not qualify every ext4 mount option, storage device, or sudden physical power loss. The database-owning service account and root remain trusted, and this local pilot reserve is not a backup or tamper-proof boundary. The x86_64 and ARM64 QEMU migration/crash suite also passed in [run #236](https://github.com/JayM0826/PAOS/actions/runs/49117918175).
+The physical ext4 loop-device fixture is rerun for this revision. It covers reserve release after a real `SQLITE_FULL`, unchanged invocation/quota state, degraded read-only behavior, recovery with a stable ID, duplicate recovery, competing writers, low-headroom refusal, and process-abort cuts through final marker removal. The earlier fixture began with 4 MiB free for a 32 MiB transactional audit write; its report recorded a 64 KiB reserve, 24 KiB recovery-transaction growth, and at least 1 MiB of recovery headroom. These measurements apply to that disposable CI fixture; they do not qualify every ext4 mount option, storage device, or sudden physical power loss. The database-owning service account and root remain trusted, and this local pilot reserve is not a backup or tamper-proof boundary. The x86_64 and ARM64 QEMU migration/crash suite is rerun for this revision as well.
 
 All canonical system CTS remain tracked separately. CTS-049 is not complete because the remaining crash, recovery, and system-level acceptance cases have not been run.
 
@@ -46,6 +48,8 @@ All canonical system CTS remain tracked separately. CTS-049 is not complete beca
 ### 启用配置
 
 数据库父目录必须由后台账户持有，权限为 `0700`；已初始化数据库必须是只有一个硬链接的普通文件。每个会打开此数据库的 PAOS 进程启动前，都要在 shell 或服务管理器中设置 `SQLITE_TMPDIR`，并指向同一个私有目录。数据库目录和 SQLite 临时目录必须位于同一设备上的 ext4。
+
+执行 `storage-init` 前，必须停止所有可能写入此数据库的进程，并在初始化完成前保持离线。当前原型的旁路锁无法约束尚未升级、仍在运行的 `pilot-1` 写入进程。如果初始化在配置事务提交后、成功返回前中断，不要直接盲目重试；请在所有写入者停止时检查数据库和旁路文件。`storage-recover` 完成后，如果后台进程是在数据库降级期间启动的，必须重启该进程；它会继续保持只读。
 
 ```sh
 export SQLITE_TMPDIR=/var/lib/paos
@@ -70,10 +74,10 @@ Core 的每项写入都在持有同一个稳定旁路 `flock` 时核验配置。
 paos /var/lib/paos/pilot.db storage-recover recovery:incident-001 65536
 ```
 
-恢复流程先预分配并同步预留文件，再通过有界 SQLite 事务保存回执、清除数据库降级标记并追加恢复审计事件，最后才清除旁路标记。使用相同 ID 和容量重试会返回已存回执；同一 ID 对应不同容量或代次时会冲突。磁盘空间仍不足时，数据库继续禁止写入。
+恢复流程在预留恢复前只执行文件系统操作。它先预分配并同步预留文件，核验 ext4 至少还剩 1 MiB 空间，然后才开始有界 SQLite 写入，保存回执、清除数据库降级标记并追加恢复审计事件，最后清除旁路标记。使用相同 ID 和容量重试会返回已存回执；同一 ID 对应不同容量或代次时会冲突。重试时如果需要重建缺失的预留文件，也必须先满足 1 MiB 空间要求。磁盘空间仍不足时，数据库继续禁止写入。
 
 ### 评审边界
 
-真实 ext4 loop 设备夹具已在 [Linux CI run #566](https://github.com/JayM0826/PAOS/actions/runs/49117918046) 通过。它覆盖实际 `SQLITE_FULL` 后释放预留、调用与配额保持不变、降级只读、稳定 ID 恢复、重复恢复、竞争写入，以及预留释放、降级标记创建、预留重建和恢复提交后的进程强制中止切点。该次记录显示：写入 32 MiB 审计事务前有 4 MiB 可用空间；恢复报告预留 64 KiB、恢复事务增长 24 KiB，且至少保留 1 MiB 恢复余量。这些测量只适用于此次一次性 CI 夹具，不代表覆盖所有 ext4 挂载配置、存储设备或真实物理断电。数据库所属后台账户和 root 仍在信任边界内；本地预留机制不是备份，也不能防篡改。x86_64 和 ARM64 的 QEMU 迁移/崩溃套件也已在 [run #236](https://github.com/JayM0826/PAOS/actions/runs/49117918175) 通过。
+真实 ext4 loop 设备夹具会随本次修订重新运行。它覆盖实际 `SQLITE_FULL` 后释放预留、调用与配额保持不变、降级只读、稳定 ID 恢复、重复恢复、竞争写入、低余量拒绝，以及直到最终标记删除的进程强制中止切点。此前夹具记录显示：写入 32 MiB 审计事务前有 4 MiB 可用空间；恢复报告预留 64 KiB、恢复事务增长 24 KiB，且至少保留 1 MiB 恢复余量。这些测量只适用于一次性 CI 夹具，不代表覆盖所有 ext4 挂载配置、存储设备或真实物理断电。数据库所属后台账户和 root 仍在信任边界内；本地预留机制不是备份，也不能防篡改。x86_64 和 ARM64 的 QEMU 迁移/崩溃套件也会随本次修订重新运行。
 
 89 项规范系统 CTS 仍单独追踪。由于崩溃、恢复和系统级验收尚未全部运行，CTS-049 仍未完成。

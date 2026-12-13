@@ -309,6 +309,31 @@ fn ext4_available_bytes(path: &Path) -> u64 {
 }
 
 #[cfg(target_os = "linux")]
+fn fill_ext4_to_free(root: &Path, path: &Path, target_free: u64) {
+    let free_before = ext4_available_bytes(root);
+    assert!(
+        free_before > target_free,
+        "fixture needs more than {target_free} bytes before pressure, has {free_before}"
+    );
+    let fill_bytes = free_before - target_free;
+    let fill_length = fill_bytes.to_string();
+    let fill = Command::new("fallocate")
+        .args(["--length", fill_length.as_str()])
+        .arg(path)
+        .status()
+        .expect("fallocate is required for the disposable ext4 pressure fixture");
+    assert!(fill.success(), "could not fill disposable ext4 fixture");
+    std::fs::File::open(path)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync the disposable pressure file");
+    std::fs::File::open(root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync the disposable ext4 directory");
+}
+
+#[cfg(target_os = "linux")]
 fn verify_disposable_ext4_fixture(root: &Path) {
     let fs_type = Command::new("findmnt")
         .args(["--noheadings", "--output", "FSTYPE", "--target"])
@@ -428,8 +453,20 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 panic!("the reserve recreation crash cut did not abort");
             }
             "recovery-commit" => {
-                let _ = Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES);
+                let _ = Core::recover_ext4_storage(
+                    &db_path,
+                    "recovery:ext4-first",
+                    RESERVE_BYTES * 2,
+                );
                 panic!("the recovery commit crash cut did not abort");
+            }
+            "recovery-marker-removed" => {
+                let _ = Core::recover_ext4_storage(
+                    &db_path,
+                    "recovery:ext4-finalize",
+                    RESERVE_BYTES,
+                );
+                panic!("the final recovery-marker crash cut did not abort");
             }
             "degrade-marker" => {
                 storage::Store::open(&db_path)
@@ -489,6 +526,9 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     let core = Core::open_existing(&db_path).unwrap();
     let baseline_status = core.status().unwrap();
     let baseline_audit = Core::read_audit_page(&db_path, 0, 20).unwrap();
+    // Keep a healthy Core open across recovery to prove it reads the current
+    // marker/profile rather than relying on the values cached at startup.
+    let mut long_lived_core = Core::open_existing(&db_path).unwrap();
 
     let admission = core.write_admission().unwrap();
     core.conn
@@ -627,6 +667,40 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         "degraded"
     );
 
+    // A pre-commit recovery must not begin SQLite writes until the reserve is
+    // back and the documented recovery headroom is available.
+    std::fs::remove_file(root.join("pilot.db.paos-reserve")).unwrap();
+    std::fs::File::open(&root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync reserve removal");
+    let low_headroom_file = root.join("recovery-low-headroom.bin");
+    fill_ext4_to_free(&root, &low_headroom_file, 512 * 1024);
+    assert_eq!(
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES),
+        Err(Code::ResourceExhausted)
+    );
+    assert_eq!(
+        Core::read_status(&db_path).unwrap()["storage"]["status"],
+        "degraded"
+    );
+    std::fs::remove_file(&low_headroom_file).unwrap();
+    std::fs::File::open(&root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync low-headroom fixture removal");
+    std::fs::remove_file(root.join("pilot.db.paos-reserve")).unwrap();
+    std::fs::File::open(&root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync reserve removal before changed-size recovery");
+    let recovery_store = storage::Store::open(&db_path).unwrap();
+    let recovery_lock = recovery_store.acquire_recovery_lock().unwrap();
+    recovery_store
+        .recreate_reserve(RESERVE_BYTES * 2)
+        .unwrap();
+    drop(recovery_lock);
+
     let free_before_commit = ext4_available_bytes(&root);
     let crash_after_recovery_commit =
         ext4_child(&root, "recovery-commit", Some("after-recovery-commit"));
@@ -644,20 +718,62 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         baseline_status["audit_records"].as_i64().unwrap() + 2
     );
 
+    // The recovery commit is durable even though its marker still describes
+    // the previous reserve size. Startup repairs this state from the receipt.
+    let repaired = Core::open_existing(&db_path).unwrap();
+    assert_eq!(repaired.status().unwrap()["storage"]["status"], "ready");
+    drop(repaired);
+
     let recovery =
-        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES).unwrap();
-    eprintln!("PAOS_EXT4_RECOVERY reserve={RESERVE_BYTES} transaction_growth={recovery_transaction_growth} headroom_min=1048576");
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2).unwrap();
+    eprintln!(
+        "PAOS_EXT4_RECOVERY reserve={} transaction_growth={} headroom_min=1048576",
+        RESERVE_BYTES * 2,
+        recovery_transaction_growth
+    );
     assert_eq!(
         recovery,
-        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES).unwrap(),
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2).unwrap(),
         "same recovery ID and binding must replay the stored recovery receipt"
     );
     assert_eq!(
-        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2),
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 4),
         Err(Code::Conflict),
         "same recovery ID with a changed reserve binding must conflict"
     );
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
+
+    // A live Core from before recovery must accept the new explicit reserve
+    // size on its next admitted write.
+    long_lived_core
+        .prepare_local_run("run:live-core-after-recovery")
+        .unwrap();
+
+    // Replaying a committed recovery after reserve loss still requires enough
+    // free space; a failed attempt removes its just-recreated reserve so a
+    // later retry cannot bypass the headroom check.
+    std::fs::remove_file(root.join("pilot.db.paos-reserve")).unwrap();
+    std::fs::File::open(&root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync reserve removal before replay test");
+    let replay_pressure = root.join("recovery-replay-pressure.bin");
+    fill_ext4_to_free(&root, &replay_pressure, 512 * 1024);
+    assert_eq!(
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2),
+        Err(Code::ResourceExhausted)
+    );
+    assert!(!root.join("pilot.db.paos-reserve").exists());
+    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "degraded");
+    std::fs::remove_file(&replay_pressure).unwrap();
+    std::fs::File::open(&root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync replay pressure removal");
+    assert_eq!(
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2).unwrap(),
+        recovery
+    );
 
     let mut core = Core::open_existing(&db_path).unwrap();
     let held_lock = core.storage.acquire_recovery_lock().unwrap();
@@ -755,4 +871,21 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Core::recover_ext4_storage(&db_path, "recovery:ext4-second", RESERVE_BYTES).unwrap();
     assert_eq!(recovery["status"], "recovered");
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
+
+    // Kill after the final sidecar unlink. A committed recovery must reopen as
+    // ready even when no process returned its CLI receipt to the operator.
+    let core = Core::open_existing(&db_path).unwrap();
+    core.storage.test_degrade_after_full().unwrap();
+    drop(core);
+    let marker_removed_crash = ext4_child(
+        &root,
+        "recovery-marker-removed",
+        Some("after-degraded-marker-removed"),
+    );
+    assert!(!marker_removed_crash.status.success());
+    assert!(root.join("pilot.db.paos-reserve").is_file());
+    assert!(!root.join("pilot.db.paos-degraded").exists());
+    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
+    let reopened = Core::open_existing(&db_path).unwrap();
+    assert_eq!(reopened.status().unwrap()["storage"]["status"], "ready");
 }

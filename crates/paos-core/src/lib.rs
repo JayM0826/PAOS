@@ -240,14 +240,15 @@ impl Core {
         db(read_conn.busy_timeout(DB_BUSY_TIMEOUT))?;
         db(read_conn.pragma_update(None, "temp_store", "FILE"))?;
         check_pilot_version(&read_conn, false, DB_VERSION)?;
-        let (reserve_bytes, degraded, _) =
+        let (reserve_bytes, degraded, generation) =
             storage::profile_metadata(&read_conn)?.ok_or(Code::Unavailable)?;
         let mut files_healthy = store.files_healthy(Some(reserve_bytes))?;
-        if !degraded && !files_healthy && store.reserve_complete(reserve_bytes)? {
-            // Recovery may have committed its receipt before a crash left the
-            // final marker unlink unfinished. The durable DB commit and reserve
-            // file are authoritative for completing that cleanup.
-            store.clear_degraded_marker()?;
+        if !degraded
+            && !files_healthy
+            && store.repair_committed_recovery(&read_conn, reserve_bytes, generation)?
+        {
+            // The DB receipt, profile generation and correctly sized reserve
+            // prove recovery committed before the process stopped in cleanup.
             files_healthy = store.files_healthy(Some(reserve_bytes))?;
         }
         if degraded || !files_healthy {

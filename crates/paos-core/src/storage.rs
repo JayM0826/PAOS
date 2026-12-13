@@ -120,7 +120,7 @@ impl Store {
         Ok(())
     }
 
-    pub fn acquire(&self, expected_bytes: Option<u64>) -> Result<Admission> {
+    pub fn acquire(&self, _expected_bytes: Option<u64>) -> Result<Admission> {
         if !self.protected {
             DISK_FULL_SEEN.with(|seen| seen.set(false));
             return Ok(Admission {
@@ -135,16 +135,28 @@ impl Store {
         )
         .map_err(|_| Code::Unavailable)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
-        if path_exists(&suffix(&self.path, ".paos-degraded"))
-            || !self.files_healthy(expected_bytes)?
+        // The Core may have read an older profile before waiting on this lock.
+        // Re-read the database's current profile under the lock so recovery
+        // cannot race a stale writer into downgrading the new reserve size.
+        let conn = Connection::open_with_flags(
+            &self.path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .map_err(map_sqlite)?;
+        let (current_bytes, degraded, _) = profile_metadata(&conn)?.ok_or(Code::ResourceExhausted)?;
+        drop(conn);
+        let mut admitted_store = self.clone();
+        admitted_store.marker_bytes = Some(current_bytes);
+        if degraded || path_exists(&suffix(&self.path, ".paos-degraded"))
+            || !admitted_store.files_healthy(Some(current_bytes))?
         {
-            let _ = self.ensure_degraded_marker();
-            let _ = self.persist_degraded_database();
+            let _ = admitted_store.ensure_degraded_marker();
+            let _ = admitted_store.persist_degraded_database();
             drop(lock);
             return Err(Code::ResourceExhausted);
         }
         Ok(Admission {
-            store: Some(self.clone()),
+            store: Some(admitted_store),
             lock: Some(lock),
         })
     }
@@ -191,6 +203,29 @@ impl Store {
             FlockArg::LockExclusive,
         )
         .map_err(|_| Code::Unavailable)?;
+        // Preflight above is only an early rejection. Revalidate after taking
+        // the stable lock so a concurrent initializer cannot reset a profile
+        // that the first initializer has already committed.
+        let application_id = read_application_id(&store.path).map_err(io_code)?;
+        if application_id.is_some_and(|id| id != 0)
+            || path_exists(&suffix(&store.path, ".paos-degraded"))
+        {
+            return Err(Code::Conflict);
+        }
+        let conn = Connection::open_with_flags(
+            &store.path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .map_err(map_sqlite)?;
+        if profile_metadata(&conn)?.is_some() {
+            return Err(Code::Conflict);
+        }
+        match read_marker(&suffix(&store.path, ".paos-storage"))? {
+            None => {}
+            Some((existing_bytes, false)) if existing_bytes == reserve_bytes => {}
+            Some(_) => return Err(Code::Conflict),
+        }
+        drop(conn);
         DISK_FULL_SEEN.with(|seen| seen.set(false));
         let reserve = suffix(&store.path, ".paos-reserve");
         if path_exists(&reserve) {
@@ -232,13 +267,14 @@ impl Store {
     }
 
     pub fn reserve_complete(&self, expected: u64) -> Result<bool> {
-        if self.marker_bytes != Some(expected) {
-            return Ok(false);
-        }
         let marker = read_marker(&suffix(&self.path, ".paos-storage"))?;
         if marker != Some((expected, true)) {
             return Ok(false);
         }
+        self.reserve_file_complete(expected)
+    }
+
+    pub fn reserve_file_complete(&self, expected: u64) -> Result<bool> {
         let reserve_path = suffix(&self.path, ".paos-reserve");
         let reserve = match fs::symlink_metadata(&reserve_path) {
             Ok(meta) => meta,
@@ -247,6 +283,53 @@ impl Store {
         };
         validate_metadata(&reserve_path, &reserve, 0o600, true)?;
         Ok(reserve.len() == expected && reserve.blocks().saturating_mul(512) >= expected)
+    }
+
+    /// Finish marker cleanup after a recovery transaction committed but the
+    /// process stopped before updating its sidecars.
+    pub fn repair_committed_recovery(
+        &self,
+        conn: &Connection,
+        reserve_bytes: u64,
+        generation: i64,
+    ) -> Result<bool> {
+        let receipts_table_exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table'
+                 AND name='storage_recovery_receipts')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)?;
+        if !receipts_table_exists || !self.reserve_file_complete(reserve_bytes)? {
+            return Ok(false);
+        }
+        let receipt: Option<(String, String)> = conn
+            .query_row(
+                "SELECT recovery_id,receipt_json FROM storage_recovery_receipts
+                 WHERE generation=?1 AND reserve_bytes=?2 LIMIT 1",
+                params![generation, reserve_bytes as i64],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(map_sqlite)?;
+        let Some((recovery_id, receipt_text)) = receipt else {
+            return Ok(false);
+        };
+        let receipt: Value =
+            serde_json::from_str(&receipt_text).map_err(|_| Code::VersionMismatch)?;
+        if receipt.get("mode").and_then(Value::as_str) != Some("LOCAL_SIMULATION_ONLY")
+            || receipt.get("storage").and_then(Value::as_str) != Some("ext4-reserve-v1")
+            || receipt.get("status").and_then(Value::as_str) != Some("recovered")
+            || receipt.get("recovery_id").and_then(Value::as_str) != Some(recovery_id.as_str())
+            || receipt.get("generation").and_then(Value::as_i64) != Some(generation)
+            || receipt.get("reserve_bytes").and_then(Value::as_u64) != Some(reserve_bytes)
+        {
+            return Ok(false);
+        }
+        write_marker(&self.path, reserve_bytes, "ready")?;
+        self.clear_degraded_marker()?;
+        Ok(true)
     }
 
     pub fn ensure_degraded_marker(&self) -> Result<()> {
@@ -336,33 +419,45 @@ impl Store {
         {
             return Err(Code::InvalidArgument);
         }
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS storage_recovery_receipts (
-                generation INTEGER NOT NULL CHECK(generation >= 0),
-                recovery_id TEXT NOT NULL PRIMARY KEY,
-                reserve_bytes INTEGER NOT NULL CHECK(reserve_bytes > 0),
-                receipt_json TEXT NOT NULL,
-                timestamp INTEGER NOT NULL CHECK(timestamp >= 0)
-            )",
-        )
-        .map_err(map_sqlite)?;
         let (configured_bytes, degraded, mut generation) =
             profile_metadata(conn)?.ok_or(Code::VersionMismatch)?;
-        let existing: Option<(i64, i64, String)> = conn
+        let receipts_table_exists: bool = conn
             .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table'
+                 AND name='storage_recovery_receipts')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)?;
+        let existing: Option<(i64, i64, String)> = if receipts_table_exists {
+            conn.query_row(
                 "SELECT generation,reserve_bytes,receipt_json FROM storage_recovery_receipts
                  WHERE recovery_id=?1",
                 [recovery_id],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()
-            .map_err(map_sqlite)?;
+            .map_err(map_sqlite)?
+        } else {
+            None
+        };
         if let Some((prior_generation, prior_bytes, receipt)) = existing {
             if prior_generation != generation || prior_bytes != reserve_bytes as i64 {
                 return Err(Code::Conflict);
             }
             let value: Value = serde_json::from_str(&receipt).map_err(|_| Code::Internal)?;
-            self.recreate_reserve(reserve_bytes)?;
+            if !self.reserve_file_complete(reserve_bytes)? {
+                self.ensure_degraded_marker()?;
+                self.recreate_reserve(reserve_bytes)?;
+                if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
+                    let reserve = suffix(&self.path, ".paos-reserve");
+                    let meta = fs::symlink_metadata(&reserve).map_err(io_code)?;
+                    validate_metadata(&reserve, &meta, 0o600, true)?;
+                    fs::remove_file(reserve).map_err(io_code)?;
+                    sync_parent(&self.path)?;
+                    return Err(Code::ResourceExhausted);
+                }
+            }
             write_marker(&self.path, reserve_bytes, "ready")?;
             self.clear_degraded_marker()?;
             return Ok(value);
@@ -373,12 +468,18 @@ impl Store {
             }
             return Err(Code::Conflict);
         }
+        // Keep the pre-reserve recovery phase file-only. The durable marker
+        // closes admission while the reserve is restored; SQLite writes start
+        // only after the reserve and recovery headroom have been verified.
+        self.ensure_degraded_marker()?;
+        self.recreate_reserve(reserve_bytes)?;
+        if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
+            return Err(Code::ResourceExhausted);
+        }
         if !degraded {
-            self.ensure_degraded_marker()?;
             Self::mark_degraded_in_database(conn, None)?;
             generation = metadata_integer(conn, "storage.generation")?;
         }
-        self.recreate_reserve(reserve_bytes)?;
         if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
             return Err(Code::ResourceExhausted);
         }
@@ -396,6 +497,19 @@ impl Store {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(map_sqlite)?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS storage_recovery_receipts (
+                generation INTEGER NOT NULL CHECK(generation >= 0),
+                recovery_id TEXT NOT NULL PRIMARY KEY,
+                reserve_bytes INTEGER NOT NULL CHECK(reserve_bytes > 0),
+                receipt_json TEXT NOT NULL,
+                timestamp INTEGER NOT NULL CHECK(timestamp >= 0)
+            )",
+        )
+        .map_err(map_sqlite)?;
+        if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
+            return Err(Code::ResourceExhausted);
+        }
         tx.execute(
             "INSERT INTO storage_recovery_receipts(generation,recovery_id,reserve_bytes,receipt_json,timestamp)
              VALUES (?1,?2,?3,?4,?5)",
@@ -427,6 +541,7 @@ impl Store {
         crash_at("after-recovery-commit");
         write_marker(&self.path, reserve_bytes, "ready")?;
         self.clear_degraded_marker()?;
+        crash_at("after-degraded-marker-removed");
         Ok(receipt)
     }
 
@@ -461,16 +576,6 @@ impl Store {
 
     pub fn mark_degraded_in_database(conn: &Connection, reserve_bytes: Option<u64>) -> Result<()> {
         let tx = conn.unchecked_transaction().map_err(map_sqlite)?;
-        tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS storage_recovery_receipts (
-                generation INTEGER NOT NULL CHECK(generation >= 0),
-                recovery_id TEXT NOT NULL PRIMARY KEY,
-                reserve_bytes INTEGER NOT NULL CHECK(reserve_bytes > 0),
-                receipt_json TEXT NOT NULL,
-                timestamp INTEGER NOT NULL CHECK(timestamp >= 0)
-            )",
-        )
-        .map_err(map_sqlite)?;
         if let Some(bytes) = reserve_bytes {
             tx.execute(
                 "INSERT INTO metadata(key,value) VALUES('storage.mode','ext4-reserve-v1')
@@ -720,8 +825,13 @@ fn open_stable_lock(path: &Path) -> Result<File> {
 
 fn validate_database_file(path: &Path, private_mode: bool) -> Result<()> {
     let meta = fs::symlink_metadata(path).map_err(io_code)?;
+    let parent = path.parent().ok_or(Code::InvalidArgument)?;
+    let parent_meta = fs::metadata(parent).map_err(io_code)?;
     if !meta.file_type().is_file() || meta.nlink() != 1 || meta.uid() != geteuid().as_raw() {
         return Err(Code::PermissionDenied);
+    }
+    if meta.dev() != parent_meta.dev() {
+        return Err(Code::Unsupported);
     }
     if private_mode && meta.mode() & 0o7777 != 0o600 {
         return Err(Code::PermissionDenied);
