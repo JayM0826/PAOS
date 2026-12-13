@@ -5,13 +5,15 @@ use serde_json::json;
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::marker::PhantomData;
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime};
 
 pub const MAX_FRAME: usize = 16_384;
 const MAX_DEPTH: usize = 16;
 const PROFILE: &str = "paos-local-mock";
 const VERSION: &str = "0.1";
 const METHOD: &str = "capability.invoke";
+const MAX_MESSAGE_AGE: Duration = Duration::seconds(30);
+const MAX_FUTURE_SKEW: Duration = Duration::seconds(2);
 
 pub fn read_frame(reader: &mut impl Read) -> io::Result<Vec<u8>> {
     let mut header = [0; 4];
@@ -158,6 +160,23 @@ pub struct Envelope<B> {
 
 pub type InvocationEnvelope = Envelope<Invocation>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FreshnessFailure {
+    Stale,
+    Future,
+    InvalidArgument,
+    Unavailable,
+}
+
+impl FreshnessFailure {
+    pub(crate) fn code(self) -> Code {
+        match self {
+            Self::Stale | Self::Future | Self::InvalidArgument => Code::InvalidArgument,
+            Self::Unavailable => Code::Unavailable,
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Invocation {
@@ -227,6 +246,40 @@ impl<B> Envelope<B> {
         {
             return Err(Code::InvalidArgument);
         }
+        Ok(())
+    }
+
+    pub(crate) fn validate_freshness(&self, now: OffsetDateTime) -> Result<(), Code> {
+        self.freshness_failure(now).map_err(FreshnessFailure::code)
+    }
+
+    pub(crate) fn freshness_failure(&self, now: OffsetDateTime) -> Result<(), FreshnessFailure> {
+        check_message_freshness_detail(&self.sent_at, now)
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn check_message_freshness(sent_at: &str, now: OffsetDateTime) -> Result<(), Code> {
+    check_message_freshness_detail(sent_at, now).map_err(FreshnessFailure::code)
+}
+
+fn check_message_freshness_detail(
+    sent_at: &str,
+    now: OffsetDateTime,
+) -> Result<(), FreshnessFailure> {
+    let sent_at =
+        OffsetDateTime::parse(sent_at, &Rfc3339).map_err(|_| FreshnessFailure::InvalidArgument)?;
+    let oldest = now
+        .checked_sub(MAX_MESSAGE_AGE)
+        .ok_or(FreshnessFailure::Unavailable)?;
+    let newest = now
+        .checked_add(MAX_FUTURE_SKEW)
+        .ok_or(FreshnessFailure::Unavailable)?;
+    if sent_at < oldest {
+        Err(FreshnessFailure::Stale)
+    } else if sent_at > newest {
+        Err(FreshnessFailure::Future)
+    } else {
         Ok(())
     }
 }
@@ -340,9 +393,18 @@ struct WireError {
     correlation_id: String,
 }
 
-pub fn parse_response(bytes: &[u8], request: &InvocationEnvelope) -> Result<Reply, Code> {
+pub fn parse_response(
+    bytes: &[u8],
+    request: &InvocationEnvelope,
+    now: OffsetDateTime,
+) -> Result<Reply, Code> {
     let reply: Envelope<ResponseBody> = decode(bytes)?;
     reply.validate("response")?;
+    match reply.validate_freshness(now) {
+        Ok(()) => {}
+        Err(Code::InvalidArgument) => return Err(Code::Unavailable),
+        Err(code) => return Err(code),
+    }
     if reply.id == request.id
         || reply.domain_id != request.domain_id
         || reply.correlation_id != request.correlation_id
@@ -449,6 +511,10 @@ mod tests {
         example("invoke-request")
     }
 
+    fn fixed_now() -> OffsetDateTime {
+        OffsetDateTime::parse("2023-11-14T22:14:00Z", &Rfc3339).unwrap()
+    }
+
     #[test]
     fn framed_messages_round_trip_within_bound() {
         let payload = vec![b'x'; MAX_FRAME];
@@ -538,6 +604,36 @@ mod tests {
     }
 
     #[test]
+    fn freshness_window_accepts_inclusive_boundaries_and_rejects_outside() {
+        let now = fixed_now();
+        for timestamp in [
+            "2023-11-14T22:13:30Z",
+            "2023-11-14T22:14:00Z",
+            "2023-11-14T22:14:02Z",
+        ] {
+            assert_eq!(
+                check_message_freshness(timestamp, now),
+                Ok(()),
+                "{timestamp}"
+            );
+        }
+        for timestamp in [
+            "2023-11-14T22:13:29.999999999Z",
+            "2023-11-14T22:14:02.000000001Z",
+        ] {
+            assert_eq!(
+                check_message_freshness(timestamp, now),
+                Err(Code::InvalidArgument),
+                "{timestamp}"
+            );
+        }
+        assert_eq!(
+            check_message_freshness("not-a-time", now),
+            Err(Code::InvalidArgument)
+        );
+    }
+
+    #[test]
     fn request_rejects_unknown_duplicate_and_trailing_fields() {
         let mut unknown = sample();
         unknown["body"]["actor_id"] = json!("principal:claimed");
@@ -607,13 +703,13 @@ mod tests {
         );
 
         let req = parse_request(&encode(sample())).unwrap();
-        let reply = parse_response(&encode(example("invoke-success")), &req).unwrap();
+        let reply = parse_response(&encode(example("invoke-success")), &req, fixed_now()).unwrap();
         let Reply::Success(receipt) = reply else {
             panic!("expected a receipt");
         };
         assert_eq!(receipt.invocation_id, req.body.invocation_id);
         assert_eq!(receipt.run_id, req.body.run_id);
-        let reply = parse_response(&encode(example("invoke-revoked")), &req).unwrap();
+        let reply = parse_response(&encode(example("invoke-revoked")), &req, fixed_now()).unwrap();
         let Reply::Failure(error) = reply else {
             panic!("expected a structured error");
         };
@@ -644,7 +740,7 @@ mod tests {
             r#""code":"REVOKED","code":"REVOKED""#,
         );
         assert_eq!(
-            parse_response(duplicate_error.as_bytes(), &req),
+            parse_response(duplicate_error.as_bytes(), &req, fixed_now()),
             Err(Code::InvalidArgument)
         );
         for invalid in [
@@ -657,8 +753,30 @@ mod tests {
             unknown_code,
         ] {
             assert_eq!(
-                parse_response(&encode(invalid), &req),
+                parse_response(&encode(invalid), &req, fixed_now()),
                 Err(Code::InvalidArgument)
+            );
+        }
+    }
+
+    #[test]
+    fn client_rejects_stale_or_future_responses() {
+        let req = parse_request(&encode(sample())).unwrap();
+        for timestamp in ["2023-11-14T22:13:30Z", "2023-11-14T22:14:02Z"] {
+            let mut response = example("invoke-success");
+            response["sent_at"] = serde_json::json!(timestamp);
+            assert!(matches!(
+                parse_response(&encode(response), &req, fixed_now()),
+                Ok(Reply::Success(_))
+            ));
+        }
+        for timestamp in ["2023-11-14T22:13:29Z", "2023-11-14T22:14:03Z"] {
+            let mut response = example("invoke-success");
+            response["sent_at"] = serde_json::json!(timestamp);
+            assert_eq!(
+                parse_response(&encode(response), &req, fixed_now()),
+                Err(Code::Unavailable),
+                "{timestamp}"
             );
         }
     }
@@ -695,7 +813,7 @@ mod tests {
             (InvocationFailure::Rejected(Code::ResourceExhausted), false),
         ] {
             let bytes = response(&req, "msg:exhausted", "2023-11-14T22:14:01Z", Err(failure));
-            let Reply::Failure(error) = parse_response(&bytes, &req).unwrap() else {
+            let Reply::Failure(error) = parse_response(&bytes, &req, fixed_now()).unwrap() else {
                 panic!("expected a structured failure");
             };
             assert_eq!(error["code"], "RESOURCE_EXHAUSTED");

@@ -1,5 +1,50 @@
 # PAOS development evidence and remaining work
 
+## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
+
+[PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.
+
+## WP-002 three-method self-review, 2026-12-13
+
+Self-reviews for capability.invoke, grant.issue, and grant.revoke are recorded in [PR #112](https://github.com/JayM0826/PAOS/pull/112), [PR #113](https://github.com/JayM0826/PAOS/pull/113), and [PR #114](https://github.com/JayM0826/PAOS/pull/114). They compare candidate authority, failure, retry, state, audit, and disclosure behavior with the English architecture. Self-review found that the candidate error tables do not yet define retryable for every condition; this remains a blocker before freezing the shared contract. The proposals and unresolved policy decisions are tracked in [issue #2](https://github.com/JayM0826/PAOS/issues/2). The daemon still permits only the approved mock invocation; grant issuance and revocation remain disabled. No runtime semantics changed. Previous documentation heads passed spec/pilot-oracle and Linux pilot CI on x86_64 and aarch64; see the review PRs for run links. Full-system CTS remain not_run (89 cases).
+
+## WP-011 opt-in Linux two-account implementation, 2026-12-13
+
+Implemented the default-off service/client account profile accepted in [ADR-024](spec/adr/ADR-024-separate-linux-accounts.md) and merged through [PR #115](https://github.com/JayM0826/PAOS/pull/115). The daemon checks the configured kernel peer UID before reading the handshake; the client pins the server UID; and the socket path requires a service-owned `02710` directory and verified `0620` socket. The same-account invocation remains the default. Disposable-account CI checks wrong-GID startup without database changes, incomplete options, preserved symlink/stale paths, wrong server UID/GID pins, database/WAL/SHM ownership and access, third-UID rejection before handshake, replay, revocation, and authorization recheck on an established session. GitHub Actions passed Rust/spec CI on x86_64 and ARM64 ([run 49090918304](https://github.com/JayM0826/PAOS/actions/runs/49090918304)) and QEMU boot/persistent-state checks on both architectures ([run 49090918287](https://github.com/JayM0826/PAOS/actions/runs/49090918287)). The service account and root remain trusted; this does not establish production isolation. This Windows host has no Rust toolchain. All 89 canonical system CTS and all 10 language-evaluation tasks remain `not_run`.
+
+## WP-011 local message freshness and replay, 2026-12-13
+
+ADR-025 now fixes the first Linux mock envelope window at 30 seconds old / 2 seconds future, inclusive, for both requests and responses. The daemon rejects stale/future requests before Core dispatch; the client treats stale/future responses as `UNAVAILABLE` so an unknown invocation can be retried with the same logical binding. Reconnect still relies on Core's durable idempotency and authorization recheck; transport message IDs are only unique within a session and no cross-session ledger was added. GitHub Actions passed Rust format, workspace tests, build, Clippy, migration/rollback, TypeScript and Linux bundle checks on Ubuntu 24.04 x86_64 and ARM64; spec/oracle, layout, bilingual and WP-002 structural checks passed ([CI](https://github.com/JayM0826/PAOS/actions/runs/49051370510)). New Linux regressions verified stale/future requests leave completion and quota unchanged, exact time-window boundaries, response freshness and the pre-dispatch clock-failure gate. The Windows host had no Cargo/WSL, so Rust evidence comes from CI. Pre-Core stale/future rejects are now logged as transport security events by follow-up [PR #111](https://github.com/JayM0826/PAOS/pull/111), not invocation-audit rows; REQ-034 remains partial. All 89 canonical CTS, including CTS-023, remain `not_run`. [ADR-025](spec/adr/ADR-025-local-message-freshness-and-replay.md) · [PR #110](https://github.com/JayM0826/PAOS/pull/110)
+
+## WP-011 本地消息时效与重放，2026-12-13
+
+ADR-025 已为首个 Linux 模拟配置确定消息时间窗口：请求与响应均接受早 30 秒至晚 2 秒的闭区间。后台在调用 Core 前拒绝过旧/超前请求；客户端将过旧/超前响应视为 `UNAVAILABLE`，以便使用相同逻辑绑定恢复未知调用。重连仍依靠 Core 持久幂等和当前授权复核；传输消息 ID 只要求单会话唯一，不增加跨会话账本。GitHub Actions 已在 Ubuntu 24.04 x86_64 与 ARM64 通过 Rust 格式、工作区测试、构建、Clippy、迁移/回滚、TypeScript 和 Linux 安装包检查；规范/oracle、布局、双语及 WP-002 结构校验通过（[CI](https://github.com/JayM0826/PAOS/actions/runs/49051370510)）。新增 Linux 回归验证了过旧/超前请求不改变完成数和配额、时效窗口边界、响应时效及派发前时钟失败门禁。当前 Windows 主机没有 Cargo/WSL，因此 Rust 证据来自 CI。Core 派发前的过旧/超前拒绝现在由后续 [PR #111](https://github.com/JayM0826/PAOS/pull/111) 作为传输安全事件记录，而非调用审计行；REQ-034 仍为部分覆盖。89 项规范 CTS（包括 CTS-023）仍全部为 `not_run`。[ADR-025](spec/adr/ADR-025-local-message-freshness-and-replay.md) · [PR #110](https://github.com/JayM0826/PAOS/pull/110)
+
+## WP-011 transport rejection audit, 2026-12-13
+
+The Linux mock now records authenticated, structurally valid stale/future requests as `transport.request.reject` before replying. The append-only audit entry uses Core-observed time, fixed actor/domain, the validated message ID, and `STALE`/`FUTURE`; it omits invocation fields and request content. Audit failure returns retryable `UNAVAILABLE` without dispatch. Linux regressions cover both classifications, unchanged invocation/quota state, persistence after daemon restart, visibility in the audit page/export, and injected audit-write failure. GitHub Actions passed Rust format, workspace tests, build, Clippy, migration/rollback, TypeScript and Linux bundle checks on Ubuntu 24.04 x86_64 and ARM64 ([CI](https://github.com/JayM0826/PAOS/actions/runs/49069426353)); QEMU boot/persistent-state checks passed on x86_64 and aarch64 ([QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49069426117)). The audit file remains mutable by its owner and has no automatic retention. REQ-034 is partial, and all 89 canonical CTS remain `not_run`. [ADR-025](spec/adr/ADR-025-local-message-freshness-and-replay.md) · [PR #111](https://github.com/JayM0826/PAOS/pull/111)
+
+## WP-011 传输拒绝审计，2026-12-13
+
+Linux 模拟后台现在会在回复前，将已核验、结构有效但过旧/超前的请求记为 `transport.request.reject`。只追加审计记录使用 Core 读取的时间、固定主体/域、已验证消息 ID 及 `STALE`/`FUTURE` 结果，不包含调用字段或请求正文。审计失败时返回可重试 `UNAVAILABLE`，不派发请求。Linux 回归覆盖两类拒绝、调用/配额不变、后台重启后记录保留、审计分页/导出可见，以及注入审计写入失败。GitHub Actions 已在 Ubuntu 24.04 x86_64 与 ARM64 通过 Rust 格式、工作区测试、构建、Clippy、迁移/回滚、TypeScript 和 Linux 安装包检查（[CI](https://github.com/JayM0826/PAOS/actions/runs/49069426353)）；QEMU 在 x86_64 和 aarch64 的启动/状态持久化检查也已通过（[QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49069426117)）。数据库属主仍可修改审计文件，且无自动保留策略。REQ-034 仍为部分覆盖，89 项规范 CTS 仍全部为 `not_run`。[ADR-025](spec/adr/ADR-025-local-message-freshness-and-replay.md) · [PR #111](https://github.com/JayM0826/PAOS/pull/111)
+
+## WP-060 hosted runner provenance, 2026-12-12
+
+The QEMU workflow now records the source commit, target/machine architecture, hosted runner OS/image identifiers, kernel, and versions for the host tools used to build and verify the ISO. The verifier checks the record, source and architecture consistency, and exact base-image/snapshot lock before accepting boot evidence. GitHub Actions passed the spec/oracle and Rust/pilot jobs on x86_64 and ARM64 and QEMU build/boot/persistent-state jobs on x86_64 and aarch64 ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/49005066580) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49005066560)). git diff --check passed. This is per-run provenance, not a pin of the hosted runner image; all 89 canonical CTS remain not_run. [PR #107](https://github.com/JayM0826/PAOS/pull/107)
+
+## WP-060 托管 runner 来源记录，2026-12-12
+
+QEMU 工作流现在会记录源码提交、目标/机器架构、托管 runner 的操作系统/镜像标识、内核，以及构建和验证 ISO 所用宿主工具的版本。校验器会检查来源记录、源码与架构一致性，以及基础镜像/软件包快照锁，符合后才接受启动证据。GitHub Actions 的规范/试点校验与 Rust 任务已在 x86_64、ARM64 通过；QEMU 构建、启动和状态持久化任务已在 x86_64、aarch64 通过（[Rust/试点 CI](https://github.com/JayM0826/PAOS/actions/runs/49005066580) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49005066560)）。git diff --check 通过。这是每次运行的环境来源记录，并未固定托管 runner 镜像；89 项规范 CTS 仍全部为 not_run。[PR #107](https://github.com/JayM0826/PAOS/pull/107)
+
+## WP-060 pinned QEMU builder inputs, 2026-12-12
+
+The QEMU container builder pins the multi-architecture Debian Trixie image by index digest and resolves packages from the fixed Debian snapshot 20261123T000000Z. CI records both lock inputs and the installed package versions. Snapshot downloads use HTTP because TLS certificate validation fails in the pinned builder; APT signature and package-hash verification remain enabled. GitHub Actions passed the Rust/pilot checks and the QEMU build/boot/persistent-state jobs on x86_64 and ARM64 ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/49002124694) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49002125267)). git diff --check passed. The container inputs are pinned; the hosted runner image is still mutable. This is G6 build-input evidence, not a distributable image or full-system validation; all 89 canonical CTS remain not_run. [PR #106](https://github.com/JayM0826/PAOS/pull/106)
+
+## WP-060 固定 QEMU 构建输入，2026-12-12
+
+QEMU 容器构建器按多架构索引摘要固定 Debian Trixie 镜像，并从固定快照 20261123T000000Z 解析软件包。CI 同时记录锁定输入与已安装软件包版本。由于固定构建器中的 TLS 证书校验失败，快照改用 HTTP 下载；APT 签名和软件包哈希校验仍启用。GitHub Actions 的 Rust/试点检查，以及 x86_64、ARM64 的 QEMU 构建、启动和状态持久化任务均通过（[Rust/试点 CI](https://github.com/JayM0826/PAOS/actions/runs/49002124694) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/49002125267)）。git diff --check 通过。容器依赖已固定，托管 runner 镜像仍会变化。这是 G6 构建输入证据，不代表已有可分发镜像或完整系统验证；89 项规范 CTS 仍全部为 not_run。[PR #106](https://github.com/JayM0826/PAOS/pull/106)
+
+
 ## WP-011 local client error classification, 2026-12-12
 
 The local operator client now classifies OS failures as `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `RESOURCE_EXHAUSTED`, or `UNAVAILABLE` instead of treating every connection error as temporary unavailability. Retryability follows the selected class. A Linux-only unit regression covers these mappings. Windows x86_64 GNU / Rust 1.100.1 formatting and `git diff --check` passed; bilingual and layout checks passed. GitHub CI passed workspace tests, build, Clippy and package verification on x86_64 and ARM64; QEMU boot/persistent-state checks passed on both architectures ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48982536222) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48982536297)). This adds partial REQ-007/009 error-semantics evidence only; all system CTS remain `not_run`.
@@ -10,7 +55,7 @@ The Linux operator client now gives its local transport failures canonical `code
 
 ## WP-011 Linux daemon startup guards, 2026-12-12
 
-Two Linux process regressions cover the first daemon's fail-closed startup boundary: an existing non-socket file at the socket path remains byte-for-byte untouched, while a database with group/world permissions or a parent directory with exposed permissions is rejected before any socket is created. Windows formatting, `paos-local` unit tests, Clippy and `git diff --check` passed; the Linux-only process tests are not runnable on this Windows host. GitHub CI ran both new tests on Ubuntu x86_64 and ARM64; Rust, QEMU, spec and pilot-oracle checks passed. This hardens the local boundary in support of ADR-023 and is partial REQ-071 evidence only. It does not change the same-UID trust boundary, implement the unreviewed separate-account proposal, or complete WP-011. All 89 canonical system CTS remain `not_run`. [PR #95](https://github.com/JayM0826/PAOS/pull/95) · [ADR-023](spec/adr/ADR-023-first-local-daemon.md)
+Two Linux process regressions cover the first daemon's fail-closed startup boundary: an existing non-socket file at the socket path remains byte-for-byte untouched, while a database with group/world permissions or a parent directory with exposed permissions is rejected before any socket is created. Windows formatting, `paos-local` unit tests, Clippy and `git diff --check` passed; the Linux-only process tests are not runnable on this Windows host. GitHub CI ran both new tests on Ubuntu x86_64 and ARM64; Rust, QEMU, spec and pilot-oracle checks passed. This hardens the local boundary in support of ADR-023 and is partial REQ-071 evidence only. It did not change the same-UID trust boundary or complete WP-011; the optional two-account mock profile was added later under [ADR-024](spec/adr/ADR-024-separate-linux-accounts.md) and [PR #115](https://github.com/JayM0826/PAOS/pull/115). All 89 canonical system CTS remain `not_run`. [PR #95](https://github.com/JayM0826/PAOS/pull/95) · [ADR-023](spec/adr/ADR-023-first-local-daemon.md)
 
 ## WP-001 fresh CLI lifecycle smoke, 2026-12-12
 
@@ -114,6 +159,18 @@ GitHub Actions on Ubuntu 24.04 passed both jobs for commit `795582e`, including 
 ---
 
 # PAOS 研发证据与后续工作
+
+## 2026-12-13 WP-012 ext4 真实空间耗尽基线
+
+[PR #118](https://github.com/JayM0826/PAOS/pull/118) 增加了显式启用的 Linux 集成验证，使用一次性 ext4 loop 镜像。在 [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129) 中，调用开始时文件系统剩余 4 MiB；审计事务尝试写入 32 MiB 数据，子进程观察到 `SQLITE_FULL` 映射为 `RESOURCE_EXHAUSTED`，当时可用空间为 0。随后验证了事务回滚、状态与审计不变、任务仍排队且未绑定、旧回执可重放，并在删除填充文件后成功重试一次。这只证明当前 SQLite 回滚路径；尚未实现存储预留、降级模式或断电恢复策略。CTS-049 仍为 `not_run`。
+
+## 2026-12-13 WP-002 三个方法自评审
+
+capability.invoke、grant.issue、grant.revoke 的自评审记录在 [PR #112](https://github.com/JayM0826/PAOS/pull/112)、[PR #113](https://github.com/JayM0826/PAOS/pull/113) 和 [PR #114](https://github.com/JayM0826/PAOS/pull/114)，对照英文架构梳理候选授权、失败、重试、状态、审计及信息披露规则。自审发现，候选错误表还没有为每种情况明确 retryable；冻结共享契约前必须解决这一问题。提案及待裁定的策略问题见 [issue #2](https://github.com/JayM0826/PAOS/issues/2)。后台仍只开放已批准的模拟调用，授权签发与撤销仍未开放。运行时语义没有变化。此前文档提交已通过 x86_64、aarch64 的规范/试点及 Linux 原型 CI；运行记录见相关评审 PR。完整系统 CTS 仍为 not_run（89 项）。
+
+## 2026-12-13 WP-011 Linux 显式双账户实现
+
+可选的后台/客户端分账户配置已按 [ADR-024](spec/adr/ADR-024-separate-linux-accounts.md) 实现并通过 [PR #115](https://github.com/JayM0826/PAOS/pull/115) 合入。后台在握手前核验内核对端 UID；客户端固定核验后台 UID；套接字目录/权限分别为后台属主 `02710` 和已核验的 `0620`。原单账户调用仍为默认方式。一次性跨账户 CI 覆盖错误 GID、账户参数、符号链接和陈旧套接字、后台 UID/GID 固定值、数据库/WAL/SHM 访问、第三 UID 拒绝、持久重放与撤权，也验证已建立会话撤权后重新检查授权。GitHub Actions 已在 x86_64 和 ARM64 通过 Rust/规范检查（[run 49090918304](https://github.com/JayM0826/PAOS/actions/runs/49090918304)），并通过两架构 QEMU 启动/状态持久化检查（[run 49090918287](https://github.com/JayM0826/PAOS/actions/runs/49090918287)）。后台账户与 root 仍在信任边界内；这不构成生产级隔离。本机 Windows 没有 Rust 工具链。89 项规范系统 CTS 和 10 项语言评估仍全部为 `not_run`。
 
 ## 2026-12-12 WP-011 本地客户端结构化传输错误
 
