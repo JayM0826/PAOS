@@ -17,7 +17,9 @@ struct paos_micro_temperature {
     int32_t centi_celsius;
 };
 
-/* Normalize a BME280 driver read to hundredths of a degree Celsius. */
+/* Normalize a binary64 BME280 driver value to hundredths of a degree Celsius.
+ * Requires the default round-to-nearest environment and no fast-math; see sdk/README.md.
+ */
 struct paos_micro_temperature paos_micro_bme280_temperature(bool available, double celsius);
 const char *paos_micro_temperature_status_name(enum paos_micro_temperature_status status);
 
