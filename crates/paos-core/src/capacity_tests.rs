@@ -381,6 +381,11 @@ fn verify_disposable_ext4_fixture(root: &Path) {
 
 #[cfg(target_os = "linux")]
 fn ext4_child(root: &Path, mode: &str, crash_at: Option<&str>) -> std::process::Output {
+    ext4_child_command(root, mode, crash_at).output().unwrap()
+}
+
+#[cfg(target_os = "linux")]
+fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Command {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args([
@@ -396,7 +401,31 @@ fn ext4_child(root: &Path, mode: &str, crash_at: Option<&str>) -> std::process::
     } else {
         command.env_remove("PAOS_STORAGE_CRASH_AT");
     }
-    command.output().unwrap()
+    command
+}
+
+#[cfg(target_os = "linux")]
+fn ext4_child_with_timeout(
+    root: &Path,
+    mode: &str,
+    timeout: Duration,
+) -> (bool, std::process::Output) {
+    let mut child = ext4_child_command(root, mode, None)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + timeout;
+    loop {
+        if child.try_wait().unwrap().is_some() {
+            return (true, child.wait_with_output().unwrap());
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            return (false, child.wait_with_output().unwrap());
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -484,6 +513,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     b"PAOS_EXT4_LOCKED_WRITER_COMPLETED\n",
                 )
                 .unwrap();
+            }
+            "fifo-marker" => {
+                let status = Core::read_status(&db_path).expect("FIFO marker blocked status read");
+                assert_eq!(status["storage"]["status"], "degraded");
+                println!("PAOS_EXT4_FIFO_MARKER_DIAGNOSED");
             }
             other => panic!("unexpected ext4 child mode {other}"),
         }
@@ -950,4 +984,28 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .unwrap();
         assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
     }
+
+    std::fs::remove_file(&marker_path).expect("could not remove the valid marker fixture");
+    let fifo = Command::new("mkfifo")
+        .arg(&marker_path)
+        .status()
+        .expect("mkfifo is required for the FIFO marker regression");
+    assert!(fifo.success(), "could not create the FIFO marker fixture");
+    let (completed, child) = ext4_child_with_timeout(&root, "fifo-marker", Duration::from_secs(5));
+    assert!(
+        completed,
+        "FIFO marker status inspection exceeded its deadline\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&child.stdout),
+        String::from_utf8_lossy(&child.stderr)
+    );
+    assert!(
+        child.status.success(),
+        "FIFO marker status inspection failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&child.stdout),
+        String::from_utf8_lossy(&child.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&child.stdout).contains("PAOS_EXT4_FIFO_MARKER_DIAGNOSED"),
+        "FIFO marker status inspection did not report degraded state"
+    );
 }

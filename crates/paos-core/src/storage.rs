@@ -749,7 +749,9 @@ fn read_application_id(path: &Path) -> std::io::Result<Option<u32>> {
 fn read_marker(path: &Path) -> Result<Option<(u64, bool)>> {
     let file = match OpenOptions::new()
         .read(true)
-        .custom_flags(OFlag::O_NOFOLLOW.bits())
+        // A malformed sidecar must not stall read-only diagnostics if an
+        // unexpected FIFO is present in the private directory.
+        .custom_flags((OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK).bits())
         .open(path)
     {
         Ok(file) => file,
