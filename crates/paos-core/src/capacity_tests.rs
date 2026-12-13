@@ -331,7 +331,10 @@ fn verify_disposable_ext4_fixture(root: &Path) {
     );
 
     let work_dir = root.parent().expect("mount must have a fixture parent");
-    assert_eq!(root.file_name().and_then(|name| name.to_str()), Some("mount"));
+    assert_eq!(
+        root.file_name().and_then(|name| name.to_str()),
+        Some("mount")
+    );
     assert!(
         work_dir
             .file_name()
@@ -363,7 +366,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     let db_path = root.join("pilot.db");
 
     if std::env::var_os(CHILD_ENV).is_some() {
-        assert!(db_path.is_file(), "missing initialized disposable test database");
+        assert!(
+            db_path.is_file(),
+            "missing initialized disposable test database"
+        );
         assert!(
             root.join("filesystem-pressure.bin").is_file(),
             "missing disposable pressure file"
@@ -394,7 +400,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         return;
     }
 
-    assert!(!db_path.exists(), "refusing to overwrite an existing fixture database");
+    assert!(
+        !db_path.exists(),
+        "refusing to overwrite an existing fixture database"
+    );
     assert!(
         !root.join("filesystem-pressure.bin").exists(),
         "refusing to overwrite an existing pressure file"
@@ -473,9 +482,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         free_after_fill > 0,
         "the fixture must leave enough space to reopen SQLite and begin the transaction"
     );
-    eprintln!(
-        "PAOS_EXT4_BEFORE_WRITE free={free_after_fill} blob={TRIGGER_BLOB_BYTES}"
-    );
+    eprintln!("PAOS_EXT4_BEFORE_WRITE free={free_after_fill} blob={TRIGGER_BLOB_BYTES}");
 
     let child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", TEST_NAME, "--ignored", "--nocapture"])
@@ -505,7 +512,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .expect("could not sync the ext4 mount directory after freeing space");
 
     assert_eq!(Core::read_status(&db_path).unwrap(), baseline_status);
-    assert_eq!(Core::read_audit_page(&db_path, 0, 20).unwrap(), baseline_audit);
+    assert_eq!(
+        Core::read_audit_page(&db_path, 0, 20).unwrap(),
+        baseline_audit
+    );
 
     let mut core = Core::open_existing(&db_path).unwrap();
     let run: (String, bool) = core
@@ -520,7 +530,9 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(run, ("queued".into(), false));
     let spill_rows: i64 = core
         .conn
-        .query_row("SELECT count(*) FROM test_ext4_growth", [], |row| row.get(0))
+        .query_row("SELECT count(*) FROM test_ext4_growth", [], |row| {
+            row.get(0)
+        })
         .unwrap();
     assert_eq!(spill_rows, 0);
     core.conn
