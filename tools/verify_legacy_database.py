@@ -60,16 +60,19 @@ def verify(legacy, current, directory):
 
     call = (locald, "call", socket, "grant:new", "run:new", "inv:new", "key:new")
     with running_daemon(locald, db, socket):
-        require(snapshot(db) == {
+        upgraded_before = snapshot(db)
+        expected_upgrade = {
             **before,
             "version": ("pilot-3",),
             "binding_table": 1,
             "event_stream_table": True,
             "event_table": True,
-            "event_streams": 1,
+            "event_streams": len(before["runs"]),
             "lifecycle_events": 0,
-            "incomplete_event_streams": 1,
-        }, "opening legacy state fabricated history or changed prior data")
+            "incomplete_event_streams": len(before["runs"]),
+        }
+        require(upgraded_before == expected_upgrade,
+                f"opening legacy state fabricated history or changed prior data: {upgraded_before}")
         require(run(cli, *active) == {**receipt, "replayed": True}, "legacy receipt changed on upgrade")
         require(run(cli, *denied, expected=1)["error"] == "REVOKED", "upgrade restored an old grant")
         run(cli, db, "grant", "grant:new", "600", "1")
