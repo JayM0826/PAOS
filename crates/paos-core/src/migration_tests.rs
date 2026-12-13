@@ -84,7 +84,10 @@ fn qemu_schema_migration() {
                 .unwrap();
             assert_eq!(stream_count, run_count);
             assert_eq!(fake_event_count, 0, "migration fabricated old events");
-            assert_eq!(complete_stream_count, 0, "legacy run history must be incomplete");
+            assert_eq!(
+                complete_stream_count, 0,
+                "legacy run history must be incomplete"
+            );
             let reader = open_pilot_read_only(path).unwrap();
             assert!(
                 !has_bindings(&reader),

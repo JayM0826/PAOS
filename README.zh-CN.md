@@ -29,6 +29,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 - **协议与安全评审** — 从英文架构梳理逐方法契约。当前 WP-002 评审覆盖 capability.invoke（[PR #112](https://github.com/JayM0826/PAOS/pull/112)）、grant.issue（[PR #113](https://github.com/JayM0826/PAOS/pull/113)）和 grant.revoke（[PR #114](https://github.com/JayM0826/PAOS/pull/114)）；欢迎到[评审任务](https://github.com/JayM0826/PAOS/issues/2)分享具体决策和证据。
 - **语言评估** — 帮忙审阅 [WP-003 实验方案](https://github.com/JayM0826/PAOS/issues/89)，核对比较是否公平、可复现；基准测试须经批准后才能运行。
 - **存储与恢复** — 首个 Linux ext4 容量预留实现已提交到[开放评审的 PR #124](https://github.com/JayM0826/PAOS/pull/124)，建立在[已批准设计](https://github.com/JayM0826/PAOS/pull/83)和[真实 ENOSPC 基线](https://github.com/JayM0826/PAOS/pull/118)之上。欢迎一起跑 Linux/ext4 实测，评审预留容量、崩溃写入顺序与恢复流程。
+- **生命周期日志** — 欢迎评审依赖 PR #124 的 [PR #125](https://github.com/JayM0826/PAOS/pull/125)，重点检查迁移安全、历史不完整标记、事件游标和快照连续性。它只是内部本地日志；订阅派发与外部副作用仍属后续工作。
 - **嵌入式系统** — 欢迎评审 [Micro 数值契约](https://github.com/JayM0826/PAOS/issues/105)，或贡献[第一份实物传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)，再一起为 FreeRTOS 或 Zephyr Micro 设计可复现测试。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
 
