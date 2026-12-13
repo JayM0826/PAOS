@@ -89,6 +89,41 @@ The current pilot grant row uses local Unix seconds and `task_id`; `issue_demo_g
 
 ---
 
+### Self-review: candidate `grant.revoke` authority, ordering and recovery
+
+This proposal reviews `grant.revoke` against REQ-009/010/011/012/014/023/034/036. It does not enable the method on the daemon. The draft payload contains only `grant_id`; domain comes from the authenticated outer session, and the server derives the actor and current authority. A grant reference is an object selector, never a bearer credential. Revocation is an administrative change to future authority: it does not undo work already performed and does not replace the grantee's consent with issuer authority for unrelated actions.
+
+#### Authorization, transition and response
+
+- Resolve the grant inside the authenticated domain and current policy state. Require an active, authorized domain revoker on every request, including a retry after a lost reply. Never trust caller-provided actor, issuer, domain, status or timestamp fields. Whether the issuer, grant owner, or a distinct domain role may revoke another issuer's grant is a governance decision; the current pilot only permits its fixed operator and issuer scope.
+- Atomically record the transition to `revoked` and the revocation decision audit, then acknowledge only after durable commit. A repeat for the same in-scope grant returns `{grant_id, status:"revoked"}` without reactivating it or performing another state transition. Expiration does not undo revocation. A failed write/audit/commit must not report success. The method must not claim that a remote or partitioned target has already received the change.
+- A missing grant and a grant outside the caller's visible scope should have indistinguishable responses where disclosure would reveal existence, as required by REQ-009. Within the caller's scope, decide whether absent IDs return `NOT_FOUND` or a generic `PERMISSION_DENIED`; the current pilot audits `NOT_FOUND` for an absent in-scope ID. Unauthorized callers receive `PERMISSION_DENIED` without a grant-state disclosure. Malformed payloads need the reviewed structured schema error; storage or transport failure must not be reported as a confirmed revocation.
+- Revoke authorization is a privileged domain action. It does not require the grantee to consent to loss of authority, but it must come from an authenticated, currently authorized actor and be auditable. A trusted interface may confirm the selected grant and its effective scope to reduce accidental revocation; a confirmation screen is not itself authority.
+
+#### Retry, audit and concurrency semantics
+
+The candidate request has no separate logical operation key. Since the intended change is the monotonic target state `revoked`, retry by the same stable grant reference can be state-idempotent: after re-authentication, the caller observes the revoked result and cannot issue a second transition. This depends on grant IDs never being recycled. The method still needs a decision on whether an authorized repeated request appends a bounded `grant.revoke.replay` audit event or whether audit records only the first state transition. Do not silently label a repeat as a new revocation decision without defining the event semantics. If operation-level receipts are later needed, add a versioned idempotency field and retain its binding/tombstone; do not infer one from `message_id`.
+
+SQLite `BEGIN IMMEDIATE` currently serializes local revocation and invocation transactions. The existing test covers replay/revocation commit order and contention:
+
+- If an invocation or exact replay commits first, it may return its prior receipt, and the later revoke prevents subsequent invocation/replay. A response arriving after the revocation does not mean the earlier committed work was undone.
+- If revocation commits first, a new invocation and a replay of an old receipt are denied as `REVOKED` before returning a result.
+- Concurrent requests must have one ordered audit history consistent with the committed state. Revocation cannot roll back quota already consumed or reverse an external effect.
+
+This local ordering says nothing about disconnected devices. Under REQ-012, cached/offline grants can remain usable until the relevant target receives and validates the revocation or a newer policy epoch; do not promise immediate global effect. High-risk actions fail closed when current revocation/epoch status cannot be established. For delegated grants, the target must reject descendants whose parent is revoked, or validate an authoritative revocation chain; the current pilot has no parent/child grant model. Revoking one grant is also not member/device/key revocation: a compromised identity requires credential revocation, epoch advancement, key rotation and termination of later sessions. Previously disclosed data or completed effects cannot be recalled.
+
+#### Candidate cases and current evidence
+
+- **First revoke:** an authenticated, in-scope revoker selects an active grant. The server rechecks current authority, atomically marks it revoked and commits one state-change audit before returning the revoked result.
+- **Lost reply:** the commit succeeds but the response is lost. After reconnecting, the same actor reauthenticates and retries the same grant reference; if still authorized, the server returns the already-revoked state without another mutation. If the actor lost authority, return a scoped denial and do not reveal the grant's lifecycle state.
+- **Out of scope / absent:** use the same response when needed to prevent object-existence disclosure. Append a denial audit only when identity and audit storage are available; do not mutate the grant.
+- **Invoke/revoke race:** assert both transaction orders, including a stored-receipt replay, and verify that audit sequence, quota, grant status and returned result agree. Explicitly state that an already committed effect is not cancellable by revocation.
+- **Partition / delegated grant:** deny a high-risk use when current epoch/revocation cannot be checked. On reconnection, reconcile the durable revocation before permitting a cached child grant; do not treat an offline acknowledgement as global propagation.
+
+The pilot currently implements a narrower local behavior: `revoke_demo_grant` checks the fixed operator, updates a grant scoped by ID/domain/issuer in an immediate transaction, and records the state-changing allow audit atomically. An absent in-scope grant and a permission denial are audited. A second revoke returns success but adds no replay audit. Tests cover absent ID, disabled issuer, lost CLI response/retry, post-revoke denial, and replay-versus-revoke order. They do not prove multi-issuer governance, grant-lineage propagation, trusted confirmation, global/offline propagation, or the daemon method. Keep `grant.revoke` disabled on the daemon until role scope, response disclosure, replay-audit policy, delegation behavior, durable storage and propagation semantics are decided. Applicable CTS remain `not_run`.
+
+---
+
 ## Decisions before freezing the method contract
 
 These are maintainer decisions, not claims that the current mock has implemented the full contract. Keep grant administration disabled on the daemon until its consent, identity and persistence rules are approved.
@@ -99,6 +134,8 @@ These are maintainer decisions, not claims that the current mock has implemented
 | Trusted consent evidence | `grant.issue` requires consent or a standing rule bound to the actual operation, arguments, resources, domain, provider, cost and validity (REQ-010). The candidate request has no consent reference and the repository has no canonical consent-evidence record schema. The self-review proposes an `approval_id` only as a reference to a server-owned record; decide its trusted producer, binding, expiry and one-use/replay rules. A caller-supplied claim cannot establish consent. | Enabling `grant.issue` or describing the consent path as implemented. |
 | Identity and storage boundary | The first daemon proposal maps all processes under one admitted UID to one principal. Those processes share the OS permissions of that UID, including access to files it can modify. Decide the trusted-user assumption and storage protection before admitting untrusted clients or claiming isolation. [PR #11](https://github.com/JayM0826/PAOS/pull/11) is a separate-account proposal awaiting review. | Expanding the daemon threat model or making isolation claims. REQ-009/071; CTS-079/080 remain `not_run`. |
 | Time and retry semantics | The local method uses relative TTL and Unix seconds; the canonical record uses date-time values. The self-review proposes a durable issuer/domain/method/key binding and atomic grant-plus-receipt commit, but trusted-clock behavior, time conversion, retention, lifecycle changes after issue and reboot recovery remain open. The current CLI returns `CONFLICT` for a repeated grant ID rather than recovering its prior result. | Enabling grant administration or freezing retry behavior. REQ-012/014/036; CTS-012/014/023 remain `not_run`. |
+| Revoke authority and descendants | The payload identifies only a grant. Decide whether authority follows the original issuer, grant owner or a domain revoker role; whether revoked parents immediately invalidate descendants at connected targets; and how offline targets reconcile revocation. A single-grant state change is not membership/device/key revocation. | Enabling `grant.revoke` or claiming global/instant revocation. REQ-009/011/012; CTS-009/012/079 remain `not_run`. |
+| Revoke replay and audit | Retrying the same grant ID is state-idempotent, but the draft has no operation key and the pilot records only the first state transition. Decide whether a repeat creates a replay/security audit event, what the structured response reveals for absent/out-of-scope grants, and how receipt/tombstone retention works if operation IDs are added. | Freezing revoke response and audit semantics. REQ-014/023/034/036; CTS-014/034/082 remain `not_run`. |
 | Method error mapping | The proposal lists only a subset of the canonical error catalog. Publish which errors can arise from each fixed mock method, how identity and object-existence disclosure are handled, and where canonical errors such as `SAFETY_BLOCKED` or `UNVERIFIED_SECURITY` apply. | Freezing the wire contract. REQ-009/036/070; applicable CTS remain `not_run`. |
 
 The existing `capability.invoke` mock slice remains limited to its pre-provisioned grant and simulated temperature operation. The proposal/schema verifiers check shapes and pairings only; they do not settle these decisions or prove runtime authority. After review, update the shared schema, migration/version rules and negative tests together.
@@ -199,6 +236,41 @@ Candidate traceability is REQ-009–014, REQ-017–019, REQ-023/034/036/038 and 
 
 ---
 
+### 自评审：候选 `grant.revoke` 权限、顺序与恢复语义
+
+本提案依据 REQ-009/010/011/012/014/023/034/036 评审 `grant.revoke`，不会开放后台方法。候选载荷只有 `grant_id`；域来自已认证的外层会话，服务端从当前权威状态确定操作者和权限。Grant 引用只用于选择对象，不能充当 bearer 凭据。撤权是对未来权限的管理变更：不能撤销已经完成的工作，也不能把签发者权限扩展为对其他行为的授权。
+
+#### 授权、状态转换与响应
+
+- 在已认证域和当前策略状态中解析 Grant。每次调用都要求当前操作者是有效且获准的域撤权者；丢失应答后的重试也必须重新核验。绝不信任调用者提交的 actor、issuer、domain、状态或时间戳。究竟由原签发者、Grant 所有者还是独立域角色撤销他人签发的 Grant，属于治理决策；当前 pilot 只允许固定操作者及其签发范围。
+- 在一个原子事务中记录转为 `revoked` 的状态和撤权决策审计，持久提交后才确认。对同一个作用域内的 Grant 重复调用，应返回 `{grant_id, status:"revoked"}`，不重新激活，也不再执行一次状态转换。过期不会取消撤权。写入、审计或提交失败时不能报告成功。不得声称远端或分区中的目标已经收到撤权。
+- 若披露会泄露对象是否存在，按 REQ-009 对不存在和调用者不可见的 Grant 返回无法区分的响应。对调用者可见作用域内的缺失 ID，需决定返回 `NOT_FOUND` 还是通用 `PERMISSION_DENIED`；当前 pilot 会对作用域内不存在的 ID 审计 `NOT_FOUND`。未获授权的调用者返回 `PERMISSION_DENIED`，不披露状态。载荷错误需使用评审后的结构化 Schema 错误；存储或传输故障不能伪装成已确认撤权。
+- 撤权是有权限门槛的域管理操作。撤掉权限不需要被撤权者同意，但必须由经过认证且当前有权的操作者发起，并可供审计。可信界面可以展示所选 Grant 及其实际范围，减少误操作；确认界面本身不产生权限。
+
+#### 重试、审计与并发语义
+
+候选请求没有独立的逻辑操作键。由于目标是单调状态 `revoked`，同一个稳定 Grant 引用可实现状态幂等：重新认证后，调用者观察到已撤销状态，不会发生第二次状态转换。这依赖 Grant ID 永不回收。仍需决定有权的重复请求是否追加一条有界的 `grant.revoke.replay` 审计，还是只审计首次状态变更。不得把重试悄悄记成一次新的撤权决定而不定义事件语义。若将来需要操作级回执，应通过版本化字段增加幂等键并保留绑定/墓碑；不能拿 `message_id` 代替。
+
+当前 SQLite `BEGIN IMMEDIATE` 会串行化本地撤权与调用事务。已有测试覆盖调用回执重放与撤权的两种提交顺序及竞争：
+
+- 若调用或精确重放先提交，它可能返回原回执；之后提交的撤权阻止后续调用和重放。应答在撤权之后才到达，不代表已提交的工作被撤销。
+- 若撤权先提交，新调用以及旧回执重放都必须在返回结果前被拒绝为 `REVOKED`。
+- 并发请求的审计序列必须与提交状态一致。撤权不能退回已消耗配额，也不能逆转外部副作用。
+
+本地顺序不能证明断网设备已同步。依据 REQ-012，缓存/离线 Grant 可能继续有效，直到相应目标收到并验证撤权或更新后的策略 epoch；不得承诺全局立即生效。无法确认当前撤权/epoch 状态时，高风险操作必须 fail closed。对委托 Grant，目标必须拒绝父授权已撤销的子授权，或核验权威撤销链；当前 pilot 没有父子 Grant 模型。撤销单个 Grant 也不等于撤销成员/设备/密钥：身份泄露时还须撤销凭据、推进 epoch、轮换密钥并终止后续会话。已经泄露的数据和已完成的副作用无法远程收回。
+
+#### 候选用例与当前证据
+
+- **首次撤权：** 已认证且在作用域内的撤权者选择有效 Grant。服务端重新核验权限，在原子事务中将其标记为已撤销并提交一条状态变更审计，然后返回撤销结果。
+- **应答丢失：** 撤权已提交但应答丢失。重连后同一操作者重新认证，并对同一个 Grant 引用重试；如果当前权限仍有效，服务端返回已撤销状态，不再次修改。如果操作者已失去权限，则返回限定信息的拒绝，不泄露 Grant 生命周期状态。
+- **越权或不存在：** 为避免泄露对象是否存在，必要时返回相同响应。可确认调用者身份且审计存储可用时记录拒绝；不改变 Grant。
+- **调用/撤权竞争：** 核对两个事务顺序，包括已有回执重放；验证审计序号、配额、Grant 状态和返回结果彼此一致。明确撤权不能取消已提交的副作用。
+- **分区/委托 Grant：** 无法查询当前 epoch/撤权状态时拒绝高风险使用。重连后先对账持久撤权，再允许缓存的子授权；离线确认不能当作全局传播完成。
+
+当前 pilot 实现的是更窄的本地行为：`revoke_demo_grant` 检查固定操作者，在一个立即事务中按 ID/domain/issuer 更新 Grant，并原子记录状态变更的 allow 审计。作用域内的缺失 ID 和权限拒绝会写审计。第二次撤权会成功返回，但不会追加重放审计。现有测试覆盖缺失 ID、停用签发者、CLI 应答丢失后重试、撤权后的拒绝，以及重放与撤权顺序；它们不证明多签发者治理、Grant 继承链传播、可信确认、全局/离线传播或后台方法。域角色范围、响应信息披露、重放审计策略、委托行为、持久化与传播语义决定前，继续禁用后台 `grant.revoke`。适用 CTS 仍为 `not_run`。
+
+---
+
 ## 冻结方法契约前需决定的问题
 
 以下是维护者决策，不代表当前模拟已实现完整契约。授权签发的同意、身份和持久化规则获准前，后台继续禁用授权管理。
@@ -209,6 +281,8 @@ Candidate traceability is REQ-009–014, REQ-017–019, REQ-023/034/036/038 and 
 | 可信同意证据 | 按 REQ-010，`grant.issue` 必须使用可信同意或常设规则，并绑定实际操作、参数、资源、域、提供者、费用及有效期。候选请求没有同意引用，仓库也没有规范的同意凭据记录 Schema。自评审建议的 `approval_id` 只能指向服务器自有记录；其可信签发方、绑定字段、有效期和一次性/重放规则仍需决定。客户端自报不能证明已取得同意。 | 开放 `grant.issue` 或宣称同意流程已实现前。 |
 | 身份与存储边界 | 首个后台提案将同一准入 UID 下的进程映射为一个主体。这些进程共享该 UID 的操作系统权限，包括修改其可写文件的权限。接纳不可信客户端或宣称隔离前，需确定可信用户假设和存储保护。[PR #11](https://github.com/JayM0826/PAOS/pull/11) 是待评审的独立账号提案。 | 扩大后台威胁模型或提出隔离承诺前。REQ-009/071；CTS-079/080 仍为 `not_run`。 |
 | 时间与重试语义 | 本地方法使用相对 TTL 和 Unix 秒；规范记录使用日期时间。自评审建议以“签发者/域/方法/键”持久绑定，并原子提交授权和回执；可信时钟、时间转换、记录保留、签发后状态变化及重启恢复仍未解决。当前 CLI 重复使用授权 ID 会返回 `CONFLICT`，无法找回原结果。 | 开放授权管理或冻结重试行为前。REQ-012/014/036；CTS-012/014/023 仍为 `not_run`。 |
+| 撤权权限与子授权 | 请求只携带 Grant ID。需决定权限属于原签发者、Grant 所有者还是域撤权角色；父授权撤销是否立即使连接目标上的子授权失效；离线目标如何对账。撤销单个 Grant 不等于撤销成员/设备/密钥。 | 开放 `grant.revoke` 或宣称已实现全局/即时撤权前。REQ-009/011/012；CTS-009/012/079 仍为 `not_run`。 |
+| 撤权重放与审计 | 重试同一个 Grant ID 在状态上幂等，但草案没有操作键，pilot 只记录首次状态转换。需决定重复请求是否产生重放/安全审计、缺失与越权 Grant 的结构化响应透露哪些信息，以及增加操作 ID 后如何保留回执/墓碑。 | 冻结撤权响应和审计语义前。REQ-014/023/034/036；CTS-014/034/082 仍为 `not_run`。 |
 | 方法错误映射 | 上文新增了 `capability.invoke` 候选错误表，并标明当前代码和审计的缺口。仍需决定身份/对象存在性披露、传输层安全事件审计、共享类型增加错误码的兼容规则，以及 `SAFETY_BLOCKED`、`UNVERIFIED_SECURITY` 的适用范围。 | 冻结 wire 契约前。REQ-009/036/070；适用 CTS 仍为 `not_run`。 |
 
 现有 `capability.invoke` 模拟切片仍只使用预置授权和模拟温度能力。提案及 Schema 校验器只检查结构和消息配对，不能决定上述问题或证明运行时权限。评审完成后，再同步更新共享 Schema、迁移/版本规则及负向测试。
