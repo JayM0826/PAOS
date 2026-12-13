@@ -16,7 +16,7 @@ The English architecture requires intent and argument digest persistence before 
 4. Bind a provider idempotency key to one invocation and argument digest. Reuse the same key and exact binding for a confirmed safe retry. A changed binding is a conflict. Providers lacking durable idempotency and authoritative status query cannot be retried automatically after an uncertain dispatch.
 5. On restart, treat a durable intent not known to have reached the provider as pending. Treat a committed dispatch marker without a committed receipt as outcome_unknown; query status first. Record a confirmed provider result and the corresponding invocation/event/outbox state atomically. Keep unresolved outcomes visible and block automatic retry or cancellation claims.
 6. Treat event delivery and effect dispatch as separate concerns. Event consumers receive stable event IDs and may observe duplicates; consumers deduplicate. No event is a command or authorization.
-7. Reserve one quota unit before dispatch. A confirmed successful receipt consumes the unit; a provider-confirmed no-effect terminal result releases it. An unresolved outcome retains the reservation and counts against the grant limit. When transitioning an intent to dispatching, atomically re-read the grant, expiry, policy epoch and bound task/domain/capability; if authorization has changed, deny dispatch and release the reservation in that transaction. The effect of revocation racing after this transition commits remains an approval question below.
+7. Represent quota reservations as durable rows uniquely bound to an invocation, with reserved, consumed and released states. Under the writer transaction, admit a new invocation only when consumed calls plus active reservations remain below the grant limit. A confirmed successful receipt moves its reservation to consumed and increments the existing calls count atomically. A pre-dispatch denial or provider-confirmed no-effect terminal result moves it to released. An unresolved outcome retains the reservation and counts against the limit; never expire it automatically. When transitioning an intent to dispatching, atomically re-read the grant, expiry, policy epoch and bound task/domain/capability; if authorization has changed, deny dispatch and release the reservation in that transaction. The effect of revocation racing after this transition commits remains an approval question below.
 8. Preserve invocation, outbox and reconciliation history across schema migration, snapshot export/restore and component changes. Storage exhaustion must fail closed before the dispatch boundary and preserve enough recovery headroom for bounded reconciliation.
 
 The candidate never claims exactly-once execution. It aims for durable intent, provider deduplication, queryable outcomes and safe stopping behavior. It does not modify the canonical wire contract or claim completion of G1, REQ-014, REQ-034, REQ-038 or CTS-049.
@@ -34,6 +34,8 @@ This proposal covers the invocation side-effect outbox only. It does not add eve
 | Result is still unknown or provider status is unsupported | Preserve the reservation and journal, expose unresolved state, and require operator/user resolution. |
 | Confirmed final result committed | Return the stored result on an authorized, identical replay; never charge quota twice. |
 
+Migration must preserve the existing grant calls count as consumed usage and create no reservations for historical invocations; those invocations have no pending outbox work. Snapshot comparison must preserve reservation identity/binding/state and reject a restored or changed snapshot that silently releases an unresolved reservation.
+
 The production implementation must additionally define bounded retry/backoff, deadline handling, provider receipt authenticity, lease/fencing if multiple workers are introduced, and retention/compaction without deleting unsettled effects.
 
 ## Decisions requested before runtime implementation
@@ -50,6 +52,8 @@ The production implementation must additionally define bounded retry/backoff, de
 - Schema migration and rollback from the then-current pilot format; old writers must reject newer formats.
 - Fault cuts before intent commit, after intent commit, after provider acceptance, and after provider-result persistence but before PAOS receipt persistence.
 - Duplicate delivery with the same key returns one provider result; a changed argument digest conflicts.
+- Concurrent invocations cannot exceed a grant limit; a crash or denial releases only a reservation proven never to have been dispatched, while unknown outcomes retain it.
+- Migration preserves prior consumed-call counts and creates no fabricated historical reservations; snapshot restore retains unsettled reservations.
 - Grant expiry/revocation before dispatch denies execution; recovery and status query never fabricate success or cancellation.
 - Disk-full and ext4 reserve tests prove failure before dispatch and bounded reconciliation after intent commit.
 - Event ordering, per-stream cursors, deduplication, snapshot continuity and incomplete legacy history remain verifiable.
@@ -75,7 +79,7 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 4. 将提供者幂等键绑定到一个调用及其参数摘要。确认可以安全重试时，复用相同密钥和完全相同的绑定；绑定变化必须冲突。若提供者缺少持久幂等能力和权威状态查询，派发结果不确定后不得自动重试。
 5. 重启后，尚无证据表明已送达提供者的持久意图保持待派发；已提交派发标记但未提交回执的调用转为 outcome_unknown，先按相同密钥查询状态。确认的提供者结果与对应的调用/事件/outbox 状态在同一事务中提交。未解决结果必须可见，禁止自动重试或声称已取消。
 6. 将事件投递与副作用派发分开处理。事件消费者收到稳定事件 ID，可能观察到重复，因此必须自行去重。事件不是命令，也不是授权。
-7. 派发前预留一个配额单位；确认成功后计入已用额度，提供者确认无副作用的终态结果后释放。未知结果保留预留并计入授权限额。将意图迁移到 dispatching 时，在同一事务中重新读取 Grant、有效期、policy epoch 和绑定的 task/domain/capability；若授权已变化，拒绝派发并在该事务中释放预留。此迁移提交后再发生撤权时的语义，仍需评审确认。
+7. 以调用 ID 为唯一绑定保存持久配额预留行，状态为 reserved、consumed 或 released。在写事务中，仅当已用调用数加活动预留数仍低于 Grant 限额时才接纳新调用。确认成功后，在同一事务中将预留改为 consumed 并增加现有 calls 计数；派发前拒绝，或提供者确认无副作用的终态结果，则将预留改为 released。结果未决时保留预留并计入限额；不得自动过期释放。将意图迁移到 dispatching 时，在同一事务中重新读取 Grant、有效期、policy epoch 和绑定的 task/domain/capability；若授权已变化，拒绝派发并释放预留。此迁移提交后再发生撤权时的语义，仍需评审确认。
 8. 在 schema 迁移、快照导出/恢复及组件变更期间保留调用、outbox 和对账历史。存储耗尽必须在派发边界前 fail-closed，并保留足以完成有界对账的空间。
 
 本候选不声称恰好一次执行，而是要求持久意图、提供者去重、可查询结果和安全停止行为。它不修改规范 wire 契约，也不声称 G1、REQ-014、REQ-034、REQ-038 或 CTS-049 已完成。
@@ -93,6 +97,8 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 | 结果仍未知，或提供者不支持状态查询 | 保留配额预留和日志，公开未决状态，并要求操作者/用户处理。 |
 | 已提交确认的终态结果 | 在授权与请求绑定一致时返回已存结果；不得重复扣配额。 |
 
+迁移应把既有 Grant calls 数原样保留为已用额度，且不为旧调用创建预留；旧调用没有待处理 outbox。快照比较必须保留预留的身份/绑定/状态，并拒绝静默释放未决预留的恢复或变更。
+
 生产实现还须明确有界重试/退避、截止时间、提供者回执真实性、多 worker 场景下的租约/fencing，以及未决副作用不能删除前提下的保留/压缩规则。
 
 ## 运行时代码实现前请确认
@@ -109,6 +115,8 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 - 从当时最新 pilot 格式迁移并验证回滚；旧写入程序必须拒绝更新格式。
 - 覆盖意图提交前、意图提交后、提供者接受后、提供者结果持久化但 PAOS 回执未持久化等崩溃切点。
 - 相同密钥的重复投递返回同一提供者结果；参数摘要变化时冲突。
+- 并发调用不得突破 Grant 限额；仅在能证明从未派发时，崩溃恢复或拒绝流程才释放预留，未知结果必须保留。
+- 迁移须保留旧调用已用额度且不伪造历史预留；快照恢复须保留所有未决预留。
 - 派发前 Grant 到期/撤销会拒绝执行；恢复和状态查询不得伪造成功或取消。
 - 磁盘写满及 ext4 预留测试证明派发前失败，并能在意图提交后完成有界对账。
 - 事件顺序、逐流游标、去重、快照连续性和旧历史不完整标记仍可核验。
