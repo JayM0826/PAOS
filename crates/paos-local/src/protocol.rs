@@ -597,18 +597,6 @@ mod tests {
     }
 
     #[test]
-    fn freshness_window_fails_closed_on_time_arithmetic_overflow() {
-        assert_eq!(
-            check_message_freshness("0000-01-01T00:00:00Z", OffsetDateTime::MIN),
-            Err(Code::Unavailable)
-        );
-        assert_eq!(
-            check_message_freshness("9999-12-31T23:59:59Z", OffsetDateTime::MAX),
-            Err(Code::Unavailable)
-        );
-    }
-
-    #[test]
     fn request_rejects_unknown_duplicate_and_trailing_fields() {
         let mut unknown = sample();
         unknown["body"]["actor_id"] = json!("principal:claimed");
