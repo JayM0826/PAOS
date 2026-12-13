@@ -330,14 +330,13 @@ impl Store {
         let Some((recovery_id, receipt_text)) = receipt else {
             return Ok(false);
         };
-        let receipt: Value =
-            serde_json::from_str(&receipt_text).map_err(|_| Code::VersionMismatch)?;
-        if receipt.get("mode").and_then(Value::as_str) != Some("LOCAL_SIMULATION_ONLY")
-            || receipt.get("storage").and_then(Value::as_str) != Some("ext4-reserve-v1")
-            || receipt.get("status").and_then(Value::as_str) != Some("recovered")
-            || receipt.get("recovery_id").and_then(Value::as_str) != Some(recovery_id.as_str())
-            || receipt.get("generation").and_then(Value::as_i64) != Some(generation)
-            || receipt.get("reserve_bytes").and_then(Value::as_u64) != Some(reserve_bytes)
+        if decode_recovery_receipt(
+            &receipt_text,
+            &recovery_id,
+            generation,
+            reserve_bytes,
+        )
+        .is_err()
         {
             return Ok(false);
         }
@@ -459,7 +458,7 @@ impl Store {
             if prior_generation != generation || prior_bytes != reserve_bytes as i64 {
                 return Err(Code::Conflict);
             }
-            let value: Value = serde_json::from_str(&receipt).map_err(|_| Code::Internal)?;
+            let value = decode_recovery_receipt(&receipt, recovery_id, generation, reserve_bytes)?;
             if !self.reserve_file_complete(reserve_bytes)? {
                 self.ensure_degraded_marker()?;
                 self.recreate_reserve(reserve_bytes)?;
@@ -951,6 +950,28 @@ fn valid_recovery_id(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b":._-".contains(&byte))
+}
+
+fn decode_recovery_receipt(
+    receipt_text: &str,
+    recovery_id: &str,
+    generation: i64,
+    reserve_bytes: u64,
+) -> Result<Value> {
+    let receipt: Value = serde_json::from_str(receipt_text).map_err(|_| Code::Internal)?;
+    if receipt
+        .as_object()
+        .map_or(true, |fields| fields.len() != 6)
+        || receipt.get("mode").and_then(Value::as_str) != Some("LOCAL_SIMULATION_ONLY")
+        || receipt.get("storage").and_then(Value::as_str) != Some("ext4-reserve-v1")
+        || receipt.get("status").and_then(Value::as_str) != Some("recovered")
+        || receipt.get("recovery_id").and_then(Value::as_str) != Some(recovery_id)
+        || receipt.get("generation").and_then(Value::as_i64) != Some(generation)
+        || receipt.get("reserve_bytes").and_then(Value::as_u64) != Some(reserve_bytes)
+    {
+        return Err(Code::Internal);
+    }
+    Ok(receipt)
 }
 
 #[cfg(test)]

@@ -804,6 +804,49 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         recovery
     );
 
+    // A matching receipt row is not enough: recovery must validate the
+    // persisted payload before presenting it as a successful replay.
+    let receipt_tamper = rusqlite::Connection::open_with_flags(
+        &db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+    )
+    .unwrap();
+    receipt_tamper
+        .execute(
+            "UPDATE storage_recovery_receipts SET receipt_json=?1 WHERE recovery_id=?2",
+            [r#"{"status":"recovered"}"#, "recovery:ext4-first"],
+        )
+        .unwrap();
+    assert_eq!(
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2),
+        Err(Code::Internal),
+        "a corrupt persisted receipt must never be replayed as success"
+    );
+    let mut extra_field_receipt = recovery.clone();
+    extra_field_receipt["unexpected"] = serde_json::json!(true);
+    receipt_tamper
+        .execute(
+            "UPDATE storage_recovery_receipts SET receipt_json=?1 WHERE recovery_id=?2",
+            rusqlite::params![extra_field_receipt.to_string(), "recovery:ext4-first"],
+        )
+        .unwrap();
+    assert_eq!(
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2),
+        Err(Code::Internal),
+        "a persisted receipt with unknown fields must not be replayed"
+    );
+    receipt_tamper
+        .execute(
+            "UPDATE storage_recovery_receipts SET receipt_json=?1 WHERE recovery_id=?2",
+            rusqlite::params![recovery.to_string(), "recovery:ext4-first"],
+        )
+        .unwrap();
+    drop(receipt_tamper);
+    assert_eq!(
+        Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2).unwrap(),
+        recovery
+    );
+
     let mut core = Core::open_existing(&db_path).unwrap();
     let held_lock = core.storage.acquire_recovery_lock().unwrap();
     let writer_blocked = root.join("writer-blocked");
