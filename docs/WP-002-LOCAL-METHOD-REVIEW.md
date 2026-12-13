@@ -81,6 +81,8 @@ Use a key scope of authenticated issuer + domain + `grant.issue` + idempotency k
 - **Lost reply after commit:** an identical retry on a fresh transport message ID rechecks current issuer authority and returns the same issuance result; it does not consume approval again or create another grant. Record the replay decision in audit without duplicating the grant. If that grant has since expired or been revoked, return a scoped lifecycle result/error and never reactivate it. A new grant requires a new operation key and any fresh approval required by policy.
 - **No commit / unknown commit:** an atomic transaction leaves the grant and idempotency result together or neither. Retry only with the same logical key and exact binding. If the service cannot establish durable outcome, return/query `OUTCOME_UNKNOWN`; never generate a replacement grant on a new key. Existing CLI retry by grant ID returns `CONFLICT` for a duplicate ID and has no operation-key receipt lookup, so it does not yet demonstrate this recovery behavior.
 
+**Self-review finding — the response flag is still missing here.** The candidate `grant.issue` outcomes list errors for malformed input, bounds, authorization, consent, idempotency conflict and stale epoch, but do not assign `retryable`. Before freeze, define it for each condition: correcting input, renewing consent or refreshing authority is not an automatic replay; a lost reply may be recovered only with the same logical idempotency key and exact binding after current authority is rechecked. Distinguish a known non-commit from `OUTCOME_UNKNOWN`; the latter requires query/reconciliation, not blind resubmission. No runtime behavior changes.
+
 #### Candidate outcomes and cases
 
 - Malformed shape → `SCHEMA_MISMATCH`; out-of-range TTL/quota → `INVALID_ARGUMENT`; unauthorized issuer or inaccessible task/subject/target → scoped `PERMISSION_DENIED`; missing or mismatched required approval → `APPROVAL_REQUIRED`; changed binding under a used key → `CONFLICT`; stale authority epoch → `STALE_EPOCH`. A visible but incompatible capability version needs a reviewed `VERSION_MISMATCH`/`UNSUPPORTED` mapping. Do not disclose whether an inaccessible task or principal exists. The current Rust `Code` enum lacks `SCHEMA_MISMATCH`, `APPROVAL_REQUIRED`, `TIMEOUT` and `OUTCOME_UNKNOWN`; adding these to a method contract needs explicit compatibility review.
@@ -114,6 +116,8 @@ SQLite `BEGIN IMMEDIATE` currently serializes local revocation and invocation tr
 
 This local ordering says nothing about disconnected devices. Under REQ-012, cached/offline grants can remain usable until the relevant target receives and validates the revocation or a newer policy epoch; do not promise immediate global effect. High-risk actions fail closed when current revocation/epoch status cannot be established. For delegated grants, the target must reject descendants whose parent is revoked, or validate an authoritative revocation chain; the current pilot has no parent/child grant model. Revoking one grant is also not member/device/key revocation: a compromised identity requires credential revocation, epoch advancement, key rotation and termination of later sessions. Previously disclosed data or completed effects cannot be recalled.
 
+**Self-review finding — revoke errors also lack retryability rules.** The proposal defines state-idempotent recovery after a lost reply, but leaves `retryable` unspecified for malformed input, authorization denial, scoped absence/inaccessibility, storage failure and unknown commit. Define the field for each condition before freeze. Any retry must reauthenticate and recheck current revoke authority; use the same non-recycled grant ID, and distinguish a known non-commit from `OUTCOME_UNKNOWN`. Do not let a retry imply that disconnected targets have received the revocation. No runtime behavior changes.
+
 #### Candidate cases and current evidence
 
 - **First revoke:** an authenticated, in-scope revoker selects an active grant. The server rechecks current authority, atomically marks it revoked and commits one state-change audit before returning the revoked result.
@@ -138,7 +142,7 @@ These are maintainer decisions, not claims that the current mock has implemented
 | Time and retry semantics | The local method uses relative TTL and Unix seconds; the canonical record uses date-time values. The self-review proposes a durable issuer/domain/method/key binding and atomic grant-plus-receipt commit, but trusted-clock behavior, time conversion, retention, lifecycle changes after issue and reboot recovery remain open. The current CLI returns `CONFLICT` for a repeated grant ID rather than recovering its prior result. | Enabling grant administration or freezing retry behavior. REQ-012/014/036; CTS-012/014/023 remain `not_run`. |
 | Revoke authority and descendants | The payload identifies only a grant. Decide whether authority follows the original issuer, grant owner or a domain revoker role; whether revoked parents immediately invalidate descendants at connected targets; and how offline targets reconcile revocation. A single-grant state change is not membership/device/key revocation. | Enabling `grant.revoke` or claiming global/instant revocation. REQ-009/011/012; CTS-009/012/079 remain `not_run`. |
 | Revoke replay and audit | Retrying the same grant ID is state-idempotent, but the draft has no operation key and the pilot records only the first state transition. Decide whether a repeat creates a replay/security audit event, what the structured response reveals for absent/out-of-scope grants, and how receipt/tombstone retention works if operation IDs are added. | Freezing revoke response and audit semantics. REQ-014/023/034/036; CTS-014/034/082 remain `not_run`. |
-| Method error mapping | The proposal lists only a subset of the canonical error catalog. Publish which errors can arise from each fixed mock method, how identity and object-existence disclosure are handled, where canonical errors such as `SAFETY_BLOCKED` or `UNVERIFIED_SECURITY` apply, and the `retryable` value for every condition (or a precise cause-based rule). | Freezing the wire contract. REQ-009/036/070; applicable CTS remain `not_run`. |
+| Method error mapping | The three candidate methods still need a complete error map: which errors each fixed mock method can return, identity/object-existence disclosure, where `SAFETY_BLOCKED` or `UNVERIFIED_SECURITY` apply, and `retryable` for every condition (or a precise cause-based rule). | Freezing the wire contract. REQ-009/036/070; applicable CTS remain `not_run`. |
 
 The existing `capability.invoke` mock slice remains limited to its pre-provisioned grant and simulated temperature operation. The proposal/schema verifiers check shapes and pairings only; they do not settle these decisions or prove runtime authority. After review, update the shared schema, migration/version rules and negative tests together.
 
@@ -230,6 +234,8 @@ Candidate traceability is REQ-009–014, REQ-017–019, REQ-023/034/036/038 and 
 - **提交后应答丢失：** 换新的传输消息 ID、用完全相同的逻辑键重试；服务端重新核验当前签发权限并返回同一签发结果，不重复消费审批或创建授权；审计记录此次重放决定。如果原授权期间已过期/撤销，返回有作用域的生命周期结果/错误，不得重新激活。新授权使用新操作键，并按策略重新确认。
 - **未提交或提交状态未知：** 原子事务应保证授权和幂等结果同时存在或都不存在。仅按本幂等规则使用相同逻辑键及完全相同绑定重试。若服务端无法确认持久结果，应返回/查询 `OUTCOME_UNKNOWN`，不得换新键生成替代授权。当前 CLI 用授权 ID 重试时会返回 `CONFLICT`，也没有按操作键查询签发结果的功能，因此尚未证明这种恢复行为。
 
+**自评审发现——本节也遗漏了响应重试标志。** 候选 `grant.issue` 结果列出了格式错误、范围超限、权限、同意、幂等冲突和旧 epoch 等错误，却没有给出 `retryable` 取值。冻结前应逐项定义：修正输入、重新取得同意或刷新权限不应自动重放；应答丢失只能在重新核验当前权限后，使用相同逻辑幂等键和完全一致的绑定恢复。还要区分“确定未提交”和 `OUTCOME_UNKNOWN`；后者应查询/对账，不能盲目重发。不改变运行时。
+
 #### 候选结果与用例
 
 - 载荷结构错误 → `SCHEMA_MISMATCH`；TTL/配额超界 → `INVALID_ARGUMENT`；签发者未授权或任务/主体/目标不可见 → 限定信息的 `PERMISSION_DENIED`；缺少必要审批或审批绑定参数不同 → `APPROVAL_REQUIRED`；已用幂等键绑定不同请求 → `CONFLICT`；authority epoch 过期 → `STALE_EPOCH`。可见能力版本不兼容时使用待评审的 `VERSION_MISMATCH`/`UNSUPPORTED` 映射。不得泄露调用者无权查看的任务或主体是否存在。当前 Rust `Code` 枚举缺少 `SCHEMA_MISMATCH`、`APPROVAL_REQUIRED`、`TIMEOUT`、`OUTCOME_UNKNOWN`；纳入方法契约前需明确兼容策略。
@@ -263,6 +269,8 @@ Candidate traceability is REQ-009–014, REQ-017–019, REQ-023/034/036/038 and 
 
 本地顺序不能证明断网设备已同步。依据 REQ-012，缓存/离线 Grant 可能继续有效，直到相应目标收到并验证撤权或更新后的策略 epoch；不得承诺全局立即生效。无法确认当前撤权/epoch 状态时，高风险操作必须 fail closed。对委托 Grant，目标必须拒绝父授权已撤销的子授权，或核验权威撤销链；当前 pilot 没有父子 Grant 模型。撤销单个 Grant 也不等于撤销成员/设备/密钥：身份泄露时还须撤销凭据、推进 epoch、轮换密钥并终止后续会话。已经泄露的数据和已完成的副作用无法远程收回。
 
+**自评审发现——撤权错误也缺少重试规则。** 提案规定了应答丢失后的状态幂等恢复，但没有为载荷错误、权限拒绝、作用域内缺失/不可见对象、存储故障和提交结果未知定义 `retryable`。冻结前须逐项给出该字段。每次重试都必须重新认证并核验当前撤权权限，使用同一个不可回收的 Grant ID，并区分“确定未提交”和 `OUTCOME_UNKNOWN`。不得让重试响应暗示断网目标已收到撤权。不改变运行时。
+
 #### 候选用例与当前证据
 
 - **首次撤权：** 已认证且在作用域内的撤权者选择有效 Grant。服务端重新核验权限，在原子事务中将其标记为已撤销并提交一条状态变更审计，然后返回撤销结果。
@@ -287,7 +295,7 @@ Candidate traceability is REQ-009–014, REQ-017–019, REQ-023/034/036/038 and 
 | 时间与重试语义 | 本地方法使用相对 TTL 和 Unix 秒；规范记录使用日期时间。自评审建议以“签发者/域/方法/键”持久绑定，并原子提交授权和回执；可信时钟、时间转换、记录保留、签发后状态变化及重启恢复仍未解决。当前 CLI 重复使用授权 ID 会返回 `CONFLICT`，无法找回原结果。 | 开放授权管理或冻结重试行为前。REQ-012/014/036；CTS-012/014/023 仍为 `not_run`。 |
 | 撤权权限与子授权 | 请求只携带 Grant ID。需决定权限属于原签发者、Grant 所有者还是域撤权角色；父授权撤销是否立即使连接目标上的子授权失效；离线目标如何对账。撤销单个 Grant 不等于撤销成员/设备/密钥。 | 开放 `grant.revoke` 或宣称已实现全局/即时撤权前。REQ-009/011/012；CTS-009/012/079 仍为 `not_run`。 |
 | 撤权重放与审计 | 重试同一个 Grant ID 在状态上幂等，但草案没有操作键，pilot 只记录首次状态转换。需决定重复请求是否产生重放/安全审计、缺失与越权 Grant 的结构化响应透露哪些信息，以及增加操作 ID 后如何保留回执/墓碑。 | 冻结撤权响应和审计语义前。REQ-014/023/034/036；CTS-014/034/082 仍为 `not_run`。 |
-| 方法错误映射 | 上文新增了 `capability.invoke` 候选错误表，并标明当前代码和审计的缺口。仍需决定身份/对象存在性披露、传输层安全事件审计、共享类型增加错误码的兼容规则、`SAFETY_BLOCKED`/`UNVERIFIED_SECURITY` 的适用范围，以及每种情况的 `retryable` 取值或精确的原因判定规则。 | 冻结 wire 契约前。REQ-009/036/070；适用 CTS 仍为 `not_run`。 |
+| 方法错误映射 | 三个候选方法仍需完整错误映射：各固定模拟方法可返回哪些错误、身份/对象存在性如何披露、`SAFETY_BLOCKED`/`UNVERIFIED_SECURITY` 适用于何处，以及每种情况的 `retryable` 取值或精确原因判定规则。 | 冻结 wire 契约前。REQ-009/036/070；适用 CTS 仍为 `not_run`。 |
 
 现有 `capability.invoke` 模拟切片仍只使用预置授权和模拟温度能力。提案及 Schema 校验器只检查结构和消息配对，不能决定上述问题或证明运行时权限。评审完成后，再同步更新共享 Schema、迁移/版本规则及负向测试。
 
