@@ -118,11 +118,16 @@ impl Core {
 }
 
 pub(super) fn history_reader(path: impl AsRef<Path>) -> Result<Connection> {
+    let store = super::storage::Store::open(path.as_ref())?;
+    store.validate_environment()?;
     let conn = db(Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    if store.is_protected() {
+        db(conn.pragma_update(None, "temp_store", "FILE"))?;
+    }
     Ok(conn)
 }
 

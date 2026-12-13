@@ -4,6 +4,13 @@ CREATE TABLE IF NOT EXISTS metadata (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS storage_recovery_receipts (
+    generation INTEGER NOT NULL CHECK(generation >= 0),
+    recovery_id TEXT NOT NULL PRIMARY KEY,
+    reserve_bytes INTEGER NOT NULL CHECK(reserve_bytes > 0),
+    receipt_json TEXT NOT NULL,
+    timestamp INTEGER NOT NULL CHECK(timestamp >= 0)
+);
 CREATE TABLE IF NOT EXISTS domains (
     id TEXT PRIMARY KEY,
     issuer_id TEXT NOT NULL,

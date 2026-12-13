@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+ulimit -c 0
 
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
@@ -40,12 +41,14 @@ truncate -s 128M "$image"
 mkfs.ext4 -q -F "$image"
 sudo mount -t ext4 -o loop "$image" "$mount_dir"
 sudo chown "$(id -u):$(id -g)" "$mount_dir"
+chmod 0700 "$mount_dir"
 printf 'PAOS disposable ext4 fixture v1\n' > "$mount_dir/.paos-ext4-enospc-fixture"
 sync -f "$mount_dir/.paos-ext4-enospc-fixture"
 
 test "$(findmnt --noheadings --output FSTYPE --target "$mount_dir" | tr -d '[:space:]')" = "ext4"
 printf 'Disposable ext4 image mounted at %s\n' "$mount_dir"
 
+SQLITE_TMPDIR="$mount_dir" \
 PAOS_EXT4_ENOSPC_ROOT="$mount_dir" \
   cargo test --locked --package paos-core --lib \
   capacity_tests::physical_ext4_enospc_rolls_back_invocation \

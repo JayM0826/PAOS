@@ -1,0 +1,809 @@
+//! Linux ext4 reserve profile. All paths are local to the pilot database.
+#![cfg(target_os = "linux")]
+
+use nix::fcntl::{fallocate, FallocateFlags, Flock, FlockArg, OFlag};
+use nix::sys::statfs::statfs;
+use nix::sys::statvfs::statvfs;
+use nix::unistd::geteuid;
+use paos_types::{Code, Result, ACTOR, DOMAIN};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use serde_json::{json, Value};
+use std::cell::Cell;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub const MIN_RESERVE_BYTES: u64 = 64 * 1024;
+pub const RECOVERY_HEADROOM_BYTES: u64 = 1024 * 1024;
+const APPLICATION_ID: u32 = 0x5041_4f52; // "PAOR"
+const MARKER_HEADER: &str = "PAOS-EXT4-RESERVE-V1";
+const EXT4_SUPER_MAGIC: u64 = 0xef53;
+
+thread_local! {
+    static DISK_FULL_SEEN: Cell<bool> = const { Cell::new(false) };
+}
+
+pub fn note_disk_full() {
+    DISK_FULL_SEEN.with(|seen| seen.set(true));
+}
+
+#[derive(Clone, Debug)]
+pub struct Store {
+    path: PathBuf,
+    protected: bool,
+    marker_bytes: Option<u64>,
+}
+
+pub struct Admission {
+    store: Option<Store>,
+    lock: Option<Flock<File>>,
+}
+
+impl Drop for Admission {
+    fn drop(&mut self) {
+        let full = DISK_FULL_SEEN.with(|seen| seen.replace(false));
+        if full {
+            if let Some(store) = &self.store {
+                store.degrade_after_full();
+            }
+        }
+        drop(self.lock.take());
+    }
+}
+
+impl Store {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        if path.as_ref() == Path::new(":memory:") {
+            return Ok(Self {
+                path: PathBuf::from(":memory:"),
+                protected: false,
+                marker_bytes: None,
+            });
+        }
+        let path = normalized_database_path(path.as_ref())?;
+        let marker_bytes = read_marker(&suffix(&path, ".paos-storage"))
+            .ok()
+            .flatten()
+            .map(|(bytes, _)| bytes);
+        let sidecars = [".paos-storage", ".paos-reserve", ".paos-lock", ".paos-degraded"]
+            .iter()
+            .any(|suffix_text| path_exists(&suffix(&path, suffix_text)));
+        let protected = read_application_id(&path)
+            .ok()
+            .flatten()
+            .is_some_and(|application_id| application_id == APPLICATION_ID)
+            || sidecars;
+        let store = Self {
+            path,
+            protected,
+            marker_bytes,
+        };
+        if protected {
+            store.validate_environment()?;
+        }
+        Ok(store)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn is_protected(&self) -> bool {
+        self.protected
+    }
+
+    pub fn validate_environment(&self) -> Result<()> {
+        if !self.protected {
+            return Ok(());
+        }
+        let parent = self.path.parent().ok_or(Code::InvalidArgument)?;
+        validate_private_directory(parent)?;
+        ensure_ext4(parent)?;
+        validate_database_file(&self.path, true)?;
+        let configured = std::env::var_os("SQLITE_TMPDIR").ok_or(Code::Unsupported)?;
+        let configured = PathBuf::from(configured);
+        if !configured.is_absolute() || fs::canonicalize(&configured).map_err(io_code)? != parent {
+            return Err(Code::Unsupported);
+        }
+        validate_private_directory(&configured)?;
+        ensure_ext4(&configured)?;
+        if device(&configured)? != device(parent)? {
+            return Err(Code::Unsupported);
+        }
+        Ok(())
+    }
+
+    pub fn acquire(&self, expected_bytes: Option<u64>) -> Result<Admission> {
+        if !self.protected {
+            DISK_FULL_SEEN.with(|seen| seen.set(false));
+            return Ok(Admission { store: None, lock: None });
+        }
+        self.validate_environment()?;
+        let lock = Flock::lock(
+            open_stable_lock(&suffix(&self.path, ".paos-lock"))?,
+            FlockArg::LockExclusive,
+        )
+        .map_err(|_| Code::Unavailable)?;
+        DISK_FULL_SEEN.with(|seen| seen.set(false));
+        if path_exists(&suffix(&self.path, ".paos-degraded"))
+            || !self.files_healthy(expected_bytes)?
+        {
+            let _ = self.ensure_degraded_marker();
+            let _ = self.persist_degraded_database();
+            drop(lock);
+            return Err(Code::ResourceExhausted);
+        }
+        Ok(Admission {
+            store: Some(self.clone()),
+            lock: Some(lock),
+        })
+    }
+
+    pub fn begin_enable(path: impl AsRef<Path>, reserve_bytes: u64) -> Result<(Self, Admission)> {
+        if reserve_bytes < MIN_RESERVE_BYTES || reserve_bytes > i64::MAX as u64 {
+            return Err(Code::InvalidArgument);
+        }
+        let path = normalized_database_path(path.as_ref())?;
+        let parent = path.parent().ok_or(Code::InvalidArgument)?;
+        validate_private_directory(parent)?;
+        ensure_ext4(parent)?;
+        let configured = std::env::var_os("SQLITE_TMPDIR").ok_or(Code::Unsupported)?;
+        let configured = PathBuf::from(configured);
+        if !configured.is_absolute() || fs::canonicalize(&configured).map_err(io_code)? != parent {
+            return Err(Code::Unsupported);
+        }
+        validate_private_directory(&configured)?;
+        ensure_ext4(&configured)?;
+        if device(parent)? != device(&configured)? {
+            return Err(Code::Unsupported);
+        }
+        validate_database_file(&path, false)?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(io_code)?;
+        if read_application_id(&path).map_err(io_code)?.is_some_and(|application_id| application_id != 0)
+            || path_exists(&suffix(&path, ".paos-degraded"))
+        {
+            return Err(Code::Conflict);
+        }
+        if let Some((existing_bytes, ready)) = read_marker(&suffix(&path, ".paos-storage"))? {
+            if ready || existing_bytes != reserve_bytes {
+                return Err(Code::Conflict);
+            }
+        }
+        let store = Self {
+            path,
+            protected: true,
+            marker_bytes: Some(reserve_bytes),
+        };
+        let lock = Flock::lock(
+            open_stable_lock(&suffix(&store.path, ".paos-lock"))?,
+            FlockArg::LockExclusive,
+        )
+        .map_err(|_| Code::Unavailable)?;
+        DISK_FULL_SEEN.with(|seen| seen.set(false));
+        let reserve = suffix(&store.path, ".paos-reserve");
+        if path_exists(&reserve) {
+            validate_regular_file(&reserve, 0o600, true)?;
+            let meta = fs::symlink_metadata(&reserve).map_err(io_code)?;
+            if meta.len() != reserve_bytes || meta.blocks().saturating_mul(512) < reserve_bytes {
+                drop(lock);
+                return Err(Code::Conflict);
+            }
+        } else {
+            create_reserve(&store.path, reserve_bytes)?;
+        }
+        if read_marker(&suffix(&store.path, ".paos-storage"))?.is_none() {
+            write_marker(&store.path, reserve_bytes, "initializing")?;
+        }
+        Ok((store.clone(), Admission { store: Some(store), lock: Some(lock) }))
+    }
+
+    pub fn finish_enable(&self, reserve_bytes: u64) -> Result<()> {
+        write_marker(&self.path, reserve_bytes, "ready")?;
+        fs::set_permissions(&self.path, fs::Permissions::from_mode(0o600)).map_err(io_code)?;
+        sync_parent(&self.path)
+    }
+
+    pub fn files_healthy(&self, expected_bytes: Option<u64>) -> Result<bool> {
+        if !self.protected || path_exists(&suffix(&self.path, ".paos-degraded")) {
+            return Ok(false);
+        }
+        let Some(expected) = expected_bytes else {
+            return Ok(false);
+        };
+        self.reserve_complete(expected)
+    }
+
+    pub fn reserve_complete(&self, expected: u64) -> Result<bool> {
+        if self.marker_bytes != Some(expected) {
+            return Ok(false);
+        }
+        let marker = read_marker(&suffix(&self.path, ".paos-storage"))?;
+        if marker != Some((expected, true)) {
+            return Ok(false);
+        }
+        let reserve_path = suffix(&self.path, ".paos-reserve");
+        let reserve = match fs::symlink_metadata(&reserve_path) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(io_code(error)),
+        };
+        validate_metadata(&reserve_path, &reserve, 0o600, true)?;
+        if reserve.len() != expected || reserve.blocks().saturating_mul(512) < expected {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    pub fn ensure_degraded_marker(&self) -> Result<()> {
+        let marker = suffix(&self.path, ".paos-degraded");
+        match fs::symlink_metadata(&marker) {
+            Ok(meta) => {
+                validate_metadata(&marker, &meta, 0o600, true)?;
+                Ok(())
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                let mut options = OpenOptions::new();
+                options.write(true).create_new(true).mode(0o600);
+                let mut file = options.open(&marker).map_err(io_code)?;
+                file.write_all(b"PAOS-DEGRADED-V1\n").map_err(io_code)?;
+                file.sync_all().map_err(io_code)?;
+                sync_parent(&self.path)
+            }
+            Err(error) => Err(io_code(error)),
+        }
+    }
+
+    pub fn clear_degraded_marker(&self) -> Result<()> {
+        let marker = suffix(&self.path, ".paos-degraded");
+        match fs::symlink_metadata(&marker) {
+            Ok(meta) => {
+                validate_metadata(&marker, &meta, 0o600, true)?;
+                fs::remove_file(marker).map_err(io_code)?;
+                sync_parent(&self.path)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(io_code(error)),
+        }
+    }
+
+    pub fn recreate_reserve(&self, reserve_bytes: u64) -> Result<()> {
+        if reserve_bytes < MIN_RESERVE_BYTES || reserve_bytes > i64::MAX as u64 {
+            return Err(Code::InvalidArgument);
+        }
+        let final_path = suffix(&self.path, ".paos-reserve");
+        match fs::symlink_metadata(&final_path) {
+            Ok(meta) => {
+                validate_metadata(&final_path, &meta, 0o600, true)?;
+                if meta.len() != reserve_bytes || meta.blocks().saturating_mul(512) < reserve_bytes {
+                    return Err(Code::Conflict);
+                }
+                return Ok(());
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(io_code(error)),
+        }
+        let staging = suffix(&self.path, ".paos-reserve.tmp");
+        if let Ok(meta) = fs::symlink_metadata(&staging) {
+            validate_metadata(&staging, &meta, 0o600, true)?;
+            fs::remove_file(&staging).map_err(io_code)?;
+        }
+        let mut options = OpenOptions::new();
+        options.write(true).read(true).create_new(true).mode(0o600);
+        let file = options.open(&staging).map_err(io_code)?;
+        fallocate(&file, FallocateFlags::empty(), 0, reserve_bytes as i64)
+            .map_err(|_| Code::ResourceExhausted)?;
+        file.sync_all().map_err(io_code)?;
+        drop(file);
+        fs::rename(&staging, &final_path).map_err(io_code)?;
+        sync_parent(&self.path)?;
+        crash_at("after-reserve-recreated");
+        Ok(())
+    }
+
+    pub fn available_bytes(&self) -> Result<u64> {
+        let stat = statvfs(self.path.parent().ok_or(Code::InvalidArgument)?).map_err(|_| Code::Unsupported)?;
+        (stat.blocks_available() as u64)
+            .checked_mul(stat.fragment_size() as u64)
+            .ok_or(Code::Internal)
+    }
+
+    pub fn recover(
+        &self,
+        conn: &mut Connection,
+        recovery_id: &str,
+        reserve_bytes: u64,
+    ) -> Result<Value> {
+        if !valid_recovery_id(recovery_id)
+            || reserve_bytes < MIN_RESERVE_BYTES
+            || reserve_bytes > i64::MAX as u64
+        {
+            return Err(Code::InvalidArgument);
+        }
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS storage_recovery_receipts (
+                generation INTEGER NOT NULL CHECK(generation >= 0),
+                recovery_id TEXT NOT NULL PRIMARY KEY,
+                reserve_bytes INTEGER NOT NULL CHECK(reserve_bytes > 0),
+                receipt_json TEXT NOT NULL,
+                timestamp INTEGER NOT NULL CHECK(timestamp >= 0)
+            )",
+        )
+        .map_err(map_sqlite)?;
+        let (configured_bytes, degraded, mut generation) =
+            profile_metadata(conn)?.ok_or(Code::VersionMismatch)?;
+        let existing: Option<(i64, i64, String)> = conn
+            .query_row(
+                "SELECT generation,reserve_bytes,receipt_json FROM storage_recovery_receipts
+                 WHERE recovery_id=?1",
+                [recovery_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(map_sqlite)?;
+        if let Some((prior_generation, prior_bytes, receipt)) = existing {
+            if prior_generation != generation || prior_bytes != reserve_bytes as i64 {
+                return Err(Code::Conflict);
+            }
+            let value: Value = serde_json::from_str(&receipt).map_err(|_| Code::Internal)?;
+            self.recreate_reserve(reserve_bytes)?;
+            write_marker(&self.path, reserve_bytes, "ready")?;
+            self.clear_degraded_marker()?;
+            return Ok(value);
+        }
+        if !degraded && self.reserve_complete(configured_bytes)? {
+            if path_exists(&suffix(&self.path, ".paos-degraded")) {
+                self.clear_degraded_marker()?;
+            }
+            return Err(Code::Conflict);
+        }
+        if !degraded {
+            self.ensure_degraded_marker()?;
+            Self::mark_degraded_in_database(conn, None)?;
+            generation = metadata_integer(conn, "storage.generation")?;
+        }
+        self.recreate_reserve(reserve_bytes)?;
+        if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
+            return Err(Code::ResourceExhausted);
+        }
+        let next_generation = generation.checked_add(1).ok_or(Code::Internal)?;
+        let timestamp = current_time()?;
+        let receipt = json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "storage": "ext4-reserve-v1",
+            "status": "recovered",
+            "generation": next_generation,
+            "recovery_id": recovery_id,
+            "reserve_bytes": reserve_bytes,
+        });
+        let receipt_text = serde_json::to_string(&receipt).map_err(|_| Code::Internal)?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite)?;
+        tx.execute(
+            "INSERT INTO storage_recovery_receipts(generation,recovery_id,reserve_bytes,receipt_json,timestamp)
+             VALUES (?1,?2,?3,?4,?5)",
+            params![next_generation, recovery_id, reserve_bytes as i64, receipt_text, timestamp],
+        )
+        .map_err(map_sqlite)?;
+        tx.execute(
+            "UPDATE metadata SET value=?1 WHERE key='storage.reserve_bytes'",
+            [reserve_bytes.to_string()],
+        )
+        .map_err(map_sqlite)?;
+        tx.execute(
+            "UPDATE metadata SET value='0' WHERE key='storage.degraded'",
+            [],
+        )
+        .map_err(map_sqlite)?;
+        tx.execute(
+            "UPDATE metadata SET value=?1 WHERE key='storage.generation'",
+            [next_generation.to_string()],
+        )
+        .map_err(map_sqlite)?;
+        tx.execute(
+            "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
+             VALUES (?1,?2,?3,?4,'storage.recover','ALLOW')",
+            params![timestamp, ACTOR, DOMAIN, format!("storage:{recovery_id}")],
+        )
+        .map_err(map_sqlite)?;
+        tx.commit().map_err(map_sqlite)?;
+        crash_at("after-recovery-commit");
+        write_marker(&self.path, reserve_bytes, "ready")?;
+        self.clear_degraded_marker()?;
+        Ok(receipt)
+    }
+
+    pub fn acquire_recovery_lock(&self) -> Result<Admission> {
+        self.validate_environment()?;
+        let lock = Flock::lock(
+            open_stable_lock(&suffix(&self.path, ".paos-lock"))?,
+            FlockArg::LockExclusive,
+        )
+        .map_err(|_| Code::Unavailable)?;
+        DISK_FULL_SEEN.with(|seen| seen.set(false));
+        Ok(Admission { store: Some(self.clone()), lock: Some(lock) })
+    }
+
+    #[cfg(test)]
+    pub fn try_acquire_recovery_lock(&self) -> Result<Admission> {
+        self.validate_environment()?;
+        let lock = Flock::lock(
+            open_stable_lock(&suffix(&self.path, ".paos-lock"))?,
+            FlockArg::LockExclusiveNonblock,
+        )
+        .map_err(|_| Code::Unavailable)?;
+        DISK_FULL_SEEN.with(|seen| seen.set(false));
+        Ok(Admission { store: Some(self.clone()), lock: Some(lock) })
+    }
+
+    pub fn mark_degraded_in_database(
+        conn: &Connection,
+        reserve_bytes: Option<u64>,
+    ) -> Result<()> {
+        let tx = conn
+            .unchecked_transaction()
+            .map_err(map_sqlite)?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS storage_recovery_receipts (
+                generation INTEGER NOT NULL CHECK(generation >= 0),
+                recovery_id TEXT NOT NULL PRIMARY KEY,
+                reserve_bytes INTEGER NOT NULL CHECK(reserve_bytes > 0),
+                receipt_json TEXT NOT NULL,
+                timestamp INTEGER NOT NULL CHECK(timestamp >= 0)
+            )",
+        )
+        .map_err(map_sqlite)?;
+        if let Some(bytes) = reserve_bytes {
+            tx.execute(
+                "INSERT INTO metadata(key,value) VALUES('storage.mode','ext4-reserve-v1')
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                [],
+            )
+            .map_err(map_sqlite)?;
+            tx.execute(
+                "INSERT INTO metadata(key,value) VALUES('storage.reserve_bytes',?1)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                [bytes.to_string()],
+            )
+            .map_err(map_sqlite)?;
+        }
+        let already_degraded: Option<String> = tx
+            .query_row(
+                "SELECT value FROM metadata WHERE key='storage.degraded'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(map_sqlite)?;
+        if already_degraded.as_deref() == Some("1") {
+            return tx.commit().map_err(map_sqlite);
+        }
+        tx.execute(
+            "INSERT INTO metadata(key,value) VALUES('storage.degraded','1')
+             ON CONFLICT(key) DO UPDATE SET value='1'",
+            [],
+        )
+        .map_err(map_sqlite)?;
+        tx.execute(
+            "INSERT INTO metadata(key,value) VALUES('storage.generation','1')
+             ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(value AS INTEGER)+1 AS TEXT)",
+            [],
+        )
+        .map_err(map_sqlite)?;
+        let generation = metadata_integer(&tx, "storage.generation")?;
+        tx.execute(
+            "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
+             VALUES (?1,?2,?3,?4,'storage.degraded','ENOSPC')",
+            params![current_time()?, ACTOR, DOMAIN, format!("storage:degraded:{generation}")],
+        )
+        .map_err(map_sqlite)?;
+        tx.commit().map_err(map_sqlite)
+    }
+
+    fn persist_degraded_database(&self) -> Result<()> {
+        let conn = Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+            .map_err(map_sqlite)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(map_sqlite)?;
+        conn.pragma_update(None, "synchronous", "FULL").map_err(map_sqlite)?;
+        conn.pragma_update(None, "temp_store", "FILE").map_err(map_sqlite)?;
+        conn.pragma_update(None, "application_id", APPLICATION_ID as i64).map_err(map_sqlite)?;
+        Self::mark_degraded_in_database(&conn, self.marker_bytes)
+    }
+
+    fn degrade_after_full(&self) {
+        let reserve = suffix(&self.path, ".paos-reserve");
+        if let Ok(meta) = fs::symlink_metadata(&reserve) {
+            if validate_metadata(&reserve, &meta, 0o600, true).is_ok() {
+                if fs::remove_file(&reserve).is_ok() && sync_parent(&self.path).is_ok() {
+                    crash_at("after-reserve-release");
+                    let _ = self.ensure_degraded_marker();
+                    crash_at("after-degraded-marker");
+                    let _ = self.persist_degraded_database();
+                    crash_at("after-degraded-audit");
+                }
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub fn test_degrade_after_full(&self) -> Result<()> {
+        let _admission = self.acquire_recovery_lock()?;
+        self.degrade_after_full();
+        Ok(())
+    }
+}
+
+pub fn set_application_id(conn: &Connection) -> Result<()> {
+    conn.pragma_update(None, "application_id", APPLICATION_ID as i64)
+        .map_err(map_sqlite)
+}
+
+pub fn profile_metadata(conn: &Connection) -> Result<Option<(u64, bool, i64)>> {
+    let mode: Option<String> = conn
+        .query_row("SELECT value FROM metadata WHERE key='storage.mode'", [], |row| row.get(0))
+        .optional()
+        .map_err(map_sqlite)?;
+    if mode.is_none() {
+        return Ok(None);
+    }
+    if mode.as_deref() != Some("ext4-reserve-v1") {
+        return Err(Code::VersionMismatch);
+    }
+    let bytes = metadata_integer(conn, "storage.reserve_bytes")?;
+    let degraded = metadata_integer(conn, "storage.degraded")? != 0;
+    let generation = metadata_integer(conn, "storage.generation")?;
+    if bytes < MIN_RESERVE_BYTES as i64 || generation < 0 {
+        return Err(Code::VersionMismatch);
+    }
+    Ok(Some((bytes as u64, degraded, generation)))
+}
+
+pub fn storage_status(conn: &Connection, store: &Store) -> Result<Value> {
+    let Some((bytes, degraded, generation)) = profile_metadata(conn)? else {
+        if store.is_protected() {
+            return Err(Code::Unavailable);
+        }
+        return Ok(json!({"mode":"disabled"}));
+    };
+    let files_healthy = store.files_healthy(Some(bytes))?;
+    Ok(json!({
+        "mode": "ext4-reserve-v1",
+        "status": if degraded || !files_healthy { "degraded" } else { "ready" },
+        "reserve_bytes": bytes,
+        "generation": generation,
+        "recovery_headroom_bytes": RECOVERY_HEADROOM_BYTES,
+    }))
+}
+
+fn metadata_integer(conn: &Connection, key: &str) -> Result<i64> {
+    conn.query_row(
+        "SELECT value FROM metadata WHERE key=?1",
+        [key],
+        |row| row.get::<_, String>(0),
+    )
+    .map_err(|_| Code::VersionMismatch)?
+    .parse::<i64>()
+    .map_err(|_| Code::VersionMismatch)
+}
+
+fn read_application_id(path: &Path) -> std::io::Result<Option<u32>> {
+    let mut file = File::open(path)?;
+    let mut header = [0_u8; 72];
+    match file.read_exact(&mut header) {
+        Ok(()) => Ok(Some(u32::from_be_bytes(header[68..72].try_into().unwrap()))),
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn read_marker(path: &Path) -> Result<Option<(u64, bool)>> {
+    let mut file = match OpenOptions::new().read(true).custom_flags(OFlag::O_NOFOLLOW.bits()).open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(io_code(error)),
+    };
+    let meta = file.metadata().map_err(io_code)?;
+    validate_metadata(path, &meta, 0o600, true)?;
+    let mut text = String::new();
+    file.take(256).read_to_string(&mut text).map_err(io_code)?;
+    let mut lines = text.lines();
+    if lines.next() != Some(MARKER_HEADER) {
+        return Err(Code::PermissionDenied);
+    }
+    let bytes = lines
+        .next()
+        .ok_or(Code::PermissionDenied)?
+        .parse::<u64>()
+        .map_err(|_| Code::PermissionDenied)?;
+    let ready = match lines.next() {
+        Some("ready") => true,
+        Some("initializing") => false,
+        _ => return Err(Code::PermissionDenied),
+    };
+    if lines.next().is_some() || bytes < MIN_RESERVE_BYTES {
+        return Err(Code::PermissionDenied);
+    }
+    Ok(Some((bytes, ready)))
+}
+
+fn write_marker(path: &Path, reserve_bytes: u64, state: &str) -> Result<()> {
+    let marker = suffix(path, ".paos-storage");
+    let temp = suffix(path, ".paos-storage.tmp");
+    if let Ok(meta) = fs::symlink_metadata(&temp) {
+        validate_metadata(&temp, &meta, 0o600, true)?;
+        fs::remove_file(&temp).map_err(io_code)?;
+    }
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true).mode(0o600);
+    let mut file = options.open(&temp).map_err(io_code)?;
+    writeln!(file, "{MARKER_HEADER}\n{reserve_bytes}\n{state}").map_err(io_code)?;
+    file.sync_all().map_err(io_code)?;
+    drop(file);
+    fs::rename(temp, marker).map_err(io_code)?;
+    sync_parent(path)
+}
+
+fn create_reserve(path: &Path, reserve_bytes: u64) -> Result<()> {
+    let reserve = suffix(path, ".paos-reserve");
+    let staging = suffix(path, ".paos-reserve.tmp");
+    if let Ok(meta) = fs::symlink_metadata(&staging) {
+        validate_metadata(&staging, &meta, 0o600, true)?;
+        fs::remove_file(&staging).map_err(io_code)?;
+    }
+    let mut options = OpenOptions::new();
+    options.write(true).read(true).create_new(true).mode(0o600);
+    let file = options.open(&staging).map_err(io_code)?;
+    if fallocate(&file, FallocateFlags::empty(), 0, reserve_bytes as i64).is_err() {
+        drop(file);
+        let _ = fs::remove_file(&staging);
+        return Err(Code::ResourceExhausted);
+    }
+    file.sync_all().map_err(io_code)?;
+    drop(file);
+    fs::rename(staging, reserve).map_err(io_code)?;
+    sync_parent(path)
+}
+
+fn open_stable_lock(path: &Path) -> Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create(true).mode(0o600).custom_flags(OFlag::O_NOFOLLOW.bits());
+    let file = options.open(path).map_err(io_code)?;
+    let meta = file.metadata().map_err(io_code)?;
+    validate_metadata(path, &meta, 0o600, true)?;
+    let named = fs::symlink_metadata(path).map_err(io_code)?;
+    validate_metadata(path, &named, 0o600, true)?;
+    if named.dev() != meta.dev() || named.ino() != meta.ino() {
+        return Err(Code::PermissionDenied);
+    }
+    Ok(file)
+}
+
+fn validate_database_file(path: &Path, private_mode: bool) -> Result<()> {
+    let meta = fs::symlink_metadata(path).map_err(io_code)?;
+    if !meta.file_type().is_file() || meta.nlink() != 1 || meta.uid() != geteuid().as_raw() {
+        return Err(Code::PermissionDenied);
+    }
+    if private_mode && meta.mode() & 0o7777 != 0o600 {
+        return Err(Code::PermissionDenied);
+    }
+    Ok(())
+}
+
+fn validate_regular_file(path: &Path, mode: u32, same_device: bool) -> Result<()> {
+    let meta = fs::symlink_metadata(path).map_err(io_code)?;
+    validate_metadata(path, &meta, mode, same_device)
+}
+
+fn validate_metadata(path: &Path, meta: &fs::Metadata, mode: u32, same_device: bool) -> Result<()> {
+    let parent = path.parent().ok_or(Code::InvalidArgument)?;
+    let parent_meta = fs::symlink_metadata(parent).map_err(io_code)?;
+    if !meta.file_type().is_file()
+        || meta.uid() != geteuid().as_raw()
+        || meta.nlink() != 1
+        || meta.mode() & 0o7777 != mode
+        || (same_device && meta.dev() != parent_meta.dev())
+    {
+        return Err(Code::PermissionDenied);
+    }
+    Ok(())
+}
+
+fn validate_private_directory(path: &Path) -> Result<()> {
+    let meta = fs::symlink_metadata(path).map_err(io_code)?;
+    if !meta.file_type().is_dir()
+        || meta.uid() != geteuid().as_raw()
+        || meta.mode() & 0o7777 != 0o700
+    {
+        return Err(Code::PermissionDenied);
+    }
+    Ok(())
+}
+
+fn ensure_ext4(path: &Path) -> Result<()> {
+    let fs = statfs(path).map_err(|_| Code::Unsupported)?;
+    if fs.filesystem_type().0 as u64 == EXT4_SUPER_MAGIC {
+        Ok(())
+    } else {
+        Err(Code::Unsupported)
+    }
+}
+
+fn device(path: &Path) -> Result<u64> {
+    Ok(fs::metadata(path).map_err(io_code)?.dev())
+}
+
+fn normalized_database_path(path: &Path) -> Result<PathBuf> {
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().map_err(io_code)?.join(path)
+    };
+    let parent = absolute
+        .parent()
+        .filter(|parent| parent.is_absolute())
+        .ok_or(Code::InvalidArgument)?;
+    let name = absolute.file_name().ok_or(Code::InvalidArgument)?;
+    Ok(fs::canonicalize(parent).map_err(io_code)?.join(name))
+}
+
+fn suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut value = path.as_os_str().to_os_string();
+    value.push(suffix);
+    PathBuf::from(value)
+}
+
+fn path_exists(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+fn sync_parent(path: &Path) -> Result<()> {
+    File::open(path.parent().ok_or(Code::InvalidArgument)?)
+        .and_then(|directory| directory.sync_all())
+        .map_err(io_code)
+}
+
+fn current_time() -> Result<i64> {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Code::Internal)?
+        .as_secs();
+    i64::try_from(seconds).map_err(|_| Code::Internal)
+}
+
+fn valid_recovery_id(value: &str) -> bool {
+    (1..=96).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b":._-".contains(&byte))
+}
+
+#[cfg(test)]
+fn crash_at(point: &str) {
+    if std::env::var("PAOS_STORAGE_CRASH_AT").as_deref() == Ok(point) {
+        std::process::abort();
+    }
+}
+
+#[cfg(not(test))]
+fn crash_at(_point: &str) {}
+
+fn io_code(error: std::io::Error) -> Code {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => Code::NotFound,
+        std::io::ErrorKind::PermissionDenied => Code::PermissionDenied,
+        std::io::ErrorKind::AlreadyExists => Code::Conflict,
+        std::io::ErrorKind::StorageFull => Code::ResourceExhausted,
+        _ => Code::Unsupported,
+    }
+}
+
+fn map_sqlite(error: rusqlite::Error) -> Code {
+    if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) {
+        note_disk_full();
+        Code::ResourceExhausted
+    } else {
+        Code::Internal
+    }
+}

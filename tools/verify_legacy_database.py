@@ -47,7 +47,7 @@ def verify(legacy, current, directory):
 
     call = (locald, "call", socket, "grant:new", "run:new", "inv:new", "key:new")
     with running_daemon(locald, db, socket):
-        require(snapshot(db) == {**before, "binding_table": 1},
+        require(snapshot(db) == {**before, "version": ("pilot-2",), "binding_table": 1},
                 "opening legacy state changed more than the additive schema")
         require(run(cli, *active) == {**receipt, "replayed": True}, "legacy receipt changed on upgrade")
         require(run(cli, *denied, expected=1)["error"] == "REVOKED", "upgrade restored an old grant")
@@ -59,14 +59,14 @@ def verify(legacy, current, directory):
     upgraded = run(cli, db, "status")
     require(upgraded["completed_invocations"] == upgraded["consumed_calls"] == 3,
             "expected two original completions and one daemon completion")
-    require(run(legacy, db, "status") == upgraded, "legacy binary could not read migrated state")
-    require(run(legacy, *active) == {**receipt, "replayed": True}, "legacy rollback changed its receipt")
-    require(run(legacy, *denied, expected=1)["error"] == "REVOKED", "legacy rollback restored a grant")
-    with running_daemon(locald, db, socket):
-        require(run(*call) == {**daemon_receipt, "replayed": True},
-                "legacy rollback changed the new daemon receipt or binding")
-    run(legacy, db, "revoke", "grant:new")
+    migrated = snapshot(db)
+    for args in [(db, "status"), active, denied, (db, "revoke", "grant:new")]:
+        require(run(legacy, *args, expected=1)["error"] == "VERSION_MISMATCH",
+                f"legacy writer did not reject the newer database format: {args}")
+        require(snapshot(db) == migrated,
+                "legacy binary changed a database after rejecting the newer format")
 
+    run(cli, db, "revoke", "grant:new")
     with running_daemon(locald, db, socket):
         require(run(*call, expected=1)["code"] == "REVOKED", "daemon lost revocation on switchback")
     after = snapshot(db)
@@ -90,4 +90,4 @@ if __name__ == "__main__":
     require(len(sys.argv) == 3, "usage: verify_legacy_database.py LEGACY_PAOS CURRENT_BIN_DIR")
     with tempfile.TemporaryDirectory(prefix="paos-legacy-", dir="/tmp") as directory:
         verify(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(directory))
-    print("PASS legacy database upgrade and rollback: additive schema, receipts, quota, revocation, audit")
+    print("PASS legacy database upgrade and version isolation: schema, receipts, quota, revocation, audit")

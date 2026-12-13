@@ -458,7 +458,7 @@ fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
 
     let summary = run(&db, &["snapshot", path], 0);
     assert_eq!(summary["format"], "pilot-snapshot-1");
-    assert_eq!(summary["source_format"], "pilot-1");
+    assert_eq!(summary["source_format"], "pilot-2");
     assert_eq!(summary["integrity"], "ok");
     assert_eq!(summary["audit_watermark"], 3);
     assert_eq!(summary["status"], original);

@@ -164,9 +164,11 @@ impl Core {
             return Err(Code::InvalidArgument);
         }
         validate_local_plan(steps)?;
+        let _admission = self.write_admission()?;
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        self.verify_write_profile(&tx)?;
         require_demo_operator(&tx)?;
         let existing = saved_definition(&tx, id)?;
         match existing {
@@ -199,9 +201,11 @@ impl Core {
         if !valid_id(id) || now < 0 {
             return Err(Code::InvalidArgument);
         }
+        let _admission = self.write_admission()?;
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        self.verify_write_profile(&tx)?;
         require_demo_operator(&tx)?;
         let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
         let plan = saved_plan(&definition)?;

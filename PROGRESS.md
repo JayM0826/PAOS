@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-012 Linux ext4 reserve implementation candidate, 2026-12-13
+
+The first opt-in implementation candidate adds an ext4-only reserve profile, stable writer lock, degraded-state marker/audit, explicit recovery IDs, and a physical ext4 test with crash cuts around reserve release and recovery commit. It also advances the pilot schema to `pilot-2` so older writers reject the updated database. Windows static spec/oracle/layout/bilingual checks pass; this host has no Rust toolchain, so Rust compilation and the disposable ext4 evidence are pending GitHub CI. The candidate is not qualified until CI confirms the reserve size and recovery headroom measurements. All 89 canonical system CTS remain `not_run`; CTS-049 is not complete. See [the bilingual implementation note](docs/WP-012-EXT4-RESERVE-IMPLEMENTATION.md) and the approved [WP-012 design](https://github.com/JayM0826/PAOS/pull/83).
+
+## WP-012 Linux ext4 预留实现候选，2026-12-13
+
+首个可选实现候选加入仅限 ext4 的容量预留、稳定写入锁、降级标记与审计、显式恢复 ID，以及覆盖预留释放和恢复提交崩溃切点的真实 ext4 测试。数据库格式同时升级到 `pilot-2`，让旧版写入程序拒绝打开更新后的数据库。Windows 上的规范/oracle/布局/双语静态检查已通过；当前主机没有 Rust 工具链，Rust 编译与一次性 ext4 证据等待 GitHub CI。CI 确认预留容量和恢复余量前，不把候选实现称为已验证。89 项规范系统 CTS 仍全部为 `not_run`；CTS-049 尚未完成。详见[双语实现说明](docs/WP-012-EXT4-RESERVE-IMPLEMENTATION.md)及已批准的 [WP-012 设计](https://github.com/JayM0826/PAOS/pull/83)。
+
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
 [PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.

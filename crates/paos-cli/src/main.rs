@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
-Usage: paos <database-path> init | status | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | audit-export | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | watch-due <interval-seconds> <limit> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | storage-init <reserve-bytes> | storage-status | storage-recover <recovery-id> <reserve-bytes> | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | audit-export | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | watch-due <interval-seconds> <limit> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
 
@@ -33,7 +33,9 @@ fn run(args: &[String]) -> Result<Value> {
     };
     let valid = matches!(
         (command, args.len()),
-        ("init" | "status" | "discover" | "snapshot-info", 2)
+        ("init" | "status" | "storage-status" | "discover" | "snapshot-info", 2)
+            | ("storage-init", 3)
+            | ("storage-recover", 4)
             | ("grant", 5)
             | ("audit" | "invoke", 4)
             | (
@@ -62,6 +64,21 @@ fn run(args: &[String]) -> Result<Value> {
     }
     if command == "status" {
         return Core::read_status(path);
+    }
+    if command == "storage-status" {
+        return Core::storage_status(path);
+    }
+    if let [bytes] = &args[2..] {
+        if command == "storage-init" {
+            let bytes = bytes.parse::<u64>().map_err(|_| Code::InvalidArgument)?;
+            return Core::enable_ext4_reserve(path, bytes);
+        }
+    }
+    if let [recovery_id, bytes] = &args[2..] {
+        if command == "storage-recover" {
+            let bytes = bytes.parse::<u64>().map_err(|_| Code::InvalidArgument)?;
+            return Core::recover_ext4_storage(path, recovery_id, bytes);
+        }
     }
     if let ("run-plan", [file]) = (command, &args[2..]) {
         return plan::run(Path::new(path), Path::new(file));

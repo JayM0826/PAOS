@@ -6,6 +6,11 @@
 mod history;
 mod plans;
 mod snapshot;
+#[cfg(target_os = "linux")]
+mod storage;
+#[cfg(not(target_os = "linux"))]
+#[path = "storage_stub.rs"]
+mod storage;
 
 use paos_policy::{authorize, require_new_call};
 use paos_types::{
@@ -27,7 +32,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const SCHEMA: &str = include_str!("../../../pilot/schema.sql");
 const SEED: &str = include_str!("../../../pilot/seed.sql");
-const DB_VERSION: &str = "pilot-1";
+const DB_VERSION: &str = "pilot-2";
+const LEGACY_DB_VERSION: &str = "pilot-1";
 const DB_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCAL_DAEMON_BUSY_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -58,12 +64,18 @@ struct LocalInvocation<'a> {
 
 pub struct Core {
     conn: Connection,
+    storage: storage::Store,
+    storage_read_only: bool,
 }
 
 fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
-    value.map_err(|error| match error.sqlite_error_code() {
-        Some(ErrorCode::DiskFull) => Code::ResourceExhausted,
-        _ => Code::Internal,
+    value.map_err(|error| {
+        if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+            storage::note_disk_full();
+            Code::ResourceExhausted
+        } else {
+            Code::Internal
+        }
     })
 }
 
@@ -94,18 +106,25 @@ fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> 
             |row| row.get(0),
         )
         .optional())?;
-    if version.as_deref() != Some(expected) {
+    if version.as_deref() != Some(expected)
+        && !(expected == DB_VERSION && version.as_deref() == Some(LEGACY_DB_VERSION))
+    {
         return Err(Code::VersionMismatch);
     }
     Ok(true)
 }
 
 fn open_pilot_read_only(path: impl AsRef<Path>) -> Result<Connection> {
+    let store = storage::Store::open(path.as_ref())?;
+    store.validate_environment()?;
     let conn = db(Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    if store.is_protected() {
+        db(conn.pragma_update(None, "temp_store", "FILE"))?;
+    }
     check_pilot_version(&conn, false, DB_VERSION)?;
     Ok(conn)
 }
@@ -156,6 +175,17 @@ fn prepare_store(
     if seed_demo {
         db(tx.execute_batch(SEED))?;
     }
+    let version: String = db(tx.query_row(
+        "SELECT value FROM metadata WHERE key='version'",
+        [],
+        |row| row.get(0),
+    ))?;
+    if version == LEGACY_DB_VERSION {
+        db(tx.execute(
+            "UPDATE metadata SET value=?1 WHERE key='version'",
+            [DB_VERSION],
+        ))?;
+    }
     Ok(tx)
 }
 
@@ -180,10 +210,125 @@ impl Core {
     }
 
     fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags, seed_demo: bool) -> Result<Self> {
+        let path = path.as_ref();
+        let store = storage::Store::open(path)?;
+        if store.is_protected() {
+            return Self::open_protected(path, flags, seed_demo, store);
+        }
         let allow_empty = flags.contains(OpenFlags::SQLITE_OPEN_CREATE);
         let mut conn = db(Connection::open_with_flags(path, flags))?;
         db(prepare_store(&mut conn, allow_empty, seed_demo)?.commit())?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            storage: store,
+            storage_read_only: false,
+        })
+    }
+
+    fn open_protected(
+        path: &Path,
+        _flags: OpenFlags,
+        _seed_demo: bool,
+        store: storage::Store,
+    ) -> Result<Self> {
+        store.validate_environment()?;
+        let _lock = store.acquire_recovery_lock()?;
+        let mut read_conn = db(Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ))?;
+        db(read_conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+        db(read_conn.pragma_update(None, "temp_store", "FILE"))?;
+        check_pilot_version(&read_conn, false, DB_VERSION)?;
+        let (reserve_bytes, degraded, _) =
+            storage::profile_metadata(&read_conn)?.ok_or(Code::Unavailable)?;
+        let mut files_healthy = store.files_healthy(Some(reserve_bytes))?;
+        if !degraded && !files_healthy && store.reserve_complete(reserve_bytes)? {
+            // Recovery may have committed its receipt before a crash left the
+            // final marker unlink unfinished. The durable DB commit and reserve
+            // file are authoritative for completing that cleanup.
+            store.clear_degraded_marker()?;
+            files_healthy = store.files_healthy(Some(reserve_bytes))?;
+        }
+        if degraded || !files_healthy {
+            store.ensure_degraded_marker()?;
+            if !degraded {
+                drop(read_conn);
+                let writable = db(Connection::open_with_flags(
+                    path,
+                    OpenFlags::SQLITE_OPEN_READ_WRITE,
+                ))?;
+                db(writable.pragma_update(None, "temp_store", "FILE"))?;
+                let _ = storage::Store::mark_degraded_in_database(&writable, None);
+                drop(writable);
+                read_conn = db(Connection::open_with_flags(
+                    path,
+                    OpenFlags::SQLITE_OPEN_READ_ONLY,
+                ))?;
+                db(read_conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+                db(read_conn.pragma_update(None, "temp_store", "FILE"))?;
+            }
+            return Ok(Self {
+                conn: read_conn,
+                storage: store,
+                storage_read_only: true,
+            });
+        }
+        drop(read_conn);
+        let mut conn = db(Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE,
+        ))?;
+        db(conn.pragma_update(None, "temp_store", "FILE"))?;
+        db(prepare_store(&mut conn, false, false)?.commit())?;
+        let Some((configured, false, _)) = storage::profile_metadata(&conn)? else {
+            return Err(Code::VersionMismatch);
+        };
+        if configured != reserve_bytes || !store.files_healthy(Some(configured))? {
+            return Err(Code::ResourceExhausted);
+        }
+        Ok(Self {
+            conn,
+            storage: store,
+            storage_read_only: false,
+        })
+    }
+
+    fn write_admission(&self) -> Result<storage::Admission> {
+        if self.storage_read_only {
+            return Err(Code::ResourceExhausted);
+        }
+        let profile = storage::profile_metadata(&self.conn)?;
+        if self.storage.is_protected() {
+            let Some((bytes, degraded, _)) = profile else {
+                return Err(Code::ResourceExhausted);
+            };
+            if degraded {
+                let _ = self.storage.ensure_degraded_marker();
+                return Err(Code::ResourceExhausted);
+            }
+            return self.storage.acquire(Some(bytes));
+        }
+        if profile.is_some() {
+            return Err(Code::ResourceExhausted);
+        }
+        self.storage.acquire(None)
+    }
+
+    fn verify_write_profile(&self, tx: &Transaction<'_>) -> Result<()> {
+        let profile = storage::profile_metadata(tx)?;
+        if self.storage.is_protected() {
+            match profile {
+                Some((_, false, _)) => Ok(()),
+                _ => Err(Code::ResourceExhausted),
+            }
+        } else if profile.is_some() {
+            // A Core opened before reserve activation must not write through
+            // its stale unprotected connection after the activation commits.
+            Err(Code::ResourceExhausted)
+        } else {
+            Ok(())
+        }
     }
 
     /// Bound dispatch lock contention below the mock client's five-second
@@ -192,6 +337,85 @@ impl Core {
         let core = Self::open_existing(path)?;
         db(core.conn.busy_timeout(LOCAL_DAEMON_BUSY_TIMEOUT))?;
         Ok(core)
+    }
+
+    /// Opt an initialized Linux pilot database into the explicit ext4 reserve profile.
+    pub fn enable_ext4_reserve(path: impl AsRef<Path>, reserve_bytes: u64) -> Result<Value> {
+        let path = path.as_ref();
+        let (store, _admission) = storage::Store::begin_enable(path, reserve_bytes)?;
+        let mut conn = db(Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE,
+        ))?;
+        db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+        db(conn.pragma_update(None, "temp_store", "FILE"))?;
+        db(prepare_store(&mut conn, false, false)?.commit())?;
+        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        for (key, value) in [
+            ("storage.mode", "ext4-reserve-v1".to_owned()),
+            ("storage.reserve_bytes", reserve_bytes.to_string()),
+            ("storage.degraded", "0".to_owned()),
+            ("storage.generation", "0".to_owned()),
+        ] {
+            db(tx.execute(
+                "INSERT INTO metadata(key,value) VALUES (?1,?2)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![key, value],
+            ))?;
+        }
+        audit(
+            &tx,
+            current_time()?,
+            ACTOR,
+            DOMAIN,
+            "storage:enable",
+            "storage.reserve.enable",
+            "ALLOW",
+        )?;
+        db(tx.commit())?;
+        storage::set_application_id(&conn)?;
+        db(conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
+        drop(conn);
+        store.finish_enable(reserve_bytes)?;
+        Ok(json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "storage": "ext4-reserve-v1",
+            "status": "ready",
+            "reserve_bytes": reserve_bytes,
+            "minimum_reserve_bytes": storage::MIN_RESERVE_BYTES,
+            "recovery_headroom_bytes": storage::RECOVERY_HEADROOM_BYTES,
+        }))
+    }
+
+    /// Inspect the storage-reserve state without enabling or mutating it.
+    pub fn storage_status(path: impl AsRef<Path>) -> Result<Value> {
+        let store = storage::Store::open(path.as_ref())?;
+        let conn = open_pilot_read_only(path)?;
+        storage::storage_status(&conn, &store)
+    }
+
+    /// Restore a degraded ext4 reserve using an idempotent operator recovery ID.
+    pub fn recover_ext4_storage(
+        path: impl AsRef<Path>,
+        recovery_id: &str,
+        reserve_bytes: u64,
+    ) -> Result<Value> {
+        let store = storage::Store::open(path.as_ref())?;
+        if !store.is_protected() {
+            return Err(Code::Unsupported);
+        }
+        let _lock = store.acquire_recovery_lock()?;
+        let mut conn = db(Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE,
+        ))?;
+        db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+        db(conn.pragma_update(None, "temp_store", "FILE"))?;
+        check_pilot_version(&conn, false, DB_VERSION)?;
+        if storage::profile_metadata(&conn)?.is_none() {
+            return Err(Code::VersionMismatch);
+        }
+        store.recover(&mut conn, recovery_id, reserve_bytes)
     }
 
     /// Record a validated, authenticated local transport rejection without
@@ -204,24 +428,26 @@ impl Core {
         if !valid_transport_message_id(message_id) {
             return Err(Code::InvalidArgument);
         }
+        let _admission = self.write_admission()?;
         let timestamp = current_time().map_err(|_| Code::Unavailable)?;
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|_| Code::Unavailable)?;
-        tx.execute(
-            "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
-             VALUES (?1,?2,?3,?4,'transport.request.reject',?5)",
-            params![timestamp, ACTOR, DOMAIN, message_id, rejection.outcome()],
-        )
-        .map_err(|_| Code::Unavailable)?;
-        tx.commit().map_err(|_| Code::Unavailable)
-    }
-
-    pub fn bootstrap_demo(&mut self) -> Result<()> {
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        self.verify_write_profile(&tx)?;
+        db(tx.execute(
+            "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
+             VALUES (?1,?2,?3,?4,'transport.request.reject',?5)",
+            params![timestamp, ACTOR, DOMAIN, message_id, rejection.outcome()],
+        ))?;
+        db(tx.commit())
+    }
+
+    pub fn bootstrap_demo(&mut self) -> Result<()> {
+        let _admission = self.write_admission()?;
+        let tx = db(self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        self.verify_write_profile(&tx)?;
         // INSERT OR IGNORE never reactivates revoked fixtures on restart.
         db(tx.execute_batch(SEED))?;
         db(tx.commit())
@@ -234,9 +460,11 @@ impl Core {
             return Err(Code::InvalidArgument);
         }
         let expires = now.checked_add(ttl).ok_or(Code::InvalidArgument)?;
+        let _admission = self.write_admission()?;
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        self.verify_write_profile(&tx)?;
         let context = match load_context(&tx, now) {
             Ok(context) => context,
             Err(Code::PermissionDenied) => {
@@ -269,9 +497,11 @@ impl Core {
         if !valid_id(id) || now < 0 {
             return Err(Code::InvalidArgument);
         }
+        let _admission = self.write_admission()?;
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        self.verify_write_profile(&tx)?;
         if let Err(code) = require_demo_operator(&tx) {
             if code == Code::PermissionDenied {
                 return deny_admin(tx, now, id, "grant.revoke", code);
@@ -304,9 +534,11 @@ impl Core {
         if !valid_id(run_id) {
             return Err(Code::InvalidArgument);
         }
+        let _admission = self.write_admission()?;
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        self.verify_write_profile(&tx)?;
         let context = load_context(&tx, 0)?;
         if !context.all_active
             || context.issuer_id != ISSUER
@@ -330,9 +562,11 @@ impl Core {
         if !valid_pilot_run_id(run_id) || now < 0 {
             return Err(Code::InvalidArgument);
         }
+        let _admission = self.write_admission()?;
         let tx = db(self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?;
+        self.verify_write_profile(&tx)?;
         require_demo_operator(&tx)?;
         let (status, has_invocation): (String, bool) = db(tx
             .query_row(
@@ -443,17 +677,23 @@ impl Core {
     ) -> Result<Receipt> {
         // Validate first: arbitrary request strings never become stored audit IDs.
         req.validate()?;
+        let _admission = self.write_admission()?;
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|error| match error {
-                rusqlite::Error::SqliteFailure(error, _)
-                    if local.is_some() && error.code == ErrorCode::DatabaseBusy =>
+            .map_err(|error| {
+                if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+                    storage::note_disk_full();
+                    Code::ResourceExhausted
+                } else if local.is_some()
+                    && error.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
                 {
                     Code::Unavailable
+                } else {
+                    Code::Internal
                 }
-                _ => Code::Internal,
             })?;
+        self.verify_write_profile(&tx)?;
         let now = clock()?;
         if let Some((id, index)) = plan {
             plans::verify_plan_step(&tx, id, index, req, now)?;
@@ -737,7 +977,11 @@ impl Core {
 
     /// Read one snapshot from an existing pilot database as the local operator.
     pub fn read_status(path: impl AsRef<Path>) -> Result<Value> {
-        summarize_status(&open_pilot_read_only(path)?)
+        let store = storage::Store::open(path.as_ref())?;
+        let conn = open_pilot_read_only(path)?;
+        let mut status = summarize_status(&conn)?;
+        attach_storage_status(&mut status, &conn, &store)?;
+        Ok(status)
     }
 
     /// List committed runs of the fixed demo task in run ID order.
@@ -799,7 +1043,10 @@ impl Core {
 
     /// Local operator inspection of the currently open pilot database.
     pub fn status(&self) -> Result<Value> {
-        summarize_status(&self.conn)
+        let mut status = summarize_status(&self.conn)?;
+        let store = storage::Store::open(self.storage.path())?;
+        attach_storage_status(&mut status, &self.conn, &store)?;
+        Ok(status)
     }
 }
 
@@ -854,6 +1101,18 @@ fn summarize_status(conn: &Connection) -> Result<Value> {
     let status = status_counts(&tx)?;
     db(tx.commit())?;
     Ok(status)
+}
+
+fn attach_storage_status(
+    status: &mut Value,
+    conn: &Connection,
+    store: &storage::Store,
+) -> Result<()> {
+    let storage_status = storage::storage_status(conn, store)?;
+    if storage_status["mode"] != "disabled" {
+        status["storage"] = storage_status;
+    }
+    Ok(())
 }
 
 fn status_counts(conn: &Connection) -> Result<Value> {
