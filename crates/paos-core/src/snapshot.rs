@@ -215,8 +215,7 @@ impl Core {
                     && before.get_ref(1)? == after.get_ref(1)?
                     && before.get_ref(2)? == after.get_ref(2)?)
             },
-        )?
-            && run_stream_coverage(&prior)?
+        )? && run_stream_coverage(&prior)?
             && run_stream_coverage(&next)?;
         let receipts = retained_rows::<String>(
             &prior,
@@ -389,10 +388,7 @@ fn run_stream_coverage(conn: &Connection) -> Result<bool> {
         return Ok(false);
     }
     for (domain_id, run_id) in runs {
-        let source_id = super::lifecycle_event_reference(
-            "run",
-            &format!("{domain_id}\0{run_id}"),
-        );
+        let source_id = super::lifecycle_event_reference("run", &format!("{domain_id}\0{run_id}"));
         let stream_exists: bool = db(conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM event_streams WHERE domain_id=?1 AND source_id=?2)",
             rusqlite::params![domain_id, source_id],
