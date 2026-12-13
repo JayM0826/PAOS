@@ -349,6 +349,16 @@ fn stale_and_future_messages_are_rejected_before_quota_or_dispatch() {
         assert!(event.get("arguments").is_none());
         assert!(event.get("temperature").is_none());
     }
+    let mut exported = Vec::new();
+    Core::write_audit_export(&fixture.db, &mut exported).unwrap();
+    let exported: Value = serde_json::from_slice(&exported).unwrap();
+    let exported_transport_events = exported["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["action"] == "transport.request.reject")
+        .count();
+    assert_eq!(exported_transport_events, 2);
     let invocation_rows: i64 = Connection::open(&fixture.db)
         .unwrap()
         .query_row("SELECT count(*) FROM invocations", [], |row| row.get(0))
