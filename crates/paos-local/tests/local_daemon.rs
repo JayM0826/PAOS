@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const GRANT_ID: &str = "grant:linux-test";
 const RUN_ID: &str = "run:linux-test";
@@ -250,12 +251,18 @@ fn now() -> i64 {
 }
 
 fn request(id: &str) -> Value {
+    let sent_at = OffsetDateTime::now_utc().format(&Rfc3339).unwrap();
+    request_at(id, &sent_at)
+}
+
+fn request_at(id: &str, sent_at: &str) -> Value {
     let fixture: Value = serde_json::from_str(include_str!(
         "../../../spec/proposals/wp-002-envelope-examples.json"
     ))
     .unwrap();
     let mut request = fixture["messages"]["invoke-request"].clone();
     request["id"] = json!(id);
+    request["sent_at"] = json!(sent_at);
     request["body"]["grant_id"] = json!(GRANT_ID);
     request["body"]["run_id"] = json!(RUN_ID);
     request
@@ -289,6 +296,47 @@ fn assert_reply_matches(request: &Value, reply: &Value) {
     assert_eq!(reply["domain_id"], request["domain_id"]);
     assert_eq!(reply["sender_id"], request["recipient_id"]);
     assert_eq!(reply["recipient_id"], request["sender_id"]);
+}
+
+#[test]
+fn stale_and_future_messages_are_rejected_before_quota_or_dispatch() {
+    let fixture = Fixture::start();
+    let now = OffsetDateTime::now_utc();
+    let stale_at = (now - time::Duration::seconds(40))
+        .format(&Rfc3339)
+        .unwrap();
+    let future_at = (now + time::Duration::seconds(10))
+        .format(&Rfc3339)
+        .unwrap();
+
+    for (id, sent_at) in [
+        ("msg:stale", stale_at.as_str()),
+        ("msg:future", future_at.as_str()),
+    ] {
+        let request = request_at(id, sent_at);
+        let mut stream = fixture.connect();
+        send(&mut stream, &request);
+        let reply = receive(&mut stream).unwrap();
+        assert_reply_matches(&request, &reply);
+        assert_eq!(reply["body"]["error"]["code"], "INVALID_ARGUMENT");
+        assert_eq!(reply["body"]["error"]["retryable"], false);
+        assert_eq!(fixture.status()["completed_invocations"], 0);
+        assert_eq!(fixture.status()["consumed_calls"], 0);
+    }
+
+    // The same logical invocation can proceed with a fresh message timestamp;
+    // rejected messages did not claim its idempotency binding or consume quota.
+    let request = request("msg:fresh-after-rejection");
+    let mut stream = fixture.connect();
+    send(&mut stream, &request);
+    let reply = receive(&mut stream).unwrap();
+    assert_reply_matches(&request, &reply);
+    assert_eq!(
+        reply["body"]["result"]["invocation_id"],
+        request["body"]["invocation_id"]
+    );
+    assert_eq!(fixture.status()["completed_invocations"], 1);
+    assert_eq!(fixture.status()["consumed_calls"], 1);
 }
 
 #[test]
