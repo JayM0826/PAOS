@@ -1089,11 +1089,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         "could not create degraded marker FIFO fixture"
     );
     assert_eq!(
-        Core::recover_ext4_storage(
-            &db_path,
-            "recovery:unsafe-degraded-latch",
-            RESERVE_BYTES
-        ),
+        Core::recover_ext4_storage(&db_path, "recovery:unsafe-degraded-latch", RESERVE_BYTES),
         Err(Code::PermissionDenied),
         "recovery must not replace an unexpected degraded-marker sidecar"
     );
