@@ -393,8 +393,8 @@ def verify_ext4_commit_cut(evidence, arch):
     )
     recovery_id, recovery = read_boot(
         evidence / "reserve-commit-recovery.log", "reserve-commit-recovery",
-        {"reboot_kib", "before", "storage_before", "audit", "run", "receipt", "replay",
-         "after", "final_audit", "space"},
+        {"reboot_kib", "reclaimed_kib", "available_kib", "before", "storage_before",
+         "audit", "run", "receipt", "replay", "after", "final_audit", "space"},
         arch=arch,
     )
     require(cut_id != recovery_id, "expected two distinct near-full transaction boots")
@@ -403,6 +403,21 @@ def verify_ext4_commit_cut(evidence, arch):
             "commit-cut fixture did not enable the expected ext4 reserve profile")
     require(1024 < cut["available_kib"] <= 8192,
             "the commit-cut fixture was not close enough to ext4 exhaustion")
+    cut_log = (evidence / "reserve-commit-cut.log").read_text(
+        encoding="utf-8", errors="replace").splitlines()
+    full_markers = [line for line in cut_log
+                    if line.startswith("PAOS_EXT4_DISK_FULL_AFTER_COMMIT available_kib=")]
+    require(len(full_markers) == 1,
+            "the invocation was not followed by one explicit ext4 ENOSPC marker")
+    try:
+        full_kib = int(full_markers[0].split("=", 1)[1])
+    except ValueError:
+        raise AssertionError("the ext4 ENOSPC marker has an invalid available-space value")
+    require(0 <= full_kib <= 3,
+            f"ext4 was not full after the commit: {full_kib} KiB remain")
+    require(cut_log.index(full_markers[0]) < cut_log.index(
+                "PAOS_INVOCATION_COMMIT_DURABLE_BEFORE_REPLY"),
+            "the ext4 ENOSPC event did not precede the power cut marker")
     require(cut["before"]["storage"]["status"] == "ready"
             and cut["before"]["consumed_calls"] == 1
             and cut["before"]["completed_invocations"] == 1,
@@ -422,8 +437,12 @@ def verify_ext4_commit_cut(evidence, arch):
             "the committed invocation did not survive the abrupt virtual power cut")
     require(recovery["storage_before"]["status"] == "ready",
             "near-full recovery unexpectedly degraded the reserve profile")
-    require(1024 < recovery["reboot_kib"] <= 8192,
-            "recovery did not begin with the ext4 volume still near full")
+    require(0 <= recovery["reboot_kib"] <= 3,
+            "recovery did not begin with the ext4 volume exhausted")
+    require(recovery["reclaimed_kib"] > 8192,
+            "recovery did not reclaim the fixture-owned pressure file")
+    require(1024 < recovery["available_kib"] <= 8192,
+            "recovery was not rerun with ext4 near full after fixture reclamation")
     run = recovery["run"]
     require(run["run_id"] == "run:capacity" and run["run_status"] == "succeeded"
             and run["invocation_id"] == "inv:capacity",
@@ -460,7 +479,7 @@ def verify_ext4_commit_cut(evidence, arch):
     require(1024 < space["before_cleanup_kib"] <= 8192
             and space["before_cleanup_kib"] < space["after_cleanup_kib"],
             "receipt replay left the near-full range or cleanup did not reclaim the pressure file")
-    print("PASS near-full ext4 commit, abrupt virtual power cut before reply, durable receipt replay and one-charge accounting")
+    print("PASS ext4 ENOSPC after durable commit, abrupt virtual power cut before reply, selective fixture reclamation, near-full receipt replay and one-charge accounting")
     return cut_id, recovery_id
 
 

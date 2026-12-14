@@ -280,15 +280,72 @@ fn qemu_ext4_emit(label: &str, value: &serde_json::Value) {
     println!("\nPAOS_JSON {label} {value}");
 }
 
-pub(crate) fn after_invocation_commit_before_receipt() {
-    if std::env::var("PAOS_QEMU_EXT4_COMMIT_CUT").as_deref() == Ok("1") {
-        println!("\nPAOS_INVOCATION_COMMIT_DURABLE_BEFORE_REPLY");
-        let _ = std::io::stdout().flush();
-        // The QEMU host kills this disposable guest after observing the
-        // marker, before invoke_local can return its committed receipt.
-        thread::sleep(Duration::from_secs(130));
-        std::process::abort();
+pub(crate) fn after_invocation_commit_before_receipt(database: &Path) {
+    if std::env::var("PAOS_QEMU_EXT4_COMMIT_CUT").as_deref() != Ok("1") {
+        return;
     }
+
+    #[cfg(target_os = "linux")]
+    {
+        let state = database.parent().expect("database must have a parent");
+        assert_eq!(
+            state,
+            Path::new("/state/paos"),
+            "the ENOSPC hook may only fill the disposable QEMU state disk"
+        );
+        let filler_path = state.join("lab-owned-filler");
+        assert!(filler_path.is_file(), "the fixture-owned pressure file is missing");
+        let mut filler = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&filler_path)
+            .expect("open the fixture-owned ext4 pressure file");
+        let block = [0_u8; 64 * 1024];
+        let mut reached_enospc = false;
+        loop {
+            match filler.write_all(&block) {
+                Ok(()) => match filler.sync_data() {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::StorageFull => {
+                        reached_enospc = true;
+                        break;
+                    }
+                    Err(error) => panic!("syncing the disposable ext4 fixture failed: {error}"),
+                },
+                Err(error) if error.kind() == std::io::ErrorKind::StorageFull => {
+                    reached_enospc = true;
+                    break;
+                }
+                Err(error) => panic!("filling the disposable ext4 fixture failed: {error}"),
+            }
+        }
+        assert!(reached_enospc, "the fixture did not reach ext4 ENOSPC");
+        match filler.sync_all() {
+            Ok(()) => {}
+            // ENOSPC may also be reported while flushing the final partially
+            // written chunk. Earlier chunks were synced before continuing.
+            Err(error) if error.kind() == std::io::ErrorKind::StorageFull => {}
+            Err(error) => panic!("syncing the disposable ext4 pressure file failed: {error}"),
+        }
+        std::fs::File::open(state)
+            .expect("open the disposable state directory")
+            .sync_all()
+            .expect("sync the disposable state directory");
+        let available_kib = qemu_ext4_available_kib(state);
+        assert!(
+            available_kib <= 3,
+            "ext4 was not exhausted after the committed invocation: {available_kib} KiB remain"
+        );
+        println!("\nPAOS_EXT4_DISK_FULL_AFTER_COMMIT available_kib={available_kib}");
+    }
+    #[cfg(not(target_os = "linux"))]
+    panic!("the QEMU ext4 commit-cut hook is Linux-only");
+
+    println!("\nPAOS_INVOCATION_COMMIT_DURABLE_BEFORE_REPLY");
+    let _ = std::io::stdout().flush();
+    // The QEMU host kills this disposable guest after observing the
+    // marker, before invoke_local can return its committed receipt.
+    thread::sleep(Duration::from_secs(130));
+    std::process::abort();
 }
 
 #[cfg(target_os = "linux")]
