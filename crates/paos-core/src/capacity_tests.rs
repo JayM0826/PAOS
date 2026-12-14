@@ -1534,7 +1534,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         );
         drop(unsafe_marker_core);
         assert_eq!(
-            std::fs::metadata(&storage_marker).unwrap().permissions().mode() & 0o7777,
+            std::fs::metadata(&storage_marker)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o7777,
             0o644,
             "startup repair must leave an unsafe storage marker for diagnosis"
         );
@@ -1548,7 +1552,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
             "explicit recovery must not replace an unsafe storage-marker object"
         );
         assert_eq!(
-            std::fs::metadata(&storage_marker).unwrap().permissions().mode() & 0o7777,
+            std::fs::metadata(&storage_marker)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o7777,
             0o644,
             "rejected recovery must leave the unsafe marker untouched"
         );
