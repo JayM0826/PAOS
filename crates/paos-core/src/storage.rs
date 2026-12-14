@@ -81,7 +81,8 @@ impl Store {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(error) => return Err(io_code(error)),
         };
-        let protected = application_id.is_some_and(|application_id| application_id == APPLICATION_ID)
+        let protected = application_id
+            .is_some_and(|application_id| application_id == APPLICATION_ID)
             || sidecars;
         let store = Self {
             path,
@@ -762,9 +763,7 @@ fn read_application_id(path: &Path) -> std::io::Result<Option<u32>> {
         ));
     }
     let mut options = OpenOptions::new();
-    options
-        .read(true)
-        .custom_flags(OFlag::O_NONBLOCK.bits());
+    options.read(true).custom_flags(OFlag::O_NONBLOCK.bits());
     let mut file = options.open(path)?;
     if !file.metadata()?.file_type().is_file() {
         return Err(std::io::Error::new(

@@ -1316,7 +1316,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .arg(&database_fifo)
         .status()
         .expect("mkfifo is required for the database-path FIFO regression");
-    assert!(fifo.success(), "could not create database-path FIFO fixture");
+    assert!(
+        fifo.success(),
+        "could not create database-path FIFO fixture"
+    );
     let (completed, child) =
         ext4_child_with_timeout(&root, "fifo-database", Duration::from_secs(5));
     assert!(
