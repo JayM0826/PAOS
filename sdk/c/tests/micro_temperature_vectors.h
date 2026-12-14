@@ -4,6 +4,7 @@
 
 #include "micro_temperature.h"
 
+#include <fenv.h>
 #include <math.h>
 #include <stddef.h>
 
@@ -14,6 +15,10 @@ struct paos_micro_temperature_vector {
 
 static inline bool paos_micro_temperature_vectors_pass(void)
 {
+    if (fegetround() != FE_TONEAREST) {
+        return false;
+    }
+
     static const struct paos_micro_temperature_vector fixed[] = {
         { 25.08, 2508 },
         { 0.0, 0 },
@@ -34,6 +39,11 @@ static inline bool paos_micro_temperature_vectors_pass(void)
     }
 
     const struct paos_micro_temperature_vector adjacent[] = {
+        /* Small midpoint neighbors catch errors from adding/subtracting 0.5. */
+        { nextafter(0.005, 0.0), 0 },
+        { nextafter(0.005, INFINITY), 1 },
+        { nextafter(-0.005, -INFINITY), -1 },
+        { nextafter(-0.005, 0.0), 0 },
         { nextafter(0.125, 0.0), 12 },
         { nextafter(0.125, INFINITY), 13 },
         { nextafter(-0.125, -INFINITY), -13 },

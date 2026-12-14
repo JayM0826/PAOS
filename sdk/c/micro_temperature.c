@@ -2,9 +2,10 @@
 #include "micro_temperature.h"
 
 #include <float.h>
+#include <math.h>
 
 #if FLT_RADIX != 2 || DBL_MANT_DIG != 53 || DBL_MAX_EXP != 1024 || DBL_MIN_EXP != -1021
-#error "PAOS Micro temperature conversion requires IEEE-754 binary64 double"
+#error "PAOS Micro temperature conversion requires radix-2 double with binary64 precision and range"
 #endif
 #if FLT_EVAL_METHOD != 0
 #error "PAOS Micro temperature conversion requires double-precision evaluation"
@@ -22,9 +23,9 @@ struct paos_micro_temperature paos_micro_bme280_temperature(bool available, doub
     if (!(celsius >= -40.0 && celsius <= 85.0)) {
         return (struct paos_micro_temperature){ .status = PAOS_MICRO_TEMPERATURE_INVALID_READING };
     }
-    /* Contract: round the exact binary64 input after one binary64 scale operation. */
+    /* Scale once, then round without a second half-add operation. */
     const double scaled = celsius * 100.0;
-    const double rounded = scaled < 0.0 ? scaled - 0.5 : scaled + 0.5;
+    const double rounded = round(scaled);
     return (struct paos_micro_temperature){
         .status = PAOS_MICRO_TEMPERATURE_OK,
         .centi_celsius = (int32_t)rounded,
