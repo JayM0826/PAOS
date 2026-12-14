@@ -17,4 +17,4 @@ serde_json.workspace = true
 nix = { version = "0.32", features = ["fs", "user"] }
 
 [dev-dependencies]
-rusqlite = { workspace = true, features = ["hooks"] }
+rusqlite = { workspace = true, features = ["functions", "hooks"] }

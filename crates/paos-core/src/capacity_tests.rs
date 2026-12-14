@@ -1,4 +1,5 @@
 use super::*;
+use rusqlite::functions::FunctionFlags;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
@@ -45,29 +46,36 @@ impl Drop for StorageTestDir {
 }
 
 #[test]
-fn sqlite_full_can_leave_an_explicit_transaction_active() {
+fn injected_sqlite_full_can_leave_an_explicit_transaction_active() {
     let mut conn = Connection::open_in_memory().unwrap();
     conn.execute_batch(
-        "PRAGMA temp_store=MEMORY;
-         CREATE TEMP TABLE test_growth(payload BLOB);
-         CREATE TEMP TABLE test_sentinel(value INTEGER NOT NULL);
+        "CREATE TABLE test_sentinel(value INTEGER NOT NULL);
          INSERT INTO test_sentinel VALUES (0);",
     )
     .unwrap();
-    let pages: u32 = conn
-        .pragma_query_value(Some("temp"), "page_count", |row| row.get(0))
-        .unwrap();
-    let cap: u32 = conn
-        .pragma_update_and_check(Some("temp"), "max_page_count", pages, |row| row.get(0))
-        .unwrap();
-    assert_eq!(cap, pages);
+    // Inject the SQLite result code from a harmless SELECT. This isolates the
+    // legal statement-error path that keeps an outer transaction active; it
+    // does not claim to simulate physical ENOSPC. The ext4 child test below
+    // exercises actual disk exhaustion and verifies SQLite's auto-rollback.
+    conn.create_scalar_function(
+        "paos_test_sqlite_full",
+        0,
+        FunctionFlags::SQLITE_UTF8,
+        |_| -> rusqlite::Result<i64> {
+            Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_FULL),
+                Some("injected SQLITE_FULL for transaction-state coverage".into()),
+            ))
+        },
+    )
+    .unwrap();
 
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .unwrap();
     tx.execute("UPDATE test_sentinel SET value=1", []).unwrap();
     assert!(matches!(
-        tx.execute("INSERT INTO test_growth VALUES (zeroblob(1048576))", []),
+        tx.query_row("SELECT paos_test_sqlite_full()", [], |row| row.get::<_, i64>(0)),
         Err(rusqlite::Error::SqliteFailure(err, _)) if err.code == ErrorCode::DiskFull
     ));
     assert!(
@@ -85,12 +93,6 @@ fn sqlite_full_can_leave_an_explicit_transaction_active() {
 
     assert_eq!(
         conn.query_row("SELECT value FROM test_sentinel", [], |row| row
-            .get::<_, i64>(0))
-            .unwrap(),
-        0
-    );
-    assert_eq!(
-        conn.query_row("SELECT count(*) FROM test_growth", [], |row| row
             .get::<_, i64>(0))
             .unwrap(),
         0
