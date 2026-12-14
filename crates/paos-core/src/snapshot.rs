@@ -553,7 +553,7 @@ fn snapshot_db<T>(value: rusqlite::Result<T>) -> Result<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{DB_VERSION, SNAPSHOT_VERSION};
+    use super::{DB_VERSION, LEGACY_SNAPSHOT_VERSION, SNAPSHOT_VERSION};
     use paos_types::Code;
     use rusqlite::Connection;
     use std::fs;
@@ -640,7 +640,10 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(crate::Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+        assert_eq!(
+            crate::Core::inspect_snapshot(&snapshot),
+            Err(Code::Internal)
+        );
     }
 
     #[test]
@@ -662,7 +665,10 @@ mod tests {
 
         Connection::open(&snapshot)
             .unwrap()
-            .execute("DELETE FROM metadata WHERE key='snapshot.source_format'", [])
+            .execute(
+                "DELETE FROM metadata WHERE key='snapshot.source_format'",
+                [],
+            )
             .unwrap();
 
         let summary = crate::Core::inspect_snapshot(&snapshot).unwrap();
