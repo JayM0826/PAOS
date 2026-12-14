@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## WP-003 SQLite build-scope preregistration / WP-003 SQLite 构建口径预注册，2026-12-14
+
+A B04 self-review found that "same SQLite version/settings" did not identify the library build, compile-time options or language driver. The bilingual evaluation plan now requires a maintainer to preregister whether SQLite is a shared controlled variable or part of each candidate stack, then freeze exact artifacts, compile options, extensions and bindings. B04 must not begin before this choice and manifest are recorded. No benchmark ran; B01–B10 remain `not_run`.
+
+B04 自审发现，“相同 SQLite 版本/设置”并未明确具体库构建、编译选项或语言驱动。双语评估方案现要求维护者预先登记：SQLite 是所有候选共享的控制变量，还是各候选技术栈的一部分；随后冻结准确产物、编译选项、扩展和绑定。该选择及清单记录完成前不得启动 B04。本次未运行基准测试；B01–B10 仍为 `not_run`。
+
+## WP-003 paired-trial scope clarification and follow-up, 2026-12-14
+
+Self-review found that B02's “persisted history where applicable” allowed candidate-specific persistence, while B04 did not distinguish abrupt process termination from power loss or require shared semantic cut points. The bilingual plan now limits B02 to transition outcomes/errors and assigns persistence to B04. B04 freezes the SQLite version, schema, journal mode, synchronous/durability settings, VFS/filesystem assumptions, and atomic write/audit contract. A follow-up review found that clarifying the crash cut points had dropped the concurrency dimension required by architecture §35 and the machine-readable catalog. B04 now requires a common bounded concurrent-writer fixture for every candidate, with writer count, transaction schedule and harness barriers declared and actual commit order recorded. It retains the two cuts: before commit, and only after SQLite reports commit success under the frozen settings but before application acknowledgment. The same database is reopened under those settings. This is process-crash evidence only, not power-loss evidence. No language benchmark ran; B01–B10 remain `not_run`. GitHub Actions run [49184644673](https://github.com/JayM0826/PAOS/actions/runs/49184644673) passed on x86_64 and ARM64, including spec/oracle, physical ext4 ENOSPC and Rust pilot checks. CI does not run B01–B10 or establish hardware results. [WP-003 plan](docs/WP-003-EVALUATION-PLAN.md) · [review issue #89](https://github.com/JayM0826/PAOS/issues/89)
+
+## WP-003 配对试验范围澄清与复审，2026-12-14
+
+自评审发现，B02 原有“适用的持久化历史”会允许候选项采用不同持久化范围；B04 也未区分进程被中断与断电，或要求候选使用一致的语义切点。双语方案现将 B02 限定为状态转换结果/错误映射，把持久性归入 B04。B04 冻结 SQLite 版本、Schema、journal mode、synchronous/持久性设置、VFS/文件系统假设及原子数据/审计契约。后续复审发现，明确崩溃切点时遗漏了架构第 35 章和机器目录要求的并发维度；现要求每个候选都运行同一有界并发写入样例，声明写入者数量、事务时序和 Harness 同步屏障，并记录实际提交顺序。保留两个切点：提交前，以及 SQLite 按冻结设置确认提交成功后、应用应答前。随后按相同设置重新打开同一数据库。这只是进程崩溃证据，不证明断电恢复。本轮未运行语言基准，B01–B10 继续为 `not_run`。GitHub Actions [运行 49184644673](https://github.com/JayM0826/PAOS/actions/runs/49184644673) 已在 x86_64 和 ARM64 通过，包括规范/oracle、ext4 空间耗尽和 Rust 原型检查。CI 不会执行 B01–B10，也不能证明实体硬件结果。[WP-003 方案](docs/WP-003-EVALUATION-PLAN.md) · [评审 issue #89](https://github.com/JayM0826/PAOS/issues/89)
+
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
 [PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.

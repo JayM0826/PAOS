@@ -11,9 +11,9 @@
 | Task | Candidate set | Shared input and evidence to freeze |
 | --- | --- | --- |
 | B01 | Rust, Go, Python, TypeScript | Allow/deny vectors covering default deny, wrong domain, expiry and replay. Compare decisions and documented state changes. |
-| B02 | Rust, Go, Python, TypeScript | State and cancellation traces with allowed and invalid transitions. Compare terminal states, errors and persisted history where applicable. |
+| B02 | Rust, Go, Python, TypeScript | State and cancellation traces with allowed and invalid transitions. Compare terminal states and error mappings only. Keep journal durability, restart history and commit/recovery evidence in B04 so persistence is not a candidate-specific optional feature in B02. |
 | B03 | Rust, Go, TypeScript, Python | Identical request schedule, concurrency and capacity, with a burst and deadlines. Compare queue bounds, backpressure, timeout and completion order where specified. |
-| B04 | Rust, Go, Python, TypeScript | Same SQLite version and settings, seeded database, concurrent writers and controlled interruptions at declared transaction points. Compare reopened state and audit outcomes. |
+| B04 | Rust, Go, Python, TypeScript | Before execution, a maintainer must preregister whether to use one shared SQLite library/build across candidates, or to compare each language binding and SQLite build as part of its candidate stack. Do not silently mix these comparison scopes. In either case, freeze the exact SQLite source/build artifact and digest, compile-time options, driver/binding version, extensions, VFS/filesystem assumptions, schema, journal mode, synchronous/durability settings, seeded state and atomic write/audit contract. Run the same bounded concurrent-writer fixture for every candidate, declaring the writer count, transaction schedule and harness barriers, and recording actual commit order. Use harness-controlled abrupt process termination without graceful shutdown at common semantic cut points: after mutation/audit are staged but before commit, and only after SQLite commit returns success under the frozen settings, before application acknowledgment. Reopen the same database under those settings and compare state/audit outcomes. This is process-crash evidence, not power-loss evidence; any power-cut test needs a separate controlled target procedure. |
 | B05 | Rust, Go, TypeScript | Approved local-only identity and framing contract, fixed peer policy, size limits and reconnect sequence. Compare admission, denials, bounded traffic and recovery results in isolation. |
 | B06 | Python, TypeScript, Rust | Shared fictional spreadsheet/CSV, agreed cell types and output format, and expected output from an independent oracle. Record errors and resource use on the same inputs. |
 | B07 | Rust, Go | Identical mock dependency graph and fixture-owned state. Compare drain, uninstall, rollback and retained assets after an interrupted operation. |
@@ -22,6 +22,8 @@
 | B10 | Python, TypeScript, Rust | Fixed model snapshot, tool definitions, replay transcript, deterministic tests and task-quality rubric. Record quality, intervention, latency, resource and cost data under matched conditions. |
 
 ## Freeze before execution
+
+For B04, the preregistration must state whether SQLite itself is held common or included in each candidate stack, then identify the exact SQLite artifact, compile-time options and language driver/binding for every candidate. Do not begin B04 until this choice and its artifacts are recorded.
 
 For each task/profile, record the eligible candidates and any exclusions, source revision, requirements and interface version, fixture digest, independent oracle and hidden-test digests, toolchain and dependency locks, build mode, and exact build/test/measurement commands. Record the OS or firmware, board revision, clocks, storage, network policy and permitted tools. Use identical predeclared budgets for time, tools, tokens, cost and human intervention within a comparison. Freeze the model snapshot, prompt, harness version/configuration and coding-agent strata. Record the reviewer, planned sample count, randomization seed, caps, and task-specific thresholds before collecting results.
 
@@ -57,9 +59,9 @@ CTS-086 calls for the paired trial records and uncertainty. CTS-087 calls for ac
 | 任务 | 候选项 | 需要固定的共享输入与证据 |
 | --- | --- | --- |
 | B01 | Rust、Go、Python、TypeScript | 覆盖默认拒绝、错误域、过期与重放的允许/拒绝向量。核对决策和应发生的状态变化。 |
-| B02 | Rust、Go、Python、TypeScript | 包含允许转换、非法转换和取消的状态轨迹。核对终态、错误与适用的持久化历史。 |
+| B02 | Rust、Go、Python、TypeScript | 包含允许转换、非法转换和取消的状态轨迹。仅核对终态与错误映射。journal 持久性、重启历史及提交/恢复证据统一放入 B04，避免 B02 中的持久化范围变成候选项自行选择的可选功能。 |
 | B03 | Rust、Go、TypeScript、Python | 相同请求时序、并发度和容量，包含突发负载与期限。核对队列上界、背压、超时及已约定的完成顺序。 |
-| B04 | Rust、Go、Python、TypeScript | 相同 SQLite 版本及设置、初始库、并发写入，以及声明的事务时点中断。核对重开后的状态与审计结果。 |
+| B04 | Rust、Go、Python、TypeScript | 执行前须由维护者预先登记比较口径：所有候选共用同一 SQLite 库/构建，还是将各语言绑定及其 SQLite 构建作为候选技术栈的一部分进行比较。不得默默混用两种口径。无论采用哪种口径，都须冻结准确的 SQLite 源码/构建产物及摘要、编译选项、驱动/绑定版本、扩展、VFS/文件系统假设、Schema、journal mode、synchronous/持久性设置、初始状态及原子数据/审计写入契约。每个候选都运行同一有界并发写入样例，预先声明写入者数量、事务时序和由 Harness 控制的同步屏障，并记录实际提交顺序。由测试 Harness 在两个共同的语义切点强制终止子进程，不执行正常关闭：数据和审计已暂存但尚未提交；以及 SQLite 在这些冻结设置下返回提交成功后、应用应答前。使用相同设置重新打开同一个数据库文件，核对状态/审计结果。这只证明进程崩溃恢复，不证明断电恢复；任何断电测试都需使用单独且受控的目标环境。 |
 | B05 | Rust、Go、TypeScript | 经评审的仅本地身份和分帧契约、固定对端策略、大小限制与重连序列。在隔离环境核对准入、拒绝、流量上界和恢复。 |
 | B06 | Python、TypeScript、Rust | 共享虚构电子表格/CSV，约定单元格类型和输出格式，由独立 oracle 产生预期结果。记录同一输入下的错误和资源消耗。 |
 | B07 | Rust、Go | 相同模拟依赖图与样例状态。核对排空、卸载、回滚及中断后保留的资产。 |
@@ -68,6 +70,8 @@ CTS-086 calls for the paired trial records and uncertainty. CTS-087 calls for ac
 | B10 | Python、TypeScript、Rust | 固定模型快照、工具定义、重放记录、确定性测试和任务评分标准。在匹配条件下记录质量、干预、延迟、资源和成本。 |
 
 ## 执行前冻结
+
+B04 还须在预注册中说明 SQLite 本身是所有候选共享的固定条件，还是各候选技术栈的一部分，并为每个候选列明准确的 SQLite 产物、编译选项和语言驱动/绑定。完成该选择并记录产物前，不得启动 B04。
 
 逐项记录任务与规格、符合条件的候选项和排除理由、源码提交、需求及接口版本、样例摘要、独立 oracle 与隐藏测试摘要、工具链及依赖锁、构建模式和准确的构建、测试、测量命令。记录操作系统或固件、板卡版本、时钟、存储、网络策略和允许工具。同一对照采用相同的预定时间、工具、token、成本及人工干预预算。固定模型快照、提示、Harness 版本和设置，以及编码代理分层。采集前记录评审人、计划样本量、随机种子、资源上限和任务阈值。
 
