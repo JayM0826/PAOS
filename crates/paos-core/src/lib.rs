@@ -879,7 +879,7 @@ impl Core {
             ))?;
         }
         advance_invocation(&tx, &req.id, "pending", "authorized", None)?;
-        audit(
+        let completion_audit = audit(
             &tx,
             now,
             ACTOR,
@@ -906,7 +906,17 @@ impl Core {
             &req.id,
             "invocation.complete",
             "SIMULATED",
-        )?;
+        );
+        if let Err(code) = completion_audit {
+            // Observe SQLite's state while the transaction object is still
+            // alive. Its Drop rolls back an active transaction, which would
+            // otherwise hide whether SQLITE_FULL already rolled it back.
+            #[cfg(test)]
+            if code == Code::ResourceExhausted {
+                capacity_tests::record_sqlite_full_autocommit(tx.is_autocommit());
+            }
+            return Err(code);
+        }
         db(tx.commit())?;
         Ok(Receipt {
             invocation_id: req.id.clone(),
