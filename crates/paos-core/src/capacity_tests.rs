@@ -356,7 +356,7 @@ fn qemu_ext4_reserve_transaction_cut() {
                 !path.with_file_name("lab-owned-filler").exists(),
                 "recovery must reclaim only the QEMU pressure file before reopening SQLite"
             );
-            let mut core = Core::open_existing(&path).unwrap();
+            let core = Core::open_existing(&path).unwrap();
             let before = core.status().unwrap();
             assert_eq!(before["storage"]["status"], "degraded");
             qemu_ext4_emit("before", &before);
