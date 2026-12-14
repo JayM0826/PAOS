@@ -1,6 +1,6 @@
 # Export a local pilot snapshot
 
-An operator can export the committed state of the PILOT-001 database and inspect the exported file. The command requires a new output filename in an existing private directory on a local filesystem that supports hard links. Choose a destination whose OS permissions already restrict access to the operator. On Unix, the command also sets the snapshot file to mode 0600.
+An operator can export the committed state of the PILOT-001 database and inspect the exported file. The command requires a new output filename in an existing private directory on a local filesystem that supports hard links and, on Unix, directory syncing. Choose a destination whose OS permissions already restrict access to the operator. On Unix, the command also sets the snapshot file to mode 0600.
 
 ```sh
 paos pilot.db snapshot pilot-checkpoint.sqlite
@@ -29,7 +29,7 @@ The report checks that the candidate retains the baseline audit prefix, domain e
 
 # 导出本地试点快照
 
-操作者可以导出 PILOT-001 数据库的已提交状态，再检查导出的文件。请在一个已存在的私有目录中指定新文件名，目录所在的本地文件系统须支持硬链接。使用操作系统权限限制该目录的访问范围。在 Unix 上，命令也会把快照文件设为仅拥有者可读写的 0600。
+操作者可以导出 PILOT-001 数据库的已提交状态，再检查导出的文件。请在一个已存在的私有目录中指定新文件名，目录所在的本地文件系统须支持硬链接；在 Unix 上还须支持目录同步。使用操作系统权限限制该目录的访问范围。在 Unix 上，命令也会把快照文件设为仅拥有者可读写的 0600。
 
 ```sh
 paos pilot.db snapshot pilot-checkpoint.sqlite
