@@ -1,5 +1,4 @@
 use super::*;
-use rusqlite::functions::FunctionFlags;
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
@@ -46,44 +45,44 @@ impl Drop for StorageTestDir {
 }
 
 #[test]
-fn injected_sqlite_full_can_leave_an_explicit_transaction_active() {
+fn sqlite_full_page_limit_can_leave_an_explicit_transaction_active() {
     let mut conn = Connection::open_in_memory().unwrap();
     conn.execute_batch(
-        "CREATE TABLE test_sentinel(value INTEGER NOT NULL);
+        "CREATE TABLE test_growth(payload BLOB);
+         CREATE TABLE test_sentinel(value INTEGER NOT NULL);
          INSERT INTO test_sentinel VALUES (0);",
     )
     .unwrap();
-    // Inject the SQLite result code from a harmless SELECT. This isolates the
-    // legal statement-error path that keeps an outer transaction active; it
-    // does not claim to simulate physical ENOSPC. The ext4 child test below
-    // exercises actual disk exhaustion and verifies SQLite's auto-rollback.
-    conn.create_scalar_function(
-        "paos_test_sqlite_full",
-        0,
-        FunctionFlags::SQLITE_UTF8,
-        |_| -> rusqlite::Result<i64> {
-            Err(rusqlite::Error::SqliteFailure(
-                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_FULL),
-                Some("injected SQLITE_FULL for transaction-state coverage".into()),
-            ))
-        },
-    )
-    .unwrap();
+    let pages: u32 = conn
+        .pragma_query_value(None, "page_count", |row| row.get(0))
+        .unwrap();
+    let cap: u32 = conn
+        .pragma_update_and_check(None, "max_page_count", pages, |row| row.get(0))
+        .unwrap();
+    assert_eq!(cap, pages);
 
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .unwrap();
     tx.execute("UPDATE test_sentinel SET value=1", []).unwrap();
+    // A multi-row write against the in-memory main-database page ceiling
+    // returns a real SQLITE_FULL while the outer transaction remains active.
+    // The physical ext4 child separately covers SQLite's full-transaction
+    // auto-rollback path after actual ENOSPC.
     let full_error = tx
-        .query_row("SELECT paos_test_sqlite_full()", [], |row| {
-            row.get::<_, i64>(0)
-        })
-        .expect_err("the injected SQLite function must return SQLITE_FULL");
-    assert_eq!(
-        full_error.sqlite_error_code(),
-        Some(ErrorCode::DiskFull),
-        "the injected callback must preserve SQLITE_FULL: {full_error:?}"
-    );
+        .execute(
+            "WITH RECURSIVE rows(n) AS (
+                 SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 2
+             )
+             INSERT INTO test_growth(payload)
+             SELECT zeroblob(1048576) FROM rows",
+            [],
+        )
+        .expect_err("the in-memory page limit must return SQLITE_FULL");
+    assert!(matches!(
+        full_error,
+        rusqlite::Error::SqliteFailure(err, _) if err.code == ErrorCode::DiskFull
+    ));
     assert!(
         !tx.is_autocommit(),
         "SQLITE_FULL must leave this explicit transaction active at the error return"
@@ -99,6 +98,12 @@ fn injected_sqlite_full_can_leave_an_explicit_transaction_active() {
 
     assert_eq!(
         conn.query_row("SELECT value FROM test_sentinel", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        conn.query_row("SELECT count(*) FROM test_growth", [], |row| row
             .get::<_, i64>(0))
             .unwrap(),
         0
