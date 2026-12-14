@@ -397,6 +397,10 @@ def verify_ext4_commit_cut(evidence, arch):
          "audit", "run", "receipt", "replay", "after", "final_audit", "space"},
         arch=arch,
     )
+    recovery_log = (evidence / "reserve-commit-recovery.log").read_text(
+        encoding="utf-8", errors="replace").splitlines()
+    require("PAOS_PROTECTED_FIXTURE_FILE_PRESERVED" in recovery_log,
+            "selective pressure-file cleanup changed the separate protected fixture file")
     require(cut_id != recovery_id, "expected two distinct near-full transaction boots")
     require(cut["initial_storage"]["status"] == "ready"
             and cut["initial_storage"]["reserve_bytes"] == 65536,
