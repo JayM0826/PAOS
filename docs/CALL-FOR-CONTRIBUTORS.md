@@ -11,6 +11,7 @@ The project is at the pre-alpha developer preview. Our local pilot uses fictiona
 | Reproduce WP-001 on Linux or WSL | OS and tool versions, the four Cargo check results, and the first error if a step fails |
 | Review or exercise PILOT-001 | One finding about authorization, quota, revocation, or recovery, with a small reproducible case |
 | Review WP-002 against the English architecture | One method or DTO, its REQ IDs, and any ambiguities about authority or failure handling |
+| Review the WP-013 component lifecycle proposal in [PR #14](https://github.com/JayM0826/PAOS/pull/14) | Decide whether status remains available during clock failure and whether denied operation IDs can be reused; keep runtime policy open |
 | Review bilingual documentation | One English/Chinese requirement ID and the difference in meaning, plus suggested wording |
 | Plan a future Micro verification run | Target board, memory limits, and a way to measure one capability without external effects |
 
@@ -29,6 +30,7 @@ To join in, open an issue and tell us which task you want to try and what enviro
 | 在 Linux 或 WSL 复测 WP-001 | 操作系统和工具版本、四项 Cargo 检查结果，如果失败就附上第一条错误 |
 | 审查或运行 PILOT-001 | 一项关于授权、配额、撤权或恢复的发现，附最小复现 |
 | 按英文架构审查 WP-002 | 一个方法或 DTO、对应的 REQ 编号，以及权限来源或错误处理方面的歧义 |
+| 评审 [PR #14](https://github.com/JayM0826/PAOS/pull/14) 的 WP-013 组件生命周期提案 | 讨论时钟故障时的状态查询，以及被拒操作 ID 能否复用；不要预先冻结运行时策略 |
 | 核对中英文文档 | 一条需求 ID、两种表述的语义差异和建议措辞 |
 | 为后续 Micro 试验设计验证方案 | 目标开发板、内存限制、一项无外部副作用的能力及其测量方法 |
 
