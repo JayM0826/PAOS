@@ -49,6 +49,14 @@ These are conservative candidate defaults for maintainer review, not approved po
 5. **Cancellation:** before the dispatch marker, cancellation can prevent dispatch and release the proven pre-dispatch reservation. After the marker, cancellation is only a request. Mark canceled or release quota only after provider evidence proves no effect or confirms cancellation with no unresolved effect; otherwise retain `outcome_unknown`.
 6. **Worker ownership:** permit exactly one dispatcher per database and at most one unsettled intent. Claim with an atomic compare-and-set under the stable storage lock and an immediate SQLite transaction; release the transaction before provider handoff. A competing/restarted worker that sees the dispatch marker must reconcile by the same key and never issue a second binding. Multiple workers require a separately reviewed fencing design.
 7. **Retention/restore:** unresolved intents, idempotency bindings, reservations, provider keys and journal records are non-evictable and included in snapshots. Restore must stop or fence every prior worker before retrying intents. Set a separate reviewed retention period for settled history before compaction; the first slice does not compact or manually release unresolved records.
+
+### Conservative history-quota candidate for owner review
+
+REQ-045 §25.3 classifies critical authority, transaction and lifecycle journals as D0: never evict them to make cache space; fail closed on storage failure. For the first fixed local mock pilot, a conservative candidate is to retain all settled outbox/lifecycle history for the lifetime of the database, with no automatic TTL, pruning, overwrite or compaction. Require an operator-provisioned hard cap per supported database/volume, derived from measured maximum serialized records and SQLite page, index, WAL and terminal-settlement growth while preserving the separately configured recovery reserve. The 128 KiB reserve and 1 MiB recovery headroom observed in one disposable CI fixture are not universal history limits.
+
+Before admitting an effectful invocation, atomically reserve enough capacity for its intent, exact bounded request, audit and worst-case terminal settlement; enforce `retained_history_bytes + active_settlement_reservations <= configured_cap`. An unknown outcome retains its full reservation. If capacity cannot be reserved, reject new invocations with `RESOURCE_EXHAUSTED` before dispatch and record the durable admission-closed state using a separately reserved D0 latch/write allowance. Keep read/status/export available and use the existing reservation to settle previously admitted work. Increase a cap only through a separately reviewed offline operation after a verified backup and size check; never evict retained D0 history to reopen admission.
+
+One contract decision remains: once admission is closed, how should repeated rejected requests be recorded without unboundedly growing the journal? Decide whether they are outside the invocation lifecycle journal or receive a separately bounded rejection/audit allowance. A finite no-pruning cap cannot durably append an unlimited number of rejection rows. This candidate sets no universal byte/event value and is not approved policy or evidence of production/G1 completion.
 ## Implementation-readiness self-review (2026-12-13)
 
 The core failure model is sound, but this candidate is not yet ready for runtime implementation. Review against the currently implemented WP-011/WP-012 boundary found eight conditions that must be explicit before code:
@@ -60,6 +68,7 @@ The core failure model is sound, but this candidate is not yet ready for runtime
 5. **Exact replay material.** A digest detects argument changes but cannot reconstruct the provider request after restart. Persist a bounded, versioned canonical request and the same durable provider key; persist only non-sensitive mock arguments and immutable resource versions/digests, never raw credentials or mutable host paths.
 6. **Recovery trigger and query errors.** “Query on restart” does not define a recovery trigger, retry pace, timeout, unavailable/rate-limited response, or prolonged non-authoritative “not found.” The pilot needs a deterministic bounded trigger, such as one startup pass plus an explicit operator reconcile/status command. Transient or non-authoritative responses remain unknown, retain quota and never busy-loop or rotate keys.
 7. **Runtime provider boundary and no bypass.** The current invocation path completes inline, while the separate provider ledger is test-only. A test-only ledger does not prove that a shipped daemon can query unknown outcomes. Decide whether a fixed durable mock ledger is an opt-in local runtime service. When outbox mode is enabled, every eligible invocation must use the reservation/outbox/marker path; fail closed if the selected provider/status contract is absent.
+8. **Offline migration window.** A new database schema cannot fence an older writer that already has the database open. Stop every process that can write the old format and keep the database offline until migration completes; add migration and failure-rollback evidence. Do not rely on a new binary rejecting old writers only when they reopen.
 
 These constraints make a conservative implementation candidate reviewable without inventing a logout API, assuming unavailable storage, or overstating what the mock proves. They do not replace the eight owner decisions below; runtime work remains gated on acceptance of the policy and these boundaries.
 
@@ -142,6 +151,14 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 5. **取消：** 派发标记提交前，取消可以阻止派发并释放已证明尚未派发的预留。标记提交后，取消只是请求。只有提供者证据证明没有副作用，或确认取消且没有未决副作用后，才能标记为 canceled 或释放配额；否则继续保留 `outcome_unknown`。
 6. **worker 所有权：** 每个数据库只允许一个派发器，首版最多一条未结清意图。领取必须在稳定存储锁和立即 SQLite 事务内用 compare-and-set 原子完成，调用提供者前释放事务。竞争或重启后的 worker 看到派发标记时只能按相同密钥对账，不得使用不同绑定再次派发。多 worker 需另行评审 fencing 设计。
 7. **保留/恢复：** 未决意图、幂等绑定、预留、提供者密钥和日志不可淘汰，并须包含在快照中。恢复后，重试意图前必须停止或隔离所有旧 worker。已结算历史的压缩期限须另行评审；首版不压缩，也不允许人工释放未决记录。
+
+### 供所有者评审的保守历史配额候选
+
+REQ-045 第 25.3 节把关键权限、交易和生命周期日志列为 D0：不得为腾出缓存空间而淘汰；存储故障时必须 fail-closed。首个固定本地 mock 试点可采用以下保守候选：在数据库生命周期内保留全部已结算 outbox/生命周期历史，不自动 TTL、裁剪、覆盖或压缩。每个受支持的数据库/存储卷由操作者显式配置硬上限；上限根据有界序列化记录、SQLite 页面/索引/WAL 增长及最坏终态结算写入的实测确定，同时保留单独配置的恢复预留。一次性 CI 夹具中观察到的 128 KiB 预留与 1 MiB 恢复余量，不是通用历史配额。
+
+接纳可能产生副作用的调用前，在同一事务中为意图、精确且有界的请求、审计和最坏终态结算原子预留容量，并满足 `已保留历史字节数 + 活跃结算预留 <= 配置上限`。未知结果保留全部预留。容量无法预留时，必须在派发前以 `RESOURCE_EXHAUSTED` 拒绝新调用，并使用单独预留的 D0 锁存/写入余量持久记录停止接纳状态；只读状态查询/导出仍可用，已接纳的工作可使用其原有预留完成结算。提高上限须通过单独审定的离线操作，并先验证备份与实际占用；不得淘汰 D0 历史来重新开放接纳。
+
+仍有一项契约待决定：接纳关闭后，如何记录不断重复的拒绝请求而不让日志无界增长？须明确这类请求是否不进入调用生命周期日志，或使用单独且有界的拒绝/审计预算。有限且禁止裁剪的上限无法为无限拒绝请求逐条持久追加。本候选没有设定通用字节/事件数值，尚非批准政策，也不能证明生产或 G1 已完成。
 ## 实施就绪度自审（2026-12-13）
 
 核心故障模型合理，但该候选尚未达到运行时代码实施条件。对照当前 WP-011/WP-012 边界后，自审发现必须先明确八点：
@@ -153,7 +170,7 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 5. **跨重启精确重放。** 当前说明只要求保存参数摘要和幂等键引用；摘要无法重建请求，易失引用也无法恢复原密钥。实现必须持久化有界、带版本的规范请求及可恢复的同一提供者密钥；只保存非敏感模拟参数，不存原始凭据或可变主机路径。
 6. **恢复驱动与查询错误。** “重启后查询”尚未定义由谁触发、何时重试、遇到 provider timeout/unavailable/rate limit 或长期 not-found 时如何处理。首版须定义有界启动扫描或显式操作者对账命令；暂时错误保持未知并占额，不得忙循环或创建新密钥。只有冻结权威状态和幂等保留契约后才能启用自动重试。
 7. **运行时路径一致性。** 当前产品模拟调用会内联完成，而独立 provider ledger 只用于测试。仅测试账本不能证明已部署后台可恢复未知结果。启用 outbox 的配置必须保证该模式下所有调用都经过 reservation/outbox/marker 路径，缺少指定提供者状态能力时 fail-closed；须先决定固定持久 mock ledger 是否属于可选运行时边界。
-8. **跨版本迁移窗口。** 仅保证旧程序重新打开新格式时拒绝，无法阻止迁移前已打开的 pilot-3 writer 继续写入并跳过新表。下一次 schema 升级必须先停止所有旧 writer、将数据库离线至迁移完成，或提供有证据的跨进程 fencing；应测试离线迁移和失败回滚。
+8. **离线迁移窗口。** 新数据库格式无法隔离已打开数据库的旧版写入进程。迁移前必须停止所有能写旧格式的进程，并保持数据库离线直到迁移完成；需补充迁移及失败回滚证据。不能只依赖新版程序在旧 writer 重新打开时拒绝它。
 
 这些限制让保守实现候选可以接受评审，而不虚构 logout API、不假设当前缺少的存储能力，也不夸大模拟结果的证明范围。但它们不能代替下方八项所有者决策；运行时代码仍须等候对政策和这些边界的明确接受。
 
