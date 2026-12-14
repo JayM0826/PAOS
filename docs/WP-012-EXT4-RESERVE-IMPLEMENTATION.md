@@ -35,6 +35,8 @@ paos /var/lib/paos/pilot.db storage-recover recovery:incident-001 65536
 
 Recovery performs its pre-reserve phase using filesystem operations only. It preallocates and syncs the reserve, verifies at least 1 MiB of free ext4 space, then starts bounded SQLite writes to store the receipt, clear the database degraded flag, and append the recovery audit event. It clears the sidecar marker last. A retry with the same ID and reserve size returns the stored receipt; reusing that ID with a different size or generation conflicts. Recreating a missing reserve during a retry also requires the 1 MiB headroom. If space is still insufficient, the database remains closed to writes.
 
+Startup repair of a recovery whose SQLite receipt already committed is best-effort. If the receipt is absent/invalid, the sidecar marker cannot be safely inspected, or writing/removing/syncing a marker fails, Core does not infer write readiness from the database receipt alone: it preserves the unhealthy result and opens a read-only Core for diagnosis. Persisting the SQLite degraded latch is attempted but is not required for this already-read-only process to deny writes. For a valid committed receipt with incomplete sidecar cleanup, retry `storage-recover` with the same recovery ID and reserve size. An absent/invalid receipt remains read-only until operator diagnosis. The direct `storage-status` and other read-only CLI paths do not run this repair step.
+
 ### Review boundary
 
 The latest PR #124 self-review found two additional gaps. Reading the SQLite application ID could block forever when the database path named a FIFO; opening with `O_NONBLOCK` and checking the opened descriptor now rejects non-regular paths, with a five-second-bounded ext4 regression. Initialization and recovery now include crash cuts before and after the profile commit and after the ready marker; the protected application ID is committed with profile metadata and restored during receipt-based recovery, so an interrupted enable cannot later be mistaken for an unprotected legacy database. Runtime commit `c07f147` passed [Rust/spec/pilot CI #783](https://github.com/JayM0826/PAOS/actions/runs/49212720774) and [QEMU #354](https://github.com/JayM0826/PAOS/actions/runs/49212720762) on x86_64 and ARM64; the physical ext4 fixture passed on x86_64. The following documentation-only commit records that evidence. These results cover the new regressions in disposable CI environments, not sudden physical power loss or complete CTS-049 qualification.
@@ -77,6 +79,8 @@ paos /var/lib/paos/pilot.db storage-recover recovery:incident-001 65536
 ```
 
 恢复流程在预留恢复前只执行文件系统操作。它先预分配并同步预留文件，核验 ext4 至少还剩 1 MiB 空间，然后才开始有界 SQLite 写入，保存回执、清除数据库降级标记并追加恢复审计事件，最后清除旁路标记。使用相同 ID 和容量重试会返回已存回执；同一 ID 对应不同容量或代次时会冲突。重试时如果需要重建缺失的预留文件，也必须先满足 1 MiB 空间要求。磁盘空间仍不足时，数据库继续禁止写入。
+
+若 SQLite 恢复回执已提交，启动时的旁路标记修复属于尽力而为。如果回执缺失/无效、无法安全检查旁路标记，或写入/删除/同步标记失败，Core 不会仅凭数据库回执认定可写：它保留未确认健康状态，并以只读 Core 提供诊断。持久化 SQLite 降级锁存会尽力尝试，但当前只读进程拒绝写入并不依赖该步骤。若已有有效提交回执但旁路清理未完成，可使用同一恢复 ID 和预留容量重试 `storage-recover`；若回执缺失或无效，则保持只读并交由操作者诊断。`storage-status` 与其他直接只读 CLI 路径不会执行此修复步骤。
 
 ### 评审边界
 

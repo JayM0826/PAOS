@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-012 committed-recovery cleanup failure review, 2026-12-14
+
+Independent read-only review found that `Core::open_protected` propagated errors from opportunistic sidecar repair after a recovery receipt had committed, instead of returning the documented read-only Core. It also found that opening the optional connection used to persist the database degraded latch could itself prevent that diagnostic path from succeeding. The open path now treats any unproven receipt/marker repair as unhealthy, makes the database latch best-effort, and still opens SQLite read-only so this Core instance denies writes. The direct `storage-status` and read-only CLI methods use their own read-only opening path; they were not routed through this repair code. The English/Chinese WP-012 note now describes the exact boundary. No dedicated sidecar-cleanup-failure regression was added; current CI evidence is pending. CTS-049 remains incomplete.
+
+## WP-012 恢复提交后清理失败自审，2026-12-14
+
+独立只读复审发现，恢复回执提交后，`Core::open_protected` 若在尽力修复旁路标记时遇到错误，会直接返回错误，而不是按设计返回只读 Core；用于尽力持久化数据库降级锁存的可写连接本身也可能阻断诊断路径。现改为：无法证明回执/标记修复完成时维持未确认健康状态；数据库降级锁存尽力写入；仍尝试以只读方式打开 SQLite，使此 Core 实例拒绝写入。`storage-status` 和只读 CLI 方法走独立只读打开路径，并不经过该修复代码。中英文 WP-012 说明已记录准确边界。本次没有增加专门覆盖旁路清理失败的回归；当前 CI 证据待运行。CTS-049 仍未完成。
+
 ## WP-012 protected active-transaction SQLITE_FULL regression, 2026-12-14
 
 Independent review found that an active `SQLITE_FULL` transaction had only been observed in the standalone in-memory case; the protected ext4 path covered SQLite's automatic full-transaction rollback. The disposable ext4 fixture now opens a second protected pilot, applies a SQLite page ceiling, and forces `SQLITE_FULL` while the invocation transaction is still active. It checks that transaction drop rolls back before the admission guard releases the reserve and persists degraded state, that invocation/quota state remains unchanged, and that later writes are denied. This complements, but does not replace, the separate physical ext4 ENOSPC case. Head `214f600` passed PR Rust/spec/pilot CI [#843](https://github.com/JayM0826/PAOS/actions/runs/49278034863), push CI [#842](https://github.com/JayM0826/PAOS/actions/runs/49278027205) and QEMU [#384](https://github.com/JayM0826/PAOS/actions/runs/49278034990); the physical ext4 fixture ran on x86_64 and QEMU passed on x86_64 and ARM64. CTS-049 remains incomplete.

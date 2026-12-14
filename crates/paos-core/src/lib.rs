@@ -255,12 +255,21 @@ impl Core {
         let mut files_healthy = store.files_healthy(Some(reserve_bytes))?;
         if !degraded
             && !files_healthy
-            && store.degraded_marker_safe_to_clear()?
-            && store.repair_committed_recovery(&read_conn, reserve_bytes, generation)?
+            && matches!(store.degraded_marker_safe_to_clear(), Ok(true))
         {
-            // The DB receipt, profile generation and correctly sized reserve
-            // prove recovery committed before the process stopped in cleanup.
-            files_healthy = store.files_healthy(Some(reserve_bytes))?;
+            match store.repair_committed_recovery(&read_conn, reserve_bytes, generation) {
+                Ok(true) => {
+                    // The DB receipt, profile generation and correctly sized reserve
+                    // prove recovery committed before the process stopped in cleanup.
+                    // If a follow-up health check fails, keep this open read-only.
+                    files_healthy = matches!(store.files_healthy(Some(reserve_bytes)), Ok(true));
+                }
+                Ok(false) | Err(_) => {
+                    // A missing receipt or failed sidecar cleanup is not proof that
+                    // recovery is ready for writes. Preserve the failed health state;
+                    // the branch below returns a read-only Core for diagnosis.
+                }
+            }
         }
         if degraded || !files_healthy {
             // Sidecar metadata is untrusted input. Its presence already
@@ -269,13 +278,12 @@ impl Core {
             let _ = store.ensure_degraded_marker();
             if !degraded {
                 drop(read_conn);
-                let writable = db(Connection::open_with_flags(
-                    path,
-                    OpenFlags::SQLITE_OPEN_READ_WRITE,
-                ))?;
-                db(writable.pragma_update(None, "temp_store", "FILE"))?;
-                let _ = storage::Store::mark_degraded_in_database(&writable, None);
-                drop(writable);
+                if let Ok(writable) =
+                    Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+                {
+                    let _ = writable.pragma_update(None, "temp_store", "FILE");
+                    let _ = storage::Store::mark_degraded_in_database(&writable, None);
+                }
                 read_conn = db(Connection::open_with_flags(
                     path,
                     OpenFlags::SQLITE_OPEN_READ_ONLY,
