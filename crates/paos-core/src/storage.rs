@@ -181,7 +181,6 @@ impl Store {
             return Err(Code::Unsupported);
         }
         validate_database_file(&path, false)?;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(io_code)?;
         if read_application_id(&path)
             .map_err(io_code)?
             .is_some_and(|application_id| application_id != 0)
@@ -207,6 +206,7 @@ impl Store {
         // Preflight above is only an early rejection. Revalidate after taking
         // the stable lock so a concurrent initializer cannot reset a profile
         // that the first initializer has already committed.
+        validate_database_file(&store.path, false)?;
         let application_id = read_application_id(&store.path).map_err(io_code)?;
         if application_id.is_some_and(|id| id != 0)
             || path_exists(&suffix(&store.path, ".paos-degraded"))
@@ -225,6 +225,8 @@ impl Store {
             Some(_) => return Err(Code::Conflict),
         }
         drop(conn);
+        fs::set_permissions(&store.path, fs::Permissions::from_mode(0o600)).map_err(io_code)?;
+        validate_database_file(&store.path, true)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
         let reserve = suffix(&store.path, ".paos-reserve");
         if path_exists(&reserve) {
