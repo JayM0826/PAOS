@@ -879,7 +879,7 @@ impl Core {
             ))?;
         }
         advance_invocation(&tx, &req.id, "pending", "authorized", None)?;
-        let completion_audit = audit(
+        audit(
             &tx,
             now,
             ACTOR,
@@ -898,7 +898,7 @@ impl Core {
         let payload = serde_json::to_string(&result).map_err(|_| Code::Internal)?;
         advance_invocation(&tx, &req.id, "dispatching", "succeeded", Some(&payload))?;
         advance_run(&tx, &run_id, "running", "succeeded")?;
-        audit(
+        let completion_audit = audit(
             &tx,
             now,
             ACTOR,
