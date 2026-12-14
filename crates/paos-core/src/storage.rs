@@ -245,6 +245,7 @@ impl Store {
             }
         } else {
             create_reserve(&store.path, reserve_bytes)?;
+            crash_at("after-storage-reserve-created");
         }
         if read_marker(&suffix(&store.path, ".paos-storage"))?.is_none() {
             write_marker(&store.path, reserve_bytes, "initializing")?;

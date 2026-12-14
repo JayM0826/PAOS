@@ -883,6 +883,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 let _ = Core::enable_ext4_reserve(&db_path, RESERVE_BYTES);
                 panic!("the storage-init crash cut did not abort");
             }
+            "enable-reserve-cut" => {
+                let interrupted_db = root.join("pilot-enable-reserve.db");
+                let _ = Core::enable_ext4_reserve(&interrupted_db, RESERVE_BYTES);
+                panic!("the pre-marker storage-init crash cut did not abort");
+            }
             "enable-commit-cut" => {
                 let interrupted_db = root.join("pilot-enable-commit.db");
                 let _ = Core::enable_ext4_reserve(&interrupted_db, RESERVE_BYTES);
@@ -967,6 +972,37 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         )
         .unwrap();
     drop(core);
+
+    // A stop after the preallocated reserve is durable but before the
+    // initializing marker exists leaves no protected profile. The retry must
+    // reuse the same reserve size and finish initialization safely.
+    let interrupted_reserve_db = root.join("pilot-enable-reserve.db");
+    let mut interrupted_reserve_core = Core::open(&interrupted_reserve_db).unwrap();
+    interrupted_reserve_core.bootstrap_demo().unwrap();
+    drop(interrupted_reserve_core);
+    let init_reserve_crash = ext4_child(
+        &root,
+        "enable-reserve-cut",
+        Some("after-storage-reserve-created"),
+    );
+    assert!(!init_reserve_crash.status.success());
+    assert!(root.join("pilot-enable-reserve.db.paos-reserve").is_file());
+    assert!(!root.join("pilot-enable-reserve.db.paos-storage").exists());
+    assert!(matches!(
+        Core::open_existing(&interrupted_reserve_db),
+        Err(Code::Unavailable)
+    ));
+    assert_eq!(
+        Core::enable_ext4_reserve(&interrupted_reserve_db, RESERVE_BYTES * 2),
+        Err(Code::Conflict),
+        "a stale reserve must not be adopted under a different explicit size"
+    );
+    Core::enable_ext4_reserve(&interrupted_reserve_db, RESERVE_BYTES).unwrap();
+    assert_eq!(
+        Core::storage_status(&interrupted_reserve_db).unwrap()["status"],
+        "ready",
+        "same-size retry must complete pre-marker initialization"
+    );
 
     // An interruption after the reserve and initializing marker are synced,
     // but before pilot-2 metadata commits, must leave initialization safely
