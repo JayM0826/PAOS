@@ -12,6 +12,8 @@ These are design recommendations, not approved policy. No runtime code or canoni
 
 A third independent audit found that the design persisted the provider idempotency key but did not explicitly require the separate caller REQ-014 key mapping. ADR-026 now requires a durable unique approved-scope caller-key-to-invocation/binding mapping: after caller authentication, scope visibility and current-authorization checks, an exact replay returns the existing invocation/outcome; a changed binding conflicts before dispatch only when the mapping may be disclosed. Unauthorized callers cannot learn whether a key is absent or stored. The mapping survives with invocation/outbox history and snapshots. The precise caller scope remains a WP-002 decision; this adds a ninth owner gate. No implementation or wire contract changed.
 
+A follow-up review found six more safety gaps and updated ADR-026 in both languages. Its candidate now maps run and invocation states separately through `outcome_unknown`, with atomic outbox/event/quota settlement; requires provider deduplication to survive a delayed original request; defines ext4 checks at admission and dispatch; makes trusted-time freshness and rollback an explicit dispatch/replay gate; distinguishes a local lock from the REQ-018 authority lease/fencing requirement; and limits this slice to snapshot export/inspection because operational restore must meet REQ-027 revocation and epoch anti-rollback rules. The implementation-readiness list now has 14 explicit conditions and 11 owner decisions. Local spec, pilot, layout, bilingual and WP-002 validators passed; this did not run Rust or canonical CTS, which remain unverified/`not_run`. All items remain review gates: no runtime code or canonical contract changed.
+
 ## WP-012 持久 outbox 与未知结果设计提案，2026-12-13
 
 依据英文架构第 10 节及 REQ-014/017–019/034/038/045 起草了 [ADR-026](spec/adr/ADR-026-durable-mock-outbox-and-reconciliation.md)。提案限定为本地固定模拟派发，描述意图/日志/配额预留的原子提交、提供者幂等与状态查询、未知结果恢复及崩溃切点证据。
@@ -23,6 +25,8 @@ A third independent audit found that the design persisted the provider idempoten
 以上均为设计建议，尚非批准政策。没有改变运行时代码或规范契约。2026-12-14 后续复审将中英文实施就绪度清单统一为八项，并把此前英文遗漏的离线迁移窗口补入英文段落。同时确认，最多一条未决意图并不能限制已结算 outbox 和生命周期日志持续增长。ADR-026 现提出保守候选：D0 历史不自动裁剪；按实际数据库/存储卷实测并由操作者配置硬上限；容量耗尽时 fail-closed。确切上限以及接纳关闭后的重复拒绝如何审计仍未解决，因此 REQ-045 尚未满足，运行时代码仍受门槛约束。ADR 文档提交 `7a6424ad4675a32d36f5f96ea03aca75b61c473c` 已通过 [CI run 49180831825](https://github.com/JayM0826/PAOS/actions/runs/49180831825)，包括仓库一致性、x86_64/ARM64 Rust 和真实 ext4 检查；这些结果不验证尚未裁决的策略或提供者行为。更早的起草版本 `dced987ae2917419d53a897601eda76be23887a4` 通过了 [CI #644](https://github.com/JayM0826/PAOS/actions/runs/49149981414)。89 项规范 CTS 仍全部为 `not_run`。运行时代码还须等待所有者接受派发、配额、提供者、取消、worker、保留、会话、存储及调用方幂等共九项边界。
 
 第三份独立审查发现，设计要求持久化 provider 幂等键，却没有明确要求另行保存调用方 REQ-014 幂等键映射。ADR-026 现要求持久化批准作用域内唯一的 caller-key 到 invocation/binding 映射：通过调用方认证、作用域可见性及当前授权核验后，精确重放才可返回原 invocation/outcome；只有在映射可披露时，改绑才于派发前报告冲突。未授权调用方不得知道密钥不存在还是已有记录。映射须与调用/outbox 历史同寿命并跨快照保留。调用方 key 的准确作用域仍由 WP-002 决定；所有者评审门槛因此增至九项。本次未修改运行时代码或 wire 契约。
+
+后续自审又发现六项安全缺口，并已将 ADR-026 中英文同步更新：分别定义 run 与 invocation 的 `outcome_unknown` 及 outbox/事件/额度原子结算；要求提供者去重覆盖原请求延迟送达的竞争；在接纳和派发时都检查 ext4 余量；把可信时间与时钟回拨纳入派发/重放门禁；明确本地锁不等于 REQ-018 authority lease/fencing；首版仅支持快照导出/检查，因为实际恢复须满足 REQ-027 撤权重放和策略 epoch 防回滚。实施就绪清单现含 14 项条件和 11 项所有者决策。本地规范、pilot、布局、双语及 WP-002 校验器均通过；这些检查未运行 Rust 或完整规范 CTS，后两者仍未核验/`not_run`。这些内容仍是评审门槛；没有修改运行时代码或规范契约。
 
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
