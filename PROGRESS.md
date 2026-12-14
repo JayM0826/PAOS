@@ -1,5 +1,11 @@
 # PAOS development evidence and remaining work
 
+## WP-013 clock-status and denied-ID review / WP-013 时钟状态与拒绝 ID 复审，2026-12-14
+
+Read-only review of design PR #14 found two unresolved choices before any runtime implementation: whether authenticated status/reconciliation for accepted operations remains available during clock failure, and whether a pre-acceptance `REMOVAL_BLOCKED` operation ID can be reused or must be durably burned. The bilingual candidate now lists both as maintainer gates linked to REQ-034/049/050 and CTS-054/055. No runtime or canonical contract changed; PR #14 remains design-only. No human reviews/comments are recorded yet.
+
+对设计 PR #14 的只读复审发现，运行时实现前仍有两项待决定事项：时钟故障期间，已受理操作的认证状态/对账查询是否仍须可用；以及受理前 `REMOVAL_BLOCKED` 的操作 ID 能否复用，还是须持久标记为已使用。双语候选方案现将两项列为维护者门槛，并关联 REQ-034/049/050、CTS-054/055。未改运行时代码或规范契约；PR #14 仍仅为设计提案，当前没有记录到人工评审/评论。
+
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
 [PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.

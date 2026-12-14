@@ -85,6 +85,15 @@ CTS-055 needs a real quarantine and provider reconciliation path. All referenced
 
 Independent self-review against REQ-004/009, REQ-034/045 and CTS-054 found two more IDL gaps. First, a globally keyed operation or plan ID could reveal another operator/domain's record through a conflict response; all plan/operation lookups must use the authenticated operator/domain namespace, with a uniform denial for absent and inaccessible targets across mutation and status methods. Second, denied lifecycle attempts require a durable security-audit decision before the denial reply. If that audit commit fails, fail closed with a generic persistence error and no lifecycle or grant mutation. Together with the earlier finding, operation-ID binding must include the exact approved plan, observed revision and canonical effect set; each plan is claimed by at most one operation in the acceptance transaction; acceptance and blocked-state changes are audited in the same transaction as their durable state; same-state retries and status reads do not duplicate lifecycle events. A deployment, plan or operation ID in the request is only a lookup key, never proof of authority. Exact error codes, retryability, canonical effect encoding and audit event fields remain for IDL review. These findings harden the design only; no runtime behavior is approved by this review.
 
+
+## Additional maintainer decisions before freezing / 冻结前新增维护者决定 (2026-12-14)
+
+Independent review found two candidate-contract gaps; neither is a runtime defect in the code-free mock, and neither authorizes an implementation choice:
+
+1. **Clock outage and operation status (REQ-049/050; CTS-054/055).** The current candidate applies `CLOCK_BOOTTIME`/boot-ID admission checks to `component.status`, so an unsupported or temporarily unreadable clock also blocks the read-only reconciliation path. Maintainers must decide whether status for an already accepted operation may be clock-independent while still requiring authenticated peer, namespace and current authority checks, or whether fail-closed `UNSUPPORTED`/`UNAVAILABLE` is intentional. No status-availability policy is frozen.
+2. **Reuse after pre-acceptance `REMOVAL_BLOCKED` (REQ-034/049; CTS-054).** The draft says a rejected attempt creates no operation record and consumes no `operation_id`, then asks clients to use a new ID. Without a durable binding/tombstone, the service cannot enforce that freshness or distinguish later reuse from the denied attempt. Maintainers must decide whether rejected IDs are reusable, with a distinct audit-attempt identity, or durably burned/bound by a tombstone and quota policy. No retry/ID-reuse rule is frozen.
+
+
 ---
 
 # 组件停用与卸载方案评审
@@ -169,6 +178,14 @@ Independent self-review against REQ-004/009, REQ-034/045 and CTS-054 found two m
 | 分别停用和卸载模拟部署 | 两者都拒绝使用旧授权发起新调用。停用保留部署引用，卸载解除引用，继续保留用户资产、任务记录和审计历史。 | CTS-050、CTS-054 |
 | 活跃依赖、固定到部署的任务或同时移除最后两个合格提供者 | 拒绝不安全的变更。任务记录保留，Profile 仍有可用提供者。 | CTS-054、CTS-056 |
 | 两个域引用同一内容 | 仅解除获准卸载的部署，另一部署及其内容引用保留，跨域请求看不到目标详情。 | CTS-056 |
+
+
+### 冻结前新增维护者决定（2026-12-14）
+
+独立复审发现两处候选契约缺口；它们都不是无代码模拟实现中的运行时缺陷，也不授权我们擅自选择实现方案：
+
+1. **时钟故障时的操作状态查询（REQ-049/050；CTS-054/055）。** 当前候选对 `component.status` 也要求先通过 `CLOCK_BOOTTIME`/boot ID 接入检查，因此不支持或暂时无法读取时钟时，只读对账入口也会被关闭。维护者须决定：已受理操作的状态查询能否不依赖时钟，但仍核验对端身份、命名空间和当前权限；还是有意在时钟故障时 fail-closed 返回 `UNSUPPORTED`/`UNAVAILABLE`。状态查询的可用性策略尚未冻结。
+2. **`REMOVAL_BLOCKED` 拒绝后的操作 ID 是否可复用（REQ-034/049；CTS-054）。** 草案规定受理前的拒绝不创建操作记录、不消耗 `operation_id`，随后又要求客户端改用新 ID。若没有持久绑定/墓碑，服务无法强制“必须是新 ID”，也无法区分该 ID 后续重用与先前被拒尝试。维护者须决定：拒绝 ID 可否复用（并明确审计尝试的独立标识），或是否用墓碑持久绑定/烧毁 ID，并确定相应配额策略。重试及 ID 复用规则尚未冻结。
 
 CTS-055 需要实际的隔离与提供方对账路径。此处提及的系统 CTS 均仍在计划中。请评审计划绑定与时限、事务顺序、本地授权与错误映射，以及完成前需要可查询的状态。决定后再冻结方法 IDL 和失败用例。
 
