@@ -1180,7 +1180,10 @@ fn verify_protected_temp_file_full(root: &Path) {
         .conn
         .pragma_query_value(None, "temp_store", |row| row.get(0))
         .unwrap();
-    assert_eq!(temp_store, 1, "protected SQLite must use file-backed temp storage");
+    assert_eq!(
+        temp_store, 1,
+        "protected SQLite must use file-backed temp storage"
+    );
     core.conn
         .execute_batch(
             "PRAGMA temp.cache_size=16;
@@ -1189,14 +1192,16 @@ fn verify_protected_temp_file_full(root: &Path) {
         )
         .unwrap();
 
-    let mut databases = core.conn.prepare("PRAGMA database_list").unwrap();
-    let databases = databases
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
-        })
-        .unwrap()
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .unwrap();
+    let databases = {
+        let mut statement = core.conn.prepare("PRAGMA database_list").unwrap();
+        statement
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap()
+    };
     let temp_filename = databases
         .iter()
         .find(|(name, _)| name == "temp")
@@ -1246,9 +1251,7 @@ fn verify_protected_temp_file_full(root: &Path) {
     );
     let observed_autocommit = take_sqlite_full_autocommit()
         .expect("SQLite must report SQLITE_FULL while writing the file-backed TEMP database");
-    eprintln!(
-        "PAOS_EXT4_TEMP_SQLITE_FULL autocommit_at_error={observed_autocommit}"
-    );
+    eprintln!("PAOS_EXT4_TEMP_SQLITE_FULL autocommit_at_error={observed_autocommit}");
     assert!(core.conn.is_autocommit());
     let temp_rows: i64 = core
         .conn
