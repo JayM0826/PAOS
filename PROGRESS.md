@@ -1,9 +1,24 @@
 # PAOS development evidence and remaining work
 
+## WP-012 reserve-release failure review, 2026-12-14
+
+Self-review found that `SQLITE_FULL` handling skipped both degraded-state latches when removing or syncing the reserve failed. The admission guard now attempts the degraded sidecar and SQLite degraded state independently even if reserve release fails. A disposable ext4 regression injects a reserve-removal failure, confirms the reserve remains but both latches persist, verifies later writes are denied, then recovers successfully. This injected unlink failure is not a physical disk or device fault. Code/test head `c03e4a3` passed PR Rust/spec/pilot CI [#49394974629](https://github.com/JayM0826/PAOS/actions/runs/49394974629) on x86_64/ARM64, including the physical ext4 fixture, and dual-architecture QEMU [#49394974614](https://github.com/JayM0826/PAOS/actions/runs/49394974614). Push Rust/spec/pilot CI [#49394962620](https://github.com/JayM0826/PAOS/actions/runs/49394962620) and QEMU [#49394962751](https://github.com/JayM0826/PAOS/actions/runs/49394962751) also passed. PR #125 includes this fix through a base sync; its current-head validation is recorded separately. This is bounded prototype evidence, not physical power-loss or CTS-049 completion; all 89 canonical CTS remain `not_run`.
+
+## WP-012 预留释放失败自审，2026-12-14
+
+自审发现：删除或同步预留文件失败时，原 `SQLITE_FULL` 处理会连降级 sidecar 和 SQLite 降级状态也一并跳过。现改为无论预留释放是否成功，都分别尝试写入降级 sidecar 和 SQLite 降级状态。一次性 ext4 回归通过注入预留删除失败，确认预留文件仍在、两个降级锁存均已持久化、后续写入被拒绝，随后可正常恢复。该注入的 unlink 失败不代表真实磁盘或硬件故障。代码/测试头部 `c03e4a3` 已通过 x86_64/ARM64 PR Rust/规范/原型 CI [#49394974629](https://github.com/JayM0826/PAOS/actions/runs/49394974629)，包含真实 ext4 夹具；双架构 QEMU [#49394974614](https://github.com/JayM0826/PAOS/actions/runs/49394974614) 也通过。推送 Rust/规范/原型 CI [#49394962620](https://github.com/JayM0826/PAOS/actions/runs/49394962620) 与 QEMU [#49394962751](https://github.com/JayM0826/PAOS/actions/runs/49394962751) 同样通过。PR #125 已同步纳入此修复，其当前头部验证另行记录。这是有限原型证据，不是实物断电或 CTS-049 完成证明；89 项规范 CTS 仍全部为 `not_run`。
+
+The stacked PR #125 head `b0343cb` includes the fix and passed PR Rust/spec/pilot CI [#49395014634](https://github.com/JayM0826/PAOS/actions/runs/49395014634) and dual-architecture QEMU [#49395014452](https://github.com/JayM0826/PAOS/actions/runs/49395014452), as well as push CI [#49394997057](https://github.com/JayM0826/PAOS/actions/runs/49394997057) and QEMU [#49394997702](https://github.com/JayM0826/PAOS/actions/runs/49394997702).
+
+堆叠 PR #125 头部 `b0343cb` 已包含此修复，并通过 PR Rust/规范/原型 CI [#49395014634](https://github.com/JayM0826/PAOS/actions/runs/49395014634)、双架构 QEMU [#49395014452](https://github.com/JayM0826/PAOS/actions/runs/49395014452)，以及推送 CI [#49394997057](https://github.com/JayM0826/PAOS/actions/runs/49394997057) 和 QEMU [#49394997702](https://github.com/JayM0826/PAOS/actions/runs/49394997702)。
+
 ## WP-012 lifecycle stack sync after pre-marker ext4 recovery, 2026-12-14
 
-Merge commit `d8b9eff` synchronizes lifecycle PR #125 with the approved ext4 head `47eee3d`. The only conflict was in the progress record; resolution preserves the snapshot-durability and pre-marker-recovery entries, while the ext4 test and operator-note changes merged cleanly. The synchronized head passed Rust/spec/pilot CI [#920](https://github.com/JayM0826/PAOS/actions/runs/49353721709), including x86_64 and ARM64 workspace checks and the physical ext4 fixture, plus dual-architecture QEMU boot/persistent-state CI [#441](https://github.com/JayM0826/PAOS/actions/runs/49353721865). Local specification, pilot-oracle, layout, bilingual and WP-002 checks passed. PR #125 remains open, unmerged and stacked on #124. All 89 canonical system CTS remain `not_run`; CTS-049, REQ-045 and physical power-loss qualification remain incomplete.
+Merge commit `d8b9eff` synchronized lifecycle PR #125 with the approved ext4 head `47eee3d`. The only conflict was in this progress record; the resolution preserved the snapshot-durability and pre-marker-recovery entries, while ext4 test and operator-note changes merged cleanly. That synchronized head passed Rust/spec/pilot CI [#920](https://github.com/JayM0826/PAOS/actions/runs/49353721709), including x86_64/ARM64 workspace checks and the physical ext4 fixture, plus dual-architecture QEMU [#441](https://github.com/JayM0826/PAOS/actions/runs/49353721865). PR #125 remains open, unmerged and stacked on #124. All 89 canonical system CTS remain `not_run`; CTS-049, REQ-045 and physical power-loss qualification remain incomplete.
 
+## WP-012 ext4 中断恢复后的生命周期分支同步，2026-12-14
+
+合并提交 `d8b9eff` 将生命周期 PR #125 与已批准的 ext4 头部 `47eee3d` 同步。唯一冲突位于此进度记录；解决后保留快照耐久性和初始化标记前恢复记录，ext4 测试及运维说明则无冲突合入。该同步头部已通过 Rust/规范/原型 CI [#920](https://github.com/JayM0826/PAOS/actions/runs/49353721709)，包含 x86_64/ARM64 工作区检查和真实 ext4 夹具；双架构 QEMU 启动/持久状态 CI [#441](https://github.com/JayM0826/PAOS/actions/runs/49353721865) 也通过。PR #125 仍开放、未合并并堆叠于 #124。89 项规范系统 CTS 仍全部为 `not_run`；CTS-049、REQ-045 和实物断电资格验证仍未完成。
 
 ## WP-012 selective-reclaim sentinel review, 2026-12-14
 
