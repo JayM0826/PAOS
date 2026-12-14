@@ -694,25 +694,45 @@ impl Store {
     }
 
     fn degrade_after_full(&self) {
+        self.degrade_after_full_with(|reserve| fs::remove_file(reserve));
+    }
+
+    fn degrade_after_full_with(
+        &self,
+        remove_reserve: impl FnOnce(&Path) -> std::io::Result<()>,
+    ) {
         let reserve = suffix(&self.path, ".paos-reserve");
-        if let Ok(meta) = fs::symlink_metadata(&reserve) {
-            if validate_metadata(&reserve, &meta, 0o600, true).is_ok()
-                && fs::remove_file(&reserve).is_ok()
-                && sync_parent(&self.path).is_ok()
-            {
-                crash_at("after-reserve-release");
-                let _ = self.ensure_degraded_marker();
-                crash_at("after-degraded-marker");
-                let _ = self.persist_degraded_database();
-                crash_at("after-degraded-audit");
+        let reserve_released = match fs::symlink_metadata(&reserve) {
+            Ok(meta) if validate_metadata(&reserve, &meta, 0o600, true).is_ok() => {
+                remove_reserve(&reserve).is_ok() && sync_parent(&self.path).is_ok()
             }
+            _ => false,
+        };
+        if reserve_released {
+            crash_at("after-reserve-release");
         }
+        // SQLITE_FULL itself closes write admission. A failed unlink or sync
+        // must not skip the independent durable degraded latches: the reserve
+        // can still look healthy even though this Core just exhausted storage.
+        let _ = self.ensure_degraded_marker();
+        crash_at("after-degraded-marker");
+        let _ = self.persist_degraded_database();
+        crash_at("after-degraded-audit");
     }
 
     #[cfg(test)]
     pub fn test_degrade_after_full(&self) -> Result<()> {
         let _admission = self.acquire_recovery_lock()?;
         self.degrade_after_full();
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn test_degrade_after_full_with_release_failure(&self) -> Result<()> {
+        let _admission = self.acquire_recovery_lock()?;
+        self.degrade_after_full_with(|_| {
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        });
         Ok(())
     }
 }

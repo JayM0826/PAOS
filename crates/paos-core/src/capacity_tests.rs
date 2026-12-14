@@ -1735,6 +1735,34 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
     let reopened = Core::open_existing(&db_path).unwrap();
     assert_eq!(reopened.status().unwrap()["storage"]["status"], "ready");
+    drop(reopened);
+
+    // Even if reserve removal fails, SQLITE_FULL must persist an independent
+    // degraded latch and deny the next write while the reserve file remains.
+    let core = Core::open_existing(&db_path).unwrap();
+    core.storage
+        .test_degrade_after_full_with_release_failure()
+        .unwrap();
+    drop(core);
+    assert!(root.join("pilot.db.paos-reserve").is_file());
+    assert!(root.join("pilot.db.paos-degraded").is_file());
+    let mut release_failed_core = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        release_failed_core.status().unwrap()["storage"]["status"],
+        "degraded"
+    );
+    assert_eq!(
+        release_failed_core.prepare_local_run("run:release-failed-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(release_failed_core);
+    Core::recover_ext4_storage(
+        &db_path,
+        "recovery:reserve-release-failed",
+        RESERVE_BYTES,
+    )
+    .unwrap();
+    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
 
     // Malformed sidecars remain diagnosable but never admit a writer. A bad
     // marker can be repaired by the normal recovery path; an unexpected
