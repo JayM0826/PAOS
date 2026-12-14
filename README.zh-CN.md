@@ -142,3 +142,6 @@ PAOS 原创源码、架构及样例采用 [Apache License 2.0](LICENSE)。详见
 ## v0.3 语言战略
 
 Rust/SQL 可信 Core、C Micro、Python 第一 Harness/Skills、TypeScript 第二 Harness/普通 UI；其他语言满足契约即可。见第 31–35 章、ADR-022。Starter Kit v0.2 为文档同步版，Rust workspace 仍为原 v0.1 pilot，未实现新 SDK 或运行时。
+## G1 存储进展（2026-12-14）
+
+[PR #124](https://github.com/JayM0826/PAOS/pull/124) 的代码/测试头部 `1b34d0c` 新增近满 ext4 调用提交后、回执返回前的虚拟断电场景。恢复时仍保持近满状态，核验已提交运行、持久审计前缀以及只扣一次配额的回执重放。推送和 PR Rust/规范/原型检查均通过（x86_64/ARM64，含 x86_64 真实 ext4 夹具），推送和 PR 双架构 QEMU 也已通过（[#49367646588](https://github.com/JayM0826/PAOS/actions/runs/49367646588)、[#49367661413](https://github.com/JayM0826/PAOS/actions/runs/49367661413)）。[PR #125](https://github.com/JayM0826/PAOS/pull/125) 已同步至头部 `bb6d881`，其 Rust/规范和 QEMU 检查也全部通过。CTS-049 尚未完成，QEMU 结果不代表实物断电资格验证。

@@ -147,3 +147,6 @@ Rust/SQL trusted reference Core, C Micro, Python-first harness/skills, TypeScrip
 # 中文入口 / Chinese edition
 
 完整中文 README（包括目录、命令、示例、许可证及开发边界）见 [README.zh-CN.md](README.zh-CN.md)。本包是 v0.3 架构 + v0.2 Starter Kit 的双语归档，全部开发说明和社区政策提供中英文，机器契约只保留一份。请从 [BILINGUAL-INDEX.md](BILINGUAL-INDEX.md) 阅读；CTS 中文逐条对照见 [localization/acceptance.zh-CN.md](localization/acceptance.zh-CN.md)。
+## Latest G1 storage update (2026-12-14)
+
+[PR #124](https://github.com/JayM0826/PAOS/pull/124), code/test head `1b34d0c`, now includes a near-full ext4 invocation committed before a virtual power cut and before the client receives its reply. Recovery verifies the committed run, durable audit prefix and one-charge receipt replay while the volume remains near full. Push and PR Rust/spec/pilot checks passed (x86_64/ARM64, including the physical ext4 fixture on x86_64), as did push and PR dual-architecture QEMU [#49367646588](https://github.com/JayM0826/PAOS/actions/runs/49367646588) [#49367661413](https://github.com/JayM0826/PAOS/actions/runs/49367661413). [PR #125](https://github.com/JayM0826/PAOS/pull/125) is synchronized through head `bb6d881`; its Rust/spec and QEMU checks also passed. CTS-049 remains incomplete, and QEMU is not physical power-loss qualification.
