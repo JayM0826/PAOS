@@ -299,7 +299,7 @@ exercise_ext4_commit_cut() {
     fi
 
     test -s "$filler"
-    emit reboot_kib free_state_kib
+    emit_command reboot_kib free_state_kib
     ext4_commit_probe recover
 }
 
