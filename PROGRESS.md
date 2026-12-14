@@ -2,11 +2,11 @@
 
 ## WP-012 lifecycle journal re-sync, 2026-12-14
 
-The stacked lifecycle-journal branch is being synchronized with the latest approved ext4 head [45b2d8c](https://github.com/JayM0826/PAOS/commit/45b2d8caf4328a0abe217bf6679a7b3ed039c991). Its earlier sync stopped at `4d7c4db`; the new merge brings in the FIFO database-path rejection, atomic application-ID/profile commit, and additional ext4 initialization/recovery crash cuts. `PROGRESS.md` required manual reconciliation; the Rust implementation merged automatically alongside the lifecycle journal. The combined head still needs full CI and review before this sync is considered validated. PR #125 remains stacked on PR #124, and both remain open and unmerged.
+The stacked lifecycle-journal branch is synchronized with the latest approved ext4 head [45b2d8c](https://github.com/JayM0826/PAOS/commit/45b2d8caf4328a0abe217bf6679a7b3ed039c991) through merge commit `e59f13c`. Its earlier sync stopped at `4d7c4db`; the new merge brings in the FIFO database-path rejection, atomic application-ID/profile commit, and additional ext4 initialization/recovery crash cuts. `PROGRESS.md` required manual reconciliation; the Rust implementation merged automatically alongside the lifecycle journal. The synchronized head passed [Rust/spec/pilot CI #789](https://github.com/JayM0826/PAOS/actions/runs/49215767733), including physical ext4 ENOSPC on x86_64 and Rust checks on x86_64/ARM64, and [QEMU #358](https://github.com/JayM0826/PAOS/actions/runs/49215767580) on both architectures. Local spec, oracle, layout, bilingual and diff checks also passed. PR #125 remains stacked on PR #124, and both remain open and unmerged; full CTS and physical power-loss qualification remain outstanding.
 
 ## WP-012 生命周期日志分支重新同步，2026-12-14
 
-堆叠的生命周期日志分支正在同步到已批准 ext4 分支最新头部 [45b2d8c](https://github.com/JayM0826/PAOS/commit/45b2d8caf4328a0abe217bf6679a7b3ed039c991)。此前同步停在 `4d7c4db`；本次合入数据库 FIFO 路径拒绝、application ID 与 ext4 配置原子提交，以及新的初始化/恢复崩溃切点。`PROGRESS.md` 需要人工整合，Rust 实现则与生命周期日志自动合并。合并后的头部仍需完整 CI 和复核，验证通过前不视为同步完成。PR #125 仍依赖 PR #124；两个 PR 均保持开放且未合并。
+堆叠的生命周期日志分支已通过合并提交 `e59f13c` 同步到已批准 ext4 分支最新头部 [45b2d8c](https://github.com/JayM0826/PAOS/commit/45b2d8caf4328a0abe217bf6679a7b3ed039c991)。此前同步停在 `4d7c4db`；本次合入数据库 FIFO 路径拒绝、application ID 与 ext4 配置原子提交，以及新的初始化/恢复崩溃切点。`PROGRESS.md` 冲突已人工整合，Rust 实现则与生命周期日志自动合并。同步后的头部已通过 [Rust/规范/原型 CI #789](https://github.com/JayM0826/PAOS/actions/runs/49215767733)，包含 x86_64 真实 ext4 ENOSPC 和 x86_64/ARM64 Rust 检查；双架构 [QEMU #358](https://github.com/JayM0826/PAOS/actions/runs/49215767580) 也已通过。本地规范、oracle、布局、双语和 diff 检查通过。PR #125 仍堆叠在 PR #124 上，两个 PR 均保持开放且未合并；完整 CTS 和实物断电资格验证仍待完成。
 
 ## WP-012 ext4 initialization and FIFO self-review, 2026-12-14
 
