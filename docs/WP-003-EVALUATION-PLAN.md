@@ -11,7 +11,7 @@
 | Task | Candidate set | Shared input and evidence to freeze |
 | --- | --- | --- |
 | B01 | Rust, Go, Python, TypeScript | Allow/deny vectors covering default deny, wrong domain, expiry and replay. Compare decisions and documented state changes. |
-| B02 | Rust, Go, Python, TypeScript | State and cancellation traces with allowed and invalid transitions. Compare terminal states, errors and persisted history where applicable. |
+| B02 | Rust, Go, Python, TypeScript | State and cancellation traces with allowed and invalid transitions. Compare terminal transitions and error mappings only. Treat terminal run history as fixture-local logical state; freeze journal durability, restart history and commit/recovery evidence in B04. |
 | B03 | Rust, Go, TypeScript, Python | Identical request schedule, concurrency and capacity, with a burst and deadlines. Compare queue bounds, backpressure, timeout and completion order where specified. |
 | B04 | Rust, Go, Python, TypeScript | Same SQLite version and settings, seeded database, concurrent writers and controlled interruptions at declared transaction points. Compare reopened state and audit outcomes. |
 | B05 | Rust, Go, TypeScript | Approved local-only identity and framing contract, fixed peer policy, size limits and reconnect sequence. Compare admission, denials, bounded traffic and recovery results in isolation. |
@@ -23,8 +23,8 @@
 
 ## Task-specific semantic fixtures to freeze
 
-- **B01:** Freeze the actor, domain, audience, capability/version, resource and trusted time inputs used by each authorization vector. Define `replay` as a duplicate `capability.invoke`: the same idempotency key and canonical arguments return the recorded prior state without a second effect; the same key with different arguments is rejected. If B01 measures policy code alone, keep persistence, quota and audit in a language-neutral fixture harness and report that boundary. A candidate policy implementation cannot provide its own clock, authority or expected result. Map the replay vector to REQ-014 and CTS-014; keep any full-system CTS status unchanged.
-- **B02:** Keep run state separate from invocation state. Freeze traces for cancellation before dispatch, during execution, and after dispatch when the receipt is lost and the client reconnects. Cancellation is a request, not proof of rollback; an unresolved effect remains `outcome_unknown` until queried or reconciled, and terminal runs retain their history. Map the vectors to architecture §10, REQ-014/016, and CTS-013/041 without treating this language comparison as completion of those system CTS.
+- **B01:** Freeze the actor, domain, task, run and invocation IDs, grant, audience, capability instance and version, resources, trusted time, idempotency-key scope, and canonical argument digest used by each authorization vector. Define `replay` as a duplicate `capability.invoke`: the same authenticated scope, key and complete binding return the recorded prior state without a second effect. Add negative vectors that reuse the key under the same scope while changing task, run/invocation ID, grant, capability instance, version or canonical arguments; none may return the old receipt. REQ-014 explicitly rejects changed arguments under the same key; the exact error and cross-domain key-scope behavior remain governed by the WP-002 contract review. If B01 measures policy code alone, keep persistence, quota and audit in a language-neutral fixture harness and report that boundary. A candidate policy implementation cannot provide its own clock, authority or expected result. Map the replay vector to REQ-014 and CTS-014; keep any full-system CTS status unchanged.
+- **B02:** Keep run state separate from invocation state. Freeze traces for cancellation before dispatch, during execution, and after dispatch when the receipt is lost and the client reconnects. Cancellation is a request, not proof of rollback; an unresolved effect remains `outcome_unknown` until queried or reconciled. Terminal state/history here is logical fixture state only; journal durability, restart history and commit/recovery evidence belong to B04. Map the vectors to architecture §10, REQ-014/016, and CTS-013/041 without treating this language comparison as completion of those system CTS.
 - **B07:** Include the CTS-056 case: two domains reference one shared runtime dependency; removing the first deployment preserves the other domain's reference; removing the last mandatory provider is blocked unless a compliant replacement or valid Profile downgrade is selected. A code-free mock can compare planned state transitions, but cannot prove real process draining/termination or filesystem reclamation. Record those as unmeasured until a real isolated process and its artifacts are exercised. Keep CTS-054/056 `not_run` unless their full acceptance conditions are actually met.
 
 ## Freeze before execution
@@ -66,7 +66,7 @@ CTS-086 calls for the paired trial records and uncertainty. CTS-087 calls for ac
 | 任务 | 候选项 | 需要固定的共享输入与证据 |
 | --- | --- | --- |
 | B01 | Rust、Go、Python、TypeScript | 覆盖默认拒绝、错误域、过期与重放的允许/拒绝向量。核对决策和应发生的状态变化。 |
-| B02 | Rust、Go、Python、TypeScript | 包含允许转换、非法转换和取消的状态轨迹。核对终态、错误与适用的持久化历史。 |
+| B02 | Rust、Go、Python、TypeScript | 包含允许转换、非法转换和取消的状态轨迹。仅核对终态转换和错误映射。终态历史只是样例内逻辑状态；journal 持久性、重启历史及提交/恢复证据统一放入 B04。 |
 | B03 | Rust、Go、TypeScript、Python | 相同请求时序、并发度和容量，包含突发负载与期限。核对队列上界、背压、超时及已约定的完成顺序。 |
 | B04 | Rust、Go、Python、TypeScript | 相同 SQLite 版本及设置、初始库、并发写入，以及声明的事务时点中断。核对重开后的状态与审计结果。 |
 | B05 | Rust、Go、TypeScript | 经评审的仅本地身份和分帧契约、固定对端策略、大小限制与重连序列。在隔离环境核对准入、拒绝、流量上界和恢复。 |
@@ -78,8 +78,8 @@ CTS-086 calls for the paired trial records and uncertainty. CTS-087 calls for ac
 
 ## 各任务语义样例冻结要求
 
-- **B01：** 冻结每个授权向量中的 actor、domain、audience、capability/version、resource 和可信时间输入。将 `replay` 明确定义为重复的 `capability.invoke`：相同幂等键和规范化参数返回已记录的既有状态，不产生第二次效果；相同键但参数不同则拒绝。如果 B01 只测策略代码，持久化、配额和审计应由语言中立的 fixture harness 提供，并报告这条边界。候选策略实现不得自行提供时钟、权威来源或预期结果。重放向量关联 REQ-014 和 CTS-014；不得因此改变完整系统 CTS 的状态。
-- **B02：** 分开记录 run 状态和 invocation 状态。冻结派发前取消、执行中取消、以及已派发但回执丢失后客户端重连的轨迹。取消是请求，不代表回滚成功；效果未明时保持 `outcome_unknown`，直至查询或对账；终态 run 保留历史。将向量关联架构第 10 章、REQ-014/016 和 CTS-013/041；不得把语言对照说成这些系统 CTS 已完成。
+- **B01：** 冻结每个授权向量中的 actor、domain、task、run/invocation ID、grant、audience、capability instance/version、resource、可信时间、幂等键作用域及规范化参数摘要。将 `replay` 明确定义为重复的 `capability.invoke`：相同认证作用域、密钥及完整绑定返回已记录的既有状态，不产生第二次效果。增加负向向量：在相同作用域复用密钥，分别更改 task、run/invocation ID、grant、capability instance、version 或规范化参数；任何情况都不得返回旧回执。REQ-014 明确要求同一密钥改参时拒绝；具体错误码及跨域密钥作用域行为仍由 WP-002 契约评审决定。如果 B01 只测策略代码，持久化、配额和审计应由语言中立的 fixture harness 提供，并报告这条边界。候选策略实现不得自行提供时钟、权威来源或预期结果。重放向量关联 REQ-014 和 CTS-014；不得因此改变完整系统 CTS 的状态。
+- **B02：** 分开记录 run 状态和 invocation 状态。冻结派发前取消、执行中取消、以及已派发但回执丢失后客户端重连的轨迹。取消是请求，不代表回滚成功；效果未明时保持 `outcome_unknown`，直至查询或对账。此处终态及历史仅指样例内逻辑状态；journal 持久性、重启历史和提交/恢复证据归入 B04。将向量关联架构第 10 章、REQ-014/016 和 CTS-013/041；不得把语言对照说成这些系统 CTS 已完成。
 - **B07：** 纳入 CTS-056 场景：两个 domain 引用同一共享运行时依赖；移除第一个 deployment 后，另一 domain 的引用仍保留；移除最后一个必需提供者时必须阻止操作，除非已选择合规替代实现或合法 Profile 降级。无代码模拟只能比较计划状态转换，无法证明真实进程排空/终止或文件系统回收；只有实际运行隔离进程并检查其产物后，才能记录这些证据。在完整验收条件满足前，CTS-054/056 保持 `not_run`。
 
 ## 执行前冻结
