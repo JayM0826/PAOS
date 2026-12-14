@@ -1161,6 +1161,21 @@ fn verify_protected_active_transaction_full(root: &Path) {
 }
 
 #[cfg(target_os = "linux")]
+fn open_unlinked_files_in(directory: &Path) -> Vec<(String, PathBuf)> {
+    std::fs::read_dir("/proc/self/fd")
+        .expect("Linux procfs must expose the test process file descriptors")
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let fd = entry.file_name().into_string().ok()?;
+            let target = std::fs::read_link(entry.path()).ok()?;
+            let target = target.to_str()?.strip_suffix(" (deleted)")?;
+            let target = PathBuf::from(target);
+            (target.parent() == Some(directory)).then_some((fd, target))
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
 fn verify_protected_temp_file_full(root: &Path) {
     const RESERVE_BYTES: u64 = 64 * 1024;
     const TEMP_TRIGGER_BLOB_BYTES: usize = 32 * 1024 * 1024;
@@ -1184,6 +1199,7 @@ fn verify_protected_temp_file_full(root: &Path) {
         temp_store, 1,
         "protected SQLite must use file-backed temp storage"
     );
+    let unlinked_files_before = open_unlinked_files_in(root);
     core.conn
         .execute_batch(
             "PRAGMA temp.cache_size=16;
@@ -1202,19 +1218,28 @@ fn verify_protected_temp_file_full(root: &Path) {
             .collect::<rusqlite::Result<Vec<_>>>()
             .unwrap()
     };
-    let temp_filename = databases
-        .iter()
-        .find(|(name, _)| name == "temp")
-        .map(|(_, filename)| filename)
-        .expect("TEMP table must open SQLite's temporary database");
     assert!(
-        !temp_filename.is_empty(),
-        "file-backed TEMP objects must use a real SQLite temporary database file"
+        databases
+            .iter()
+            .any(|(name, _)| name == "temp"),
+        "TEMP objects must be attached to SQLite's temporary database"
     );
+    let unlinked_files_after = open_unlinked_files_in(root);
+    let (temp_fd, temp_filename) = unlinked_files_after
+        .iter()
+        .find(|file| !unlinked_files_before.contains(file))
+        .expect("file-backed TEMP objects must open an unlinked temporary file");
     assert_eq!(
-        Path::new(temp_filename).parent(),
+        temp_filename.parent(),
         Some(root),
         "SQLite's TEMP database file must be on the validated SQLITE_TMPDIR ext4 path"
+    );
+    assert!(
+        std::fs::metadata(Path::new("/proc/self/fd").join(temp_fd))
+            .unwrap()
+            .len()
+            >= 1024 * 1024,
+        "the open TEMP database file must contain the seeded 1 MiB object"
     );
     core.conn
         .execute_batch(&format!(
