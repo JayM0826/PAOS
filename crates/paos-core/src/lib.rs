@@ -907,7 +907,7 @@ impl Core {
             "invocation.complete",
             "SIMULATED",
         );
-        completion_audit.map_err(|code| {
+        completion_audit.inspect_err(|&code| {
             // Observe SQLite's state while the transaction object is still
             // alive. Its Drop rolls back an active transaction, which would
             // otherwise hide whether SQLITE_FULL already rolled it back.
@@ -915,7 +915,6 @@ impl Core {
             if code == Code::ResourceExhausted {
                 capacity_tests::record_sqlite_full_autocommit(tx.is_autocommit());
             }
-            code
         })?;
         db(tx.commit())?;
         Ok(Receipt {
