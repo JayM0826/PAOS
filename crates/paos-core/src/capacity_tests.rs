@@ -730,9 +730,11 @@ fn verify_protected_active_transaction_full(root: &Path) {
     );
     let last_action: String = degraded
         .conn
-        .query_row("SELECT action FROM audit ORDER BY seq DESC LIMIT 1", [], |row| {
-            row.get(0)
-        })
+        .query_row(
+            "SELECT action FROM audit ORDER BY seq DESC LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
     assert_eq!(last_action, "storage.degraded");
     let run: (String, bool) = degraded
