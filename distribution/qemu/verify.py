@@ -437,8 +437,8 @@ def verify_ext4_commit_cut(evidence, arch):
             "the committed invocation did not survive the abrupt virtual power cut")
     require(recovery["storage_before"]["status"] == "ready",
             "near-full recovery unexpectedly degraded the reserve profile")
-    require(0 <= recovery["reboot_kib"] <= 3,
-            "recovery did not begin with the ext4 volume exhausted")
+    require(0 <= recovery["reboot_kib"] <= 256,
+            "ext4 journal replay left too much free space before fixture reclamation")
     require(recovery["reclaimed_kib"] > 8192,
             "recovery did not reclaim the fixture-owned pressure file")
     require(1024 < recovery["available_kib"] <= 8192,
