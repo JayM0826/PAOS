@@ -1161,6 +1161,153 @@ fn verify_protected_active_transaction_full(root: &Path) {
 }
 
 #[cfg(target_os = "linux")]
+fn verify_protected_temp_file_full(root: &Path) {
+    const RESERVE_BYTES: u64 = 64 * 1024;
+    const TEMP_TRIGGER_BLOB_BYTES: usize = 32 * 1024 * 1024;
+    const TARGET_FREE_BYTES: u64 = 4 * 1024 * 1024;
+
+    let db_path = root.join("pilot-temp-file-full.db");
+    let mut core = Core::open(&db_path).unwrap();
+    core.bootstrap_demo().unwrap();
+    core.issue_demo_grant("grant:temp-full", 100, 3600, 1)
+        .unwrap();
+    core.prepare_local_run("run:temp-full").unwrap();
+    drop(core);
+
+    Core::enable_ext4_reserve(&db_path, RESERVE_BYTES).unwrap();
+    let mut core = Core::open_existing(&db_path).unwrap();
+    let temp_store: i64 = core
+        .conn
+        .pragma_query_value(None, "temp_store", |row| row.get(0))
+        .unwrap();
+    assert_eq!(temp_store, 1, "protected SQLite must use file-backed temp storage");
+    core.conn
+        .execute_batch(
+            "PRAGMA temp.cache_size=16;
+             CREATE TEMP TABLE test_ext4_temp_growth(payload BLOB);
+             INSERT INTO test_ext4_temp_growth VALUES (zeroblob(1048576));",
+        )
+        .unwrap();
+
+    let mut databases = core.conn.prepare("PRAGMA database_list").unwrap();
+    let databases = databases
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap();
+    let temp_filename = databases
+        .iter()
+        .find(|(name, _)| name == "temp")
+        .map(|(_, filename)| filename)
+        .expect("TEMP table must open SQLite's temporary database");
+    assert!(
+        !temp_filename.is_empty(),
+        "file-backed TEMP objects must use a real SQLite temporary database file"
+    );
+    assert_eq!(
+        Path::new(temp_filename).parent(),
+        Some(root),
+        "SQLite's TEMP database file must be on the validated SQLITE_TMPDIR ext4 path"
+    );
+    core.conn
+        .execute_batch(&format!(
+            "CREATE TEMP TRIGGER test_ext4_temp_full_audit
+             BEFORE INSERT ON main.audit
+             WHEN NEW.request_id='req:temp-full' AND NEW.action='invocation.complete'
+             BEGIN
+                 INSERT INTO test_ext4_temp_growth VALUES (zeroblob({TEMP_TRIGGER_BLOB_BYTES}));
+             END;"
+        ))
+        .unwrap();
+
+    let baseline = core.status().unwrap();
+    let pressure_path = root.join("temp-file-pressure.bin");
+    assert!(!pressure_path.exists());
+    fill_ext4_to_free(root, &pressure_path, TARGET_FREE_BYTES);
+    assert!(
+        ext4_available_bytes(root) <= TARGET_FREE_BYTES,
+        "the temp-file ENOSPC case must begin with only bounded ext4 headroom"
+    );
+
+    reset_sqlite_full_autocommit();
+    let request = Request::demo("req:temp-full", "grant:temp-full");
+    assert_eq!(
+        core.invoke_local(
+            &request,
+            "run:temp-full",
+            DEMO_INSTANCE,
+            "key:temp-full",
+            101,
+        ),
+        Err(Code::ResourceExhausted),
+        "a write that exhausts SQLite's TEMP database on ext4 must fail closed"
+    );
+    let observed_autocommit = take_sqlite_full_autocommit()
+        .expect("SQLite must report SQLITE_FULL while writing the file-backed TEMP database");
+    eprintln!(
+        "PAOS_EXT4_TEMP_SQLITE_FULL autocommit_at_error={observed_autocommit}"
+    );
+    assert!(core.conn.is_autocommit());
+    let temp_rows: i64 = core
+        .conn
+        .query_row("SELECT count(*) FROM test_ext4_temp_growth", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(temp_rows, 1, "the failed TEMP trigger write must roll back");
+    let degraded = core.status().unwrap();
+    assert_eq!(degraded["storage"]["status"], "degraded");
+    assert_eq!(degraded["consumed_calls"], baseline["consumed_calls"]);
+    assert_eq!(
+        degraded["completed_invocations"],
+        baseline["completed_invocations"]
+    );
+    let run: (String, bool) = core
+        .conn
+        .query_row(
+            "SELECT status, EXISTS(SELECT 1 FROM local_invocation_bindings
+             WHERE idempotency_key='key:temp-full') FROM runs WHERE id='run:temp-full'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(run, ("queued".into(), false));
+    let completed_audit_rows: i64 = core
+        .conn
+        .query_row(
+            "SELECT count(*) FROM audit
+             WHERE request_id='req:temp-full' AND action='invocation.complete'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(completed_audit_rows, 0);
+    assert_eq!(
+        core.prepare_local_run("run:temp-full-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(core);
+
+    assert!(!root.join("pilot-temp-file-full.db.paos-reserve").exists());
+    assert!(root.join("pilot-temp-file-full.db.paos-degraded").is_file());
+    std::fs::remove_file(&pressure_path).unwrap();
+    std::fs::File::open(root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync temporary-file pressure removal");
+    let mut reopened = Core::open_existing(&db_path).unwrap();
+    assert_eq!(reopened.status().unwrap()["storage"]["status"], "degraded");
+    assert_eq!(
+        reopened.prepare_local_run("run:temp-full-reopen-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(reopened);
+    println!("PAOS_EXT4_TEMP_FILE_ENOSPC path=SQLITE_TMPDIR outcome=degraded-read-only");
+}
+
+#[cfg(target_os = "linux")]
 fn ext4_child(root: &Path, mode: &str, crash_at: Option<&str>) -> std::process::Output {
     ext4_child_command(root, mode, crash_at).output().unwrap()
 }
@@ -1360,6 +1507,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         "refusing to overwrite an existing pressure file"
     );
 
+    verify_protected_temp_file_full(&root);
     verify_protected_active_transaction_full(&root);
 
     let mut core = Core::open(&db_path).unwrap();
