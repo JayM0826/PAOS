@@ -11,9 +11,9 @@ The English architecture requires intent and argument digest persistence before 
 ## Proposed decision
 
 1. Keep the first implementation opt-in and limited to the local Linux mock profile. The only dispatch target is a fixed deterministic mock provider. No user-configurable provider, network access, hardware call, payment, public RPC, or plugin loading is introduced.
-2. Store the original actor ID and admission-authentication provenance (authenticated session or OS-verified peer), immutable invocation binding, a bounded/versioned canonical provider request that can be reconstructed byte-for-byte after restart, its argument digest, the durable provider idempotency key, quota reservation, lifecycle events and outbox intent in one SQLite transaction before any dispatch attempt. The request must not contain raw credentials. Persist the dispatching transition and its event before handing the exact request and same key to the provider.
+2. Store the original actor ID and admission-authentication provenance (authenticated session or OS-verified peer), immutable invocation binding, the caller's REQ-014 idempotency key and its approved scope, a unique durable `(scope, caller_key) -> invocation + binding` mapping, a bounded/versioned canonical provider request that can be reconstructed byte-for-byte after restart, its argument digest, the separate durable provider idempotency key, quota reservation, lifecycle events and outbox intent in one SQLite transaction before any dispatch attempt. Authenticate the caller and establish visibility of the mapped scope before returning prior state or distinguishing a binding conflict; otherwise deny without revealing whether the mapping exists. An exact same-scope caller replay may return the existing invocation/state only after current authorization is rechecked; rebinding that key to a different complete invocation binding conflicts before dispatch. The exact caller-key scope and binding fields remain subject to WP-002 approval. The request must not contain raw credentials. Persist the dispatching transition and its event before handing the exact request and provider key to the provider.
 3. Keep the provider boundary outside the Core database transaction. The test fixture uses a separate durable mock-provider ledger so process-abort tests can distinguish “intent committed”, “provider accepted”, and “receipt committed”. That ledger is test infrastructure; it is not a shipped adapter or evidence of real-provider behavior.
-4. Bind a provider idempotency key to one invocation and argument digest. Reuse the same key and exact binding for a confirmed safe retry. A changed binding is a conflict. Providers lacking durable idempotency and authoritative status query cannot be retried automatically after an uncertain dispatch.
+4. Keep the caller idempotency key and provider idempotency key as distinct identities. Bind the provider key to the one invocation and argument digest selected by the durable caller-key mapping. Reuse the same provider key and exact binding for a confirmed safe retry; never allocate a new invocation or provider key for a caller replay. A changed binding is a conflict. Providers lacking durable idempotency and authoritative status query cannot be retried automatically after an uncertain dispatch.
 5. On restart, treat a durable intent not known to have reached the provider as pending. Treat a committed dispatch marker without a committed receipt as outcome_unknown; query status first. Record a confirmed provider result and the corresponding invocation/event/outbox state atomically. Keep unresolved outcomes visible and block automatic retry or cancellation claims.
 6. Treat event delivery and effect dispatch as separate concerns. Event consumers receive stable event IDs and may observe duplicates; consumers deduplicate. No event is a command or authorization.
 7. Represent quota reservations as durable rows uniquely bound to an invocation, with reserved, consumed and released states. Under the writer transaction, admit a new invocation only when consumed calls plus active reservations remain below the grant limit. A confirmed successful receipt moves its reservation to consumed and increments the existing calls count atomically. A pre-dispatch denial or provider-confirmed no-effect terminal result moves it to released. An unresolved outcome retains the reservation and counts against the limit; never expire it automatically. Before dispatch, atomically revalidate the persisted actor's current membership/domain and the full durable authorization binding required by §7: grant issuer/subject/audience/scope/constraints/expiry, capability instance/provider/version, task, policy epoch/term, resource references/digests, approval/action digest, budget, and reservation. The actor ID must originate at admission from the authenticated local session or kernel-verified peer, never request JSON; worker/service identity remains separate and cannot replace the original actor. Whether the intent survives expiry/disconnect of the admission session while actor membership and grant remain valid is an approval question below. Any other mismatch denies dispatch and releases a reservation proven to be pre-dispatch in that transaction. The effect of revocation racing after the dispatch marker commits remains an approval question below.
@@ -28,13 +28,13 @@ This proposal covers the invocation side-effect outbox only. It does not add eve
 | Durable point | Recovery action |
 | --- | --- |
 | Before intent transaction commits | No dispatch is allowed; no quota reservation or invocation is visible. |
-| Intent committed, dispatch marker absent | Recheck current authorization and reservation atomically. If still valid, the fixed mock may receive the same immutable request and idempotency key; if not, deny dispatch, release the reservation and record the denial. |
+| Intent committed, dispatch marker absent | Resolve caller replays through the unique approved-scope key mapping. Authenticate the caller and establish scope visibility before returning prior state or distinguishing a binding conflict; deny without revealing mapping existence when checks fail. Recheck current authorization and reservation atomically before returning prior state or dispatching. If still valid, the fixed mock may receive the same immutable request and provider key; if not, deny dispatch, release the reservation and record the denial. |
 | Dispatch marker committed, provider result not recorded | Mark outcome_unknown; query the provider by the same key before considering any retry. |
 | Provider result recorded, PAOS receipt not committed | Query/replay by the same provider key; require the provider to return the original result without applying the effect again. |
 | Result is still unknown or provider status is unsupported | Preserve the reservation and journal, expose unresolved state, and require operator/user review; no manual clear operation exists in this slice. |
 | Confirmed final result committed | Return the stored result on an authorized, identical replay; never charge quota twice. |
 
-Migration must preserve the existing grant calls count as consumed usage and create no reservations for historical invocations; those invocations have no pending outbox work. Snapshot comparison must preserve reservation identity/binding/state and reject a restored or changed snapshot that silently releases an unresolved reservation.
+Migration must preserve the existing grant calls count as consumed usage and create no reservations for historical invocations; those invocations have no pending outbox work. Snapshot comparison must preserve caller-key mappings, provider-key mappings, reservation identity/binding/state and reject a restored or changed snapshot that silently releases an unresolved reservation. Caller-key mappings must live at least as long as their invocation/outbox history, including unresolved reconciliation.
 
 The production implementation must additionally define bounded retry/backoff, deadline handling, provider receipt authenticity, lease/fencing if multiple workers are introduced, and retention/compaction without deleting unsettled effects.
 
@@ -83,6 +83,7 @@ These constraints make a conservative implementation candidate reviewable withou
 7. **Session lifetime and pending intent:** Approve the bounded first-slice behavior supported by current WP-011: persist the admitted actor and kernel peer UID; disconnect/session expiry do not cancel committed intent; current PAOS membership and grant are rechecked before the dispatch marker. No session-specific logout or post-handshake OS account/group revocation claim is made until WP-011 exposes a durable signal.
 
 8. **Storage recovery bound:** Approve requiring the healthy ext4 reserve profile and at most one unsettled intent per database in the first slice. The exact worst-case settlement write must be measured in the physical ext4 fixture before enabling the feature.
+9. **Caller idempotency identity:** Approve the caller-key scope and complete binding under WP-002. The caller key must remain distinct from the provider key; authenticate the caller and establish scope visibility before returning prior state or distinguishing a binding conflict. An exact same-scope replay returns the same invocation/outcome only after current authorization is rechecked; changed binding conflicts before dispatch. Preserve this mapping for at least the lifetime of its invocation/outbox history and across snapshots.
 
 ## Required implementation evidence after approval
 
@@ -90,7 +91,7 @@ These constraints make a conservative implementation candidate reviewable withou
 - Fault cuts before intent commit, after intent commit, after provider acceptance, and after provider-result persistence but before PAOS receipt persistence.
 - Explicit cuts after the dispatch marker but before provider receipt, after provider acceptance with the response lost, after authoritative outcome discovery but before local settlement (including `ENOSPC`/process abort), and after final commit with acknowledgement lost. Verify one provider-ledger mutation and converged invocation, reservation, event and receipt state.
 - Restart reconstructs the exact canonical request and identical provider key; a digest-only record is insufficient. Provider timeout, unavailability, rate limit and non-authoritative “not found” remain unresolved without busy retry or reservation release.
-- Duplicate delivery with the same key returns one provider result; a changed argument digest conflicts.
+- An exact caller replay in its approved scope resolves to the same invocation and outcome only after caller authentication, scope visibility and current authorization checks; a changed complete binding conflicts before dispatch only after caller authentication and scope visibility are established. An unauthorized caller cannot distinguish an absent key from a stored mapping. Provider-side duplicate delivery with the same provider key returns one provider result; a changed argument digest conflicts.
 - Concurrent invocations cannot exceed a grant limit; a crash or denial releases only a reservation proven never to have been dispatched, while unknown outcomes retain it.
 - Migration preserves prior consumed-call counts and creates no fabricated historical reservations; snapshot restore retains unsettled reservations.
 - Negative revalidation tests change the stored actor attribution, membership/domain, grant issuer/subject/audience/scope/epoch, task, provider/capability instance/version, resource binding, approval digest or budget before dispatch; dispatch is denied and only a proven pre-dispatch reservation is released. The worker/service identity never replaces the original actor. Test session expiry/disconnect and explicit logout/credential revocation according to the approved session-lifetime decision. Revocation after the dispatch marker follows the approved linearization decision. Recovery and status query never fabricate success or cancellation.
@@ -113,9 +114,9 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 ## 提议的决策
 
 1. 首次实现保持为可选配置，且仅用于 Linux 本地模拟配置。唯一派发目标是固定、确定性的模拟提供者；不加入用户自定义提供者、网络、硬件调用、支付、公开 RPC 或插件加载。
-2. 在任何派发尝试前，以一个 SQLite 事务持久化原始 actor ID 及其入场认证来源（认证会话或操作系统核验的对端）、不可变调用绑定、可在重启后逐字节重建的有界/带版本规范提供者请求、参数摘要、持久化提供者幂等键、配额预留、生命周期事件和 outbox 意图。请求中不得包含原始凭据。将完全相同的请求和密钥交给提供者前，先持久化 dispatching 状态迁移及其事件。
+2. 在任何派发尝试前，以一个 SQLite 事务持久化原始 actor ID 及其入场认证来源（认证会话或操作系统核验的对端）、不可变调用绑定、调用方 REQ-014 幂等键及其批准后的作用域、唯一的持久映射 `(scope, caller_key) -> invocation + binding`、可在重启后逐字节重建的有界/带版本规范提供者请求、参数摘要、与调用方密钥相互独立的持久化 provider 幂等键、配额预留、生命周期事件和 outbox 意图。返回既有状态或区分改绑冲突前，必须先认证调用方并确认其可见该映射作用域；否则应拒绝，且不得泄露映射是否存在。同一作用域、完整绑定相同的调用方重放，只有在重新核验当前授权后才可返回既有 invocation/state；同一密钥改绑到其他完整调用绑定时，必须在派发前冲突。调用方密钥的精确作用域和绑定字段仍由 WP-002 批准。请求中不得包含原始凭据。将完全相同的请求和 provider key 交给提供者前，先持久化 dispatching 状态迁移及其事件。
 3. 提供者边界位于 Core 数据库事务之外。测试夹具使用独立、持久的模拟提供者账本，让进程中止测试可以区分“意图已提交”“提供者已接受”和“回执已提交”。该账本属于测试基础设施，不是随产品提供的适配器，也不能证明真实提供者行为。
-4. 将提供者幂等键绑定到一个调用及其参数摘要。确认可以安全重试时，复用相同密钥和完全相同的绑定；绑定变化必须冲突。若提供者缺少持久幂等能力和权威状态查询，派发结果不确定后不得自动重试。
+4. 将调用方幂等键与 provider 幂等键视为两种不同标识。provider key 绑定到持久调用方密钥映射所选定的唯一 invocation 及其参数摘要。确认可以安全重试时，复用相同 provider key 和完全相同绑定；调用方重放绝不得新建 invocation 或 provider key。绑定变化必须冲突。若提供者缺少持久幂等能力和权威状态查询，派发结果不确定后不得自动重试。
 5. 重启后，尚无证据表明已送达提供者的持久意图保持待派发；已提交派发标记但未提交回执的调用转为 outcome_unknown，先按相同密钥查询状态。确认的提供者结果与对应的调用/事件/outbox 状态在同一事务中提交。未解决结果必须可见，禁止自动重试或声称已取消。
 6. 将事件投递与副作用派发分开处理。事件消费者收到稳定事件 ID，可能观察到重复，因此必须自行去重。事件不是命令，也不是授权。
 7. 以调用 ID 为唯一绑定保存持久配额预留行，状态为 reserved、consumed 或 released。在写事务中，仅当已用调用数加活动预留数仍低于 Grant 限额时才接纳新调用。确认成功后，在同一事务中将预留改为 consumed 并增加现有 calls 计数；派发前拒绝，或提供者确认无副作用的终态结果，则将预留改为 released。结果未决时保留预留并计入限额；不得自动过期释放。派发前，须在同一个事务中复核持久化 actor 当前的 membership/domain，并按第 7 节完整核验持久授权绑定：grant issuer/subject/audience/scope/constraints/expiry、capability instance/provider/version、task、policy epoch/term、资源引用/摘要、approval/action digest、预算和预留。actor ID 必须在调用入场时来自认证本地会话或操作系统核验的对端，不能来自请求 JSON；worker/service identity 不得替代原 actor。若原会话已过期或断开，但 actor、membership 和 grant 仍有效，该意图是否继续有效仍待确认。其他任何字段不匹配都拒绝派发，并在同一事务中释放已证明尚未派发的预留。dispatch 标记提交后再发生撤权时的语义仍待确认。
@@ -130,13 +131,13 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 | 持久化位置 | 恢复动作 |
 | --- | --- |
 | 意图事务提交前 | 不允许派发；不显示配额预留或调用。 |
-| 意图已提交、派发标记未提交 | 在同一事务中重新核验当前授权与预留。仍有效时，固定模拟提供者可收到相同的不可变请求和幂等键；若授权失效，则拒绝派发、释放预留并记录拒绝。 |
+| 意图已提交、派发标记未提交 | 调用方重放先经批准作用域下的唯一密钥映射解析；返回既有状态或区分改绑冲突前，先认证调用方并确认其可见映射作用域，否则拒绝且不泄露映射是否存在。精确重放仅在重新核验当前授权后返回此 invocation；改绑则冲突。在同一事务中重新核验当前授权与预留。仍有效时，固定模拟提供者可收到相同的不可变请求和 provider key；若授权失效，则拒绝派发、释放预留并记录拒绝。 |
 | 派发标记已提交、提供者结果未记录 | 标记为 outcome_unknown；考虑重试前先使用相同密钥查询提供者。 |
 | 已记录提供者结果、PAOS 回执尚未提交 | 使用相同提供者密钥查询/重放；要求提供者返回原结果且不再次执行副作用。 |
 | 结果仍未知，或提供者不支持状态查询 | 保留配额预留和日志，公开未决状态，并供操作者/用户查看；首版不提供人工清除操作。 |
 | 已提交确认的终态结果 | 在授权与请求绑定一致时返回已存结果；不得重复扣配额。 |
 
-迁移应把既有 Grant calls 数原样保留为已用额度，且不为旧调用创建预留；旧调用没有待处理 outbox。快照比较必须保留预留的身份/绑定/状态，并拒绝静默释放未决预留的恢复或变更。
+迁移应把既有 Grant calls 数原样保留为已用额度，且不为旧调用创建预留；旧调用没有待处理 outbox。快照比较必须保留调用方密钥映射、provider key 映射及预留的身份/绑定/状态，并拒绝静默释放未决预留的恢复或变更。调用方密钥映射的保留时间不得短于对应调用/outbox 历史，包括未决对账期间。
 
 生产实现还须明确有界重试/退避、截止时间、提供者回执真实性、多 worker 场景下的租约/fencing，以及未决副作用不能删除前提下的保留/压缩规则。
 
@@ -185,16 +186,17 @@ REQ-045 第 25.3 节把关键权限、交易和生命周期日志列为 D0：不
 7. **会话时限与待处理意图：** 是否批准首版采用当前 WP-011 能支持的行为：保存入场 actor 与内核 peer UID；断连/会话过期不取消已提交意图；派发标记前重新核验当前 PAOS membership 和 grant。WP-011 暂无持久 logout 或 OS 账户/组撤权信号，因此首版不声称支持按会话登出或握手后撤权取消。
 
 8. **存储恢复边界：** 是否批准首版强制要求健康的 ext4 预留配置，并把每库未结清意图限制为一条？启用前须在真实 ext4 夹具中测出最坏结算写入余量。
+9. **调用方幂等身份：** 请在 WP-002 下批准调用方密钥作用域及完整绑定。调用方 key 必须与 provider key 分开；返回既有状态或区分改绑冲突前，先认证调用方并确认其可见对应作用域。同作用域完全相同的重放只有在重新核验当前授权后才可返回同一 invocation/outcome；改绑只在完成调用方认证和作用域可见性核验后才可于派发前冲突。未授权调用方不得区分密钥不存在还是已有映射。该映射至少保留到其 invocation/outbox 历史终止，并跨快照保存。
 
 ## 批准后实施所需证据
 
 - 从当时最新 pilot 格式迁移并验证回滚；旧写入程序必须拒绝更新格式。
 - 覆盖意图提交前、意图提交后、提供者接受后、提供者结果持久化但 PAOS 回执未持久化等崩溃切点。
 - 明确测试派发标记提交后、提供者应答前；提供者接受但响应丢失；获知权威结果后、本地结算前遇到 `ENOSPC`/进程中止；以及最终提交后调用方未收到确认。核对提供者账本只变更一次，并验证调用、预留、事件和回执最终收敛。
-- 跨重启后重建完全相同的规范请求与提供者密钥；只保存摘要不足以重放。provider timeout、unavailable、rate limit 和非权威 not-found 必须保持未决，不能忙循环或释放预留。
-- 相同密钥的重复投递返回同一提供者结果；参数摘要变化时冲突。
+- 跨重启后重建完全相同的规范请求与 provider key；只保存摘要不足以重放。provider timeout、unavailable、rate limit 和非权威 not-found 必须保持未决，不能忙循环或释放预留。
+- 在批准的作用域中，相同调用方 key 和完整绑定只有在通过调用方认证、作用域可见性及当前授权核验后，才可解析到同一 invocation/outcome；改绑须在认证和作用域可见性核验后于派发前冲突。未授权调用方不得区分密钥不存在还是已有映射。provider ledger 收到相同 provider key 的重复派发时返回同一结果；参数摘要变化时冲突。
 - 并发调用不得突破 Grant 限额；仅在能证明从未派发时，崩溃恢复或拒绝流程才释放预留，未知结果必须保留。
-- 迁移须保留旧调用已用额度且不伪造历史预留；快照恢复须保留所有未决预留。
+- 迁移须保留旧调用已用额度且不伪造历史预留；快照恢复须保留调用方/provider key 映射和所有未决预留。
 - 负向复核应在派发前分别改变持久化 actor 归属、membership/domain、grant issuer/subject/audience/scope/epoch、task、provider/capability instance/version、资源绑定、approval digest 或预算，并验证系统拒绝派发、仅释放可证明尚未派发的预留；worker/service identity 不得替代原 actor。按获批的会话时限决策测试会话过期/断开及显式登出/凭据撤销。dispatch 标记提交后的撤权按获批的线性化决策处理。恢复和状态查询不得伪造成功或取消。
 - 磁盘写满及 ext4 预留测试证明派发前失败，并能在意图提交后完成有界对账。
 - 事件顺序、逐流游标、去重、快照连续性和旧历史不完整标记仍可核验。
