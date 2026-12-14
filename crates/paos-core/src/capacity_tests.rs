@@ -1538,6 +1538,20 @@ fn physical_ext4_enospc_rolls_back_invocation() {
             0o644,
             "startup repair must leave an unsafe storage marker for diagnosis"
         );
+        assert_eq!(
+            Core::recover_ext4_storage(
+                &db_path,
+                "recovery:ext4-unsafe-storage-marker-refused",
+                RESERVE_BYTES,
+            ),
+            Err(Code::PermissionDenied),
+            "explicit recovery must not replace an unsafe storage-marker object"
+        );
+        assert_eq!(
+            std::fs::metadata(&storage_marker).unwrap().permissions().mode() & 0o7777,
+            0o644,
+            "rejected recovery must leave the unsafe marker untouched"
+        );
         std::fs::remove_file(&storage_marker)
             .expect("operator repair must remove the unsafe storage marker");
         std::fs::File::open(&root)
