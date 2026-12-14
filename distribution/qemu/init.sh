@@ -208,6 +208,59 @@ exercise_reserved_full_storage() {
     stop_daemon
 }
 
+ext4_transaction_probe() {
+    mode=$1
+    shift
+    as_user busybox env SQLITE_TMPDIR=/state/paos PAOS_QEMU_EXT4_TRANSACTION_DB="$db" \
+        PAOS_QEMU_EXT4_TRANSACTION_MODE="$mode" "$@" \
+        /bin/paos-migration-probe --ignored --exact \
+        capacity_tests::qemu_ext4_reserve_transaction_cut --nocapture
+}
+
+exercise_ext4_transaction_cut() {
+    filler=/state/paos/lab-owned-filler
+    if [ "$phase" = reserve-transaction-cut ]; then
+        busybox mkdir /state/paos
+        busybox chown 65534:65534 /state/paos
+        busybox chmod 0700 /state/paos
+        ext4_transaction_probe seed
+        emit_command initial_storage storage_cli "$db" storage-status
+        emit_command before storage_cli "$db" status
+        emit_command audit storage_cli "$db" audit 0 20
+        emit_command queued storage_cli "$db" run-status run:capacity
+
+        available=$(free_state_kib)
+        fill_kib=$((available - 4096))
+        test "$fill_kib" -gt 0
+        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib" 2>&1); then
+            printf '%s\n' "$fill"
+        else
+            printf '%s\n' "$fill"
+            exit 1
+        fi
+        busybox sync
+        available=$(free_state_kib)
+        emit available_kib "$available"
+        test "$available" -gt 1024
+        test "$available" -le 8192
+
+        as_user busybox env SQLITE_TMPDIR=/state/paos PAOS_QEMU_EXT4_TRANSACTION_DB="$db" \
+            PAOS_QEMU_EXT4_TRANSACTION_MODE=invoke \
+            PAOS_STORAGE_CRASH_AT=after-reserve-release PAOS_STORAGE_CRASH_HOLD=1 \
+            /bin/paos-migration-probe --ignored --exact \
+            capacity_tests::qemu_ext4_reserve_transaction_cut --nocapture
+        printf 'reserve-transaction probe returned without the requested power cut\n'
+        exit 1
+    fi
+
+    test -s "$filler"
+    emit_command reboot_kib free_state_kib
+    as_user busybox rm "$filler"
+    busybox sync
+    emit_command available_kib free_state_kib
+    ext4_transaction_probe recover
+}
+
 invocation_probe() {
     as_user busybox env PAOS_QEMU_INVOCATION_DB="$db" PAOS_QEMU_INVOCATION_MODE="$1" \
         /bin/paos-migration-probe --ignored --exact capacity_tests::qemu_invocation_commit --nocapture
@@ -347,6 +400,13 @@ case $phase in
         ;;
     reserve-full-disk-cut|reserve-full-disk-recovery)
         exercise_reserved_full_storage
+        busybox sync
+        busybox umount /state
+        printf 'PAOS_PASS %s\n' "$phase"
+        exit 0
+        ;;
+    reserve-transaction-cut|reserve-transaction-recovery)
+        exercise_ext4_transaction_cut
         busybox sync
         busybox umount /state
         printf 'PAOS_PASS %s\n' "$phase"

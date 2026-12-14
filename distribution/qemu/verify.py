@@ -86,6 +86,7 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
             "cut-after-commit": "PAOS_CUT_READY",
             "full-disk-cut": "PAOS_FULL_DISK_CUT_READY",
             "reserve-full-disk-cut": "PAOS_EXT4_RESERVE_CUT_READY",
+            "reserve-transaction-cut": "PAOS_STORAGE_CRASH_CUT_READY after-reserve-release",
             "invocation-cut": "PAOS_INVOCATION_COMMIT_PENDING",
             "migration-cut": "PAOS_MIGRATION_COMMIT_PENDING",
         }[phase]
@@ -303,6 +304,83 @@ def verify_reserved_full_storage(evidence, arch):
         ("invocation.replay", "inv:capacity"),
     ], "unexpected audit tail after ext4 reserve recovery")
     print("PASS ext4 reserve ENOSPC, virtual power cut, durable recovery and one-charge retry")
+    return cut_id, recovery_id
+
+
+def verify_ext4_transaction_cut(evidence, arch):
+    cut_id, cut = read_boot(
+        evidence / "reserve-transaction-cut.log", "reserve-transaction-cut",
+        {"prior_receipt", "initial_storage", "before", "audit", "queued", "available_kib"},
+        arch=arch, interrupted=True,
+    )
+    recovery_id, recovery = read_boot(
+        evidence / "reserve-transaction-recovery.log", "reserve-transaction-recovery",
+        {"reboot_kib", "available_kib", "before", "storage_before", "audit", "queued",
+         "rollback", "recovery_receipt", "after_recovery", "storage_ready", "recovered_audit",
+         "prior_receipt", "receipt", "replay", "after", "final_audit"},
+        arch=arch,
+    )
+    require(cut_id != recovery_id, "expected two distinct transaction-cut guest boots")
+    require(cut["initial_storage"]["status"] == "ready"
+            and cut["initial_storage"]["reserve_bytes"] == 65536,
+            "transaction-cut fixture did not enable the expected ext4 reserve profile")
+    require(1024 < cut["available_kib"] <= 8192,
+            "transaction-cut fixture was not close enough to ext4 exhaustion")
+    require(cut["before"]["storage"]["status"] == "ready"
+            and cut["before"]["consumed_calls"] == 1
+            and cut["before"]["completed_invocations"] == 1,
+            "transaction-cut fixture did not begin with one committed invocation")
+    queued = cut["queued"]
+    require(queued["run_id"] == "run:capacity" and queued["run_status"] == "queued"
+            and queued["invocation_id"] is None,
+            "transaction-cut request was not queued before the failed invocation")
+    require(recovery["before"]["storage"]["status"] == "degraded"
+            and recovery["storage_before"]["status"] == "degraded",
+            "reserve release was not diagnosed as degraded after the virtual power cut")
+    for counter in ("consumed_calls", "completed_invocations"):
+        require(recovery["before"][counter] == cut["before"][counter] == 1,
+                f"interrupted full transaction changed {counter}")
+    degraded_events = recovery["audit"]["events"]
+    require(degraded_events[:-1] == cut["audit"]["events"]
+            and degraded_events[-1]["action"] == "storage.degraded",
+            "recovery did not preserve the pre-cut audit prefix and diagnose the lost reserve")
+    require(recovery["queued"] == queued,
+            "the interrupted request acquired an invocation binding or left the queue")
+    require(recovery["rollback"] == {"growth_rows": 0, "binding_exists": False},
+            "the failed SQLite transaction left trigger data or an invocation binding")
+    require(recovery["prior_receipt"] == {**cut["prior_receipt"], "replayed": True},
+            "the previously committed receipt did not survive the transaction cut")
+    receipt = recovery["recovery_receipt"]
+    require(receipt["status"] == "recovered"
+            and receipt["recovery_id"] == "recovery:qemu-ext4-transaction"
+            and receipt["reserve_bytes"] == 65536 and receipt["generation"] == 2,
+            "operator recovery returned the wrong transaction-cut recovery receipt")
+    require(recovery["storage_ready"]["status"] == "ready"
+            and recovery["storage_ready"]["reserve_bytes"] == 65536
+            and recovery["storage_ready"]["generation"] == 2,
+            "operator recovery did not restore the ext4 reserve")
+    recovered_events = recovery["recovered_audit"]["events"]
+    require(recovered_events[:len(degraded_events)] == degraded_events
+            and recovered_events[-1]["action"] == "storage.recover",
+            "recovery did not preserve and extend the degraded audit history")
+    result = recovery["receipt"]
+    require(result["run_id"] == "run:capacity" and result["invocation_id"] == "inv:capacity"
+            and result["replayed"] is False
+            and recovery["replay"] == {**result, "replayed": True},
+            "the queued invocation did not retry and replay exactly once after recovery")
+    for counter in ("consumed_calls", "completed_invocations"):
+        require(recovery["after"][counter] == 2,
+                f"recovery retry did not charge exactly once for {counter}")
+    final_events = recovery["final_audit"]["events"]
+    require(final_events[:len(recovered_events)] == recovered_events
+            and [(row["action"], row["request_id"])
+                 for row in final_events[len(recovered_events):]] == [
+                     ("invocation.replay", "inv:boot"),
+                     ("invocation.authorize", "inv:capacity"),
+                     ("invocation.complete", "inv:capacity"),
+                     ("invocation.replay", "inv:capacity"),
+                 ], "unexpected audit tail after recovery and idempotent retry")
+    print("PASS ext4 ENOSPC transaction rollback, abrupt virtual power cut after reserve release, recovery and one-charge retry")
     return cut_id, recovery_id
 
 
@@ -568,6 +646,7 @@ def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invoc
     if database_upgrade:
         boots += verify_database_upgrade(evidence, arch, migration_cut=migration_cut)
     if invocation_cut:
+        boots += verify_ext4_transaction_cut(evidence, arch)
         boots += verify_invocation_cut(evidence, arch)
     require(len(set(boots)) == len(boots), "expected distinct Linux boots")
 
