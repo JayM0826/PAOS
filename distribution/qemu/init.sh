@@ -299,7 +299,22 @@ exercise_ext4_commit_cut() {
     fi
 
     test -s "$filler"
-    emit_command reboot_kib free_state_kib
+    reboot=$(free_state_kib)
+    emit reboot_kib "$reboot"
+    test "$reboot" -le 3
+    as_user busybox rm "$filler"
+    busybox sync
+    reclaimed=$(free_state_kib)
+    emit reclaimed_kib "$reclaimed"
+    test "$reclaimed" -gt 8192
+    fill_kib=$((reclaimed - 4096))
+    test "$fill_kib" -gt 0
+    as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib"
+    busybox sync
+    available=$(free_state_kib)
+    emit available_kib "$available"
+    test "$available" -gt 1024
+    test "$available" -le 8192
     ext4_commit_probe recover
 }
 
