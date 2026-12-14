@@ -161,6 +161,10 @@ cut_disk=$scratch/power-cut.ext4
 full_disk=$scratch/full-storage.ext4
 reserve_disk=$scratch/ext4-reserve-storage.ext4
 state_disks=("$uefi_disk" "$cut_disk" "$full_disk" "$reserve_disk")
+if [[ -n $probe_stage ]]; then
+    reserve_transaction_disk=$scratch/ext4-reserve-transaction.ext4
+    state_disks+=("$reserve_transaction_disk")
+fi
 if [[ $arch == amd64 ]]; then
     bios_disk=$scratch/bios-state.ext4
     state_disks+=("$bios_disk")
@@ -326,6 +330,11 @@ if [[ -n $probe_stage ]]; then
             cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
     ) | gzip -n >> "$probe_initramfs"
     probe_direct=(-kernel "$kernel" -initrd "$probe_initramfs")
+    hard_stop reserve-transaction-cut "$reserve_transaction_disk" \
+        "PAOS_STORAGE_CRASH_CUT_READY after-reserve-release" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-transaction-cut"
+    clean_boot reserve-transaction-recovery "$reserve_transaction_disk" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-transaction-recovery"
     invocation_disk=$scratch/invocation-cut.ext4
     truncate -s 64M "$invocation_disk"
     mkfs.ext4 -q -F "$invocation_disk"

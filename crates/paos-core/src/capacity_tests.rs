@@ -275,6 +275,173 @@ fn qemu_invocation_commit() {
     }
 }
 
+fn qemu_ext4_emit(label: &str, value: &serde_json::Value) {
+    println!("PAOS_JSON {label} {value}");
+}
+
+#[test]
+#[ignore = "needs the disposable ext4 QEMU transaction-cut fixture"]
+fn qemu_ext4_reserve_transaction_cut() {
+    const DB_ENV: &str = "PAOS_QEMU_EXT4_TRANSACTION_DB";
+    const MODE_ENV: &str = "PAOS_QEMU_EXT4_TRANSACTION_MODE";
+    const RESERVE_BYTES: u64 = 64 * 1024;
+    const TRIGGER_BLOB_BYTES: usize = 32 * 1024 * 1024;
+
+    let path = PathBuf::from(std::env::var_os(DB_ENV).expect("missing QEMU ext4 database"));
+    assert_eq!(
+        path.parent().and_then(Path::to_str),
+        Some("/state/paos"),
+        "this ignored probe may only operate on the disposable QEMU state disk"
+    );
+    match std::env::var(MODE_ENV).as_deref() {
+        Ok("seed") => {
+            assert!(!path.exists(), "the QEMU ext4 probe database already exists");
+            let mut core = Core::open(&path).unwrap();
+            core.bootstrap_demo().unwrap();
+            let now = current_time().unwrap();
+            core.issue_demo_grant("grant:boot", now, 3600, 1).unwrap();
+            core.issue_demo_grant("grant:capacity", now, 3600, 1).unwrap();
+            core.prepare_local_run("run:boot").unwrap();
+            core.prepare_local_run("run:capacity").unwrap();
+            let prior = Request::demo("inv:boot", "grant:boot");
+            let prior_receipt = core.invoke_local(
+                &prior,
+                "run:boot",
+                DEMO_INSTANCE,
+                "key:boot",
+                now,
+            )
+            .unwrap();
+            qemu_ext4_emit("prior_receipt", &serde_json::to_value(prior_receipt).unwrap());
+            core.conn
+                .execute_batch(&format!(
+                    "CREATE TABLE test_ext4_growth(payload BLOB);
+                     CREATE TRIGGER test_ext4_full BEFORE INSERT ON audit
+                     WHEN NEW.request_id='inv:capacity' AND NEW.action='invocation.complete'
+                     BEGIN INSERT INTO test_ext4_growth VALUES (zeroblob({TRIGGER_BLOB_BYTES})); END;"
+                ))
+                .unwrap();
+            drop(core);
+            Core::enable_ext4_reserve(&path, RESERVE_BYTES).unwrap();
+            println!("PAOS_QEMU_EXT4_TRANSACTION_SEEDED");
+        }
+        Ok("invoke") => {
+            assert!(path.is_file(), "the QEMU ext4 probe database is missing");
+            assert!(
+                path.with_file_name("lab-owned-filler").is_file(),
+                "the QEMU ext4 pressure file is missing"
+            );
+            let mut core = Core::open_existing(&path).unwrap();
+            let request = Request::demo("inv:capacity", "grant:capacity");
+            reset_sqlite_full_autocommit();
+            assert_eq!(
+                core.invoke_local(
+                    &request,
+                    "run:capacity",
+                    DEMO_INSTANCE,
+                    "key:capacity",
+                    current_time().unwrap(),
+                ),
+                Err(Code::ResourceExhausted),
+                "the actual ext4 pressure must make the 32 MiB audit trigger fail"
+            );
+            assert_eq!(take_sqlite_full_autocommit(), Some(true));
+            panic!("reserve release returned without reaching the requested power cut");
+        }
+        Ok("recover") => {
+            assert!(path.is_file(), "the QEMU ext4 probe database is missing");
+            assert!(
+                !path.with_file_name("lab-owned-filler").exists(),
+                "recovery must reclaim only the QEMU pressure file before reopening SQLite"
+            );
+            let mut core = Core::open_existing(&path).unwrap();
+            let before = core.status().unwrap();
+            assert_eq!(before["storage"]["status"], "degraded");
+            qemu_ext4_emit("before", &before);
+            qemu_ext4_emit("storage_before", &Core::storage_status(&path).unwrap());
+            qemu_ext4_emit("audit", &Core::read_audit_page(&path, 0, 20).unwrap());
+            qemu_ext4_emit("queued", &Core::read_run_status(&path, "run:capacity").unwrap());
+            let growth_rows: i64 = core
+                .conn
+                .query_row("SELECT count(*) FROM test_ext4_growth", [], |row| row.get(0))
+                .unwrap();
+            let binding_exists: bool = core
+                .conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM local_invocation_bindings
+                     WHERE idempotency_key='key:capacity')",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(growth_rows, 0, "the failed trigger write survived the cut");
+            assert!(!binding_exists, "the failed invocation binding survived the cut");
+            qemu_ext4_emit(
+                "rollback",
+                &serde_json::json!({
+                    "growth_rows": growth_rows,
+                    "binding_exists": binding_exists,
+                }),
+            );
+            drop(core);
+
+            let recovery = Core::recover_ext4_storage(
+                &path,
+                "recovery:qemu-ext4-transaction",
+                RESERVE_BYTES,
+            )
+            .unwrap();
+            qemu_ext4_emit("recovery_receipt", &recovery);
+            qemu_ext4_emit("after_recovery", &Core::read_status(&path).unwrap());
+            qemu_ext4_emit("storage_ready", &Core::storage_status(&path).unwrap());
+            qemu_ext4_emit("recovered_audit", &Core::read_audit_page(&path, 0, 20).unwrap());
+
+            let mut core = Core::open_existing(&path).unwrap();
+            let admission = core.write_admission().unwrap();
+            core.conn
+                .execute_batch("DROP TRIGGER test_ext4_full; DROP TABLE test_ext4_growth;")
+                .unwrap();
+            drop(admission);
+            let prior = Request::demo("inv:boot", "grant:boot");
+            let mut prior_receipt = core
+                .invoke_local(
+                    &prior,
+                    "run:boot",
+                    DEMO_INSTANCE,
+                    "key:boot",
+                    current_time().unwrap(),
+                )
+                .unwrap();
+            prior_receipt.replayed = true;
+            qemu_ext4_emit("prior_receipt", &serde_json::to_value(prior_receipt).unwrap());
+            let request = Request::demo("inv:capacity", "grant:capacity");
+            let receipt = core
+                .invoke_local(
+                    &request,
+                    "run:capacity",
+                    DEMO_INSTANCE,
+                    "key:capacity",
+                    current_time().unwrap(),
+                )
+                .unwrap();
+            qemu_ext4_emit("receipt", &serde_json::to_value(&receipt).unwrap());
+            let replay = core
+                .invoke_local(
+                    &request,
+                    "run:capacity",
+                    DEMO_INSTANCE,
+                    "key:capacity",
+                    current_time().unwrap(),
+                )
+                .unwrap();
+            qemu_ext4_emit("replay", &serde_json::to_value(replay).unwrap());
+            qemu_ext4_emit("after", &core.status().unwrap());
+            qemu_ext4_emit("final_audit", &Core::read_audit_page(&path, 0, 20).unwrap());
+        }
+        _ => panic!("invalid QEMU ext4 transaction probe mode"),
+    }
+}
+
 #[test]
 fn killed_writer_discards_uncommitted_wal_frames() {
     const WRITER_DB: &str = "PAOS_STORAGE_TEST_WRITER_DB";
