@@ -144,14 +144,29 @@ Across all methods, a generic `OUTCOME_UNKNOWN` response has `retryable=false` a
 
 ---
 
-## Decisions before freezing the method contract
+## Normative minimums already fixed by the English architecture
 
-These are maintainer decisions, not claims that the current mock has implemented the full contract. Keep grant administration disabled on the daemon until its consent, identity and persistence rules are approved.
+These requirements are the baseline for every candidate method in this worksheet; they are not optional owner preferences. Values, wire details, and implementation evidence that the architecture does not specify remain open below.
+
+- **REQ-009/010:** Default deny. Core and the target executor enforce authorization against the authenticated session, domain and grant. Errors must not disclose another principal's object existence and include `code`, `message`, `retryable`, and `correlation_id`. Natural language, model output and client-supplied claims cannot grant rights. Consent comes from a trusted UI or explicit standing rule and binds the actual action, arguments, resources, domain, provider, cost and validity; a material parameter change needs fresh consent.
+- **REQ-011/012:** Child grants are verifiable subsets of parents, with target-side chain/revocation checks and atomic budget reservations. High-risk actions and new high-privilege grants fail closed. Offline revocation is not immediate; eligible low-risk offline grants must be short, count- and scope-limited, and reconciled after reconnect. Without trusted time, an offline grant must not be reused after reboot.
+- **REQ-013:** Capabilities declare input/output JSON Schemas, execution mode, effects, data class, minimum security, resource/feature requirements, grants, timeout, idempotency, cancellation/recovery, events, provider and version. Validate inputs and outputs and bound size, resource count, traffic and recursion; reject unknown required fields and incompatible versions. Declarations are candidates, not proof of effects; installers and targets validate behavior.
+- **REQ-014:** Pin capability instance/version, canonicalize and hash arguments, and bind task/domain/grant/idempotency key. An identical duplicate returns prior state; reuse of the same key with changed arguments is rejected. Replay still requires current authorization. Never blindly retry an effectful unknown outcome without provider idempotency.
+- **REQ-023:** Bind sender identity to the authenticated session; check message replay and time; bound message size, chunk count, rate, outstanding work and retries; time out abandoned fragments. The architecture sets no numeric freshness window or retry count.
+- **REQ-034:** Audit actor/domain/task/run/invocation, actual capability version, grant decision, argument digest, time, result and costs. Exclude sensitive bodies and raw credentials from ordinary logs; define access/retention controls. Sequence digests or signed receipts add tamper evidence (not absolute immutability), and users can export/review security events.
+- **REQ-036/038:** Use stable fields, explicit states and error codes, major/minor compatibility rules, strict validation of security-critical records and explicit extensions. Progress through small end-to-end testable slices, tracking schemas/state machines/CTS and distinguishing mocks from real effects.
+- **REQ-045:** Persist critical authority, transaction and lifecycle journals before acknowledgement. Define quotas, recovery reserve, encryption, failure recovery and user-asset tiers; storage exhaustion must not destroy critical state. The architecture sets no universal quota or retention period.
+
+**Scope limit:** this worksheet's current invocation slice is a synchronous local temperature mock. It does not implement offline grants, real transactions or high-risk physical effects, or the asynchronous query/cancel and sequenced/backpressured streaming forms in REQ-014; those need separate method contracts and acceptance evidence.
+
+## Maintainer decisions where details remain open
+
+The following choices are not fully specified by the architecture and must not be silently inferred from the mock. They are not claims that the current implementation has completed the contract. Keep grant administration disabled on the daemon until its consent, identity and persistence rules are approved.
 
 | Decision | Draft and canonical contract | Resolve before |
 | --- | --- | --- |
 | Grant record mapping | The proposal adds `task_id` and `provider_id`, uses one `capability_id`, and accepts `ttl_seconds`/Unix-second validity. The canonical grant record has no `task_id` or `provider_id`, supports capability/version sets, and stores `not_before`/`expires_at` as date-time strings. Decide where task binding lives, how provider relates to audience/registry state, how the remaining canonical fields are populated, and how time is converted without weakening bounds. | Persisting grants through a shared method or freezing its IDL/migration. REQ-036, REQ-070, REQ-072; CTS-079/081 remain `not_run`. |
-| Trusted consent evidence | `grant.issue` requires consent or a standing rule bound to the actual operation, arguments, resources, domain, provider, cost and validity (REQ-010). The candidate request has no consent reference and the repository has no canonical consent-evidence record schema. The self-review proposes an `approval_id` only as a reference to a server-owned record; decide its trusted producer, binding, expiry and one-use/replay rules. A caller-supplied claim cannot establish consent. | Enabling `grant.issue` or describing the consent path as implemented. |
+| Trusted consent evidence | REQ-010 fixes what approval must bind, but the repository has no canonical consent-evidence record schema. Before implementation, define a server-owned record and how its trusted provenance is established. Candidate fields for review: approval ID/reference; approver and actor/domain; action, capability instance/version, canonical argument and resource digests; provider; cost/budget; validity; and either one-time nonce/consumption state or standing-rule ID/revision. Candidate transaction rule: commit grant creation and one-time approval consumption atomically; approve this behavior before enabling it. The proposed `approval_id` is only a lookup reference, never proof from the caller; this candidate field set does not create a new schema. | Enabling `grant.issue` or describing the consent path as implemented. |
 | Identity and storage boundary | The optional two-account profile in [ADR-024](../spec/adr/ADR-024-separate-linux-accounts.md) and merged [PR #115](https://github.com/JayM0826/PAOS/pull/115) is implemented for the local mock; same-account remains the default. The service UID owns the daemon and database and remains trusted alongside root; processes sharing that UID share its filesystem authority. This does not establish production isolation. Review UID/GID provisioning and reuse, deployment trust, and the effect of admission changes on established sessions before broadening the threat model. CTS-079/080 remain `not_run`. | Expanding the daemon threat model or making isolation claims. REQ-009/071; CTS-079/080 remain `not_run`. |
 | Time and retry semantics | The local method uses relative TTL and Unix seconds; the canonical record uses date-time values. The self-review proposes a durable issuer/domain/method/key binding and atomic grant-plus-receipt commit, but trusted-clock behavior, time conversion, retention, lifecycle changes after issue and reboot recovery remain open. The current CLI returns `CONFLICT` for a repeated grant ID rather than recovering its prior result. | Enabling grant administration or freezing retry behavior. REQ-012/014/036; CTS-012/014/023 remain `not_run`. |
 | Revoke authority and descendants | The payload identifies only a grant. Decide whether authority follows the original issuer, grant owner or a domain revoker role; whether revoked parents immediately invalidate descendants at connected targets; and how offline targets reconcile revocation. A single-grant state change is not membership/device/key revocation. | Enabling `grant.revoke` or claiming global/instant revocation. REQ-009/011/012; CTS-009/012/079 remain `not_run`. |
@@ -311,14 +326,29 @@ Candidate traceability is REQ-009–014, REQ-017–019, REQ-023/034/036/038 and 
 
 ---
 
-## 冻结方法契约前需决定的问题
+## 英文架构已明确的规范最低要求
 
-以下是维护者决策，不代表当前模拟已实现完整契约。授权签发的同意、身份和持久化规则获准前，后台继续禁用授权管理。
+以下要求是本工作表所有方法候选都必须满足的基线，不是维护者可选择省略的偏好。架构尚未规定的具体数值、wire 细节与实现证据，仍由下方列出。
+
+- **REQ-009/010：** 默认拒绝。Core 与目标执行器须根据认证会话、domain 和 grant 核验授权。错误不得泄露其他主体对象是否存在，并须包含 `code`、`message`、`retryable` 和 `correlation_id`。自然语言、模型输出和客户端自报不能授予权限。同意必须来自可信 UI 或明确常设规则，并绑定真实动作、参数、资源、域、提供者、费用和有效期；实质参数变化须重新同意。
+- **REQ-011/012：** 子授权须可验证为父授权的权限子集，并由目标检查授权链/撤权，预算在权威端原子预留。高风险动作和新高权限授权必须 fail-closed。离线撤权不即时传播；允许的低风险离线授权必须短期、限制次数和范围，并在重连后对账。没有可信时间时，重启后不得复用离线授权。
+- **REQ-013：** 能力须声明输入/输出 JSON Schema、执行模式、副作用、数据等级、最低安全等级、资源/特性要求、授权、期限、幂等性、取消/恢复支持、事件、provider 和版本。输入/输出均须校验，限制大小、资源数、流量和递归；拒绝未知必需字段及不兼容版本。声明只是候选信息而非效果证明，安装端和目标端须验证真实行为。
+- **REQ-014：** 固定能力实例/版本，规范化并计算参数摘要，按 task/domain/grant/idempotency key 绑定调用。参数和键均相同的重复请求返回既有状态；同一键改参必须拒绝。重放仍须核验当前授权。结果未知的有副作用调用不得盲目重试，除非提供者具备幂等能力。
+- **REQ-023：** 将消息发送者绑定到认证会话；检查重放和时间；限制消息大小、分片数、速率、未完成请求和重试，并为未完成分片设置超时。架构没有规定具体时效窗口或重试次数。
+- **REQ-034：** 审计 actor/domain/task/run/invocation、实际能力版本、授权决定、参数摘要、时间、结果和费用。普通日志不得包含敏感正文或原始凭据，并须定义访问/保留控制。序列摘要或签名回执可增加防篡改证据（但不代表绝对不可篡改）；用户可导出/审阅安全事件。
+- **REQ-036/038：** 使用稳定字段、明确状态/错误码、主次版本兼容规则，严格校验安全关键记录，并将扩展放入显式扩展字段。按小步端到端验收推进，跟踪 Schema/状态机/CTS，并区分模拟效果与真实效果。
+- **REQ-045：** 关键权限、交易和生命周期日志必须在确认前持久化；须定义配额、恢复预留、加密、故障恢复和用户资产分层。存储耗尽不得破坏关键状态。架构没有规定通用配额或保留期限。
+
+**范围限制：** 本工作表当前的调用切片是本地同步温度模拟，不实现离线授权、真实交易或高风险物理效果，也不实现 REQ-014 中异步查询/取消或有序且带背压的流式形式；这些能力还需单独的方法契约和验收证据。
+
+## 仍需维护者决定的具体事项
+
+以下选择未由架构完整规定，不得从模拟器行为中默默推断。它们不是当前实现已完成完整契约的证明。可信同意、身份和持久化规则获批前，后台继续禁用授权管理。
 
 | 决策 | 草案与规范契约差异 | 编码前需解决 |
 | --- | --- | --- |
 | 授权记录映射 | 提案增加 `task_id` 和 `provider_id`，只用一个 `capability_id`，并接收 `ttl_seconds`/Unix 秒有效期。规范授权记录没有 `task_id` 或 `provider_id`，支持能力/版本集合，并以日期时间字符串保存 `not_before`/`expires_at`。需确定任务绑定位置、提供者与受众/注册表状态的关系、其余规范字段的填充方式，以及不放宽边界的时间转换。 | 通过共享方法持久化授权，或冻结 IDL/迁移前。REQ-036、070、072；CTS-079/081 仍为 `not_run`。 |
-| 可信同意证据 | 按 REQ-010，`grant.issue` 必须使用可信同意或常设规则，并绑定实际操作、参数、资源、域、提供者、费用及有效期。候选请求没有同意引用，仓库也没有规范的同意凭据记录 Schema。自评审建议的 `approval_id` 只能指向服务器自有记录；其可信签发方、绑定字段、有效期和一次性/重放规则仍需决定。客户端自报不能证明已取得同意。 | 开放 `grant.issue` 或宣称同意流程已实现前。 |
+| 可信同意证据 | REQ-010 已规定同意必须绑定哪些实际内容，但仓库没有规范的同意凭据记录 Schema。实现前须定义服务器自有记录及可信来源的建立方式。待评审的候选字段：审批 ID/引用、审批者与 actor/domain、动作、能力实例/版本、规范化参数与资源摘要、提供者、费用/预算、有效期，以及一次性 nonce/消费状态或常设规则 ID/版本。候选事务规则是将授权创建与一次性审批消费原子提交，须在启用前获批。`approval_id` 仅是查找记录的引用，绝不是调用方提交的证明；上述候选字段集也没有创建新 Schema。 | 开放 `grant.issue` 或宣称同意流程已实现前。 |
 | 身份与存储边界 | 可选双账户配置已按 [ADR-024](../spec/adr/ADR-024-separate-linux-accounts.md) 实现，并通过 [PR #115](https://github.com/JayM0826/PAOS/pull/115) 合入，仅用于本地模拟；单账户仍为默认。服务 UID 拥有后台和数据库，与 root 一样仍在信任边界内；共享该 UID 的进程共享其文件权限。这不构成生产级隔离。扩大威胁模型前，仍需审查 UID/GID 的配置与复用、部署信任，以及准入变化对已建立会话的影响。CTS-079/080 仍为 `not_run`。 | 扩大后台威胁模型或提出隔离承诺前。REQ-009/071；CTS-079/080 仍为 `not_run`。 |
 | 时间与重试语义 | 本地方法使用相对 TTL 和 Unix 秒；规范记录使用日期时间。自评审建议以“签发者/域/方法/键”持久绑定，并原子提交授权和回执；可信时钟、时间转换、记录保留、签发后状态变化及重启恢复仍未解决。当前 CLI 重复使用授权 ID 会返回 `CONFLICT`，无法找回原结果。 | 开放授权管理或冻结重试行为前。REQ-012/014/036；CTS-012/014/023 仍为 `not_run`。 |
 | 撤权权限与子授权 | 请求只携带 Grant ID。需决定权限属于原签发者、Grant 所有者还是域撤权角色；父授权撤销是否立即使连接目标上的子授权失效；离线目标如何对账。撤销单个 Grant 不等于撤销成员/设备/密钥。 | 开放 `grant.revoke` 或宣称已实现全局/即时撤权前。REQ-009/011/012；CTS-009/012/079 仍为 `not_run`。 |
