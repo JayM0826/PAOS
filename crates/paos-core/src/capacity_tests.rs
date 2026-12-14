@@ -276,7 +276,7 @@ fn qemu_invocation_commit() {
 }
 
 fn qemu_ext4_emit(label: &str, value: &serde_json::Value) {
-    println!("PAOS_JSON {label} {value}");
+    println!("\nPAOS_JSON {label} {value}");
 }
 
 #[test]
