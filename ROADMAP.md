@@ -29,7 +29,7 @@ The canonical Gate numbering is **G0-G7** (v0.3 section 22), product Gates V0-V4
 ## Current WP-012 review state (2026-12-14)
 
 - [PR #124](https://github.com/JayM0826/PAOS/pull/124) remains open and unmerged at `3e34f61`; its Rust/spec/pilot CI [#845](https://github.com/JayM0826/PAOS/actions/runs/49279342545) and dual-architecture QEMU [#385](https://github.com/JayM0826/PAOS/actions/runs/49279342537) passed.
-- Dependent [PR #125](https://github.com/JayM0826/PAOS/pull/125) remains open, unmerged and stacked on #124 at `534d59b`. It fixes a race that could label a staged pilot-3 snapshot as pilot-snapshot-1 by deriving the version from the staged copy. Rust/spec/pilot CI [#852](https://github.com/JayM0826/PAOS/actions/runs/49293211248), dual-architecture QEMU [#390](https://github.com/JayM0826/PAOS/actions/runs/49293211207), push CI [#851](https://github.com/JayM0826/PAOS/actions/runs/49293201406), and push QEMU [#389](https://github.com/JayM0826/PAOS/actions/runs/49293201492) passed.
+- Dependent [PR #125](https://github.com/JayM0826/PAOS/pull/125) remains open, unmerged and stacked on #124 at `16410da`. Code commit `534d59b` fixes a race that could label a staged pilot-3 snapshot as pilot-snapshot-1 by deriving the version from the staged copy. Current-head Rust/spec/pilot CI [#856](https://github.com/JayM0826/PAOS/actions/runs/49295083751), dual-architecture QEMU [#391](https://github.com/JayM0826/PAOS/actions/runs/49295083828), and push CI [#855](https://github.com/JayM0826/PAOS/actions/runs/49295074154) passed.
 - All 89 canonical system CTS remain `not_run`; CTS-049 and physical power-loss qualification remain incomplete. Outbox runtime behavior still awaits policy review.
 
 ## Product progression
@@ -72,7 +72,7 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 ## 当前 WP-012 评审状态（2026-12-14）
 
 - [PR #124](https://github.com/JayM0826/PAOS/pull/124) 仍开放、未合并，头部为 `3e34f61`；Rust/规范/原型 CI [#845](https://github.com/JayM0826/PAOS/actions/runs/49279342545) 和双架构 QEMU [#385](https://github.com/JayM0826/PAOS/actions/runs/49279342537) 已通过。
-- 依赖它的 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 仍开放、未合并并堆叠在 #124 上，头部为 `534d59b`。它修复了一个可能把 pilot-3 暂存快照误标成 pilot-snapshot-1 的竞态；版本现从暂存副本读取。Rust/规范/原型 CI [#852](https://github.com/JayM0826/PAOS/actions/runs/49293211248)、双架构 QEMU [#390](https://github.com/JayM0826/PAOS/actions/runs/49293211207)、推送 CI [#851](https://github.com/JayM0826/PAOS/actions/runs/49293201406) 和推送 QEMU [#389](https://github.com/JayM0826/PAOS/actions/runs/49293201492) 均已通过。
+- 依赖它的 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 仍开放、未合并并堆叠在 #124 上，当前头部为 `16410da`。代码提交 `534d59b` 修复了可能把 pilot-3 暂存快照误标成 pilot-snapshot-1 的竞态，版本现从暂存副本读取。当前头部 Rust/规范/原型 CI [#856](https://github.com/JayM0826/PAOS/actions/runs/49295083751)、双架构 QEMU [#391](https://github.com/JayM0826/PAOS/actions/runs/49295083828) 和推送 CI [#855](https://github.com/JayM0826/PAOS/actions/runs/49295074154) 均已通过。
 - 89 项规范系统 CTS 仍全部为 `not_run`；CTS-049 和实物断电资格验证仍未完成。outbox 运行时行为仍待策略评审。
 
 V0 规范/本地核心；V1 独立启动助理机原型、可换 Harness、可选 Python、双 Micro；V2 实测 PAD；V3 事务主终端候选；V4 通用开放平台。价格与规格、安全独立，实测与审查前不宣称生产可用。
