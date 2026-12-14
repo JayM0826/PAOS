@@ -9,7 +9,7 @@ paos pilot-checkpoint.sqlite snapshot-info
 
 The result shows the snapshot format, source database format, SQLite integrity result, last audit sequence number and committed counters. Snapshot format `pilot-snapshot-2` includes grant states, domain epochs, runs, receipts, quota, audit rows, per-run event-stream heads and lifecycle events from source format `pilot-3`. SQLite captures committed state even while the source has an active write-ahead log. The command stages the copy beside the destination, checks the SQLite structure, flushes its data and publishes it without opening an existing destination. Format-1 snapshots remain inspectable and readable by history commands but have no lifecycle journal; exports from pre-`pilot-3` databases retain format 1 and record their actual source version. A killed exporter may leave a private staging directory in the output directory. [SQLite online snapshot methods](https://sqlite.org/backup.html)
 
-The exporter reads the source format from the staged copy produced by `VACUUM INTO`. A concurrent `pilot-2` to `pilot-3` migration therefore cannot make the snapshot label disagree with the schema and rows actually copied.
+The exporter reads the source format from the staged copy produced by `VACUUM INTO`. A concurrent `pilot-2` to `pilot-3` migration therefore cannot make the snapshot label disagree with the schema and rows actually copied. A regression migrates the source after the exporter opens it but immediately before `VACUUM INTO`, then checks that the resulting pilot-3 copy is labeled `pilot-snapshot-2` / `pilot-3` and contains the lifecycle journal.
 
 Invocation and grant-management commands reject the snapshot format. Inspect the file with `snapshot-info` and keep using the original database for the pilot. The file contains local simulation data in plaintext. This work exercises local export under WP-042 and part of REQ-027. Encrypted manifests, retention, revocation reconciliation, recovery-key management and restoring devices under a new security term need separate implementation and acceptance. The snapshot lacks a cryptographic integrity proof.
 
@@ -39,6 +39,8 @@ paos pilot-checkpoint.sqlite snapshot-info
 结果显示快照格式、源库格式、SQLite 完整性检查结果、最后一条审计序号及已提交计数。`pilot-snapshot-2` 包含授权状态、域安全纪元、运行、回执、配额、审计记录、每条运行事件流的序号头及生命周期事件，源库格式为 `pilot-3`。即使源库的预写日志仍在使用，也只导出已提交状态。命令在目标旁准备临时副本，校验 SQLite 结构并刷盘，再发布到新文件名。格式 1 的旧快照仍可检查并读取运行历史，但不含生命周期日志；从 `pilot-3` 之前的数据库导出的快照继续使用格式 1，并记录实际源库版本。导出进程被强制结束时，输出目录可能留下私有暂存目录。[SQLite 在线快照方式](https://sqlite.org/backup.html)
 
 导出程序从 `VACUUM INTO` 生成的暂存副本读取源格式。因此，即使 `pilot-2` 到 `pilot-3` 的迁移并发发生，快照标签仍会与实际复制的结构和数据一致。
+
+新增回归在导出程序打开源库后、执行 `VACUUM INTO` 前完成迁移，再核对生成的 pilot-3 副本标记为 `pilot-snapshot-2` / `pilot-3`，且包含生命周期日志。
 
 调用和授权管理命令拒绝打开该快照格式。请用 `snapshot-info` 检查文件，试点继续使用原库。文件以明文保存本地模拟数据。当前覆盖 WP-042 的本地导出及 REQ-027 的一部分。加密清单、保留策略、撤权对账、恢复密钥和以新安全任期恢复设备仍待实现和验收。快照的检查范围是 SQLite 数据结构完整性。
 

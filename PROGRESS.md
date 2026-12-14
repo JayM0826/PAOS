@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-042 deterministic snapshot/migration interleaving regression, 2026-12-14
+
+Self-review closed the known regression gap in the snapshot migration fix. A new Core test opens a pilot-2 database for export, commits the pilot-2 to pilot-3 migration at a deterministic pre-`VACUUM INTO` boundary, then checks the actual exported copy is labeled `pilot-snapshot-2` / `pilot-3` and contains the lifecycle journal. The format-label finalizer is shared with the production export path. This Windows host has no Cargo toolchain, so no local Rust test result is claimed; CI will provide the Rust evidence after push. The regression is not system CTS evidence, and CTS-049 remains incomplete.
+
+## WP-042 快照/迁移确定性交错回归，2026-12-14
+
+自审补上了快照迁移修复此前缺少的回归覆盖。新增 Core 测试先打开 pilot-2 数据库准备导出，再在确定的 `VACUUM INTO` 前切点提交 pilot-2 到 pilot-3 迁移，最后检查真实导出副本标记为 `pilot-snapshot-2` / `pilot-3`，且包含生命周期日志。生产导出也使用同一份格式标记逻辑。本 Windows 主机没有 Cargo 工具链，因此不声称本地 Rust 测试通过；推送后由 CI 提供 Rust 证据。该回归不等于系统 CTS 证据；CTS-049 仍未完成。
+
 ## WP-012 fail-closed regression and lifecycle stack sync, 2026-12-14
 
 The open lifecycle-journal PR #125 now includes the latest approved ext4 review and its deterministic Linux regression through merge commit `69ee1cb`. The regression confirms that `path_exists` returns false only for ENOENT and propagates ENOTDIR from a sidecar lookup beneath a regular file. The code/test head `2bd2099` passed PR Rust/spec/pilot CI [#872](https://github.com/JayM0826/PAOS/actions/runs/49309473514), dual-architecture QEMU [#405](https://github.com/JayM0826/PAOS/actions/runs/49309473581), push CI [#871](https://github.com/JayM0826/PAOS/actions/runs/49309458115), and push QEMU [#404](https://github.com/JayM0826/PAOS/actions/runs/49309457527). Synchronized PR #125 head `69ee1cb` passed PR Rust/spec/pilot CI [#876](https://github.com/JayM0826/PAOS/actions/runs/49311997471), dual-architecture QEMU [#408](https://github.com/JayM0826/PAOS/actions/runs/49311997268), push CI [#875](https://github.com/JayM0826/PAOS/actions/runs/49311987368), and push QEMU [#407](https://github.com/JayM0826/PAOS/actions/runs/49311987349). Local diff, bilingual and layout checks passed. Both PRs remain open and unmerged. All canonical system CTS remain `not_run`; CTS-049, REQ-045 and physical power-loss qualification are incomplete.

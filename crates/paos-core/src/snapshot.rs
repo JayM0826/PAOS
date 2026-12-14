@@ -35,6 +35,14 @@ impl Core {
         source: impl AsRef<Path>,
         destination: impl AsRef<Path>,
     ) -> Result<Value> {
+        Self::create_snapshot_with_before_copy(source, destination, || {})
+    }
+
+    fn create_snapshot_with_before_copy(
+        source: impl AsRef<Path>,
+        destination: impl AsRef<Path>,
+        before_copy: impl FnOnce(),
+    ) -> Result<Value> {
         let source = open_pilot_read_only(source)?;
         let destination = destination.as_ref();
         let name = destination.file_name().ok_or(Code::InvalidArgument)?;
@@ -78,6 +86,7 @@ impl Core {
         let stage = StagingDirectory(dir);
         let staged = stage.0.join("snapshot.sqlite");
         let filename = staged.to_str().ok_or(Code::InvalidArgument)?;
+        before_copy();
         snapshot_db(source.execute("VACUUM INTO ?1", [filename]))?;
         drop(source);
 
@@ -87,35 +96,7 @@ impl Core {
             &staged,
             OpenFlags::SQLITE_OPEN_READ_WRITE,
         ))?;
-        snapshot_db(copy.pragma_update(None, "synchronous", "FULL"))?;
-        // Read the format from the staged copy itself. The source may migrate
-        // between an earlier version read and VACUUM INTO; deriving both labels
-        // from this consistent copy keeps the snapshot format aligned with its
-        // actual schema and contents.
-        let source_format: String = snapshot_db(copy.query_row(
-            "SELECT value FROM metadata WHERE key='version'",
-            [],
-            |row| row.get(0),
-        ))?;
-        let snapshot_format = if source_format == DB_VERSION {
-            SNAPSHOT_VERSION
-        } else {
-            LEGACY_SNAPSHOT_VERSION
-        };
-        snapshot_db(copy.execute(
-            "INSERT OR REPLACE INTO metadata(key,value) VALUES('snapshot.source_format',?1)",
-            [&source_format],
-        ))?;
-        let changed = snapshot_db(copy.execute(
-            "UPDATE metadata SET value=?1 WHERE key='version' AND value=?2",
-            [snapshot_format, &source_format],
-        ))?;
-        if changed != 1 {
-            return Err(Code::VersionMismatch);
-        }
-        snapshot_db(copy.execute("DELETE FROM metadata WHERE key LIKE 'storage.%'", []))?;
-        snapshot_db(copy.pragma_update(None, "application_id", 0_i64))?;
-        snapshot_db(copy.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
+        finalize_snapshot_copy(&copy)?;
         drop(copy);
         #[cfg(unix)]
         {
@@ -302,6 +283,39 @@ impl Core {
         db(next.commit())?;
         Ok(summary)
     }
+}
+
+fn finalize_snapshot_copy(copy: &Connection) -> Result<()> {
+    snapshot_db(copy.pragma_update(None, "synchronous", "FULL"))?;
+    // Read the format from the staged copy itself. The source may migrate
+    // between an earlier version read and VACUUM INTO; deriving both labels
+    // from this consistent copy keeps the snapshot format aligned with its
+    // actual schema and contents.
+    let source_format: String = snapshot_db(copy.query_row(
+        "SELECT value FROM metadata WHERE key='version'",
+        [],
+        |row| row.get(0),
+    ))?;
+    let snapshot_format = if source_format == DB_VERSION {
+        SNAPSHOT_VERSION
+    } else {
+        LEGACY_SNAPSHOT_VERSION
+    };
+    snapshot_db(copy.execute(
+        "INSERT OR REPLACE INTO metadata(key,value) VALUES('snapshot.source_format',?1)",
+        [&source_format],
+    ))?;
+    let changed = snapshot_db(copy.execute(
+        "UPDATE metadata SET value=?1 WHERE key='version' AND value=?2",
+        [snapshot_format, &source_format],
+    ))?;
+    if changed != 1 {
+        return Err(Code::VersionMismatch);
+    }
+    snapshot_db(copy.execute("DELETE FROM metadata WHERE key LIKE 'storage.%'", []))?;
+    snapshot_db(copy.pragma_update(None, "application_id", 0_i64))?;
+    snapshot_db(copy.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
+    Ok(())
 }
 
 fn open_snapshot_reader(path: impl AsRef<Path>) -> Result<Connection> {
@@ -518,4 +532,77 @@ fn snapshot_db<T>(value: rusqlite::Result<T>) -> Result<T> {
         },
         _ => Code::Internal,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DB_VERSION, SNAPSHOT_VERSION};
+    use rusqlite::Connection;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new() -> Self {
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "paos-snapshot-migration-{}-{nonce}",
+                std::process::id()
+            ));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn snapshot_format_matches_the_source_after_migration_before_vacuum() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let destination = scratch.0.join("snapshot.sqlite");
+        drop(crate::Core::initialize_demo(&source).unwrap());
+
+        // Recreate the pilot-2 boundary while retaining realistic pilot data.
+        Connection::open(&source)
+            .unwrap()
+            .execute_batch(
+                "PRAGMA foreign_keys=OFF;
+                 DROP TABLE lifecycle_events;
+                 DROP TABLE event_streams;
+                 UPDATE metadata SET value='pilot-2' WHERE key='version';",
+            )
+            .unwrap();
+
+        // Migrate after the exporter has opened pilot-2 but immediately before
+        // VACUUM INTO. A format value read before this callback would mislabel
+        // the resulting pilot-3 copy as a pilot-snapshot-1.
+        let summary = crate::Core::create_snapshot_with_before_copy(
+            &source,
+            &destination,
+            || drop(crate::Core::open_existing(&source).unwrap()),
+        )
+        .unwrap();
+        assert_eq!(summary["format"], SNAPSHOT_VERSION);
+        assert_eq!(summary["source_format"], DB_VERSION);
+        let migrated_copy = Connection::open(&destination).unwrap();
+        let has_event_tables: bool = migrated_copy
+            .query_row(
+                "SELECT count(*)=2 FROM sqlite_schema
+                 WHERE type='table' AND name IN ('event_streams','lifecycle_events')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(has_event_tables);
+    }
 }
