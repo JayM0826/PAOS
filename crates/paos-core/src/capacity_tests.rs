@@ -575,6 +575,23 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     Core::recover_ext4_storage(&db_path, "recovery:ext4-finalize", RESERVE_BYTES);
                 panic!("the final recovery-marker crash cut did not abort");
             }
+            "recovery-ready-marker" => {
+                let _ = Core::recover_ext4_storage(
+                    &db_path,
+                    "recovery:ext4-ready-marker",
+                    RESERVE_BYTES,
+                );
+                panic!("the ready-marker crash cut did not abort");
+            }
+            "enable-primary" => {
+                let _ = Core::enable_ext4_reserve(&db_path, RESERVE_BYTES);
+                panic!("the storage-init crash cut did not abort");
+            }
+            "enable-commit-cut" => {
+                let interrupted_db = root.join("pilot-enable-commit.db");
+                let _ = Core::enable_ext4_reserve(&interrupted_db, RESERVE_BYTES);
+                panic!("the post-commit storage-init crash cut did not abort");
+            }
             "degrade-marker" => {
                 storage::Store::open(&db_path)
                     .unwrap()
@@ -613,6 +630,14 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 );
                 println!("PAOS_EXT4_DEGRADED_FIFO_MARKER_DIAGNOSED");
             }
+            "fifo-database" => {
+                let fifo_path = root.join("pilot-database-fifo");
+                assert!(
+                    matches!(Core::read_status(&fifo_path), Err(Code::PermissionDenied)),
+                    "a FIFO database path must be rejected before opening it"
+                );
+                println!("PAOS_EXT4_FIFO_DATABASE_REJECTED");
+            }
             other => panic!("unexpected ext4 child mode {other}"),
         }
         return;
@@ -644,7 +669,76 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         )
         .unwrap();
     drop(core);
+
+    // An interruption after the reserve and initializing marker are synced,
+    // but before pilot-2 metadata commits, must leave initialization safely
+    // retryable while all legacy writers remain stopped.
+    let init_prepare_crash = ext4_child(
+        &root,
+        "enable-primary",
+        Some("after-storage-initializing-marker"),
+    );
+    assert!(!init_prepare_crash.status.success());
+    assert!(root.join("pilot.db.paos-reserve").is_file());
+    assert!(root.join("pilot.db.paos-storage").is_file());
+    assert!(matches!(
+        Core::open_existing(&db_path),
+        Err(Code::Unavailable)
+    ));
     Core::enable_ext4_reserve(&db_path, RESERVE_BYTES).unwrap();
+
+    // A separate disposable pilot exercises interruption after the profile
+    // transaction (including application ID) commits but before the ready
+    // marker. Startup must close writes, then operator recovery must settle exactly once.
+    let interrupted_enable_db = root.join("pilot-enable-commit.db");
+    let mut interrupted_enable_core = Core::open(&interrupted_enable_db).unwrap();
+    interrupted_enable_core.bootstrap_demo().unwrap();
+    drop(interrupted_enable_core);
+    let init_commit_crash = ext4_child(
+        &root,
+        "enable-commit-cut",
+        Some("after-storage-profile-commit"),
+    );
+    assert!(!init_commit_crash.status.success());
+    let mut interrupted_core = Core::open_existing(&interrupted_enable_db).unwrap();
+    assert_eq!(
+        interrupted_core.status().unwrap()["storage"]["status"],
+        "degraded",
+        "a committed profile with an initializing marker must start read-only"
+    );
+    assert_eq!(
+        interrupted_core.prepare_local_run("run:init-cut-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(interrupted_core);
+    let init_receipt = Core::recover_ext4_storage(
+        &interrupted_enable_db,
+        "recovery:init-commit-cut",
+        RESERVE_BYTES,
+    )
+    .unwrap();
+    assert_eq!(init_receipt["status"], "recovered");
+    assert_eq!(
+        Core::storage_status(&interrupted_enable_db).unwrap()["status"],
+        "ready"
+    );
+    assert!(
+        storage::Store::open(&interrupted_enable_db)
+            .unwrap()
+            .is_protected(),
+        "recovery must retain the protected database identity after the sidecar marker is removed"
+    );
+    assert_eq!(
+        Core::recover_ext4_storage(
+            &interrupted_enable_db,
+            "recovery:init-commit-cut",
+            RESERVE_BYTES,
+        )
+        .unwrap(),
+        init_receipt,
+        "repeating the recovery after interrupted initialization must replay one receipt"
+    );
+
     let core = Core::open_existing(&db_path).unwrap();
     let baseline_status = core.status().unwrap();
     let baseline_audit = Core::read_audit_page(&db_path, 0, 20).unwrap();
@@ -1054,6 +1148,27 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(recovery["status"], "recovered");
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
 
+    // A crash after the ready marker is durable but before the degraded latch
+    // is removed must be repaired from the committed receipt on next startup.
+    let core = Core::open_existing(&db_path).unwrap();
+    core.storage.test_degrade_after_full().unwrap();
+    drop(core);
+    let ready_marker_crash = ext4_child(
+        &root,
+        "recovery-ready-marker",
+        Some("after-recovery-ready-marker"),
+    );
+    assert!(!ready_marker_crash.status.success());
+    assert!(root.join("pilot.db.paos-reserve").is_file());
+    assert!(root.join("pilot.db.paos-degraded").is_file());
+    let ready_marker_repaired = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        ready_marker_repaired.status().unwrap()["storage"]["status"],
+        "ready"
+    );
+    assert!(!root.join("pilot.db.paos-degraded").exists());
+    drop(ready_marker_repaired);
+
     // Kill after the final sidecar unlink. A committed recovery must reopen as
     // ready even when no process returned its CLI receipt to the operator.
     let core = Core::open_existing(&db_path).unwrap();
@@ -1195,4 +1310,33 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         String::from_utf8_lossy(&child.stdout).contains("PAOS_EXT4_DEGRADED_FIFO_MARKER_DIAGNOSED"),
         "degraded-marker inspection did not report read-only degraded state"
     );
+
+    let database_fifo = root.join("pilot-database-fifo");
+    let fifo = Command::new("mkfifo")
+        .arg(&database_fifo)
+        .status()
+        .expect("mkfifo is required for the database-path FIFO regression");
+    assert!(
+        fifo.success(),
+        "could not create database-path FIFO fixture"
+    );
+    let (completed, child) =
+        ext4_child_with_timeout(&root, "fifo-database", Duration::from_secs(5));
+    assert!(
+        completed,
+        "FIFO database-path inspection exceeded its deadline\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&child.stdout),
+        String::from_utf8_lossy(&child.stderr)
+    );
+    assert!(
+        child.status.success(),
+        "FIFO database-path rejection failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&child.stdout),
+        String::from_utf8_lossy(&child.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&child.stdout).contains("PAOS_EXT4_FIFO_DATABASE_REJECTED"),
+        "FIFO database-path rejection did not complete"
+    );
+    std::fs::remove_file(&database_fifo).expect("could not remove database FIFO fixture");
 }

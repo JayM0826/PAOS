@@ -418,8 +418,13 @@ impl Core {
             "storage.reserve.enable",
             "ALLOW",
         )?;
+        // Commit the protected-profile identity with the profile metadata so
+        // an interruption after this transaction cannot leave a ready/recoverable
+        // pilot database that is misclassified as an unprotected legacy file.
+        storage::set_application_id(&tx)?;
         db(tx.commit())?;
-        storage::set_application_id(&conn)?;
+        #[cfg(test)]
+        storage::crash_at("after-storage-profile-commit");
         db(conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
         drop(conn);
         store.finish_enable(reserve_bytes)?;
