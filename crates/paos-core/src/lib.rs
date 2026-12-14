@@ -285,7 +285,10 @@ impl Core {
         let (reserve_bytes, degraded, generation) =
             storage::profile_metadata(&read_conn)?.ok_or(Code::Unavailable)?;
         let mut files_healthy = store.files_healthy(Some(reserve_bytes))?;
-        if !degraded && !files_healthy && matches!(store.degraded_marker_safe_to_clear(), Ok(true))
+        if !degraded
+            && !files_healthy
+            && matches!(store.storage_marker_safe_to_rewrite(), Ok(true))
+            && matches!(store.degraded_marker_safe_to_clear(), Ok(true))
         {
             match store.repair_committed_recovery(&read_conn, reserve_bytes, generation) {
                 Ok(true) => {

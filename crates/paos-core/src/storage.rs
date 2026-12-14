@@ -317,6 +317,9 @@ impl Store {
         reserve_bytes: u64,
         generation: i64,
     ) -> Result<bool> {
+        if !self.storage_marker_safe_to_rewrite()? {
+            return Ok(false);
+        }
         let receipts_table_exists: bool = conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table'
@@ -393,6 +396,17 @@ impl Store {
         }
     }
 
+    /// Startup repair may replace malformed marker contents only when the
+    /// marker's filesystem object itself has the expected private metadata.
+    pub fn storage_marker_safe_to_rewrite(&self) -> Result<bool> {
+        let marker = suffix(&self.path, ".paos-storage");
+        match fs::symlink_metadata(&marker) {
+            Ok(meta) => Ok(validate_metadata(&marker, &meta, 0o600, true).is_ok()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+            Err(error) => Err(io_code(error)),
+        }
+    }
+
     pub fn recreate_reserve(&self, reserve_bytes: u64) -> Result<()> {
         if reserve_bytes < MIN_RESERVE_BYTES || reserve_bytes > i64::MAX as u64 {
             return Err(Code::InvalidArgument);
@@ -447,6 +461,9 @@ impl Store {
             || reserve_bytes > i64::MAX as u64
         {
             return Err(Code::InvalidArgument);
+        }
+        if !self.storage_marker_safe_to_rewrite()? {
+            return Err(Code::PermissionDenied);
         }
         let (configured_bytes, degraded, mut generation) =
             profile_metadata(conn)?.ok_or(Code::VersionMismatch)?;

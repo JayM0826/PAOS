@@ -1519,6 +1519,61 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     {
         use std::os::unix::fs::PermissionsExt;
 
+        let storage_marker = root.join("pilot.db.paos-storage");
+        std::fs::set_permissions(&storage_marker, std::fs::Permissions::from_mode(0o644))
+            .expect("could not make the storage marker metadata unsafe");
+        let mut unsafe_marker_core = Core::open_existing(&db_path).unwrap();
+        assert_eq!(
+            unsafe_marker_core.status().unwrap()["storage"]["status"],
+            "degraded",
+            "startup recovery must not rewrite a marker with unsafe metadata"
+        );
+        assert_eq!(
+            unsafe_marker_core.prepare_local_run("run:unsafe-marker-blocked"),
+            Err(Code::ResourceExhausted)
+        );
+        drop(unsafe_marker_core);
+        assert_eq!(
+            std::fs::metadata(&storage_marker)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o644,
+            "startup repair must leave an unsafe storage marker for diagnosis"
+        );
+        assert_eq!(
+            Core::recover_ext4_storage(
+                &db_path,
+                "recovery:ext4-unsafe-storage-marker-refused",
+                RESERVE_BYTES,
+            ),
+            Err(Code::PermissionDenied),
+            "explicit recovery must not replace an unsafe storage-marker object"
+        );
+        assert_eq!(
+            std::fs::metadata(&storage_marker)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o644,
+            "rejected recovery must leave the unsafe marker untouched"
+        );
+        std::fs::remove_file(&storage_marker)
+            .expect("operator repair must remove the unsafe storage marker");
+        std::fs::File::open(&root)
+            .unwrap()
+            .sync_all()
+            .expect("could not sync unsafe storage marker removal");
+        Core::recover_ext4_storage(
+            &db_path,
+            "recovery:ext4-unsafe-storage-marker",
+            RESERVE_BYTES,
+        )
+        .unwrap();
+        assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
+
         std::fs::set_permissions(&reserve_path, std::fs::Permissions::from_mode(0o644))
             .expect("could not make the reserve metadata unsafe");
         assert_eq!(
