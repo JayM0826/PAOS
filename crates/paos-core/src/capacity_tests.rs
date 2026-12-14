@@ -1219,9 +1219,7 @@ fn verify_protected_temp_file_full(root: &Path) {
             .unwrap()
     };
     assert!(
-        databases
-            .iter()
-            .any(|(name, _)| name == "temp"),
+        databases.iter().any(|(name, _)| name == "temp"),
         "TEMP objects must be attached to SQLite's temporary database"
     );
     let unlinked_files_after = open_unlinked_files_in(root);
