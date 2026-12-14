@@ -76,10 +76,12 @@ impl Store {
         ]
         .iter()
         .any(|suffix_text| path_exists(&suffix(&path, suffix_text)));
-        let protected = read_application_id(&path)
-            .ok()
-            .flatten()
-            .is_some_and(|application_id| application_id == APPLICATION_ID)
+        let application_id = match read_application_id(&path) {
+            Ok(application_id) => application_id,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(io_code(error)),
+        };
+        let protected = application_id.is_some_and(|application_id| application_id == APPLICATION_ID)
             || sidecars;
         let store = Self {
             path,
@@ -242,6 +244,7 @@ impl Store {
         if read_marker(&suffix(&store.path, ".paos-storage"))?.is_none() {
             write_marker(&store.path, reserve_bytes, "initializing")?;
         }
+        crash_at("after-storage-initializing-marker");
         Ok((
             store.clone(),
             Admission {
@@ -479,6 +482,7 @@ impl Store {
                     return Err(Code::ResourceExhausted);
                 }
             }
+            set_application_id(conn)?;
             write_marker(&self.path, reserve_bytes, "ready")?;
             self.clear_degraded_marker()?;
             return Ok(value);
@@ -558,9 +562,11 @@ impl Store {
             params![timestamp, ACTOR, DOMAIN, format!("storage:{recovery_id}")],
         )
         .map_err(map_sqlite)?;
+        set_application_id(&tx)?;
         tx.commit().map_err(map_sqlite)?;
         crash_at("after-recovery-commit");
         write_marker(&self.path, reserve_bytes, "ready")?;
+        crash_at("after-recovery-ready-marker");
         self.clear_degraded_marker()?;
         crash_at("after-degraded-marker-removed");
         Ok(receipt)
@@ -744,7 +750,28 @@ fn metadata_integer(conn: &Connection, key: &str) -> Result<i64> {
 }
 
 fn read_application_id(path: &Path) -> std::io::Result<Option<u32>> {
-    let mut file = File::open(path)?;
+    // Do not block if an operator supplied a FIFO or other special file as the
+    // database path. Follow regular-file symlinks here so a protected target is
+    // still recognized and rejected by validate_database_file on the protected
+    // path; O_NONBLOCK plus the descriptor check closes a replacement race.
+    let path_meta = fs::metadata(path)?;
+    if !path_meta.file_type().is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "database path is not a regular file",
+        ));
+    }
+    let mut options = OpenOptions::new();
+    options
+        .read(true)
+        .custom_flags(OFlag::O_NONBLOCK.bits());
+    let mut file = options.open(path)?;
+    if !file.metadata()?.file_type().is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "database path changed to a non-regular file",
+        ));
+    }
     let mut header = [0_u8; 72];
     match file.read_exact(&mut header) {
         Ok(()) => Ok(Some(u32::from_be_bytes(header[68..72].try_into().unwrap()))),
@@ -992,7 +1019,7 @@ fn decode_recovery_receipt(
 }
 
 #[cfg(test)]
-fn crash_at(point: &str) {
+pub(super) fn crash_at(point: &str) {
     if std::env::var("PAOS_STORAGE_CRASH_AT").as_deref() == Ok(point) {
         std::process::abort();
     }
