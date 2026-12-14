@@ -303,25 +303,21 @@ pub(crate) fn after_invocation_commit_before_receipt(database: &Path) {
             .open(&filler_path)
             .expect("open the fixture-owned ext4 pressure file");
         let block = [0_u8; 64 * 1024];
-        let mut reached_enospc = false;
         loop {
             match filler.write_all(&block) {
                 Ok(()) => match filler.sync_data() {
                     Ok(()) => {}
                     Err(error) if error.kind() == std::io::ErrorKind::StorageFull => {
-                        reached_enospc = true;
                         break;
                     }
                     Err(error) => panic!("syncing the disposable ext4 fixture failed: {error}"),
                 },
                 Err(error) if error.kind() == std::io::ErrorKind::StorageFull => {
-                    reached_enospc = true;
                     break;
                 }
                 Err(error) => panic!("filling the disposable ext4 fixture failed: {error}"),
             }
         }
-        assert!(reached_enospc, "the fixture did not reach ext4 ENOSPC");
         match filler.sync_all() {
             Ok(()) => {}
             // ENOSPC may also be reported while flushing the final partially
