@@ -1061,3 +1061,47 @@ fn map_sqlite(error: rusqlite::Error) -> Code {
         Code::Internal
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::path_exists;
+    use paos_types::Code;
+    use std::fs::{self, File};
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new() -> Self {
+            let timestamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+            let path = std::env::temp_dir().join(format!(
+                "paos-path-exists-{}-{}",
+                std::process::id(),
+                timestamp.as_nanos()
+            ));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn path_exists_only_treats_not_found_as_absent() {
+        let scratch = Scratch::new();
+
+        assert_eq!(path_exists(&scratch.0.join("missing-marker")), Ok(false));
+
+        let not_a_directory = scratch.0.join("not-a-directory");
+        File::create(&not_a_directory).unwrap();
+        assert_eq!(
+            path_exists(&not_a_directory.join(".paos-degraded")),
+            Err(Code::Unsupported)
+        );
+    }
+}
