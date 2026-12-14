@@ -1,5 +1,11 @@
 # PAOS development evidence and remaining work
 
+## WP-003 SQLite build-scope preregistration / WP-003 SQLite 构建口径预注册，2026-12-14
+
+A B04 self-review found that "same SQLite version/settings" did not identify the library build, compile-time options or language driver. The bilingual evaluation plan now requires a maintainer to preregister whether SQLite is a shared controlled variable or part of each candidate stack, then freeze exact artifacts, compile options, extensions and bindings. B04 must not begin before this choice and manifest are recorded. No benchmark ran; B01–B10 remain `not_run`.
+
+B04 自审发现，“相同 SQLite 版本/设置”并未明确具体库构建、编译选项或语言驱动。双语评估方案现要求维护者预先登记：SQLite 是所有候选共享的控制变量，还是各候选技术栈的一部分；随后冻结准确产物、编译选项、扩展和绑定。该选择及清单记录完成前不得启动 B04。本次未运行基准测试；B01–B10 仍为 `not_run`。
+
 ## WP-003 paired-trial scope clarification and follow-up, 2026-12-14
 
 Self-review found that B02's “persisted history where applicable” allowed candidate-specific persistence, while B04 did not distinguish abrupt process termination from power loss or require shared semantic cut points. The bilingual plan now limits B02 to transition outcomes/errors and assigns persistence to B04. B04 freezes the SQLite version, schema, journal mode, synchronous/durability settings, VFS/filesystem assumptions, and atomic write/audit contract. A follow-up review found that clarifying the crash cut points had dropped the concurrency dimension required by architecture §35 and the machine-readable catalog. B04 now requires a common bounded concurrent-writer fixture for every candidate, with writer count, transaction schedule and harness barriers declared and actual commit order recorded. It retains the two cuts: before commit, and only after SQLite reports commit success under the frozen settings but before application acknowledgment. The same database is reopened under those settings. This is process-crash evidence only, not power-loss evidence. No language benchmark ran; B01–B10 remain `not_run`. GitHub Actions run [49184644673](https://github.com/JayM0826/PAOS/actions/runs/49184644673) passed on x86_64 and ARM64, including spec/oracle, physical ext4 ENOSPC and Rust pilot checks. CI does not run B01–B10 or establish hardware results. [WP-003 plan](docs/WP-003-EVALUATION-PLAN.md) · [review issue #89](https://github.com/JayM0826/PAOS/issues/89)
