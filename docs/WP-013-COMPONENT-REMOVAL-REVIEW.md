@@ -93,6 +93,12 @@ Independent review found two candidate-contract gaps; neither is a runtime defec
 1. **Clock outage and operation status (REQ-049/050; CTS-054/055).** The current candidate applies `CLOCK_BOOTTIME`/boot-ID admission checks to `component.status`, so an unsupported or temporarily unreadable clock also blocks the read-only reconciliation path. Maintainers must decide whether status for an already accepted operation may be clock-independent while still requiring authenticated peer, namespace and current authority checks, or whether fail-closed `UNSUPPORTED`/`UNAVAILABLE` is intentional. No status-availability policy is frozen.
 2. **Reuse after pre-acceptance `REMOVAL_BLOCKED` (REQ-034/049; CTS-054).** The draft says a rejected attempt creates no operation record and consumes no `operation_id`, then asks clients to use a new ID. Without a durable binding/tombstone, the service cannot enforce that freshness or distinguish later reuse from the denied attempt. Maintainers must decide whether rejected IDs are reusable, with a distinct audit-attempt identity, or durably burned/bound by a tombstone and quota policy. No retry/ID-reuse rule is frozen.
 
+### Reviewer recommendation (not a frozen policy)
+
+The design should preserve a read-only `component.status` path for an already accepted operation during a temporary monotonic-clock failure, when peer identity and the operator/domain scope can still be verified without that clock. This path must not admit a new plan, accept work, evaluate time-based expiry, or perform a recovery transition. If the authority check itself depends on unavailable time, fail closed. This follows §26.4's need to keep unresolved outcomes queryable without relaxing time checks on mutations.
+
+For an operation ID from a pre-acceptance `REMOVAL_BLOCKED`, allow reuse with a later fresh plan because no operation was accepted or recorded. Give each denial a distinct audit-attempt ID. On first acceptance, bind the operation ID permanently to the authenticated scope, exact plan, action, revision and effects; retries then require that same ID and exact binding. This avoids an unbounded tombstone ledger for denied attempts while preserving idempotency after acceptance. The candidate currently tells clients to use a fresh ID; changing that rule requires maintainer approval. No option here changes the design's approval state or authorizes runtime code.
+
 
 ---
 
@@ -186,6 +192,12 @@ Independent review found two candidate-contract gaps; neither is a runtime defec
 
 1. **时钟故障时的操作状态查询（REQ-049/050；CTS-054/055）。** 当前候选对 `component.status` 也要求先通过 `CLOCK_BOOTTIME`/boot ID 接入检查，因此不支持或暂时无法读取时钟时，只读对账入口也会被关闭。维护者须决定：已受理操作的状态查询能否不依赖时钟，但仍核验对端身份、命名空间和当前权限；还是有意在时钟故障时 fail-closed 返回 `UNSUPPORTED`/`UNAVAILABLE`。状态查询的可用性策略尚未冻结。
 2. **`REMOVAL_BLOCKED` 拒绝后的操作 ID 是否可复用（REQ-034/049；CTS-054）。** 草案规定受理前的拒绝不创建操作记录、不消耗 `operation_id`，随后又要求客户端改用新 ID。若没有持久绑定/墓碑，服务无法强制“必须是新 ID”，也无法区分该 ID 后续重用与先前被拒尝试。维护者须决定：拒绝 ID 可否复用（并明确审计尝试的独立标识），或是否用墓碑持久绑定/烧毁 ID，并确定相应配额策略。重试及 ID 复用规则尚未冻结。
+
+### 评审建议（尚未冻结的策略）
+
+建议在单调时钟暂时不可用时，仍为已受理操作保留只读 `component.status` 查询，前提是可以不依赖该时钟核验对端身份及操作者/域范围。此路径不得受理新计划或操作，不得判断依赖时间的过期条件，也不得执行恢复状态变更。若权限核验本身依赖当前不可用的时间，则 fail closed。这符合第 26.4 节让未决结果保持可查询的要求，同时不放宽会改变状态的操作时效检查。
+
+对于受理前因 `REMOVAL_BLOCKED` 被拒的操作 ID，建议允许它随新的有效计划再次使用，因为先前没有受理或记录任何操作；每次拒绝另用唯一审计尝试 ID。首次受理时，将操作 ID 永久绑定到已认证的范围、确切计划、动作、修订号及影响集合；后续重试必须使用相同 ID 和完全相同绑定。这样不必为未受理的拒绝维护无界墓碑账本，同时保留受理后的幂等性。当前草案要求客户端使用新 ID；修改该规则仍须维护者批准。此处的建议不会改变设计评审状态，也不授权运行时代码。
 
 CTS-055 需要实际的隔离与提供方对账路径。此处提及的系统 CTS 均仍在计划中。请评审计划绑定与时限、事务顺序、本地授权与错误映射，以及完成前需要可查询的状态。决定后再冻结方法 IDL 和失败用例。
 
