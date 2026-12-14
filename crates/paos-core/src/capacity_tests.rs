@@ -84,16 +84,14 @@ fn sqlite_full_can_leave_an_explicit_transaction_active() {
     tx.rollback().unwrap();
 
     assert_eq!(
-        conn
-            .query_row("SELECT value FROM test_sentinel", [], |row| row
-                .get::<_, i64>(0))
+        conn.query_row("SELECT value FROM test_sentinel", [], |row| row
+            .get::<_, i64>(0))
             .unwrap(),
         0
     );
     assert_eq!(
-        conn
-            .query_row("SELECT count(*) FROM test_growth", [], |row| row
-                .get::<_, i64>(0))
+        conn.query_row("SELECT count(*) FROM test_growth", [], |row| row
+            .get::<_, i64>(0))
             .unwrap(),
         0
     );
