@@ -66,8 +66,7 @@ fn sqlite_full_can_leave_an_explicit_transaction_active() {
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .unwrap();
-    tx.execute("UPDATE test_sentinel SET value=1", [])
-        .unwrap();
+    tx.execute("UPDATE test_sentinel SET value=1", []).unwrap();
     assert!(matches!(
         tx.execute("INSERT INTO test_growth VALUES (zeroblob(1048576))", []),
         Err(rusqlite::Error::SqliteFailure(err, _)) if err.code == ErrorCode::DiskFull
@@ -77,7 +76,8 @@ fn sqlite_full_can_leave_an_explicit_transaction_active() {
         "SQLITE_FULL must leave this explicit transaction active at the error return"
     );
     assert_eq!(
-        tx.query_row("SELECT value FROM test_sentinel", [], |row| row.get::<_, i64>(0))
+        tx.query_row("SELECT value FROM test_sentinel", [], |row| row
+            .get::<_, i64>(0))
             .unwrap(),
         1,
         "the active transaction should retain its earlier write until rollback"
@@ -87,14 +87,16 @@ fn sqlite_full_can_leave_an_explicit_transaction_active() {
     let check = Connection::open(path).unwrap();
     assert_eq!(
         check
-            .query_row("SELECT value FROM test_sentinel", [], |row| row.get::<_, i64>(0))
-            .unwrap(),
+            .query_row("SELECT value FROM test_sentinel", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
         0
     );
     assert_eq!(
         check
-            .query_row("SELECT count(*) FROM test_growth", [], |row| row.get::<_, i64>(0))
-            .unwrap(),
+            .query_row("SELECT count(*) FROM test_growth", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
         0
     );
 }
