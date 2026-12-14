@@ -20,6 +20,14 @@ Added a reserve-enabled QEMU case alongside the existing reserve-disabled full-d
 
 在原有未启用预留的满盘 QEMU 用例旁，新增启用预留的场景。虚拟机启用 `ext4-reserve-v1`，在排队调用期间写满 ext4 数据盘，验证返回 `RESOURCE_EXHAUSTED`，且配额未扣减、任务仍排队，然后提交降级标记和审计。宿主强制停止虚拟机；第二次启动复用同一磁盘，核对降级状态和审计连续性，使用稳定恢复 ID 修复并恢复容量预留，重放原回执，再让排队调用只完成/重放一次。Rust/规范/原型 CI [#596](https://github.com/JayM0826/PAOS/actions/runs/49136619386) 与 QEMU 启动/恢复 CI [#253](https://github.com/JayM0826/PAOS/actions/runs/49136619408) 均通过；新增两次启动场景在 x86_64 和 ARM64 运行。当前 Windows 主机通过 Bash 语法、Python AST 语法和 `git diff --check`，无法运行 Linux QEMU 虚拟机。该证据覆盖降级标记/审计提交后的虚拟断电恢复，不代表失败调用/降级写入过程中的断电或实物断电；它只为 CTS-049/REQ-045 补充部分证据。89 项规范 CTS 仍全部为 `not_run`，CTS-049 未完成。详见 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 和 [QEMU 测试说明](distribution/README.md)。
 
+## WP-012 post-approval ext4 self-review, 2026-12-14
+
+Self-review of the first approved ext4 slice fixed three issues: protected history/audit reads now use the validated canonical path; write admission rechecks degraded state under the sidecar lock instead of trusting a stale Core connection; and database permission changes during initialization now occur under that lock. Independent review found no other lock-free production sidecar or database state changes. PR #124 code head `fb5c260` passed Rust/spec/pilot CI [#49194138456](https://github.com/JayM0826/PAOS/actions/runs/49194138456) and QEMU [#49194138393](https://github.com/JayM0826/PAOS/actions/runs/49194138393) on x86_64 and ARM64. Separate regressions for SQLITE_FULL leaving a transaction active and SQLite automatically rolling the full transaction back are still missing; CTS-049 remains incomplete.
+
+## WP-012 批准后的 ext4 首版自审，2026-12-14
+
+首个获批 ext4 切片的自审修复了三处问题：受保护历史/审计读取固定到已验证的规范路径；写入准入在旁路锁内重新核验降级状态，不再信任旧 Core 连接的缓存状态；初始化时数据库权限变更也移入该锁的保护范围。独立复审没有发现其他生产路径中锁外的 sidecar 或数据库状态变更。PR #124 代码头部 `fb5c260` 已通过 Rust/规范/原型 CI [#49194138456](https://github.com/JayM0826/PAOS/actions/runs/49194138456) 与 x86_64、ARM64 QEMU [#49194138393](https://github.com/JayM0826/PAOS/actions/runs/49194138393)。分别覆盖 SQLITE_FULL 后事务仍活动与 SQLite 自动回滚整笔事务的回归仍缺失；CTS-049 仍未完成。
+
 
 ## WP-012 transactional run lifecycle journal candidate, 2026-12-13
 
