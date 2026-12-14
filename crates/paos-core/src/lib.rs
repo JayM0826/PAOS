@@ -347,13 +347,12 @@ impl Core {
         }
         let profile = storage::profile_metadata(&self.conn)?;
         if self.storage.is_protected() {
-            let Some((bytes, degraded, _)) = profile else {
+            let Some((bytes, _, _)) = profile else {
                 return Err(Code::ResourceExhausted);
             };
-            if degraded {
-                let _ = self.storage.ensure_degraded_marker();
-                return Err(Code::ResourceExhausted);
-            }
+            // The cached connection may report an old degraded value while
+            // recovery is committing. Let acquire re-read the current profile
+            // under the sidecar lock before it creates any degraded marker.
             return self.storage.acquire(Some(bytes));
         }
         if profile.is_some() {
