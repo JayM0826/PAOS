@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-003 B01 replay authorization recheck, 2026-12-14
+
+A review against the English WP-002 method contract found that the B01 fixture defined exact-key replay but did not explicitly test current authorization after the original success. The bilingual evaluation plan now requires rechecking actor/membership, grant status/scope/audience/expiry, capability instance/version and policy epoch/term before returning a stored result. It adds sequential exact replays after grant revocation, expiry and epoch advance, which must be denied without disclosing the old receipt, creating another invocation, repeating an effect or charging quota. This is a fixture-design clarification only: no runtime code or CTS status changed, and B01–B10 remain `not_run`.
+
+## WP-003 B01 重放授权复核，2026-12-14
+
+对照英文 WP-002 方法契约审查时发现，B01 样例定义了精确键重放，却没有明确测试首次成功后当前授权失效的情况。双语评估方案现要求在返回既有结果前重新核验 actor/membership、grant 状态/范围/audience/有效期、capability instance/version 及 policy epoch/term；并加入撤权、过期和 epoch 推进后的完全相同重放顺序向量。各向量都必须拒绝，不能披露旧回执、创建新调用、重复效果或扣减配额。本次仅澄清夹具设计，未修改运行时代码或 CTS 状态；B01–B10 仍为 `not_run`。
+
 ## WP-011 local client error classification, 2026-12-12
 
 The local operator client now classifies OS failures as `PERMISSION_DENIED`, `INVALID_ARGUMENT`, `RESOURCE_EXHAUSTED`, or `UNAVAILABLE` instead of treating every connection error as temporary unavailability. Retryability follows the selected class. A Linux-only unit regression covers these mappings. Windows x86_64 GNU / Rust 1.100.1 formatting and `git diff --check` passed; bilingual and layout checks passed. GitHub CI passed workspace tests, build, Clippy and package verification on x86_64 and ARM64; QEMU boot/persistent-state checks passed on both architectures ([Rust/pilot CI](https://github.com/JayM0826/PAOS/actions/runs/48982536222) · [QEMU CI](https://github.com/JayM0826/PAOS/actions/runs/48982536297)). This adds partial REQ-007/009 error-semantics evidence only; all system CTS remain `not_run`.
