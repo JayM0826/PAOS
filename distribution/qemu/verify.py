@@ -497,7 +497,8 @@ def verify_ext4_precommit_cut(evidence, arch):
     recovery_id, recovery = read_boot(
         evidence / "reserve-precommit-recovery.log", "reserve-precommit-recovery",
         {"reboot_kib", "reclaimed_kib", "available_kib", "before", "storage_before",
-         "audit", "queued", "rollback", "receipt", "replay", "after", "final_audit"},
+         "audit", "queued", "rollback", "prior_receipt", "receipt", "replay", "after",
+         "final_audit"},
         arch=arch,
     )
     require(cut_id != recovery_id, "expected two distinct pre-commit guest boots")
@@ -531,10 +532,14 @@ def verify_ext4_precommit_cut(evidence, arch):
             "uncommitted invocation state survived the abrupt virtual power cut")
     require(recovery["storage_before"]["status"] == "ready",
             "pre-commit recovery unexpectedly degraded the reserve profile")
+    require(recovery["audit"] == cut["audit"],
+            "the pre-commit cut changed the previously committed audit prefix")
     require(recovery["queued"] == cut["queued"],
             "pre-commit recovery changed the queued run or created a binding")
     require(recovery["rollback"] == {"binding_exists": False},
             "the interrupted transaction left its idempotency binding")
+    require(recovery["prior_receipt"] == {**cut["prior_receipt"], "replayed": True},
+            "the previously committed receipt did not survive the pre-commit cut")
     require(0 <= recovery["reboot_kib"] <= 256,
             "ext4 journal replay left too much free space before fixture reclamation")
     require(recovery["reclaimed_kib"] > 8192,
@@ -558,6 +563,7 @@ def verify_ext4_precommit_cut(evidence, arch):
     require(events[:len(cut["audit"]["events"])] == cut["audit"]["events"]
             and [(row["action"], row["request_id"])
                  for row in events[len(cut["audit"]["events"]):]] == [
+                     ("invocation.replay", "inv:boot"),
                      ("invocation.authorize", "inv:capacity"),
                      ("invocation.complete", "inv:capacity"),
                      ("invocation.replay", "inv:capacity"),

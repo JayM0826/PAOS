@@ -617,6 +617,22 @@ fn qemu_ext4_reserve_precommit_cut() {
                 &serde_json::json!({"binding_exists": binding_exists}),
             );
 
+            let prior = Request::demo("inv:boot", "grant:boot");
+            let prior_receipt = core
+                .invoke_local(
+                    &prior,
+                    "run:boot",
+                    DEMO_INSTANCE,
+                    "key:boot",
+                    current_time().unwrap(),
+                )
+                .unwrap();
+            assert!(prior_receipt.replayed);
+            qemu_ext4_emit(
+                "prior_receipt",
+                &serde_json::to_value(prior_receipt).unwrap(),
+            );
+
             let request = Request::demo("inv:capacity", "grant:capacity");
             let receipt = core
                 .invoke_local(
