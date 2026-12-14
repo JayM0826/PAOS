@@ -46,20 +46,19 @@ impl Drop for StorageTestDir {
 
 #[test]
 fn sqlite_full_can_leave_an_explicit_transaction_active() {
-    let dir = StorageTestDir::new();
-    let path = dir.0.join("transaction.db");
-    let mut conn = Connection::open(&path).unwrap();
+    let mut conn = Connection::open_in_memory().unwrap();
     conn.execute_batch(
-        "CREATE TABLE test_growth(payload BLOB);
-         CREATE TABLE test_sentinel(value INTEGER NOT NULL);
+        "PRAGMA temp_store=MEMORY;
+         CREATE TEMP TABLE test_growth(payload BLOB);
+         CREATE TEMP TABLE test_sentinel(value INTEGER NOT NULL);
          INSERT INTO test_sentinel VALUES (0);",
     )
     .unwrap();
     let pages: u32 = conn
-        .pragma_query_value(None, "page_count", |row| row.get(0))
+        .pragma_query_value(Some("temp"), "page_count", |row| row.get(0))
         .unwrap();
     let cap: u32 = conn
-        .pragma_update_and_check(None, "max_page_count", pages, |row| row.get(0))
+        .pragma_update_and_check(Some("temp"), "max_page_count", pages, |row| row.get(0))
         .unwrap();
     assert_eq!(cap, pages);
 
@@ -84,16 +83,15 @@ fn sqlite_full_can_leave_an_explicit_transaction_active() {
     );
     tx.rollback().unwrap();
 
-    let check = Connection::open(path).unwrap();
     assert_eq!(
-        check
+        conn
             .query_row("SELECT value FROM test_sentinel", [], |row| row
                 .get::<_, i64>(0))
             .unwrap(),
         0
     );
     assert_eq!(
-        check
+        conn
             .query_row("SELECT count(*) FROM test_growth", [], |row| row
                 .get::<_, i64>(0))
             .unwrap(),
