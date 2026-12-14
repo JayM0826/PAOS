@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-012 near-full ext4 pre-commit cut, 2026-12-14
+
+Self-review found that CTS-049 had a near-full ext4/QEMU cut after commit, but its existing before-commit cut did not combine ext4 ENOSPC with the same near-full invocation. Added a disposable dual-architecture QEMU scenario that fills only its fixture-owned pressure file to actual ext4 `ENOSPC` from SQLite's commit hook, then lets the host kill the guest before the WAL commit record is written. Recovery checks that the run remains queued, no idempotency binding or quota charge survives, and the prior audit state is intact; it then retries near full and verifies one receipt and one charge. The separate `0600` sentinel must survive selective fixture cleanup. Local shell/Python syntax, static spec/oracle/layout/bilingual checks, and `git diff --check` pass; this Windows host has no Rust toolchain. GitHub Rust/spec/pilot and dual-architecture QEMU CI are pending. This is a virtual power cut, not physical power-loss qualification; all 89 canonical CTS remain `not_run`.
+
+## WP-012 近满 ext4 提交前中断，2026-12-14
+
+自审发现，CTS-049 已有近满 ext4/QEMU 的提交后中断，但既有提交前中断没有与“近满盘调用”组合。现新增一次性双架构 QEMU 场景：在 SQLite 提交钩子中，只把夹具专用压力文件写到真实 ext4 `ENOSPC`，然后由宿主在 WAL 提交记录写入前强停虚拟机。恢复检查任务仍排队、没有残留幂等绑定或配额扣减、原审计状态完整；随后在近满盘重试，验证只生成一份回执并扣额一次。独立 `0600` 哨兵必须在夹具选择性清理后仍存在。本机 shell/Python 语法、规范/oracle/布局/双语静态检查和 `git diff --check` 均通过；此 Windows 主机没有 Rust 工具链。GitHub Rust/规范/原型与双架构 QEMU CI 正在等待。该场景是虚拟断电，不构成实物断电资格验证；89 项规范 CTS 仍全部为 `not_run`。
+
 ## WP-012 reserve-release failure review, 2026-12-14
 
 Self-review found that `SQLITE_FULL` handling skipped both degraded-state latches when removing or syncing the reserve failed. The admission guard now attempts the degraded sidecar and SQLite degraded state independently even if reserve release fails. A disposable ext4 regression injects a reserve-removal failure, confirms the reserve remains but both latches persist, verifies later writes are denied, then recovers successfully. This injected unlink failure is not a physical disk or device fault. Code/test head `c03e4a3` passed PR Rust/spec/pilot CI [#49394974629](https://github.com/JayM0826/PAOS/actions/runs/49394974629) on x86_64/ARM64, including the physical ext4 fixture, and dual-architecture QEMU [#49394974614](https://github.com/JayM0826/PAOS/actions/runs/49394974614). Push Rust/spec/pilot CI [#49394962620](https://github.com/JayM0826/PAOS/actions/runs/49394962620) and QEMU [#49394962751](https://github.com/JayM0826/PAOS/actions/runs/49394962751) also passed. PR #125 includes this fix through a base sync; its current-head validation is recorded separately. This is bounded prototype evidence, not physical power-loss or CTS-049 completion; all 89 canonical CTS remain `not_run`.

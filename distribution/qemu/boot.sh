@@ -164,7 +164,8 @@ state_disks=("$uefi_disk" "$cut_disk" "$full_disk" "$reserve_disk")
 if [[ -n $probe_stage ]]; then
     reserve_transaction_disk=$scratch/ext4-reserve-transaction.ext4
     reserve_commit_disk=$scratch/ext4-reserve-commit.ext4
-    state_disks+=("$reserve_transaction_disk" "$reserve_commit_disk")
+    reserve_precommit_disk=$scratch/ext4-reserve-precommit.ext4
+    state_disks+=("$reserve_transaction_disk" "$reserve_commit_disk" "$reserve_precommit_disk")
 fi
 if [[ $arch == amd64 ]]; then
     bios_disk=$scratch/bios-state.ext4
@@ -340,6 +341,10 @@ if [[ -n $probe_stage ]]; then
         "${probe_direct[@]}" -append "$cmdline paos.phase=reserve-commit-cut"
     clean_boot reserve-commit-recovery "$reserve_commit_disk" "${probe_direct[@]}" \
         -append "$cmdline paos.phase=reserve-commit-recovery"
+    hard_stop reserve-precommit-cut "$reserve_precommit_disk" PAOS_EXT4_PRECOMMIT_CUT_READY \
+        "${probe_direct[@]}" -append "$cmdline paos.phase=reserve-precommit-cut"
+    clean_boot reserve-precommit-recovery "$reserve_precommit_disk" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-precommit-recovery"
     invocation_disk=$scratch/invocation-cut.ext4
     truncate -s 64M "$invocation_disk"
     mkfs.ext4 -q -F "$invocation_disk"

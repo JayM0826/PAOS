@@ -88,6 +88,7 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
             "reserve-full-disk-cut": "PAOS_EXT4_RESERVE_CUT_READY",
             "reserve-transaction-cut": "PAOS_STORAGE_CRASH_CUT_READY after-reserve-release",
             "reserve-commit-cut": "PAOS_INVOCATION_COMMIT_DURABLE_BEFORE_REPLY",
+            "reserve-precommit-cut": "PAOS_EXT4_PRECOMMIT_CUT_READY",
             "invocation-cut": "PAOS_INVOCATION_COMMIT_PENDING",
             "migration-cut": "PAOS_MIGRATION_COMMIT_PENDING",
         }[phase]
@@ -487,6 +488,89 @@ def verify_ext4_commit_cut(evidence, arch):
     return cut_id, recovery_id
 
 
+def verify_ext4_precommit_cut(evidence, arch):
+    cut_id, cut = read_boot(
+        evidence / "reserve-precommit-cut.log", "reserve-precommit-cut",
+        {"prior_receipt", "before", "audit", "queued", "initial_storage", "available_kib"},
+        arch=arch, interrupted=True,
+    )
+    recovery_id, recovery = read_boot(
+        evidence / "reserve-precommit-recovery.log", "reserve-precommit-recovery",
+        {"reboot_kib", "reclaimed_kib", "available_kib", "before", "storage_before",
+         "audit", "queued", "rollback", "receipt", "replay", "after", "final_audit"},
+        arch=arch,
+    )
+    require(cut_id != recovery_id, "expected two distinct pre-commit guest boots")
+    require(cut["initial_storage"]["status"] == "ready"
+            and cut["initial_storage"]["reserve_bytes"] == 65536,
+            "pre-commit fixture did not enable the expected ext4 reserve profile")
+    require(1024 < cut["available_kib"] <= 8192,
+            "pre-commit fixture was not close enough to ext4 exhaustion")
+    cut_log = (evidence / "reserve-precommit-cut.log").read_text(
+        encoding="utf-8", errors="replace").splitlines()
+    full_markers = [line for line in cut_log if line == "PAOS_EXT4_DISK_FULL_BEFORE_COMMIT"]
+    require(len(full_markers) == 1,
+            "the ext4 filesystem did not reach ENOSPC before the transaction cut")
+    require(cut_log.index(full_markers[0]) < cut_log.index("PAOS_EXT4_PRECOMMIT_CUT_READY"),
+            "the ext4 ENOSPC event did not precede the virtual power cut")
+    require(cut["before"]["storage"]["status"] == "ready"
+            and cut["before"]["consumed_calls"] == 1
+            and cut["before"]["completed_invocations"] == 1,
+            "pre-commit fixture did not begin with one committed invocation")
+    require(cut["queued"]["run_status"] == "queued"
+            and cut["queued"]["invocation_id"] is None,
+            "pre-commit request was not queued before submission")
+    require(cut["prior_receipt"]["invocation_id"] == "inv:boot"
+            and cut["prior_receipt"]["replayed"] is False,
+            "the prior receipt was not committed before the near-full request")
+
+    before = recovery["before"]
+    require(before["storage"]["status"] == "ready"
+            and before["consumed_calls"] == 1
+            and before["completed_invocations"] == 1,
+            "uncommitted invocation state survived the abrupt virtual power cut")
+    require(recovery["storage_before"]["status"] == "ready",
+            "pre-commit recovery unexpectedly degraded the reserve profile")
+    require(recovery["queued"] == cut["queued"],
+            "pre-commit recovery changed the queued run or created a binding")
+    require(recovery["rollback"] == {"binding_exists": False},
+            "the interrupted transaction left its idempotency binding")
+    require(0 <= recovery["reboot_kib"] <= 256,
+            "ext4 journal replay left too much free space before fixture reclamation")
+    require(recovery["reclaimed_kib"] > 8192,
+            "recovery did not reclaim the fixture-owned pressure file")
+    require(1024 < recovery["available_kib"] <= 8192,
+            "the retry was not performed with ext4 near full")
+
+    receipt = recovery["receipt"]
+    require(receipt["invocation_id"] == "inv:capacity"
+            and receipt["run_id"] == "run:capacity"
+            and receipt["replayed"] is False
+            and receipt["result"]["simulated"] is True
+            and receipt["result"]["temperature"] == 25.3,
+            "retry after rollback did not create the expected first receipt")
+    require(recovery["replay"] == {**receipt, "replayed": True},
+            "repeating the successful retry changed its durable receipt")
+    require(recovery["after"]["consumed_calls"] == 2
+            and recovery["after"]["completed_invocations"] == 2,
+            "retry after the uncommitted cut was not charged exactly once")
+    events = recovery["final_audit"]["events"]
+    require(events[:len(cut["audit"]["events"])] == cut["audit"]["events"]
+            and [(row["action"], row["request_id"])
+                 for row in events[len(cut["audit"]["events"]):]] == [
+                     ("invocation.authorize", "inv:capacity"),
+                     ("invocation.complete", "inv:capacity"),
+                     ("invocation.replay", "inv:capacity"),
+                 ],
+            "the pre-commit cut changed prior audit history or duplicated the retry")
+    recovery_log = (evidence / "reserve-precommit-recovery.log").read_text(
+        encoding="utf-8", errors="replace").splitlines()
+    require("PAOS_PROTECTED_FIXTURE_FILE_PRESERVED" in recovery_log,
+            "pre-commit cleanup changed the separate protected fixture file")
+    print("PASS near-full ext4 ENOSPC before commit, abrupt virtual power cut, rollback and one-charge retry")
+    return cut_id, recovery_id
+
+
 def verify_invocation_cut(evidence, arch):
     recovery_log = evidence / "invocation-recovery.log"
     cut_id, cut = read_boot(
@@ -751,6 +835,7 @@ def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invoc
     if invocation_cut:
         boots += verify_ext4_transaction_cut(evidence, arch)
         boots += verify_ext4_commit_cut(evidence, arch)
+        boots += verify_ext4_precommit_cut(evidence, arch)
         boots += verify_invocation_cut(evidence, arch)
     require(len(set(boots)) == len(boots), "expected distinct Linux boots")
 

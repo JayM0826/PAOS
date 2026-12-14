@@ -280,6 +280,31 @@ fn qemu_ext4_emit(label: &str, value: &serde_json::Value) {
     println!("\nPAOS_JSON {label} {value}");
 }
 
+#[cfg(target_os = "linux")]
+fn fill_qemu_ext4_pressure_file_until_full(state: &Path) -> std::io::Result<()> {
+    let mut filler = std::fs::OpenOptions::new()
+        .append(true)
+        .open(state.join("lab-owned-filler"))?;
+    let block = [0_u8; 64 * 1024];
+    loop {
+        match filler.write_all(&block) {
+            Ok(()) => match filler.sync_data() {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::StorageFull => break,
+                Err(error) => return Err(error),
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::StorageFull => break,
+            Err(error) => return Err(error),
+        }
+    }
+    match filler.sync_all() {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::StorageFull => {}
+        Err(error) => return Err(error),
+    }
+    std::fs::File::open(state)?.sync_all()
+}
+
 pub(crate) fn after_invocation_commit_before_receipt(database: &Path) {
     if std::env::var("PAOS_QEMU_EXT4_COMMIT_CUT").as_deref() != Ok("1") {
         return;
@@ -473,6 +498,153 @@ fn qemu_ext4_reserve_commit_cut() {
             println!("PASS ext4 commit recovery while near full");
         }
         _ => panic!("invalid QEMU ext4 commit-cut probe mode"),
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs the disposable near-full ext4 pre-commit QEMU cut fixture"]
+fn qemu_ext4_reserve_precommit_cut() {
+    const DB_ENV: &str = "PAOS_QEMU_EXT4_PRECOMMIT_DB";
+    const MODE_ENV: &str = "PAOS_QEMU_EXT4_PRECOMMIT_MODE";
+    const RESERVE_BYTES: u64 = 64 * 1024;
+
+    let path = PathBuf::from(std::env::var_os(DB_ENV).expect("missing QEMU ext4 database"));
+    assert_eq!(
+        path.parent().and_then(Path::to_str),
+        Some("/state/paos"),
+        "this ignored probe may only operate on the disposable QEMU state disk"
+    );
+    match std::env::var(MODE_ENV).as_deref() {
+        Ok("seed") => {
+            assert!(
+                !path.exists(),
+                "the QEMU ext4 pre-commit database already exists"
+            );
+            let mut core = Core::open(&path).unwrap();
+            core.bootstrap_demo().unwrap();
+            let now = current_time().unwrap();
+            core.issue_demo_grant("grant:boot", now, 3600, 1).unwrap();
+            core.issue_demo_grant("grant:capacity", now, 3600, 1)
+                .unwrap();
+            core.prepare_local_run("run:boot").unwrap();
+            core.prepare_local_run("run:capacity").unwrap();
+            let prior = Request::demo("inv:boot", "grant:boot");
+            let prior_receipt = core
+                .invoke_local(&prior, "run:boot", DEMO_INSTANCE, "key:boot", now)
+                .unwrap();
+            qemu_ext4_emit(
+                "prior_receipt",
+                &serde_json::to_value(prior_receipt).unwrap(),
+            );
+            drop(core);
+
+            Core::enable_ext4_reserve(&path, RESERVE_BYTES).unwrap();
+            let core = Core::open_existing(&path).unwrap();
+            qemu_ext4_emit("initial_storage", &Core::storage_status(&path).unwrap());
+            qemu_ext4_emit("before", &core.status().unwrap());
+            qemu_ext4_emit("audit", &Core::read_audit_page(&path, 0, 20).unwrap());
+            qemu_ext4_emit(
+                "queued",
+                &Core::read_run_status(&path, "run:capacity").unwrap(),
+            );
+            println!("PAOS_QEMU_EXT4_PRECOMMIT_SEEDED");
+        }
+        Ok("invoke") => {
+            assert!(path.is_file(), "the QEMU ext4 probe database is missing");
+            assert!(
+                path.with_file_name("lab-owned-filler").is_file(),
+                "the QEMU ext4 pressure file is missing"
+            );
+            let mut core = Core::open_existing(&path).unwrap();
+            assert_eq!(core.status().unwrap()["storage"]["status"], "ready");
+            let state = path.parent().unwrap().to_path_buf();
+            core.conn
+                .commit_hook(Some(move || {
+                    if let Err(error) = fill_qemu_ext4_pressure_file_until_full(&state) {
+                        eprintln!("filling the disposable ext4 fixture failed: {error}");
+                        return true;
+                    }
+                    println!("\nPAOS_EXT4_DISK_FULL_BEFORE_COMMIT");
+                    println!("PAOS_EXT4_PRECOMMIT_CUT_READY");
+                    let _ = std::io::stdout().flush();
+                    // The QEMU host cuts power while SQLite has not written
+                    // the transaction commit record to the WAL.
+                    thread::sleep(Duration::from_secs(130));
+                    true
+                }))
+                .unwrap();
+            let request = Request::demo("inv:capacity", "grant:capacity");
+            let result = core.invoke_local(
+                &request,
+                "run:capacity",
+                DEMO_INSTANCE,
+                "key:capacity",
+                current_time().unwrap(),
+            );
+            panic!("the invocation returned before the requested power cut: {result:?}");
+        }
+        Ok("recover") => {
+            assert!(path.is_file(), "the QEMU ext4 probe database is missing");
+            assert!(
+                path.with_file_name("lab-owned-filler").is_file(),
+                "the refilled ext4 pressure file is missing"
+            );
+            let mut core = Core::open_existing(&path).unwrap();
+            let before = core.status().unwrap();
+            assert_eq!(before["storage"]["status"], "ready");
+            assert_eq!(before["consumed_calls"], 1);
+            assert_eq!(before["completed_invocations"], 1);
+            qemu_ext4_emit("before", &before);
+            qemu_ext4_emit("storage_before", &Core::storage_status(&path).unwrap());
+            qemu_ext4_emit("audit", &Core::read_audit_page(&path, 0, 20).unwrap());
+            let queued = Core::read_run_status(&path, "run:capacity").unwrap();
+            assert_eq!(queued["run_status"], "queued");
+            assert_eq!(queued["invocation_id"], serde_json::Value::Null);
+            qemu_ext4_emit("queued", &queued);
+            let binding_exists: bool = core
+                .conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM local_invocation_bindings
+                     WHERE idempotency_key='key:capacity')",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert!(!binding_exists, "the interrupted binding survived the cut");
+            qemu_ext4_emit("rollback", &serde_json::json!({"binding_exists": binding_exists}));
+
+            let request = Request::demo("inv:capacity", "grant:capacity");
+            let receipt = core
+                .invoke_local(
+                    &request,
+                    "run:capacity",
+                    DEMO_INSTANCE,
+                    "key:capacity",
+                    current_time().unwrap(),
+                )
+                .unwrap();
+            assert!(!receipt.replayed);
+            qemu_ext4_emit("receipt", &serde_json::to_value(&receipt).unwrap());
+            let replay = core
+                .invoke_local(
+                    &request,
+                    "run:capacity",
+                    DEMO_INSTANCE,
+                    "key:capacity",
+                    current_time().unwrap(),
+                )
+                .unwrap();
+            assert!(replay.replayed);
+            qemu_ext4_emit("replay", &serde_json::to_value(replay).unwrap());
+            let after = core.status().unwrap();
+            assert_eq!(after["consumed_calls"], 2);
+            assert_eq!(after["completed_invocations"], 2);
+            qemu_ext4_emit("after", &after);
+            qemu_ext4_emit("final_audit", &Core::read_audit_page(&path, 0, 20).unwrap());
+            println!("PASS ext4 pre-commit rollback and one-charge retry");
+        }
+        _ => panic!("invalid QEMU ext4 pre-commit probe mode"),
     }
 }
 
