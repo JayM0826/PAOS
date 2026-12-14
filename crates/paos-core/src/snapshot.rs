@@ -114,6 +114,7 @@ impl Core {
         // Creating the final hard link is atomic and never replaces a file
         // created by another process while the snapshot was in progress.
         fs::hard_link(&staged, destination).map_err(io_code)?;
+        sync_snapshot_parent(&destination)?;
         Ok(summary)
     }
 
@@ -537,6 +538,19 @@ fn io_code(error: io::Error) -> Code {
         io::ErrorKind::Unsupported => Code::Unsupported,
         _ => Code::Unavailable,
     }
+}
+
+#[cfg(unix)]
+fn sync_snapshot_parent(path: &Path) -> Result<()> {
+    let parent = path.parent().ok_or(Code::InvalidArgument)?;
+    fs::File::open(parent)
+        .and_then(|directory| directory.sync_all())
+        .map_err(io_code)
+}
+
+#[cfg(not(unix))]
+fn sync_snapshot_parent(_path: &Path) -> Result<()> {
+    Ok(())
 }
 
 fn snapshot_db<T>(value: rusqlite::Result<T>) -> Result<T> {
