@@ -327,16 +327,17 @@ fn qemu_ext4_reserve_commit_cut() {
                 "prior_receipt",
                 &serde_json::to_value(prior_receipt).unwrap(),
             );
+            drop(core);
+
+            Core::enable_ext4_reserve(&path, RESERVE_BYTES).unwrap();
+            let core = Core::open_existing(&path).unwrap();
+            qemu_ext4_emit("initial_storage", &Core::storage_status(&path).unwrap());
             qemu_ext4_emit("before", &core.status().unwrap());
             qemu_ext4_emit("audit", &Core::read_audit_page(&path, 0, 20).unwrap());
             qemu_ext4_emit(
                 "queued",
                 &Core::read_run_status(&path, "run:capacity").unwrap(),
             );
-            drop(core);
-
-            Core::enable_ext4_reserve(&path, RESERVE_BYTES).unwrap();
-            qemu_ext4_emit("initial_storage", &Core::storage_status(&path).unwrap());
             println!("PAOS_QEMU_EXT4_COMMIT_SEEDED");
         }
         Ok("invoke") => {

@@ -403,9 +403,10 @@ def verify_ext4_commit_cut(evidence, arch):
             "commit-cut fixture did not enable the expected ext4 reserve profile")
     require(1024 < cut["available_kib"] <= 8192,
             "the commit-cut fixture was not close enough to ext4 exhaustion")
-    require(cut["before"]["consumed_calls"] == 1
+    require(cut["before"]["storage"]["status"] == "ready"
+            and cut["before"]["consumed_calls"] == 1
             and cut["before"]["completed_invocations"] == 1,
-            "commit-cut fixture did not begin with one committed invocation")
+            "commit-cut fixture did not begin with one committed invocation on ready storage")
     queued = cut["queued"]
     require(queued["run_id"] == "run:capacity" and queued["run_status"] == "queued"
             and queued["invocation_id"] is None,
