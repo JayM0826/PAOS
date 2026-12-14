@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-002 timeout retry classification self-review, 2026-12-14
+
+Adversarial review of the candidate cross-method retryability matrix against English architecture §20 found that the canonical `TIMEOUT` case was omitted from the per-method proposal. The bilingual worksheet now states that elapsed time alone proves neither non-commit nor cancellation: retry is a candidate only when the service knows the transaction did not commit and the method has bounded exact-key recovery; otherwise use non-retryable `OUTCOME_UNKNOWN` and reconcile. It spells out the distinct recovery limits for the pure mock, unimplemented grant-issue receipt/approval, and grant-revoke without an operation key, and leaves `INTERNAL` cause-based rather than assigning a fixed flag. Documentation only: no runtime, schema, canonical error set or CTS status changed. The follow-up must pass the repository's proposal, bilingual and spec checks before its GitHub evidence is recorded. All canonical CTS remain `not_run`.
+
+## WP-002 超时重试分类自审，2026-12-14
+
+对照英文架构 §20 对候选跨方法重试矩阵进行对抗性审查时发现，逐方法提案漏掉了规范 `TIMEOUT` 情况。现已在双语工作表明确：经过时间本身既不证明事务未提交，也不证明操作已取消；只有服务端确认未提交，且方法支持有界精确键恢复时才可候选重试，否则返回不可重试的 `OUTCOME_UNKNOWN` 并先对账。文档分别说明了纯模拟调用、尚未实现签发回执/审批恢复的 `grant.issue`，以及没有操作键的 `grant.revoke` 的恢复边界；`INTERNAL` 按实际原因处理，不固定赋值。本次仅改文档，未修改运行时代码、Schema、规范错误集合或 CTS 状态。待后续通过仓库提案、双语和规范检查后，再记录 GitHub 证据。所有规范 CTS 仍为 `not_run`。
+
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
 [PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.
