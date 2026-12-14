@@ -27,7 +27,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 - **Rust 与 SQLite** — 从 [Linux/WSL 入门复测任务](https://github.com/JayM0826/PAOS/issues/6) 开始，也可审查依赖锁定，或验证重放、配额与撤权。
 - **Linux 分账户隔离** — 欢迎复测[默认关闭的后台/客户端配置](https://github.com/JayM0826/PAOS/pull/115)并审查一次性跨账户检查；单账户仍是默认方式。
 - **协议与安全评审** — 对照英文架构梳理逐方法契约。WP-002 的首轮方法评审已合入：capability.invoke（[PR #112](https://github.com/JayM0826/PAOS/pull/112)）、grant.issue（[PR #113](https://github.com/JayM0826/PAOS/pull/113)）和 grant.revoke（[PR #114](https://github.com/JayM0826/PAOS/pull/114)）。当前开放评审的[按原因划分重试语义提案 PR #120](https://github.com/JayM0826/PAOS/pull/120)补充了超时与未知结果处理；它不会冻结 wire 契约，也不修改运行时代码。欢迎到[评审任务](https://github.com/JayM0826/PAOS/issues/2)分享决策和证据。
-- **语言评估** — 帮忙审阅 [WP-003 实验方案](https://github.com/JayM0826/PAOS/issues/89)，核对比较是否公平、可复现；基准测试须经批准后才能运行。
+- **语言评估** — 欢迎评审 [PR #121 中的 WP-003 方案与 SQLite 对照口径](https://github.com/JayM0826/PAOS/pull/121)，或 [PR #101 的 B01 授权绑定提案](https://github.com/JayM0826/PAOS/pull/101)，并在[评审任务](https://github.com/JayM0826/PAOS/issues/89)参与讨论。B01–B10 仍为 `not_run`；目前没有基准测试获批或运行。
 - **存储与恢复** — 欢迎评审 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 的可选 ext4 容量预留与恢复实现、依赖它的本地生命周期日志 [PR #125](https://github.com/JayM0826/PAOS/pull/125)，或只讨论未知结果恢复设计的 [PR #126](https://github.com/JayM0826/PAOS/pull/126)。重点检查文件系统/设备绑定、锁覆盖范围、离线迁移、崩溃顺序和仍未证明的部分。这些 PR 都还开放；#125 依赖 #124，#126 并未授权实现 outbox 运行时代码。
 - **嵌入式系统** — 欢迎评审 [Micro 数值契约](https://github.com/JayM0826/PAOS/issues/105)，或贡献[第一份实物传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)，再一起为 FreeRTOS 或 Zephyr Micro 设计可复现测试。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
