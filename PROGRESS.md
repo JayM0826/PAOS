@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-012 stacked lifecycle branch synchronization, 2026-12-14
+
+The open lifecycle-journal PR #125 was based on an earlier ext4 implementation revision. Its branch now includes the latest reviewed ext4 head `3e34f61` through synchronization commit `38b0198`, so the PR stack has one coherent parent. Rust/spec/pilot CI [#847](https://github.com/JayM0826/PAOS/actions/runs/49281319791), push CI [#846](https://github.com/JayM0826/PAOS/actions/runs/49281307345), and dual-architecture QEMU [#387](https://github.com/JayM0826/PAOS/actions/runs/49281319781) plus push QEMU [#386](https://github.com/JayM0826/PAOS/actions/runs/49281307331) all passed. The bilingual roadmap now records the current PR heads and evidence instead of stale pre-sync revisions. No lifecycle policy or runtime behavior changed; REQ-045 decisions and CTS-049 remain open.
+
+## WP-012 堆叠生命周期分支同步，2026-12-14
+
+开放中的生命周期日志 PR #125 原先基于较早的 ext4 实现版本。现通过同步提交 `38b0198` 将最新评审中的 ext4 头部 `3e34f61` 纳入，使两项 PR 使用一致的父分支。Rust/规范/原型 CI [#847](https://github.com/JayM0826/PAOS/actions/runs/49281319791)、推送 CI [#846](https://github.com/JayM0826/PAOS/actions/runs/49281307345)、双架构 QEMU [#387](https://github.com/JayM0826/PAOS/actions/runs/49281319781) 与推送 QEMU [#386](https://github.com/JayM0826/PAOS/actions/runs/49281307331) 均已通过。双语路线图已改为记录当前 PR 与验证证据，不再沿用同步前的旧版本。未改变生命周期策略或运行时行为；REQ-045 决策和 CTS-049 仍待完成。
+
 ## WP-012 protected active-transaction SQLITE_FULL regression, 2026-12-14
 
 Independent review found that an active `SQLITE_FULL` transaction had only been observed in the standalone in-memory case; the protected ext4 path covered SQLite's automatic full-transaction rollback. The disposable ext4 fixture now opens a second protected pilot, applies a SQLite page ceiling, and forces `SQLITE_FULL` while the invocation transaction is still active. It checks that transaction drop rolls back before the admission guard releases the reserve and persists degraded state, that invocation/quota state remains unchanged, and that later writes are denied. This complements, but does not replace, the separate physical ext4 ENOSPC case. Head `214f600` passed PR Rust/spec/pilot CI [#843](https://github.com/JayM0826/PAOS/actions/runs/49278034863), push CI [#842](https://github.com/JayM0826/PAOS/actions/runs/49278027205) and QEMU [#384](https://github.com/JayM0826/PAOS/actions/runs/49278034990); the physical ext4 fixture ran on x86_64 and QEMU passed on x86_64 and ARM64. CTS-049 remains incomplete.
