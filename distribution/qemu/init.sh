@@ -277,11 +277,17 @@ ext4_commit_probe() {
 
 exercise_ext4_commit_cut() {
     filler=/state/paos/lab-owned-filler
+    protected=/state/paos/lab-protected-sentinel
     if [ "$phase" = reserve-commit-cut ]; then
         busybox mkdir /state/paos
         busybox chown 65534:65534 /state/paos
         busybox chmod 0700 /state/paos
         ext4_commit_probe seed
+
+        printf 'paos-fixture-protected-v1\n' > "$protected"
+        busybox chown 65534:65534 "$protected"
+        busybox chmod 0600 "$protected"
+        busybox sync
 
         available=$(free_state_kib)
         fill_kib=$((available - 4096))
@@ -299,6 +305,9 @@ exercise_ext4_commit_cut() {
     fi
 
     test -s "$filler"
+    test -f "$protected"
+    test "$(busybox cat "$protected")" = paos-fixture-protected-v1
+    test "$(busybox stat -c %a "$protected")" = 600
     reboot=$(free_state_kib)
     emit reboot_kib "$reboot"
     # ext4 journal replay may free a small amount of pending metadata after boot.
@@ -317,6 +326,10 @@ exercise_ext4_commit_cut() {
     test "$available" -gt 1024
     test "$available" -le 8192
     ext4_commit_probe recover
+    test -f "$protected"
+    test "$(busybox cat "$protected")" = paos-fixture-protected-v1
+    test "$(busybox stat -c %a "$protected")" = 600
+    printf 'PAOS_PROTECTED_FIXTURE_FILE_PRESERVED\n'
 }
 
 invocation_probe() {
