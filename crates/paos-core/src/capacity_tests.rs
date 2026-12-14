@@ -1641,11 +1641,29 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Core::read_status(&db_path).unwrap()["storage"]["status"],
         "degraded"
     );
+    assert!(
+        root.join("pilot.db.paos-reserve").is_file(),
+        "low-headroom recovery must leave the recreated reserve in place"
+    );
+    let mut low_headroom_core = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        low_headroom_core.prepare_local_run("run:ext4-low-headroom-blocked"),
+        Err(Code::ResourceExhausted),
+        "writes must remain denied when reserve recreation succeeds but recovery headroom is insufficient"
+    );
+    drop(low_headroom_core);
     std::fs::remove_file(&low_headroom_file).unwrap();
     std::fs::File::open(&root)
         .unwrap()
         .sync_all()
         .expect("could not sync low-headroom fixture removal");
+    let mut freed_headroom_core = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        freed_headroom_core.prepare_local_run("run:ext4-recovery-still-required"),
+        Err(Code::ResourceExhausted),
+        "freeing capacity alone must not admit writes before recovery commits"
+    );
+    drop(freed_headroom_core);
     std::fs::remove_file(root.join("pilot.db.paos-reserve")).unwrap();
     std::fs::File::open(&root)
         .unwrap()
