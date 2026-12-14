@@ -69,7 +69,12 @@ impl Store {
             .flatten()
             .map(|(bytes, _)| bytes);
         let mut sidecars = false;
-        for suffix_text in [".paos-storage", ".paos-reserve", ".paos-lock", ".paos-degraded"] {
+        for suffix_text in [
+            ".paos-storage",
+            ".paos-reserve",
+            ".paos-lock",
+            ".paos-degraded",
+        ] {
             if path_exists(&suffix(&path, suffix_text))? {
                 sidecars = true;
                 break;
