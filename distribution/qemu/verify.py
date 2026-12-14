@@ -87,6 +87,7 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
             "full-disk-cut": "PAOS_FULL_DISK_CUT_READY",
             "reserve-full-disk-cut": "PAOS_EXT4_RESERVE_CUT_READY",
             "reserve-transaction-cut": "PAOS_STORAGE_CRASH_CUT_READY after-reserve-release",
+            "reserve-commit-cut": "PAOS_INVOCATION_COMMIT_DURABLE_BEFORE_REPLY",
             "invocation-cut": "PAOS_INVOCATION_COMMIT_PENDING",
             "migration-cut": "PAOS_MIGRATION_COMMIT_PENDING",
         }[phase]
@@ -384,6 +385,84 @@ def verify_ext4_transaction_cut(evidence, arch):
     return cut_id, recovery_id
 
 
+def verify_ext4_commit_cut(evidence, arch):
+    cut_id, cut = read_boot(
+        evidence / "reserve-commit-cut.log", "reserve-commit-cut",
+        {"prior_receipt", "before", "audit", "queued", "initial_storage", "available_kib"},
+        arch=arch, interrupted=True,
+    )
+    recovery_id, recovery = read_boot(
+        evidence / "reserve-commit-recovery.log", "reserve-commit-recovery",
+        {"reboot_kib", "before", "storage_before", "audit", "run", "receipt", "replay",
+         "after", "final_audit", "space"},
+        arch=arch,
+    )
+    require(cut_id != recovery_id, "expected two distinct near-full transaction boots")
+    require(cut["initial_storage"]["status"] == "ready"
+            and cut["initial_storage"]["reserve_bytes"] == 65536,
+            "commit-cut fixture did not enable the expected ext4 reserve profile")
+    require(1024 < cut["available_kib"] <= 8192,
+            "the commit-cut fixture was not close enough to ext4 exhaustion")
+    require(cut["before"]["consumed_calls"] == 1
+            and cut["before"]["completed_invocations"] == 1,
+            "commit-cut fixture did not begin with one committed invocation")
+    queued = cut["queued"]
+    require(queued["run_id"] == "run:capacity" and queued["run_status"] == "queued"
+            and queued["invocation_id"] is None,
+            "commit-cut request was not queued before submission")
+    require(cut["prior_receipt"]["invocation_id"] == "inv:boot"
+            and cut["prior_receipt"]["replayed"] is False,
+            "the seed receipt was not committed before the near-full transaction")
+
+    before = recovery["before"]
+    require(before["storage"]["status"] == "ready"
+            and before["consumed_calls"] == 2
+            and before["completed_invocations"] == 2,
+            "the committed invocation did not survive the abrupt virtual power cut")
+    require(recovery["storage_before"]["status"] == "ready",
+            "near-full recovery unexpectedly degraded the reserve profile")
+    require(1024 < recovery["reboot_kib"] <= 8192,
+            "recovery did not begin with the ext4 volume still near full")
+    run = recovery["run"]
+    require(run["run_id"] == "run:capacity" and run["run_status"] == "succeeded"
+            and run["invocation_id"] == "inv:capacity",
+            "the committed transaction did not retain its terminal run binding")
+    receipt = recovery["receipt"]
+    require(receipt["invocation_id"] == "inv:capacity"
+            and receipt["run_id"] == "run:capacity"
+            and receipt["replayed"] is True
+            and receipt["result"]["simulated"] is True
+            and receipt["result"]["temperature"] == 25.3,
+            "retry after the lost reply did not return the committed receipt")
+    require(recovery["replay"] == receipt,
+            "repeating the lost-reply request changed its durable receipt")
+    require(recovery["after"]["consumed_calls"] == 2
+            and recovery["after"]["completed_invocations"] == 2,
+            "receipt replay charged the committed invocation more than once")
+
+    initial_events = cut["audit"]["events"]
+    committed_events = recovery["audit"]["events"]
+    require(committed_events[:len(initial_events)] == initial_events
+            and [(row["action"], row["request_id"])
+                 for row in committed_events[len(initial_events):]] == [
+                     ("invocation.authorize", "inv:capacity"),
+                     ("invocation.complete", "inv:capacity"),
+                 ], "the near-full commit did not persist exactly one complete audit sequence")
+    final_events = recovery["final_audit"]["events"]
+    require(final_events[:len(committed_events)] == committed_events
+            and [(row["action"], row["request_id"])
+                 for row in final_events[len(committed_events):]] == [
+                     ("invocation.replay", "inv:capacity"),
+                     ("invocation.replay", "inv:capacity"),
+                 ], "the retries changed the committed audit prefix or charged a second completion")
+    space = recovery["space"]
+    require(1024 * 1024 < space["before_cleanup"] <= 8 * 1024 * 1024
+            and space["before_cleanup"] < space["after_cleanup"],
+            "receipt replay left the near-full range or cleanup did not reclaim the pressure file")
+    print("PASS near-full ext4 commit, abrupt virtual power cut before reply, durable receipt replay and one-charge accounting")
+    return cut_id, recovery_id
+
+
 def verify_invocation_cut(evidence, arch):
     recovery_log = evidence / "invocation-recovery.log"
     cut_id, cut = read_boot(
@@ -647,6 +726,7 @@ def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invoc
         boots += verify_database_upgrade(evidence, arch, migration_cut=migration_cut)
     if invocation_cut:
         boots += verify_ext4_transaction_cut(evidence, arch)
+        boots += verify_ext4_commit_cut(evidence, arch)
         boots += verify_invocation_cut(evidence, arch)
     require(len(set(boots)) == len(boots), "expected distinct Linux boots")
 

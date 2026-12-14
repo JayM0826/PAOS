@@ -931,6 +931,8 @@ impl Core {
             }
         })?;
         db(tx.commit())?;
+        #[cfg(test)]
+        capacity_tests::after_invocation_commit_before_receipt();
         Ok(Receipt {
             invocation_id: req.id.clone(),
             run_id,

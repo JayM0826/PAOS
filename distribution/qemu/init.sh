@@ -261,6 +261,48 @@ exercise_ext4_transaction_cut() {
     ext4_transaction_probe recover
 }
 
+ext4_commit_probe() {
+    mode=$1
+    if [ "$mode" = invoke ]; then
+        as_user busybox env SQLITE_TMPDIR=/state/paos PAOS_QEMU_EXT4_COMMIT_DB="$db" \
+            PAOS_QEMU_EXT4_COMMIT_MODE="$mode" PAOS_QEMU_EXT4_COMMIT_CUT=1 \
+            /bin/paos-migration-probe --ignored --exact \
+            capacity_tests::qemu_ext4_reserve_commit_cut --nocapture
+    else
+        as_user busybox env SQLITE_TMPDIR=/state/paos PAOS_QEMU_EXT4_COMMIT_DB="$db" \
+            PAOS_QEMU_EXT4_COMMIT_MODE="$mode" /bin/paos-migration-probe --ignored --exact \
+            capacity_tests::qemu_ext4_reserve_commit_cut --nocapture
+    fi
+}
+
+exercise_ext4_commit_cut() {
+    filler=/state/paos/lab-owned-filler
+    if [ "$phase" = reserve-commit-cut ]; then
+        busybox mkdir /state/paos
+        busybox chown 65534:65534 /state/paos
+        busybox chmod 0700 /state/paos
+        ext4_commit_probe seed
+
+        available=$(free_state_kib)
+        fill_kib=$((available - 4096))
+        test "$fill_kib" -gt 0
+        as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib"
+        busybox sync
+        available=$(free_state_kib)
+        emit available_kib "$available"
+        test "$available" -gt 1024
+        test "$available" -le 8192
+
+        ext4_commit_probe invoke
+        printf 'near-full ext4 invocation returned without the requested power cut\n'
+        exit 1
+    fi
+
+    test -s "$filler"
+    emit reboot_kib free_state_kib
+    ext4_commit_probe recover
+}
+
 invocation_probe() {
     as_user busybox env PAOS_QEMU_INVOCATION_DB="$db" PAOS_QEMU_INVOCATION_MODE="$1" \
         /bin/paos-migration-probe --ignored --exact capacity_tests::qemu_invocation_commit --nocapture
@@ -407,6 +449,13 @@ case $phase in
         ;;
     reserve-transaction-cut|reserve-transaction-recovery)
         exercise_ext4_transaction_cut
+        busybox sync
+        busybox umount /state
+        printf 'PAOS_PASS %s\n' "$phase"
+        exit 0
+        ;;
+    reserve-commit-cut|reserve-commit-recovery)
+        exercise_ext4_commit_cut
         busybox sync
         busybox umount /state
         printf 'PAOS_PASS %s\n' "$phase"
