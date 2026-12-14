@@ -586,11 +586,9 @@ mod tests {
         // Migrate after the exporter has opened pilot-2 but immediately before
         // VACUUM INTO. A format value read before this callback would mislabel
         // the resulting pilot-3 copy as a pilot-snapshot-1.
-        let summary = crate::Core::create_snapshot_with_before_copy(
-            &source,
-            &destination,
-            || drop(crate::Core::open_existing(&source).unwrap()),
-        )
+        let summary = crate::Core::create_snapshot_with_before_copy(&source, &destination, || {
+            drop(crate::Core::open_existing(&source).unwrap())
+        })
         .unwrap();
         assert_eq!(summary["format"], SNAPSHOT_VERSION);
         assert_eq!(summary["source_format"], DB_VERSION);
