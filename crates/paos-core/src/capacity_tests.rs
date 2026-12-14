@@ -612,7 +612,10 @@ fn qemu_ext4_reserve_precommit_cut() {
                 )
                 .unwrap();
             assert!(!binding_exists, "the interrupted binding survived the cut");
-            qemu_ext4_emit("rollback", &serde_json::json!({"binding_exists": binding_exists}));
+            qemu_ext4_emit(
+                "rollback",
+                &serde_json::json!({"binding_exists": binding_exists}),
+            );
 
             let request = Request::demo("inv:capacity", "grant:capacity");
             let receipt = core
