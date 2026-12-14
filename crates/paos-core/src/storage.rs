@@ -1021,7 +1021,7 @@ fn decode_recovery_receipt(
 pub(super) fn crash_at(point: &str) {
     if std::env::var("PAOS_STORAGE_CRASH_AT").as_deref() == Ok(point) {
         if std::env::var("PAOS_STORAGE_CRASH_HOLD").as_deref() == Ok("1") {
-            println!("PAOS_STORAGE_CRASH_CUT_READY {point}");
+            println!("\nPAOS_STORAGE_CRASH_CUT_READY {point}");
             let _ = std::io::stdout().flush();
             // The QEMU host stops this disposable guest after observing the
             // marker. Keep the writer alive so the cut lands at this exact
