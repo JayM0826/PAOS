@@ -638,6 +638,122 @@ fn verify_disposable_ext4_fixture(root: &Path) {
 }
 
 #[cfg(target_os = "linux")]
+fn verify_protected_active_transaction_full(root: &Path) {
+    const RESERVE_BYTES: u64 = 64 * 1024;
+    const TRIGGER_BLOB_BYTES: usize = 16 * 1024 * 1024;
+
+    let db_path = root.join("pilot-active-transaction-full.db");
+    let mut core = Core::open(&db_path).unwrap();
+    core.bootstrap_demo().unwrap();
+    core.issue_demo_grant("grant:active-full", 100, 3600, 1)
+        .unwrap();
+    core.prepare_local_run("run:active-full").unwrap();
+    core.conn
+        .execute_batch(&format!(
+            "CREATE TABLE test_active_full_growth(payload BLOB);
+             CREATE TRIGGER test_active_full_audit BEFORE INSERT ON audit
+             WHEN NEW.request_id='req:active-full' AND NEW.action='invocation.complete'
+             BEGIN INSERT INTO test_active_full_growth VALUES (zeroblob({TRIGGER_BLOB_BYTES})); END;"
+        ))
+        .unwrap();
+    drop(core);
+
+    Core::enable_ext4_reserve(&db_path, RESERVE_BYTES).unwrap();
+    let mut core = Core::open_existing(&db_path).unwrap();
+    let baseline = core.status().unwrap();
+    let page_count: u32 = core
+        .conn
+        .pragma_query_value(None, "page_count", |row| row.get(0))
+        .unwrap();
+    let page_size: u32 = core
+        .conn
+        .pragma_query_value(None, "page_size", |row| row.get(0))
+        .unwrap();
+    assert!(
+        TRIGGER_BLOB_BYTES / page_size as usize > 128,
+        "the trigger payload must exceed the added SQLite page allowance"
+    );
+    let page_cap = page_count + 128;
+    let configured_cap: u32 = core
+        .conn
+        .pragma_update_and_check(None, "max_page_count", page_cap, |row| row.get(0))
+        .unwrap();
+    assert_eq!(configured_cap, page_cap);
+
+    reset_sqlite_full_autocommit();
+    let request = Request::demo("req:active-full", "grant:active-full");
+    assert_eq!(
+        core.invoke_local(
+            &request,
+            "run:active-full",
+            DEMO_INSTANCE,
+            "key:active-full",
+            101,
+        ),
+        Err(Code::ResourceExhausted),
+        "the protected write must hit the logical SQLite page ceiling"
+    );
+    assert_eq!(
+        take_sqlite_full_autocommit(),
+        Some(false),
+        "the protected Core must observe SQLITE_FULL while its transaction is still active"
+    );
+    assert!(
+        core.conn.is_autocommit(),
+        "dropping the failed Core transaction must roll it back before storage degradation"
+    );
+    drop(core);
+    assert!(
+        !root
+            .join("pilot-active-transaction-full.db.paos-reserve")
+            .exists(),
+        "the active-transaction failure must release the reserve after rollback"
+    );
+    assert!(
+        root.join("pilot-active-transaction-full.db.paos-degraded")
+            .is_file(),
+        "the active-transaction failure must durably close writer admission"
+    );
+
+    let mut degraded = Core::open_existing(&db_path).unwrap();
+    let status = degraded.status().unwrap();
+    assert_eq!(status["storage"]["status"], "degraded");
+    assert_eq!(status["consumed_calls"], baseline["consumed_calls"]);
+    assert_eq!(
+        status["completed_invocations"],
+        baseline["completed_invocations"]
+    );
+    assert_eq!(
+        status["audit_records"],
+        baseline["audit_records"].as_i64().unwrap() + 1,
+        "only the durable storage-degraded audit may follow the rolled-back invocation"
+    );
+    let last_action: String = degraded
+        .conn
+        .query_row(
+            "SELECT action FROM audit ORDER BY seq DESC LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(last_action, "storage.degraded");
+    let run: (String, bool) = degraded
+        .conn
+        .query_row(
+            "SELECT status, EXISTS(SELECT 1 FROM local_invocation_bindings
+             WHERE idempotency_key='key:active-full') FROM runs WHERE id='run:active-full'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(run, ("queued".into(), false));
+    assert_eq!(
+        degraded.prepare_local_run("run:active-full-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+}
+
+#[cfg(target_os = "linux")]
 fn ext4_child(root: &Path, mode: &str, crash_at: Option<&str>) -> std::process::Output {
     ext4_child_command(root, mode, crash_at).output().unwrap()
 }
@@ -831,6 +947,8 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         !root.join("filesystem-pressure.bin").exists(),
         "refusing to overwrite an existing pressure file"
     );
+
+    verify_protected_active_transaction_full(&root);
 
     let mut core = Core::open(&db_path).unwrap();
     core.bootstrap_demo().unwrap();

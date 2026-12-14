@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-012 protected active-transaction SQLITE_FULL regression, 2026-12-14
+
+Independent review found that an active `SQLITE_FULL` transaction had only been observed in the standalone in-memory case; the protected ext4 path covered SQLite's automatic full-transaction rollback. The disposable ext4 fixture now opens a second protected pilot, applies a SQLite page ceiling, and forces `SQLITE_FULL` while the invocation transaction is still active. It checks that transaction drop rolls back before the admission guard releases the reserve and persists degraded state, that invocation/quota state remains unchanged, and that later writes are denied. This complements, but does not replace, the separate physical ext4 ENOSPC case. Head `214f600` passed PR Rust/spec/pilot CI [#843](https://github.com/JayM0826/PAOS/actions/runs/49278034863), push CI [#842](https://github.com/JayM0826/PAOS/actions/runs/49278027205) and QEMU [#384](https://github.com/JayM0826/PAOS/actions/runs/49278034990); the physical ext4 fixture ran on x86_64 and QEMU passed on x86_64 and ARM64. CTS-049 remains incomplete.
+
+## WP-012 受保护 Core 活动事务 SQLITE_FULL 回归，2026-12-14
+
+独立复核发现，活动事务中的 `SQLITE_FULL` 此前只在独立内存用例中观察；受保护 ext4 路径覆盖的是 SQLite 自动回滚整笔事务的情况。现为一次性 ext4 夹具增加第二个受保护原型数据库，设置 SQLite 页数上限，并在调用事务仍活动时触发 `SQLITE_FULL`。用例核对事务对象先回滚，随后准入锁才释放预留并持久化降级状态；调用/配额状态不变，后续写入被拒绝。此测试补充而不替代真实 ext4 ENOSPC 用例。当前头部 `214f600` 已通过 PR Rust/规范/原型 CI [#843](https://github.com/JayM0826/PAOS/actions/runs/49278034863)、推送 CI [#842](https://github.com/JayM0826/PAOS/actions/runs/49278027205) 和 QEMU [#384](https://github.com/JayM0826/PAOS/actions/runs/49278034990)；真实 ext4 夹具在 x86_64 运行，QEMU 在 x86_64 与 ARM64 通过。CTS-049 仍未完成。
+
 ## WP-012 interrupted-initialization diagnostics / WP-012 中断初始化诊断说明，2026-12-14
 
 Independent review confirmed that an interrupted pre-profile initialization returns `UNAVAILABLE` from `storage-status` because the protected profile transaction has not committed. This is the documented retryable state: stop all legacy writers and rerun `storage-init` with the same explicit reserve size. The bilingual operator notes now state this directly; no runtime behavior changed. The initialization crash fixture already verifies that same-size retry succeeds. CTS-049 remains incomplete.
