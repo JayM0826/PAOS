@@ -295,24 +295,26 @@ fn qemu_ext4_reserve_transaction_cut() {
     );
     match std::env::var(MODE_ENV).as_deref() {
         Ok("seed") => {
-            assert!(!path.exists(), "the QEMU ext4 probe database already exists");
+            assert!(
+                !path.exists(),
+                "the QEMU ext4 probe database already exists"
+            );
             let mut core = Core::open(&path).unwrap();
             core.bootstrap_demo().unwrap();
             let now = current_time().unwrap();
             core.issue_demo_grant("grant:boot", now, 3600, 1).unwrap();
-            core.issue_demo_grant("grant:capacity", now, 3600, 1).unwrap();
+            core.issue_demo_grant("grant:capacity", now, 3600, 1)
+                .unwrap();
             core.prepare_local_run("run:boot").unwrap();
             core.prepare_local_run("run:capacity").unwrap();
             let prior = Request::demo("inv:boot", "grant:boot");
-            let prior_receipt = core.invoke_local(
-                &prior,
-                "run:boot",
-                DEMO_INSTANCE,
-                "key:boot",
-                now,
-            )
-            .unwrap();
-            qemu_ext4_emit("prior_receipt", &serde_json::to_value(prior_receipt).unwrap());
+            let prior_receipt = core
+                .invoke_local(&prior, "run:boot", DEMO_INSTANCE, "key:boot", now)
+                .unwrap();
+            qemu_ext4_emit(
+                "prior_receipt",
+                &serde_json::to_value(prior_receipt).unwrap(),
+            );
             core.conn
                 .execute_batch(&format!(
                     "CREATE TABLE test_ext4_growth(payload BLOB);
@@ -360,10 +362,15 @@ fn qemu_ext4_reserve_transaction_cut() {
             qemu_ext4_emit("before", &before);
             qemu_ext4_emit("storage_before", &Core::storage_status(&path).unwrap());
             qemu_ext4_emit("audit", &Core::read_audit_page(&path, 0, 20).unwrap());
-            qemu_ext4_emit("queued", &Core::read_run_status(&path, "run:capacity").unwrap());
+            qemu_ext4_emit(
+                "queued",
+                &Core::read_run_status(&path, "run:capacity").unwrap(),
+            );
             let growth_rows: i64 = core
                 .conn
-                .query_row("SELECT count(*) FROM test_ext4_growth", [], |row| row.get(0))
+                .query_row("SELECT count(*) FROM test_ext4_growth", [], |row| {
+                    row.get(0)
+                })
                 .unwrap();
             let binding_exists: bool = core
                 .conn
@@ -375,7 +382,10 @@ fn qemu_ext4_reserve_transaction_cut() {
                 )
                 .unwrap();
             assert_eq!(growth_rows, 0, "the failed trigger write survived the cut");
-            assert!(!binding_exists, "the failed invocation binding survived the cut");
+            assert!(
+                !binding_exists,
+                "the failed invocation binding survived the cut"
+            );
             qemu_ext4_emit(
                 "rollback",
                 &serde_json::json!({
@@ -385,16 +395,16 @@ fn qemu_ext4_reserve_transaction_cut() {
             );
             drop(core);
 
-            let recovery = Core::recover_ext4_storage(
-                &path,
-                "recovery:qemu-ext4-transaction",
-                RESERVE_BYTES,
-            )
-            .unwrap();
+            let recovery =
+                Core::recover_ext4_storage(&path, "recovery:qemu-ext4-transaction", RESERVE_BYTES)
+                    .unwrap();
             qemu_ext4_emit("recovery_receipt", &recovery);
             qemu_ext4_emit("after_recovery", &Core::read_status(&path).unwrap());
             qemu_ext4_emit("storage_ready", &Core::storage_status(&path).unwrap());
-            qemu_ext4_emit("recovered_audit", &Core::read_audit_page(&path, 0, 20).unwrap());
+            qemu_ext4_emit(
+                "recovered_audit",
+                &Core::read_audit_page(&path, 0, 20).unwrap(),
+            );
 
             let mut core = Core::open_existing(&path).unwrap();
             let admission = core.write_admission().unwrap();
@@ -413,7 +423,10 @@ fn qemu_ext4_reserve_transaction_cut() {
                 )
                 .unwrap();
             prior_receipt.replayed = true;
-            qemu_ext4_emit("prior_receipt", &serde_json::to_value(prior_receipt).unwrap());
+            qemu_ext4_emit(
+                "prior_receipt",
+                &serde_json::to_value(prior_receipt).unwrap(),
+            );
             let request = Request::demo("inv:capacity", "grant:capacity");
             let receipt = core
                 .invoke_local(
