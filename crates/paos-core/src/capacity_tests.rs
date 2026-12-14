@@ -294,7 +294,10 @@ pub(crate) fn after_invocation_commit_before_receipt(database: &Path) {
             "the ENOSPC hook may only fill the disposable QEMU state disk"
         );
         let filler_path = state.join("lab-owned-filler");
-        assert!(filler_path.is_file(), "the fixture-owned pressure file is missing");
+        assert!(
+            filler_path.is_file(),
+            "the fixture-owned pressure file is missing"
+        );
         let mut filler = std::fs::OpenOptions::new()
             .append(true)
             .open(&filler_path)
