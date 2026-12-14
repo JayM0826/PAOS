@@ -1751,6 +1751,13 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         release_failed_core.status().unwrap()["storage"]["status"],
         "degraded"
     );
+    assert!(
+        storage::profile_metadata(&release_failed_core.conn)
+            .unwrap()
+            .unwrap()
+            .1,
+        "the SQLite degraded latch must also persist when reserve removal fails",
+    );
     assert_eq!(
         release_failed_core.prepare_local_run("run:release-failed-blocked"),
         Err(Code::ResourceExhausted)
