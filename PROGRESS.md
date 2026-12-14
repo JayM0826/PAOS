@@ -1,5 +1,11 @@
 # PAOS development evidence and remaining work
 
+## WP-012 interrupted-initialization diagnostics / WP-012 中断初始化诊断说明，2026-12-14
+
+Independent review confirmed that an interrupted pre-profile initialization returns `UNAVAILABLE` from `storage-status` because the protected profile transaction has not committed. This is the documented retryable state: stop all legacy writers and rerun `storage-init` with the same explicit reserve size. The bilingual operator notes now state this directly; no runtime behavior changed. The initialization crash fixture already verifies that same-size retry succeeds. CTS-049 remains incomplete.
+
+独立复审确认：配置事务提交前若初始化中断，`storage-status` 会因尚无受保护配置而返回 `UNAVAILABLE`。这是文档规定的可重试状态：停止所有旧写入进程，再用相同的明确预留容量重跑 `storage-init`。双语运维说明现已直述该行为；运行时代码未改变。现有初始化崩溃夹具已验证相同容量重试成功。CTS-049 仍未完成。
+
 ## WP-012 ext4 reserve-release power-cut evidence, 2026-12-14
 
 The approved first ext4 slice now has a second QEMU crash case. A test-only SQLite trigger attempts a real 32 MiB write during an invocation after earlier transaction updates, with a 64 MiB ext4 guest disk held near full. The probe cuts the guest after the reserve file has been removed and its parent directory synced, but before the degraded marker or database audit is persisted. On reboot, the recovery probe verifies the queue and prior receipt, checks that the trigger table has no partial row and no idempotency binding exists, records degraded state, restores the reserve with a stable recovery ID, then retries and replays the same invocation once. This tests an abrupt virtual-machine stop at the reserve-release boundary; it is not physical power-loss qualification. Current head `b6a3ed5` passed [PR Rust/spec/pilot CI #806](https://github.com/JayM0826/PAOS/actions/runs/49255439795) and [PR QEMU #371](https://github.com/JayM0826/PAOS/actions/runs/49255439898) on x86_64 and ARM64. Local spec, pilot oracle, layout, bilingual, shell syntax and diff checks also passed. All 89 canonical system CTS remain `not_run`; CTS-049 remains incomplete.
