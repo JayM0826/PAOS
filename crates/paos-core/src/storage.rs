@@ -68,14 +68,18 @@ impl Store {
             .ok()
             .flatten()
             .map(|(bytes, _)| bytes);
-        let sidecars = [
+        let mut sidecars = false;
+        for suffix_text in [
             ".paos-storage",
             ".paos-reserve",
             ".paos-lock",
             ".paos-degraded",
-        ]
-        .iter()
-        .any(|suffix_text| path_exists(&suffix(&path, suffix_text)));
+        ] {
+            if path_exists(&suffix(&path, suffix_text))? {
+                sidecars = true;
+                break;
+            }
+        }
         let application_id = match read_application_id(&path) {
             Ok(application_id) => application_id,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -151,7 +155,7 @@ impl Store {
         let mut admitted_store = self.clone();
         admitted_store.marker_bytes = Some(current_bytes);
         if degraded
-            || path_exists(&suffix(&self.path, ".paos-degraded"))
+            || path_exists(&suffix(&self.path, ".paos-degraded"))?
             || !admitted_store.files_healthy(Some(current_bytes))?
         {
             let _ = admitted_store.ensure_degraded_marker();
@@ -187,7 +191,7 @@ impl Store {
         if read_application_id(&path)
             .map_err(io_code)?
             .is_some_and(|application_id| application_id != 0)
-            || path_exists(&suffix(&path, ".paos-degraded"))
+            || path_exists(&suffix(&path, ".paos-degraded"))?
         {
             return Err(Code::Conflict);
         }
@@ -212,7 +216,7 @@ impl Store {
         validate_database_file(&store.path, false)?;
         let application_id = read_application_id(&store.path).map_err(io_code)?;
         if application_id.is_some_and(|id| id != 0)
-            || path_exists(&suffix(&store.path, ".paos-degraded"))
+            || path_exists(&suffix(&store.path, ".paos-degraded"))?
         {
             return Err(Code::Conflict);
         }
@@ -232,7 +236,7 @@ impl Store {
         validate_database_file(&store.path, true)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
         let reserve = suffix(&store.path, ".paos-reserve");
-        if path_exists(&reserve) {
+        if path_exists(&reserve)? {
             validate_regular_file(&reserve, 0o600, true)?;
             let meta = fs::symlink_metadata(&reserve).map_err(io_code)?;
             if meta.len() != reserve_bytes || meta.blocks().saturating_mul(512) < reserve_bytes {
@@ -262,7 +266,7 @@ impl Store {
     }
 
     pub fn files_healthy(&self, expected_bytes: Option<u64>) -> Result<bool> {
-        if !self.protected || path_exists(&suffix(&self.path, ".paos-degraded")) {
+        if !self.protected || path_exists(&suffix(&self.path, ".paos-degraded"))? {
             return Ok(false);
         }
         let Some(expected) = expected_bytes else {
@@ -489,7 +493,7 @@ impl Store {
             return Ok(value);
         }
         if !degraded && self.reserve_complete(configured_bytes)? {
-            if path_exists(&suffix(&self.path, ".paos-degraded")) {
+            if path_exists(&suffix(&self.path, ".paos-degraded"))? {
                 self.clear_degraded_marker()?;
             }
             return Err(Code::Conflict);
@@ -961,8 +965,12 @@ fn suffix(path: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(value)
 }
 
-fn path_exists(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok()
+fn path_exists(path: &Path) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(io_code(error)),
+    }
 }
 
 fn sync_parent(path: &Path) -> Result<()> {
