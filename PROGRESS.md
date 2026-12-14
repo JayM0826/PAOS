@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-042 snapshot format/source consistency self-review, 2026-12-14
+
+The snapshot reader previously accepted a pilot-3 database relabeled as `pilot-snapshot-1`, which bypasses format-2's required lifecycle-journal validation. Snapshot inspection now checks that format 2 is paired with source `pilot-3`, and that format 1 is not paired with `pilot-3`. The prior format-1 compatibility path without source-version metadata remains supported. Added regressions cover both the rejected downgrade and accepted legacy snapshot. Windows has no Cargo toolchain; Rust CI is pending after push. This consistency check is not a cryptographic integrity proof; CTS-049 remains incomplete.
+
+## WP-042 快照格式/源版本一致性自审，2026-12-14
+
+此前快照读取会接受把 pilot-3 数据库改标为 `pilot-snapshot-1` 的情况，从而绕过格式 2 必须核验生命周期日志的检查。现要求格式 2 对应源库 `pilot-3`，格式 1 不得对应 `pilot-3`；没有源版本元数据的旧格式 1 兼容路径仍保留。新增回归分别覆盖拒绝降级标签和接受旧快照。本 Windows 主机没有 Cargo 工具链；推送后等待 Rust CI。该一致性检查不构成密码学完整性证明；CTS-049 仍未完成。
+
 ## WP-042 deterministic snapshot/migration interleaving regression, 2026-12-14
 
 Self-review closed the known regression gap in the snapshot migration fix. A new Core test opens a pilot-2 database for export, commits the pilot-2 to pilot-3 migration at a deterministic pre-`VACUUM INTO` boundary, then checks the actual exported copy is labeled `pilot-snapshot-2` / `pilot-3` and contains the lifecycle journal. The format-label finalizer is shared with the production export path. This Windows host has no Cargo toolchain, so no local Rust test result is claimed. Head `723a8b5` passed Rust/spec/pilot CI on x86_64 and ARM64 ([push #883](https://github.com/JayM0826/PAOS/actions/runs/49319064546), [PR #884](https://github.com/JayM0826/PAOS/actions/runs/49319079936)); the targeted regression passed, and the physical ext4 fixture passed. Dual-architecture QEMU also passed ([push #412](https://github.com/JayM0826/PAOS/actions/runs/49319064897), [PR #413](https://github.com/JayM0826/PAOS/actions/runs/49319079961)). The regression is not system CTS evidence, and CTS-049 remains incomplete.

@@ -335,9 +335,26 @@ pub(super) fn snapshot_format(conn: &Connection) -> Result<&'static str> {
             |row| row.get(0),
         )
         .optional())?;
+    let source_format: Option<String> = db(conn
+        .query_row(
+            "SELECT value FROM metadata WHERE key='snapshot.source_format'",
+            [],
+            |row| row.get(0),
+        )
+        .optional())?;
     match version.as_deref() {
-        Some(SNAPSHOT_VERSION) => Ok(SNAPSHOT_VERSION),
-        Some(LEGACY_SNAPSHOT_VERSION) => Ok(LEGACY_SNAPSHOT_VERSION),
+        Some(SNAPSHOT_VERSION) if source_format.as_deref() == Some(DB_VERSION) => {
+            Ok(SNAPSHOT_VERSION)
+        }
+        Some(LEGACY_SNAPSHOT_VERSION)
+            if matches!(
+                source_format.as_deref(),
+                None | Some(super::LEGACY_DB_VERSION) | Some(super::PREVIOUS_DB_VERSION)
+            ) =>
+        {
+            Ok(LEGACY_SNAPSHOT_VERSION)
+        }
+        Some(SNAPSHOT_VERSION | LEGACY_SNAPSHOT_VERSION) => Err(Code::Internal),
         _ => Err(Code::VersionMismatch),
     }
 }
@@ -537,6 +554,7 @@ fn snapshot_db<T>(value: rusqlite::Result<T>) -> Result<T> {
 #[cfg(test)]
 mod tests {
     use super::{DB_VERSION, SNAPSHOT_VERSION};
+    use paos_types::Code;
     use rusqlite::Connection;
     use std::fs;
     use std::path::PathBuf;
@@ -602,5 +620,53 @@ mod tests {
             )
             .unwrap();
         assert!(has_event_tables);
+    }
+
+    #[test]
+    fn snapshot_rejects_a_format_label_that_disagrees_with_its_source_version() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let snapshot = scratch.0.join("snapshot.sqlite");
+        drop(crate::Core::initialize_demo(&source).unwrap());
+        crate::Core::create_snapshot(&source, &snapshot).unwrap();
+
+        // A pilot-3 copy must not be downgraded to format 1, which does not
+        // require the lifecycle journal for snapshot validation.
+        Connection::open(&snapshot)
+            .unwrap()
+            .execute(
+                "UPDATE metadata SET value=?1 WHERE key='version'",
+                [LEGACY_SNAPSHOT_VERSION],
+            )
+            .unwrap();
+
+        assert_eq!(crate::Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+    }
+
+    #[test]
+    fn legacy_snapshot_without_source_metadata_remains_readable() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let snapshot = scratch.0.join("snapshot.sqlite");
+        drop(crate::Core::initialize_demo(&source).unwrap());
+        Connection::open(&source)
+            .unwrap()
+            .execute_batch(
+                "PRAGMA foreign_keys=OFF;
+                 DROP TABLE lifecycle_events;
+                 DROP TABLE event_streams;
+                 UPDATE metadata SET value='pilot-2' WHERE key='version';",
+            )
+            .unwrap();
+        crate::Core::create_snapshot(&source, &snapshot).unwrap();
+
+        Connection::open(&snapshot)
+            .unwrap()
+            .execute("DELETE FROM metadata WHERE key='snapshot.source_format'", [])
+            .unwrap();
+
+        let summary = crate::Core::inspect_snapshot(&snapshot).unwrap();
+        assert_eq!(summary["format"], LEGACY_SNAPSHOT_VERSION);
+        assert_eq!(summary["source_format"], "unknown-legacy-source");
     }
 }
