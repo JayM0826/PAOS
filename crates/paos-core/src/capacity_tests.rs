@@ -1756,12 +1756,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Err(Code::ResourceExhausted)
     );
     drop(release_failed_core);
-    Core::recover_ext4_storage(
-        &db_path,
-        "recovery:reserve-release-failed",
-        RESERVE_BYTES,
-    )
-    .unwrap();
+    Core::recover_ext4_storage(&db_path, "recovery:reserve-release-failed", RESERVE_BYTES).unwrap();
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
 
     // Malformed sidecars remain diagnosable but never admit a writer. A bad

@@ -697,10 +697,7 @@ impl Store {
         self.degrade_after_full_with(|reserve| fs::remove_file(reserve));
     }
 
-    fn degrade_after_full_with(
-        &self,
-        remove_reserve: impl FnOnce(&Path) -> std::io::Result<()>,
-    ) {
+    fn degrade_after_full_with(&self, remove_reserve: impl FnOnce(&Path) -> std::io::Result<()>) {
         let reserve = suffix(&self.path, ".paos-reserve");
         let reserve_released = match fs::symlink_metadata(&reserve) {
             Ok(meta) if validate_metadata(&reserve, &meta, 0o600, true).is_ok() => {
