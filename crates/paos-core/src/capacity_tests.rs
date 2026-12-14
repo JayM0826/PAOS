@@ -1,10 +1,27 @@
 use super::*;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::process::Stdio;
 use std::process::{Child, Command};
 use std::thread;
 use std::time::{Duration, Instant};
+
+thread_local! {
+    static SQLITE_FULL_AUTOCOMMIT: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+pub(crate) fn record_sqlite_full_autocommit(is_autocommit: bool) {
+    SQLITE_FULL_AUTOCOMMIT.with(|observed| observed.set(Some(is_autocommit)));
+}
+
+fn reset_sqlite_full_autocommit() {
+    SQLITE_FULL_AUTOCOMMIT.with(|observed| observed.set(None));
+}
+
+fn take_sqlite_full_autocommit() -> Option<bool> {
+    SQLITE_FULL_AUTOCOMMIT.with(|observed| observed.take())
+}
 
 struct StorageTestDir(PathBuf);
 
@@ -25,6 +42,72 @@ impl Drop for StorageTestDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn sqlite_full_page_limit_can_leave_an_explicit_transaction_active() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE test_growth(payload BLOB);
+         CREATE TABLE test_sentinel(value INTEGER NOT NULL);
+         INSERT INTO test_sentinel VALUES (0);",
+    )
+    .unwrap();
+    let pages: u32 = conn
+        .pragma_query_value(None, "page_count", |row| row.get(0))
+        .unwrap();
+    let cap: u32 = conn
+        .pragma_update_and_check(None, "max_page_count", pages, |row| row.get(0))
+        .unwrap();
+    assert_eq!(cap, pages);
+
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    tx.execute("UPDATE test_sentinel SET value=1", []).unwrap();
+    // A multi-row write against the in-memory main-database page ceiling
+    // returns a real SQLITE_FULL while the outer transaction remains active.
+    // The physical ext4 child separately covers SQLite's full-transaction
+    // auto-rollback path after actual ENOSPC.
+    let full_error = tx
+        .execute(
+            "WITH RECURSIVE rows(n) AS (
+                 SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 2
+             )
+             INSERT INTO test_growth(payload)
+             SELECT zeroblob(1048576) FROM rows",
+            [],
+        )
+        .expect_err("the in-memory page limit must return SQLITE_FULL");
+    assert!(matches!(
+        full_error,
+        rusqlite::Error::SqliteFailure(err, _) if err.code == ErrorCode::DiskFull
+    ));
+    assert!(
+        !tx.is_autocommit(),
+        "SQLITE_FULL must leave this explicit transaction active at the error return"
+    );
+    assert_eq!(
+        tx.query_row("SELECT value FROM test_sentinel", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        1,
+        "the active transaction should retain its earlier write until rollback"
+    );
+    tx.rollback().unwrap();
+
+    assert_eq!(
+        conn.query_row("SELECT value FROM test_sentinel", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        conn.query_row("SELECT count(*) FROM test_growth", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
 }
 
 #[test]
@@ -62,11 +145,6 @@ fn sqlite_capacity_failure_preserves_committed_receipts_and_allows_retry() {
         .pragma_update_and_check(None, "max_page_count", pages, |row| row.get(0))
         .unwrap();
     assert_eq!(cap, pages);
-    assert!(matches!(
-        core.conn
-            .execute("INSERT INTO test_growth VALUES (zeroblob(1048576))", []),
-        Err(rusqlite::Error::SqliteFailure(err, _)) if err.code == ErrorCode::DiskFull
-    ));
 
     let interrupted = Request::demo("req:capacity", "grant:capacity");
     assert_eq!(
@@ -457,6 +535,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 let mut core =
                     Core::open_existing(&db_path).expect("could not reopen ext4 pilot database");
                 let request = Request::demo("req:ext4-full", "grant:ext4");
+                reset_sqlite_full_autocommit();
                 assert_eq!(
                     core.invoke_local(
                         &request,
@@ -467,6 +546,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     ),
                     Err(Code::ResourceExhausted),
                     "the 32 MiB transaction must encounter real filesystem exhaustion"
+                );
+                assert_eq!(
+                    take_sqlite_full_autocommit(),
+                    Some(true),
+                    "SQLite must have automatically rolled back the full transaction before rusqlite Transaction::drop"
                 );
                 assert!(
                     core.conn.is_autocommit(),
