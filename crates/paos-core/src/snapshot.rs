@@ -113,7 +113,7 @@ impl Core {
 
         // Creating the final hard link is atomic and never replaces a file
         // created by another process while the snapshot was in progress.
-        fs::hard_link(&staged, destination).map_err(io_code)?;
+        fs::hard_link(&staged, &destination).map_err(io_code)?;
         sync_snapshot_parent(&destination)?;
         Ok(summary)
     }
