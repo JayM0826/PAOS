@@ -12,7 +12,7 @@ The project is at the pre-alpha developer preview. Our local pilot uses fictiona
 | Review or exercise PILOT-001 | One finding about authorization, quota, revocation, or recovery, with a small reproducible case |
 | Review WP-002 against the English architecture | One method or DTO, its REQ IDs, and any ambiguities about authority or failure handling |
 | Review the WP-013 component lifecycle proposal in [PR #14](https://github.com/JayM0826/PAOS/pull/14) | Decide whether status remains available during clock failure and whether denied operation IDs can be reused; keep runtime policy open |
-| Review the Linux ext4 reserve/recovery slice in [PR #124](https://github.com/JayM0826/PAOS/pull/124) | Check filesystem/device assumptions, reserve and recovery headroom evidence, lock coverage, and the limits of disposable-VM results |
+| Review the Linux ext4 reserve/recovery slice in [PR #124](https://github.com/JayM0826/PAOS/pull/124) | Check filesystem/device assumptions, reserve and recovery headroom evidence, lock coverage, ENOENT versus ENOTDIR sidecar errors, and the limits of disposable-VM results |
 | Review the transactional lifecycle journal in [PR #125](https://github.com/JayM0826/PAOS/pull/125) | Check offline pilot-2 to pilot-3 migration, atomic state/event writes, stream continuity and snapshot version labels; #125 depends on #124 |
 | Review unknown-outcome recovery design in [PR #126](https://github.com/JayM0826/PAOS/pull/126) | Identify unresolved policy choices; this is a design proposal and does not authorize outbox runtime changes |
 | Review bilingual documentation | One English/Chinese requirement ID and the difference in meaning, plus suggested wording |
@@ -34,7 +34,7 @@ To join in, open an issue and tell us which task you want to try and what enviro
 | 审查或运行 PILOT-001 | 一项关于授权、配额、撤权或恢复的发现，附最小复现 |
 | 按英文架构审查 WP-002 | 一个方法或 DTO、对应的 REQ 编号，以及权限来源或错误处理方面的歧义 |
 | 评审 [PR #14](https://github.com/JayM0826/PAOS/pull/14) 的 WP-013 组件生命周期提案 | 讨论时钟故障时的状态查询，以及被拒操作 ID 能否复用；不要预先冻结运行时策略 |
-| 评审 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 的 Linux ext4 预留与恢复切片 | 检查文件系统/设备假设、预留和恢复余量证据、锁范围，以及一次性虚拟机结果的适用边界 |
+| 评审 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 的 Linux ext4 预留与恢复切片 | 检查文件系统/设备假设、预留和恢复余量证据、锁范围、ENOENT/ENOTDIR 旁路查询错误及一次性虚拟机结果的适用边界 |
 | 评审 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 的事务化生命周期日志 | 检查 pilot-2 到 pilot-3 的离线迁移、状态/事件原子写入、日志连续性和快照版本标签；#125 依赖 #124 |
 | 评审 [PR #126](https://github.com/JayM0826/PAOS/pull/126) 的未知结果恢复设计 | 指出尚未决定的策略问题；这只是设计提案，不代表批准实现 outbox 运行时代码 |
 | 核对中英文文档 | 一条需求 ID、两种表述的语义差异和建议措辞 |
