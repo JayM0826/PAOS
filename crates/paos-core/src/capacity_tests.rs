@@ -403,15 +403,15 @@ fn qemu_ext4_reserve_commit_cut() {
             drop(core);
 
             let state = path.parent().unwrap();
-            let free_before_cleanup = ext4_available_bytes(state);
+            let free_before_cleanup_kib = qemu_ext4_available_kib(state);
             std::fs::remove_file(path.with_file_name("lab-owned-filler")).unwrap();
             std::fs::File::open(state).unwrap().sync_all().unwrap();
-            let free_after_cleanup = ext4_available_bytes(state);
+            let free_after_cleanup_kib = qemu_ext4_available_kib(state);
             qemu_ext4_emit(
                 "space",
                 &serde_json::json!({
-                    "before_cleanup": free_before_cleanup,
-                    "after_cleanup": free_after_cleanup,
+                    "before_cleanup_kib": free_before_cleanup_kib,
+                    "after_cleanup_kib": free_after_cleanup_kib,
                 }),
             );
             println!("PASS ext4 commit recovery while near full");
@@ -705,6 +705,25 @@ fn ext4_available_bytes(path: &Path) -> u64 {
         .filter_map(|line| line.trim().parse::<u64>().ok())
         .next_back()
         .expect("df did not report available bytes")
+}
+
+#[cfg(target_os = "linux")]
+fn qemu_ext4_available_kib(path: &Path) -> u64 {
+    let output = Command::new("/bin/busybox")
+        .args(["df", "-k"])
+        .arg(path)
+        .output()
+        .expect("BusyBox df is required in the disposable QEMU guest");
+    assert!(
+        output.status.success(),
+        "BusyBox df failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(3)?.parse::<u64>().ok())
+        .next_back()
+        .expect("BusyBox df did not report available KiB")
 }
 
 #[cfg(target_os = "linux")]

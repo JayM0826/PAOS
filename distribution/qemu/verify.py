@@ -457,8 +457,8 @@ def verify_ext4_commit_cut(evidence, arch):
                      ("invocation.replay", "inv:capacity"),
                  ], "the retries changed the committed audit prefix or charged a second completion")
     space = recovery["space"]
-    require(1024 * 1024 < space["before_cleanup"] <= 8 * 1024 * 1024
-            and space["before_cleanup"] < space["after_cleanup"],
+    require(1024 < space["before_cleanup_kib"] <= 8192
+            and space["before_cleanup_kib"] < space["after_cleanup_kib"],
             "receipt replay left the near-full range or cleanup did not reclaim the pressure file")
     print("PASS near-full ext4 commit, abrupt virtual power cut before reply, durable receipt replay and one-charge accounting")
     return cut_id, recovery_id
