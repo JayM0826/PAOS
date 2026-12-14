@@ -8,6 +8,14 @@ The open lifecycle-journal PR #125 was based on an earlier ext4 implementation r
 
 开放中的生命周期日志 PR #125 原先基于较早的 ext4 实现版本。现通过同步提交 `38b0198` 将最新评审中的 ext4 头部 `3e34f61` 纳入，使两项 PR 使用一致的父分支。Rust/规范/原型 CI [#847](https://github.com/JayM0826/PAOS/actions/runs/49281319791)、推送 CI [#846](https://github.com/JayM0826/PAOS/actions/runs/49281307345)、双架构 QEMU [#387](https://github.com/JayM0826/PAOS/actions/runs/49281319781) 与推送 QEMU [#386](https://github.com/JayM0826/PAOS/actions/runs/49281307331) 均已通过。双语路线图已改为记录当前 PR 与验证证据，不再沿用同步前的旧版本。未改变生命周期策略或运行时行为；REQ-045 决策和 CTS-049 仍待完成。
 
+## WP-042 snapshot migration race review, 2026-12-14
+
+Independent review found that snapshot export read the source database version before `VACUUM INTO`. If a pilot-2 to pilot-3 migration committed between those operations, the staged copy could contain pilot-3 data while being labeled as a pilot-snapshot-1 export from pilot-2. The exporter now reads the version from the staged copy and derives both snapshot labels from that same consistent database image. The bilingual snapshot guide records this invariant. No system CTS completion is claimed.
+
+## WP-042 快照迁移竞态自审，2026-12-14
+
+独立复审发现：快照导出在 `VACUUM INTO` 之前读取源库版本；若 pilot-2 到 pilot-3 的迁移在这两步之间提交，暂存副本可能已包含 pilot-3 数据，却被标成来自 pilot-2 的 pilot-snapshot-1。现改为从暂存副本读取版本，并由同一份一致数据库镜像确定源库和快照格式。双语快照指南已记录该不变量。本次不宣称系统 CTS 已完成。
+
 ## WP-012 protected active-transaction SQLITE_FULL regression, 2026-12-14
 
 Independent review found that an active `SQLITE_FULL` transaction had only been observed in the standalone in-memory case; the protected ext4 path covered SQLite's automatic full-transaction rollback. The disposable ext4 fixture now opens a second protected pilot, applies a SQLite page ceiling, and forces `SQLITE_FULL` while the invocation transaction is still active. It checks that transaction drop rolls back before the admission guard releases the reserve and persists degraded state, that invocation/quota state remains unchanged, and that later writes are denied. This complements, but does not replace, the separate physical ext4 ENOSPC case. Head `214f600` passed PR Rust/spec/pilot CI [#843](https://github.com/JayM0826/PAOS/actions/runs/49278034863), push CI [#842](https://github.com/JayM0826/PAOS/actions/runs/49278027205) and QEMU [#384](https://github.com/JayM0826/PAOS/actions/runs/49278034990); the physical ext4 fixture ran on x86_64 and QEMU passed on x86_64 and ARM64. CTS-049 remains incomplete.

@@ -36,16 +36,6 @@ impl Core {
         destination: impl AsRef<Path>,
     ) -> Result<Value> {
         let source = open_pilot_read_only(source)?;
-        let source_format: String = snapshot_db(source.query_row(
-            "SELECT value FROM metadata WHERE key='version'",
-            [],
-            |row| row.get(0),
-        ))?;
-        let snapshot_format = if source_format == DB_VERSION {
-            SNAPSHOT_VERSION
-        } else {
-            LEGACY_SNAPSHOT_VERSION
-        };
         let destination = destination.as_ref();
         let name = destination.file_name().ok_or(Code::InvalidArgument)?;
         let filename = name
@@ -98,6 +88,20 @@ impl Core {
             OpenFlags::SQLITE_OPEN_READ_WRITE,
         ))?;
         snapshot_db(copy.pragma_update(None, "synchronous", "FULL"))?;
+        // Read the format from the staged copy itself. The source may migrate
+        // between an earlier version read and VACUUM INTO; deriving both labels
+        // from this consistent copy keeps the snapshot format aligned with its
+        // actual schema and contents.
+        let source_format: String = snapshot_db(copy.query_row(
+            "SELECT value FROM metadata WHERE key='version'",
+            [],
+            |row| row.get(0),
+        ))?;
+        let snapshot_format = if source_format == DB_VERSION {
+            SNAPSHOT_VERSION
+        } else {
+            LEGACY_SNAPSHOT_VERSION
+        };
         snapshot_db(copy.execute(
             "INSERT OR REPLACE INTO metadata(key,value) VALUES('snapshot.source_format',?1)",
             [&source_format],
