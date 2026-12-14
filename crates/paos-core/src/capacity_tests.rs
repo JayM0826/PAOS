@@ -74,10 +74,14 @@ fn injected_sqlite_full_can_leave_an_explicit_transaction_active() {
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .unwrap();
     tx.execute("UPDATE test_sentinel SET value=1", []).unwrap();
-    assert!(matches!(
-        tx.query_row("SELECT paos_test_sqlite_full()", [], |row| row.get::<_, i64>(0)),
-        Err(rusqlite::Error::SqliteFailure(err, _)) if err.code == ErrorCode::DiskFull
-    ));
+    let full_error = tx
+        .query_row("SELECT paos_test_sqlite_full()", [], |row| row.get::<_, i64>(0))
+        .expect_err("the injected SQLite function must return SQLITE_FULL");
+    assert_eq!(
+        full_error.sqlite_error_code(),
+        Some(ErrorCode::DiskFull),
+        "the injected callback must preserve SQLITE_FULL: {full_error:?}"
+    );
     assert!(
         !tx.is_autocommit(),
         "SQLITE_FULL must leave this explicit transaction active at the error return"
