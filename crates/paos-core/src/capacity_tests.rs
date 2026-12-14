@@ -75,7 +75,9 @@ fn injected_sqlite_full_can_leave_an_explicit_transaction_active() {
         .unwrap();
     tx.execute("UPDATE test_sentinel SET value=1", []).unwrap();
     let full_error = tx
-        .query_row("SELECT paos_test_sqlite_full()", [], |row| row.get::<_, i64>(0))
+        .query_row("SELECT paos_test_sqlite_full()", [], |row| {
+            row.get::<_, i64>(0)
+        })
         .expect_err("the injected SQLite function must return SQLITE_FULL");
     assert_eq!(
         full_error.sqlite_error_code(),
