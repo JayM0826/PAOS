@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-012 paired ext4 mount-profile rerun, 2026-12-15
+
+Self-review of all six raw trace/JSON artifacts from PR #128 run [#49646183788](https://github.com/JayM0826/PAOS/actions/runs/49646183788) found that the original independent matrix jobs used two hosted kernels (`7.0.0-1018-aws` and `7.0.0-1020-azure`). The selected normal reserve, recovery and degraded-state phase metrics matched within each block-size pair, but this run cannot isolate the effect of `noatime`. The workflow now runs default and `noatime` sequentially in one job per block size and archives distinct traces/JSON summaries for both profiles. The paired rerun is pending CI; the artifacts remain disposable-fixture observations and do not establish filesystem peaks, universal limits or production reserve sizing.
+
+## WP-012 ext4 挂载档位配对重跑，2026-12-15
+
+自审 PR #128 运行 [#49646183788](https://github.com/JayM0826/PAOS/actions/runs/49646183788) 的六份原始追踪/JSON 工件后发现，原先独立矩阵任务用了两个托管内核（`7.0.0-1018-aws` 和 `7.0.0-1020-azure`）。每个块大小配对下，选取的常规预留、恢复和降级阶段指标一致，但这次运行不能单独判断 `noatime` 的影响。现将工作流改为每个块大小在同一任务中顺序运行默认与 `noatime`，并分别归档两种档位的追踪/JSON 汇总。配对重跑等待 CI；这些工件仍是一次性夹具观测，不证明文件系统峰值、通用上界或生产预留容量。
+
 ## WP-012 ext4 allocator trace capture, 2026-12-15
 
 The disposable ext4 loop-device job now produces a phase-marked allocation artifact. On PR #124 head `07b7a241`, Linux CI run [#49588660060](https://github.com/JayM0826/PAOS/actions/runs/49588660060) captured 63 phase markers, 3,019 target-device allocation events and 6 free events with no trace-buffer loss; the [raw trace and JSON artifact](https://github.com/JayM0826/PAOS/actions/runs/49588660060) is named `paos-ext4-allocation-observation`. Across five reserve-creation windows, each reserve allocated 16 ext4 blocks (4 KiB each, 64 KiB total). Across three successful recovery-transaction windows, gross allocations totaled 20 blocks and peaked at 7 blocks (28 KiB) in one interval. These are observations from one x86_64 GitHub-hosted runner using kernel `7.0.0-1018-aws`. They omit ext4 metadata and journal activity and do not measure total filesystem peaks, general upper bounds, or a production reserve size. The x86_64 physical-ext4 job, Rust/spec/pilot checks and dual-architecture QEMU run [#49588660073](https://github.com/JayM0826/PAOS/actions/runs/49588660073) all passed. All 89 canonical CTS remain `not_run`, and CTS-049 is incomplete.
