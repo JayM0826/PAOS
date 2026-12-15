@@ -14,7 +14,7 @@ PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。�
 
 ## 为什么从温度读数开始？
 
-Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。C SDK 数值取整契约正在 [WP-020 issue #105](https://github.com/JayM0826/PAOS/issues/105) 评审。这套台架目前还没有接入 Linux 智能体流程。
+Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。WP-020 数值换算候选现于 [PR #122](https://github.com/JayM0826/PAOS/pull/122) 开放评审，并在 [issue #105](https://github.com/JayM0826/PAOS/issues/105) 讨论；它尚未成为冻结的跨语言契约，也没有实体板结果。这套台架目前还没有接入 Linux 智能体流程。
 
 ## 当前里程碑：G1 本地信任边界
 
@@ -30,7 +30,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 - **组件生命周期设计** — 欢迎评审仅限设计的 [WP-013 提案 PR #14](https://github.com/JayM0826/PAOS/pull/14)。目前有两项待决定：时钟故障时，限定范围内的 `component.status` 是否仍可用；受理前 `REMOVAL_BLOCKED` 后，操作 ID 能否复用，还是须用持久墓碑标记已用。本草案没有批准任何运行时策略。
 - **语言评估** — 欢迎评审 [PR #121 中的 WP-003 方案与 SQLite 对照口径](https://github.com/JayM0826/PAOS/pull/121)，或 [PR #101 的 B01 授权绑定提案](https://github.com/JayM0826/PAOS/pull/101)，并在[评审任务](https://github.com/JayM0826/PAOS/issues/89)参与讨论。B01–B10 仍为 `not_run`；目前没有基准测试获批或运行。
 - **存储与恢复** — 欢迎评审 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 的可选 ext4 容量预留与恢复实现、依赖它的本地生命周期日志 [PR #125](https://github.com/JayM0826/PAOS/pull/125)，或仅讨论未知结果恢复设计的 [PR #126](https://github.com/JayM0826/PAOS/pull/126)。这些实现 PR 仍开放；#125 基于 #124，#126 未授权 outbox 运行时代码。欢迎重点检查文件系统/设备绑定、锁覆盖范围、离线迁移、崩溃顺序及仍未证明的部分；最新 ENOSPC 与 CI 证据见下方 G1 更新。
-- **嵌入式系统** — 欢迎评审 [Micro 数值契约](https://github.com/JayM0826/PAOS/issues/105)，或贡献[第一份实物传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)，再一起为 FreeRTOS 或 Zephyr Micro 设计可复现测试。
+- **嵌入式系统** — 欢迎评审 [PR #122 的 C Micro binary64 换算候选](https://github.com/JayM0826/PAOS/pull/122)：重点看 binary64 与十进制语义的差异、调用方 `FE_TONEAREST` 前提及目标平台假设；也可贡献[第一份实体传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)。仿真向量不能代替实体板报告。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
 
 选一项你感兴趣的任务，在 [GitHub Issues](https://github.com/JayM0826/PAOS/issues) 简单介绍自己和想做的事。已有工作包或 REQ 编号也可以一并附上。[置顶双语招募帖](https://github.com/JayM0826/PAOS/issues/1) · [贡献指南](CONTRIBUTING.md)
