@@ -1,10 +1,12 @@
 use super::*;
 use std::cell::Cell;
+#[cfg(target_os = "linux")]
+use std::io::BufRead;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 #[cfg(target_os = "linux")]
 use std::process::Stdio;
-use std::process::{Child, Command};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -22,6 +24,15 @@ fn reset_sqlite_full_autocommit() {
 
 fn take_sqlite_full_autocommit() -> Option<bool> {
     SQLITE_FULL_AUTOCOMMIT.with(|observed| observed.take())
+}
+
+#[cfg(target_os = "linux")]
+fn wait_for_fixture_file(path: &Path, timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    while !path.is_file() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(path.is_file(), "timed out waiting for {}", path.display());
 }
 
 struct StorageTestDir(PathBuf);
@@ -1274,6 +1285,10 @@ fn verify_protected_temp_file_full(root: &Path) {
     );
     let observed_autocommit = take_sqlite_full_autocommit()
         .expect("SQLite must report SQLITE_FULL while writing the file-backed TEMP database");
+    assert!(
+        observed_autocommit,
+        "SQLite must have automatically rolled back the failed TEMP transaction"
+    );
     eprintln!("PAOS_EXT4_TEMP_SQLITE_FULL autocommit_at_error={observed_autocommit}");
     assert!(core.conn.is_autocommit());
     let temp_rows: i64 = core
@@ -1359,6 +1374,38 @@ fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Comman
 }
 
 #[cfg(target_os = "linux")]
+fn ext4_paused_child(root: &Path, mode: &str, crash_at: &str) -> TestWriter {
+    let mut child = TestWriter(
+        ext4_child_command(root, mode, Some(crash_at))
+            .env("PAOS_STORAGE_CRASH_HOLD", "1")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let stdout = child.0.stdout.take().unwrap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        for line in std::io::BufReader::new(stdout).lines() {
+            let Ok(line) = line else { break };
+            if let Some(point) = line.strip_prefix("PAOS_STORAGE_CRASH_CUT_READY ") {
+                let _ = sender.send(point.to_owned());
+                return;
+            }
+        }
+        let _ = sender.send(String::new());
+    });
+    match receiver.recv_timeout(Duration::from_secs(30)) {
+        Ok(point) if point == crash_at => child,
+        result => {
+            let _ = child.0.kill();
+            let _ = child.0.wait();
+            panic!("child did not pause at {crash_at}: {result:?}");
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn ext4_child_with_timeout(
     root: &Path,
     mode: &str,
@@ -1436,6 +1483,49 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     "PAOS_EXT4_SQLITE_FULL_OBSERVED available_bytes={}",
                     ext4_available_bytes(&root)
                 );
+            }
+            "stale-writer-failure-race" => {
+                let mut core = Core::open_existing(&db_path)
+                    .expect("could not pre-open the healthy protected database");
+                assert_eq!(core.status().unwrap()["storage"]["status"], "ready");
+                std::fs::write(root.join("failure-race-writer-ready"), b"ready\n").unwrap();
+                wait_for_fixture_file(
+                    &root.join("failure-race-writer-go"),
+                    Duration::from_secs(30),
+                );
+                std::fs::write(root.join("failure-race-writer-started"), b"started\n").unwrap();
+                assert_eq!(
+                    core.prepare_local_run("run:failure-race-writer"),
+                    Err(Code::ResourceExhausted),
+                    "a pre-opened healthy Core must recheck storage state after waiting for the failure transition lock"
+                );
+                std::fs::write(
+                    root.join("failure-race-writer-rejected"),
+                    b"rejected\n",
+                )
+                .unwrap();
+            }
+            "recovery-race-writer" => {
+                let store = storage::Store::open(&db_path).unwrap();
+                assert!(matches!(
+                    store.try_acquire_recovery_lock(),
+                    Err(Code::Unavailable)
+                ));
+                std::fs::write(root.join("recovery-race-writer-blocked"), b"blocked\n")
+                    .unwrap();
+                let mut core = Core::open_existing(&db_path)
+                    .expect("recovery contender could not reopen the protected database");
+                assert_eq!(core.status().unwrap()["storage"]["status"], "degraded");
+                assert_eq!(
+                    core.prepare_local_run("run:recovery-race-writer"),
+                    Err(Code::ResourceExhausted),
+                    "a writer waiting behind interrupted recovery must observe the degraded profile"
+                );
+                std::fs::write(
+                    root.join("recovery-race-writer-rejected"),
+                    b"rejected\n",
+                )
+                .unwrap();
             }
             "recovery-reserve" => {
                 let _ = Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES);
@@ -1685,6 +1775,20 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     drop(admission);
     drop(core);
 
+    // Keep a second process's healthy Core open before the failure transition.
+    // Its next write must wait for the sidecar lock and recheck the reserve.
+    let mut failure_racer = TestWriter(
+        ext4_child_command(&root, "stale-writer-failure-race", None)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_fixture_file(
+        &root.join("failure-race-writer-ready"),
+        Duration::from_secs(10),
+    );
+
     let free_before = ext4_available_bytes(&root);
     assert!(
         free_before > TARGET_FREE_BYTES + TRIGGER_BLOB_BYTES as u64,
@@ -1719,15 +1823,31 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     );
     eprintln!("PAOS_EXT4_BEFORE_WRITE free={free_after_fill} blob={TRIGGER_BLOB_BYTES}");
 
-    let child = ext4_child(&root, "full", Some("after-reserve-release"));
-    assert!(
-        !child.status.success(),
-        "the reserve-release crash cut did not terminate the writer\nstdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&child.stdout),
-        String::from_utf8_lossy(&child.stderr)
+    let mut failure_cut = ext4_paused_child(&root, "full", "after-reserve-release");
+    std::fs::write(root.join("failure-race-writer-go"), b"go\n").unwrap();
+    wait_for_fixture_file(
+        &root.join("failure-race-writer-started"),
+        Duration::from_secs(10),
     );
+    assert!(
+        !root.join("failure-race-writer-rejected").exists(),
+        "the stale writer must remain blocked while the failed process holds admission"
+    );
+    let lock_probe = storage::Store::open(&db_path).unwrap();
+    assert!(matches!(
+        lock_probe.try_acquire_recovery_lock(),
+        Err(Code::Unavailable)
+    ));
+    failure_cut.0.kill().unwrap();
+    let failure_cut_status = failure_cut.0.wait().unwrap();
+    assert!(!failure_cut_status.success());
+    wait_for_fixture_file(
+        &root.join("failure-race-writer-rejected"),
+        Duration::from_secs(10),
+    );
+    assert!(failure_racer.0.wait().unwrap().success());
     assert!(!root.join("pilot.db.paos-reserve").exists());
-    assert!(!root.join("pilot.db.paos-degraded").exists());
+    assert!(root.join("pilot.db.paos-degraded").is_file());
 
     std::fs::remove_file(&filler).expect("could not free the ext4 pressure file");
     std::fs::File::open(&root)
@@ -1780,6 +1900,15 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         )
         .unwrap();
     assert_eq!(run, ("queued".into(), false));
+    let raced_runs: i64 = core
+        .conn
+        .query_row(
+            "SELECT count(*) FROM runs WHERE id='run:failure-race-writer'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(raced_runs, 0, "the racing writer must not create a run");
     let spill_rows: i64 = core
         .conn
         .query_row("SELECT count(*) FROM test_ext4_growth", [], |row| {
@@ -1789,9 +1918,33 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(spill_rows, 0);
     drop(core);
 
-    let crash_before_recovery_commit =
-        ext4_child(&root, "recovery-reserve", Some("after-reserve-recreated"));
-    assert!(!crash_before_recovery_commit.status.success());
+    let mut recovery_cut = ext4_paused_child(
+        &root,
+        "recovery-reserve",
+        "after-reserve-recreated",
+    );
+    let mut recovery_racer = TestWriter(
+        ext4_child_command(&root, "recovery-race-writer", None)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_fixture_file(
+        &root.join("recovery-race-writer-blocked"),
+        Duration::from_secs(10),
+    );
+    assert!(
+        !root.join("recovery-race-writer-rejected").exists(),
+        "the recovery contender must not pass the recovery lock"
+    );
+    recovery_cut.0.kill().unwrap();
+    assert!(!recovery_cut.0.wait().unwrap().success());
+    wait_for_fixture_file(
+        &root.join("recovery-race-writer-rejected"),
+        Duration::from_secs(10),
+    );
+    assert!(recovery_racer.0.wait().unwrap().success());
     assert!(root.join("pilot.db.paos-reserve").is_file());
     assert_eq!(
         Core::read_status(&db_path).unwrap()["storage"]["status"],
