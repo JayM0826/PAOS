@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""Capture phase-marked ext4 allocation events from a disposable test image."""
+
+import argparse
+import json
+import os
+import platform
+from pathlib import Path
+import pwd
+import re
+import subprocess
+import sys
+import uuid
+
+
+TRACE_RECORD = re.compile(
+    r"^\s*.*-(?P<pid>\d+)\s+\[\s*\d+\].*?\s"
+    r"(?P<timestamp>\d+\.\d+):\s+(?P<event>[\w:]+):\s?(?P<payload>.*)$"
+)
+PHASE_MARKER = re.compile(r"PAOS_EXT4_PHASE phase=([a-z0-9-]+)")
+
+
+def write_control(path, value):
+    path.write_text(value, encoding="ascii")
+
+
+def tracefs_root():
+    for line in Path("/proc/mounts").read_text(encoding="ascii").splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and fields[2] == "tracefs":
+            return Path(fields[1]), False
+
+    root = Path("/sys/kernel/tracing")
+    root.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["mount", "-t", "tracefs", "nodev", str(root)],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    return root, True
+
+
+def event_fields(event_dir):
+    fields = set()
+    for line in (event_dir / "format").read_text(encoding="ascii").splitlines():
+        match = re.search(r"\bfield:[^;]+\s+(\w+);", line)
+        if match:
+            fields.add(match.group(1))
+    return fields
+
+
+def configure_instance(root, mount):
+    allocation_dir = root / "events" / "ext4" / "ext4_allocate_blocks"
+    free_dir = root / "events" / "ext4" / "ext4_free_blocks"
+    required = {
+        "ext4_allocate_blocks": {"dev", "ino", "len"},
+        "ext4_free_blocks": {"dev", "ino", "count"},
+    }
+    for event_dir, fields in (
+        (allocation_dir, required["ext4_allocate_blocks"]),
+        (free_dir, required["ext4_free_blocks"]),
+    ):
+        if not event_dir.is_dir():
+            raise RuntimeError(f"required ext4 tracepoint is unavailable: {event_dir}")
+        missing = fields - event_fields(event_dir)
+        if missing:
+            raise RuntimeError(
+                f"{event_dir.name} tracepoint lacks required fields: {sorted(missing)}"
+            )
+
+    instance_name = f"paos-ext4-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+    instance = root / "instances" / instance_name
+    instance.mkdir()
+    marker_fd = None
+    try:
+        write_control(instance / "current_tracer", "nop")
+        clocks = (instance / "trace_clock").read_text(encoding="ascii")
+        if "mono" not in {token.strip("[]") for token in clocks.split()}:
+            raise RuntimeError("the trace instance does not provide the monotonic clock")
+        write_control(instance / "trace_clock", "mono")
+        cpu_count = max(1, os.cpu_count() or 1)
+        buffer_kb = max(256, min(8192, 65536 // cpu_count))
+        write_control(instance / "buffer_size_kb", str(buffer_kb))
+        write_control(instance / "trace", "\n")
+        major, minor = os.major(mount.stat().st_dev), os.minor(mount.stat().st_dev)
+        device_filter = f"dev == {os.makedev(major, minor)}"
+        for event_name in ("ext4_allocate_blocks", "ext4_free_blocks"):
+            event_dir = instance / "events" / "ext4" / event_name
+            write_control(event_dir / "filter", device_filter)
+            write_control(event_dir / "enable", "1")
+        marker_fd = os.open(instance / "trace_marker", os.O_WRONLY)
+        write_control(instance / "tracing_on", "1")
+        return instance, marker_fd, major, minor, device_filter
+    except Exception:
+        if marker_fd is not None:
+            os.close(marker_fd)
+        try:
+            write_control(instance / "tracing_on", "0")
+        except OSError:
+            pass
+        for event_name in ("ext4_allocate_blocks", "ext4_free_blocks"):
+            try:
+                write_control(
+                    instance / "events" / "ext4" / event_name / "enable", "0"
+                )
+            except OSError:
+                pass
+        try:
+            instance.rmdir()
+        except OSError:
+            pass
+        raise
+
+
+def read_trace_stats(instance):
+    problems = []
+    for stats_path in sorted((instance / "per_cpu").glob("cpu*/stats")):
+        for line in stats_path.read_text(encoding="ascii").splitlines():
+            match = re.match(r"(overrun|commit overrun|dropped events):\s*(\d+)", line)
+            if match and int(match.group(2)):
+                problems.append(f"{stats_path.parent.name} {match.group(1)}={match.group(2)}")
+    if not list((instance / "per_cpu").glob("cpu*/stats")):
+        raise RuntimeError("tracefs did not expose per-CPU loss counters")
+    return problems
+
+
+def summarize_trace(trace, target_device):
+    active_phase = {}
+    active_counts = {}
+    intervals = []
+    marker_count = 0
+    allocation_events = 0
+    free_events = 0
+
+    def close_interval(pid, next_phase, end_timestamp):
+        old_phase = active_phase[pid]
+        counts = active_counts.pop(pid)
+        intervals.append(
+            {
+                "pid": pid,
+                "from_phase": old_phase,
+                "to_phase": next_phase,
+                "start_trace_seconds": counts.pop("start_trace_seconds"),
+                "end_trace_seconds": end_timestamp,
+                **counts,
+            }
+        )
+
+    for line in trace.splitlines():
+        match = TRACE_RECORD.match(line)
+        if not match:
+            continue
+        pid = int(match.group("pid"))
+        event = match.group("event").strip().split(":")[-1]
+        payload = match.group("payload")
+        marker = PHASE_MARKER.search(payload)
+        if event == "tracing_mark_write" and marker:
+            phase = marker.group(1)
+            marker_count += 1
+            if pid in active_phase:
+                close_interval(pid, phase, match.group("timestamp"))
+            active_phase[pid] = phase
+            active_counts[pid] = {
+                "start_trace_seconds": match.group("timestamp"),
+                "allocated_blocks": 0,
+                "allocation_events": 0,
+                "freed_blocks": 0,
+                "free_events": 0,
+            }
+            continue
+
+        device = re.search(r"\bdev\s+(\d+),(\d+)\b", payload)
+        if not device or (int(device.group(1)), int(device.group(2))) != target_device:
+            continue
+        if pid not in active_phase:
+            continue
+        if event == "ext4_allocate_blocks":
+            length = re.search(r"\blen\s+(\d+)\b", payload)
+            if not length:
+                raise RuntimeError("ext4 allocation event omitted its block length")
+            active_counts[pid]["allocated_blocks"] += int(length.group(1))
+            active_counts[pid]["allocation_events"] += 1
+            allocation_events += 1
+        elif event == "ext4_free_blocks":
+            count = re.search(r"\bcount\s+(\d+)\b", payload)
+            if not count:
+                raise RuntimeError("ext4 free event omitted its block count")
+            active_counts[pid]["freed_blocks"] += int(count.group(1))
+            active_counts[pid]["free_events"] += 1
+            free_events += 1
+
+    pairs = {}
+    for interval in intervals:
+        key = (interval["from_phase"], interval["to_phase"])
+        summary = pairs.setdefault(
+            key,
+            {
+                "interval_count": 0,
+                "gross_allocated_blocks": 0,
+                "max_observed_gross_blocks_per_interval": 0,
+                "allocation_events": 0,
+                "gross_freed_blocks": 0,
+                "free_events": 0,
+            },
+        )
+        summary["interval_count"] += 1
+        summary["gross_allocated_blocks"] += interval["allocated_blocks"]
+        summary["max_observed_gross_blocks_per_interval"] = max(
+            summary["max_observed_gross_blocks_per_interval"], interval["allocated_blocks"]
+        )
+        summary["allocation_events"] += interval["allocation_events"]
+        summary["gross_freed_blocks"] += interval["freed_blocks"]
+        summary["free_events"] += interval["free_events"]
+
+    return {
+        "phase_marker_count": marker_count,
+        "target_device_allocation_event_count": allocation_events,
+        "target_device_free_event_count": free_events,
+        "intervals": intervals,
+        "phase_pairs": [
+            {
+                "from_phase": key[0],
+                "to_phase": key[1],
+                **value,
+            }
+            for key, value in sorted(pairs.items())
+        ],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mount", required=True, type=Path)
+    parser.add_argument("--artifact-prefix", required=True, type=Path)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not command:
+        parser.error("provide a command after --")
+    if os.geteuid() != 0:
+        raise RuntimeError("run this fixture-only trace supervisor through sudo")
+    uid_text, gid_text = os.environ.get("SUDO_UID"), os.environ.get("SUDO_GID")
+    if not uid_text or not gid_text:
+        raise RuntimeError("SUDO_UID and SUDO_GID are required to run tests as the invoking user")
+    uid, gid = int(uid_text), int(gid_text)
+    user = pwd.getpwuid(uid)
+    mount = args.mount.resolve(strict=True)
+    if not mount.is_dir():
+        raise RuntimeError(f"ext4 fixture is not a directory: {mount}")
+    artifact_prefix = args.artifact_prefix.resolve()
+    artifact_prefix.parent.mkdir(parents=True, exist_ok=True)
+    trace_path = artifact_prefix.with_name(artifact_prefix.name + ".trace")
+    summary_path = artifact_prefix.with_name(artifact_prefix.name + ".json")
+
+    trace_root, mounted_here = tracefs_root()
+    instance = None
+    marker_fd = None
+    try:
+        instance, marker_fd, major, minor, device_filter = configure_instance(
+            trace_root, mount
+        )
+        env = os.environ.copy()
+        env["PAOS_EXT4_TRACE_MARKER_FD"] = str(marker_fd)
+        env["USER"] = user.pw_name
+        env["LOGNAME"] = user.pw_name
+
+        def drop_privileges():
+            os.initgroups(user.pw_name, gid)
+            os.setgid(gid)
+            os.setuid(uid)
+
+        process = subprocess.Popen(
+            command,
+            cwd=Path.cwd(),
+            env=env,
+            pass_fds=(marker_fd,),
+            preexec_fn=drop_privileges,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        stdout, stderr = process.communicate()
+        sys.stdout.buffer.write(stdout)
+        sys.stderr.buffer.write(stderr)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        write_control(instance / "tracing_on", "0")
+        trace = (instance / "trace").read_text(encoding="ascii", errors="replace")
+        trace_path.write_text(trace, encoding="utf-8")
+        trace_path.chmod(0o644)
+        stats_problems = read_trace_stats(instance)
+        observation = summarize_trace(trace, (major, minor))
+        summary = {
+            "schema": "paos-ext4-allocation-observation-v1",
+            "fixture_mount": str(mount),
+            "device_major": major,
+            "device_minor": minor,
+            "kernel_event_filter": device_filter,
+            "filesystem_block_bytes": os.statvfs(mount).f_frsize,
+            "kernel_release": platform.release(),
+            "architecture": platform.machine(),
+            "trace_clock": "mono",
+            "buffer_loss": stats_problems,
+            "measurement_scope": (
+                "Observed ext4 block-allocation/free tracepoints on the disposable fixture, "
+                "attributed to intervals between test phase markers. Gross allocation counts "
+                "are observations, not total filesystem peaks or universal upper bounds."
+            ),
+            **observation,
+        }
+        summary_path.write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        summary_path.chmod(0o644)
+        print(f"PAOS_EXT4_TRACE_SUMMARY {summary_path}")
+        print(f"PAOS_EXT4_TRACE_RAW {trace_path}")
+
+        errors = []
+        if process.returncode:
+            errors.append(f"test command exited with status {process.returncode}")
+        if stats_problems:
+            errors.append("trace buffer lost events: " + ", ".join(stats_problems))
+        if process.returncode == 0:
+            if observation["phase_marker_count"] < 3:
+                errors.append("phase trace markers were not captured")
+            if observation["target_device_allocation_event_count"] == 0:
+                errors.append("no target-device ext4 allocation events were captured")
+            pairs = {
+                (item["from_phase"], item["to_phase"])
+                for item in observation["phase_pairs"]
+            }
+            expected_pairs = {
+                ("reserve-temp-created", "reserve-fallocated"),
+                ("recovery-before-transaction", "recovery-transaction-committed"),
+                ("recovery-before-commit-enospc", "recovery-write-full-rolled-back"),
+            }
+            missing = expected_pairs - pairs
+            if missing:
+                errors.append(f"expected phase intervals were not traced: {sorted(missing)}")
+            reserve_window = next(
+                (
+                    item
+                    for item in observation["phase_pairs"]
+                    if (item["from_phase"], item["to_phase"])
+                    == ("reserve-temp-created", "reserve-fallocated")
+                ),
+                None,
+            )
+            if reserve_window and reserve_window["gross_allocated_blocks"] == 0:
+                errors.append("the reserve fallocate interval contained no allocation blocks")
+        if errors:
+            raise RuntimeError("; ".join(errors))
+        return 0
+    finally:
+        if marker_fd is not None:
+            os.close(marker_fd)
+        if instance is not None:
+            try:
+                write_control(instance / "tracing_on", "0")
+            except OSError:
+                pass
+            for event_name in ("ext4_allocate_blocks", "ext4_free_blocks"):
+                try:
+                    write_control(
+                        instance / "events" / "ext4" / event_name / "enable", "0"
+                    )
+                except OSError:
+                    pass
+            try:
+                instance.rmdir()
+            except OSError:
+                pass
+        if mounted_here:
+            subprocess.run(["umount", str(trace_root)], check=False)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, RuntimeError, subprocess.CalledProcessError, ValueError) as error:
+        print(f"ext4 trace capture failed: {error}", file=sys.stderr)
+        raise SystemExit(1)

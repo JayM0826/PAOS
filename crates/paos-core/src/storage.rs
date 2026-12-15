@@ -12,6 +12,8 @@ use serde_json::{json, Value};
 use std::cell::Cell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
+#[cfg(test)]
+use std::os::fd::{FromRawFd, IntoRawFd};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -71,6 +73,25 @@ pub(crate) fn measure_ext4_phase(path: &Path, phase: &str) {
         })
     );
     let _ = std::io::stdout().flush();
+    trace_ext4_phase(phase);
+}
+
+#[cfg(test)]
+fn trace_ext4_phase(phase: &str) {
+    let Some(raw_fd) = std::env::var_os("PAOS_EXT4_TRACE_MARKER_FD") else {
+        return;
+    };
+    let raw_fd = raw_fd
+        .to_str()
+        .and_then(|value| value.parse::<i32>().ok())
+        .filter(|fd| *fd >= 0)
+        .expect("invalid ext4 trace marker descriptor");
+    // SAFETY: the disposable ext4 trace supervisor opens trace_marker and
+    // deliberately inherits this live descriptor into the test process.
+    let mut marker = unsafe { File::from_raw_fd(raw_fd) };
+    writeln!(marker, "PAOS_EXT4_PHASE phase={phase}")
+        .expect("could not write the ext4 trace phase marker");
+    let _ = marker.into_raw_fd();
 }
 
 #[cfg(test)]
@@ -802,6 +823,7 @@ impl Store {
                 Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) => {
                     println!("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_write");
                     drop(tx);
+                    trace_ext4_phase("recovery-write-full-rolled-back");
                     crash_at("after-recovery-sqlite-full-rollback");
                     return Err(map_sqlite(error));
                 }

@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-012 ext4 allocator trace capture, 2026-12-15
+
+The disposable physical ext4 job is wired to capture successful ext4 allocation/free tracepoints between test-only phase markers. A root-only helper creates an isolated tracefs instance, passes an open trace-marker descriptor to Cargo while dropping the test command back to the invoking user, and archives raw trace plus JSON intervals. It requires the reserve-allocation, successful-recovery-transaction and failed-full-write rollback windows, and rejects trace-buffer loss. No measured totals are claimed yet; the next PR CI run must produce and retain the artifact. This event count omits ext4 metadata/journal activity and is not a total-usage peak, universal bound or production reserve recommendation.
+
+## WP-012 ext4 分配器事件追踪，2026-12-15
+
+一次性物理 ext4 工作流现已配置为捕获仅测试阶段标记之间的 ext4 分配事件及释放事件报告的块数。仅 root 运行的辅助程序会创建独立 tracefs 实例，在把 Cargo 测试进程降权回发起用户后，向其传递已打开的 trace marker 描述符，并归档原始追踪和 JSON 区间汇总。它要求捕获预留分配、成功恢复事务及满盘写入失败回滚三个区间，并拒绝有丢失事件的追踪。当前尚无实测事件总量；需要下一次 PR CI 运行生成并保留证据。该计数不含 ext4 元数据/日志活动，不是总空间峰值、通用上界或生产预留建议。
+
 ## WP-012 process cut after recovery SQLITE_FULL rollback, 2026-12-15
 
 A second recovery failure cut now kills the child after SQLite has returned `SQLITE_FULL` and the transaction has been dropped, but before the admission guard's disk-full handler can release the reserve. The parent confirms that the durable degraded latch and recreated reserve survive, the recovery receipt/audit/generation remain unchanged, and writes stay blocked. After deleting and syncing only the fixture-owned pressure file, retrying the same recovery ID commits exactly one receipt/audit, advances generation once, and replays idempotently. This is an abrupt process-kill regression on the disposable physical ext4 fixture, not a physical power-loss claim. Code/test head `8ada4f7ce0830e3336a64ba9fb438d8ca1ffa7e5` passed current-head PR Rust/spec/pilot CI [#49565940198](https://github.com/JayM0826/PAOS/actions/runs/49565940198), including the physical ext4 fixture and x86_64/ARM64 Rust checks, and dual-architecture QEMU [#49565940217](https://github.com/JayM0826/PAOS/actions/runs/49565940217). All 89 canonical system CTS remain `not_run`; CTS-049 and physical power-loss qualification remain incomplete.
