@@ -78,7 +78,7 @@ fn fill_disposable_ext4_until_full_before_recovery_commit(path: &Path) {
     const ENABLE_ENV: &str = "PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT";
     const ROOT_ENV: &str = "PAOS_EXT4_ENOSPC_ROOT";
     const MAX_PRESSURE_BYTES: u64 = 256 * 1024 * 1024;
-    const WRITE_CHUNK: [u8; 64 * 1024] = [0; 64 * 1024];
+    static WRITE_CHUNK: [u8; 64 * 1024] = [0; 64 * 1024];
 
     if std::env::var_os(ENABLE_ENV).as_deref() != Some(std::ffi::OsStr::new("1")) {
         return;
@@ -120,7 +120,6 @@ fn fill_disposable_ext4_until_full_before_recovery_commit(path: &Path) {
         .expect("could not sync the recovery-pressure directory entry");
 
     let mut bytes_written = WRITE_CHUNK.len() as u64;
-    let mut observed_enospc = false;
     loop {
         assert!(
             bytes_written.saturating_add(WRITE_CHUNK.len() as u64) <= MAX_PRESSURE_BYTES,
@@ -128,18 +127,12 @@ fn fill_disposable_ext4_until_full_before_recovery_commit(path: &Path) {
         );
         match pressure.write_all(&WRITE_CHUNK) {
             Ok(()) => bytes_written += WRITE_CHUNK.len() as u64,
-            Err(error) if error.kind() == std::io::ErrorKind::StorageFull => {
-                observed_enospc = true;
-                break;
-            }
+            Err(error) if error.kind() == std::io::ErrorKind::StorageFull => break,
             Err(error) => panic!("writing recovery-pressure fixture failed: {error}"),
         }
         match pressure.sync_data() {
             Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::StorageFull => {
-                observed_enospc = true;
-                break;
-            }
+            Err(error) if error.kind() == std::io::ErrorKind::StorageFull => break,
             Err(error) => panic!("syncing recovery-pressure fixture failed: {error}"),
         }
     }
@@ -149,12 +142,7 @@ fn fill_disposable_ext4_until_full_before_recovery_commit(path: &Path) {
             std::io::ErrorKind::StorageFull,
             "unexpected recovery-pressure sync failure: {error}"
         );
-        observed_enospc = true;
     }
-    assert!(
-        observed_enospc,
-        "recovery pressure did not reach real ext4 ENOSPC"
-    );
     println!("PAOS_EXT4_RECOVERY_PRESSURE_ENOSPC bytes_written={bytes_written}");
 }
 
