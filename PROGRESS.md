@@ -8,6 +8,8 @@ The dependent lifecycle journal [PR #125](https://github.com/JayM0826/PAOS/pull/
 
 The WP-020 C binary64 conversion candidate is open in [PR #122](https://github.com/JayM0826/PAOS/pull/122), head `3d1e2a8`. Host UBSan and both ESP-IDF/FreeRTOS and Zephyr ESP32-S3 emulation jobs passed in [Micro CI #49187460738](https://github.com/JayM0826/PAOS/actions/runs/49187460738); Rust/spec CI [#49187460729](https://github.com/JayM0826/PAOS/actions/runs/49187460729) passed on x86_64 and ARM64. This remains a candidate contract requiring maintainer review; no physical-board result is claimed.
 
+The first-device WP-021 review remains design-only in [PR #25](https://github.com/JayM0826/PAOS/pull/25), head `8e7b3ac`. Independent review recommends candidate handling for interrupted sensor reads (`OUTCOME_UNKNOWN` without replaying the physical read), signed centi-degree wire values with canonical binding encoding, detectable loss or rollback of trusted time, and explicit flash commit barriers on each port ([review](https://github.com/JayM0826/PAOS/pull/25#issuecomment-7720976174)). These are recommendations, not approved policy; no enrollment or device runtime is implemented, and physical-board fault evidence is still needed.
+
 These are partial local-pilot evidence only. The ext4 and QEMU results do not qualify physical power loss. CTS-049 still requires near-full storage plus injected full-disk and power-loss cases; all 89 canonical system CTS remain `not_run`, and REQ-045 is incomplete.
 
 ## 当前 G1/G2 证据（2026-12-15）
@@ -17,6 +19,8 @@ These are partial local-pilot evidence only. The ext4 and QEMU results do not qu
 依赖的生命周期日志 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 当前开放，头部为 `79ba4b4`。状态转换与事件在同一 SQLite 事务提交；读取活动日志和检查快照时会重算确定性 ID 绑定，并拒绝不匹配项。pilot-2 升级至 pilot-3 仍要求停止所有旧数据库写入者，并在迁移完成前保持数据库离线。此日志没有保留策略、订阅 API、outbox worker 或外部副作用；ID 校验只检查一致性，不提供防篡改证明。当前头部 Rust/规范/原型 CI [#49437755286](https://github.com/JayM0826/PAOS/actions/runs/49437755286) 和双架构 QEMU [#49437755290](https://github.com/JayM0826/PAOS/actions/runs/49437755290) 均已通过。
 
 WP-020 C binary64 换算候选在 [PR #122](https://github.com/JayM0826/PAOS/pull/122) 开放，头部为 `3d1e2a8`。主机 UBSan 以及 ESP-IDF/FreeRTOS 和 Zephyr ESP32-S3 仿真任务均已通过 [Micro CI #49187460738](https://github.com/JayM0826/PAOS/actions/runs/49187460738)；Rust/规范 CI [#49187460729](https://github.com/JayM0826/PAOS/actions/runs/49187460729) 已在 x86_64 与 ARM64 通过。它仍是待维护者评审的候选契约；没有实体开发板结果。
+
+首台设备 WP-021 仍在 [PR #25](https://github.com/JayM0826/PAOS/pull/25) 进行设计评审，头部为 `8e7b3ac`。独立评审建议明确中断读取的处理（标记 `OUTCOME_UNKNOWN` 且不得重放物理读取）、采用有符号百分之一度线上值并固定绑定编码、检测可信时间丢失/回拨，以及为两种固件明确 flash 提交屏障（[评审意见](https://github.com/JayM0826/PAOS/pull/25#issuecomment-7720976174)）。这些仍是建议，未获批准为项目策略；设备入网和运行时代码尚未实现，仍需实体板故障证据。
 
 以上仅是本地原型的部分证据。ext4 夹具和 QEMU 结果不构成真实物理断电资格验证。CTS-049 仍要求接近满盘并注入满盘及断电故障；89 项规范系统 CTS 仍全部为 `not_run`，REQ-045 尚未完成。
 
