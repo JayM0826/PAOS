@@ -80,6 +80,43 @@ fn clear_process_poison(path: &Path) {
         .remove(path);
 }
 
+fn refreshed_process_poison(path: &Path, previous: &Arc<ProcessPoison>) -> Arc<ProcessPoison> {
+    let mut registry = process_poison_registry()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(current) = registry.get(path) {
+        if !Arc::ptr_eq(current, previous) {
+            return Arc::clone(current);
+        }
+    }
+    let refreshed = Arc::new(ProcessPoison::new());
+    registry.insert(path.to_path_buf(), Arc::clone(&refreshed));
+    refreshed
+}
+
+#[cfg(test)]
+mod process_poison_tests {
+    use super::{clear_process_poison, process_poison_for, refreshed_process_poison};
+    use std::sync::atomic::Ordering;
+    use std::sync::Arc;
+
+    #[test]
+    fn concurrent_recovery_refreshes_share_the_active_latch() {
+        let database_name = format!("paos-process-poison-{}.db", std::process::id());
+        let path = std::env::temp_dir().join(database_name);
+        let previous = process_poison_for(&path);
+        previous.poisoned.store(true, Ordering::Release);
+
+        let first = refreshed_process_poison(&path, &previous);
+        let second = refreshed_process_poison(&path, &previous);
+        assert!(Arc::ptr_eq(&first, &second));
+
+        first.poisoned.store(true, Ordering::Release);
+        assert!(process_poison_for(&path).poisoned.load(Ordering::Acquire));
+        clear_process_poison(&path);
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn measure_ext4_phase(path: &Path, phase: &str) {
     if std::env::var("PAOS_EXT4_MEASURE").ok().as_deref() != Some("1") {
@@ -357,7 +394,7 @@ impl Store {
         {
             return Ok(false);
         }
-        self.valid_recovery_receipt(conn, generation, reserve_bytes)
+        Self::valid_recovery_receipt(conn, generation, reserve_bytes)
     }
 
     /// A receipt-backed recovery may clear poison for new Stores only after
@@ -367,9 +404,8 @@ impl Store {
             return Ok(false);
         }
         self.profile_generation = profile_metadata(conn)?.map(|(_, _, generation)| generation);
-        clear_process_poison(&self.path);
-        self.process_poison = process_poison_for(&self.path);
-        Ok(true)
+        self.process_poison = refreshed_process_poison(&self.path, &self.process_poison);
+        Ok(!self.is_process_poisoned())
     }
 
     pub fn validate_environment(&self) -> Result<()> {
@@ -597,7 +633,7 @@ impl Store {
             return Ok(false);
         }
         if !self.reserve_file_complete(reserve_bytes)?
-            || !self.valid_recovery_receipt(conn, generation, reserve_bytes)?
+            || !Self::valid_recovery_receipt(conn, generation, reserve_bytes)?
         {
             return Ok(false);
         }
@@ -611,7 +647,6 @@ impl Store {
     }
 
     fn valid_recovery_receipt(
-        &self,
         conn: &Connection,
         generation: i64,
         reserve_bytes: u64,
