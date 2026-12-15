@@ -22,6 +22,49 @@ cargo build --workspace --locked
 python3 tools/verify_linux_quickstart.py
 ```
 
+## Experimental separate-account profile | 实验性分账户配置
+
+The separate-account implementation is opt-in and under review in [PR #115](https://github.com/JayM0826/PAOS/pull/115); it is not part of the main-branch pilot yet. An administrator must provision two distinct unprivileged accounts, an access group, a service-owned database directory with mode `0700`, and a service-owned socket directory with the configured group and exact mode `02710`. This pilot has no identity configuration file: the trusted service operator supplies the numeric client UID and access-group GID at daemon launch, so protect the service manager or launcher that owns those arguments. The values are identifiers, not secrets. Do not run the daemon as root. The daemon account remains the trusted database operator. The service and client UIDs, plus the access-group GID, must stay reserved while the daemon is active because the OS presents numeric identities.
+
+分账户实现需要显式启用，目前正在 [PR #115](https://github.com/JayM0826/PAOS/pull/115) 中评审，尚未进入 main 分支的原型。管理员须预先创建两个不同的普通账户、接入组、权限为 `0700` 的后台专属数据库目录，以及属主为后台账户、组为接入组且权限精确为 `02710` 的套接字目录。此原型没有身份配置文件：受信的后台操作者在启动后台时提供客户端 UID 和接入组 GID 数值，因此必须保护保存这些参数的服务管理器或启动器。数字值是标识符，不是秘密。不要以 root 运行后台。后台账户仍是受信数据库操作者。后台 UID、客户端 UID 和接入组 GID 在后台运行期间必须保留，因为操作系统凭据使用数字身份。
+
+Run grant and run preparation commands as the service account. Start the daemon with both explicit account options, then run the client as the separately admitted account with its pinned server UID and socket GID:
+
+授权与执行准备命令应由后台账户运行。启动后台时必须同时提供两项账户参数；客户端应以单独获准的账户运行，并固定后台 UID 与套接字 GID：
+
+```sh
+service_uid=$(id -u paos-service)
+client_uid=$(id -u paos-client)
+socket_gid=$(getent group paos-access | cut -d: -f3)
+db=/var/lib/paos/pilot.db
+sock=/run/paos/paos.sock
+
+sudo -u paos-service ./target/debug/paos-locald prepare "$db" run:demo
+sudo -u paos-service ./target/debug/paos "$db" grant grant:demo 300 1
+sudo -u paos-service ./target/debug/paos-locald serve "$db" "$sock" \
+  --client-uid "$client_uid" --socket-gid "$socket_gid"
+```
+
+In another terminal, as `paos-client`:
+
+在另一个终端中，以 `paos-client` 身份运行：
+
+```sh
+service_uid=$(id -u paos-service)
+socket_gid=$(getent group paos-access | cut -d: -f3)
+sock=/run/paos/paos.sock
+./target/debug/paos-locald call "$sock" grant:demo run:demo inv:demo key:demo \
+  --server-uid "$service_uid" --socket-gid "$socket_gid"
+```
+
+The server checks the kernel-reported client UID before reading a handshake. Membership in the socket group grants path access but does not authenticate a client; another UID in that group is closed before the handshake. The client verifies the socket directory, socket owner/group/mode and the connected server UID. The database remains inaccessible to the client account. Removing a user from the access group blocks new connections; an existing session can continue for up to 30 seconds or 16 requests. Stop the daemon to close existing sessions immediately. Reserve all configured numeric IDs until the daemon is stopped and the socket is removed.
+
+后台在读取握手前核验内核报告的客户端 UID。加入套接字组只赋予路径访问权，并不等于客户端身份认证；组内其他 UID 会在握手前被关闭。客户端核对套接字目录、套接字属主/组/权限，以及连接到的后台 UID。客户端账户不能访问数据库。将用户移出接入组会阻止新连接；已有会话最长可继续 30 秒或 16 个请求。若需立即关闭已有会话，应停止后台。后台停止并移除套接字前，不要复用配置的数字身份。
+
+CI exercises wrong GID startup without a database change, symlink and stale socket preservation, socket and SQLite database/WAL/SHM ownership and modes, wrong server UID/GID pins, first invocation and durable replay, denial after revocation, pre-handshake rejection of a third UID in the access group, and client denial when accessing service files or replacing the socket. These checks run in disposable CI accounts and cover only the simulated local daemon; all canonical system CTS remain tracked separately.
+
+CI 在一次性测试账户中核验错误 GID 启动不会改动数据库、符号链接和陈旧套接字保持原样、套接字及 SQLite 数据库/WAL/SHM 文件的属主和权限、错误后台 UID/GID 固定值、首次调用与持久重放、撤权后拒绝、握手前拒绝接入组中的第三个 UID，以及客户端无法访问后台文件或替换套接字。这些检查只覆盖本地模拟后台；所有规范系统 CTS 仍单独追踪。
+
 ## Linux pilot measurements | Linux 原型性能记录
 
 The downloadable archive includes `PERFORMANCE.json`, generated against the two binaries in the package on the stated CI runner. Run `python3 measure_linux_pilot.py ./bin` from the extracted archive to repeat it. The workload measures 100 new invocations followed by 100 matching receipt replays, then checks one denial after revocation and verifies that completions and quota charges remain at 100. Wall time includes spawning the client, the socket round trip and decoding its JSON reply. The report includes raw timings, nearest-rank P50/P95/P99 and the daemon process's peak resident memory from Linux `/proc`. CI runs are observations of this sequential workload on shared runners.
