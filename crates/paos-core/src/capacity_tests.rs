@@ -1811,7 +1811,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     Err(Code::ResourceExhausted),
                     "a real SQLITE_FULL at recovery commit must map to RESOURCE_EXHAUSTED"
                 );
-                println!("PAOS_EXT4_RECOVERY_COMMIT_ERROR_MAPPED RESOURCE_EXHAUSTED");
+                println!("PAOS_EXT4_RECOVERY_WRITE_ERROR_MAPPED RESOURCE_EXHAUSTED");
             }
             "recovery-marker-removed" => {
                 let _ =
@@ -2828,25 +2828,27 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert!(full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_PRESSURE_ENOSPC"));
     assert!(full_recovery_stdout
         .contains("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_write"));
-    assert!(
-        full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_COMMIT_ERROR_MAPPED RESOURCE_EXHAUSTED")
-    );
+    assert!(full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_WRITE_ERROR_MAPPED RESOURCE_EXHAUSTED"));
     let full_recovery_samples = ext4_measurements(&full_recovery);
-    assert_ext4_measurements(&full_recovery_samples, &["recovery-before-commit-enospc"]);
-    let available_during_failed_write =
-        full_recovery_samples[0]["available_bytes"].as_u64().unwrap();
+    let failed_write_samples = full_recovery_samples
+        .iter()
+        .filter(|sample| sample["phase"] == "recovery-before-commit-enospc")
+        .collect::<Vec<_>>();
+    assert_eq!(failed_write_samples.len(), 1);
+    let failed_write_sample = failed_write_samples[0];
+    let available_during_failed_write = failed_write_sample["available_bytes"].as_u64().unwrap();
     assert!(available_during_failed_write < storage::RECOVERY_HEADROOM_BYTES);
     assert_eq!(
-        full_recovery_samples[0]["allocated_bytes"]["reserve"].as_u64(),
+        failed_write_sample["allocated_bytes"]["reserve"].as_u64(),
         Some(RESERVE_BYTES)
     );
     assert!(
-        full_recovery_samples[0]["allocated_bytes"]["degraded_marker"]
+        failed_write_sample["allocated_bytes"]["degraded_marker"]
             .as_u64()
             .is_some()
     );
     assert!(
-        full_recovery_samples[0]["allocated_bytes"]["test_recovery_pressure"]
+        failed_write_sample["allocated_bytes"]["test_recovery_pressure"]
             .as_u64()
             .is_some()
     );
