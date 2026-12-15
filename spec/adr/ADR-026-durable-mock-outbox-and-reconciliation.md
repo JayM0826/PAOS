@@ -42,6 +42,7 @@ The architecture keeps run and invocation state machines distinct. The first sli
 | Provider evidence / durable point | Invocation | Run | Outbox | Reservation |
 |---|---|---|---|---|
 | Intent committed, dispatch marker absent | `authorized` | `running` | `pending` | `reserved` |
+| Pre-dispatch cancellation, authorization denial, or storage denial, with durable proof that no dispatch marker exists | `failed` or `canceled` according to cause | `failed` or `canceled` according to cause | `suppressed` | `released` |
 | Dispatch marker committed; no authoritative result yet, including timeout, unavailable, rate limit, or non-authoritative `not found` | `outcome_unknown` | `outcome_unknown` | `reconciling` | `reserved` |
 | Verified provider success receipt | `succeeded` | `succeeded` | `settled` | `consumed` |
 | Authoritative evidence of terminal failure with no effect | `failed` | `failed` | `settled` | `released` |
