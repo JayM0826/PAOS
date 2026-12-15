@@ -256,24 +256,44 @@ fn snapshot_rejects_an_inconsistent_lifecycle_journal() {
 }
 
 #[test]
-fn event_stream_identity_cannot_change_with_monotonic_sequence() {
+fn event_stream_identity_guard_repairs_existing_pilot3_schema() {
     use rusqlite::{params, Connection};
 
     let scratch = Scratch::new();
     let db = scratch.db();
     drop(Core::initialize_demo(&db).unwrap());
 
-    let connection = Connection::open(&db).unwrap();
     let original_source = format!("run:{}", "1".repeat(64));
     let replacement_source = format!("run:{}", "2".repeat(64));
-    connection
-        .execute(
-            "INSERT INTO event_streams(domain_id,source_id,last_sequence,history_complete)
-             VALUES (?1,?2,0,0)",
-            params![DOMAIN, original_source],
-        )
-        .unwrap();
+    {
+        let connection = Connection::open(&db).unwrap();
+        connection
+            .execute(
+                "INSERT INTO event_streams(domain_id,source_id,last_sequence,history_complete)
+                 VALUES (?1,?2,0,0)",
+                params![DOMAIN, original_source],
+            )
+            .unwrap();
+        connection
+            .execute_batch(
+                "DROP TRIGGER event_streams_identity_guard;
+                 DROP TRIGGER event_streams_monotonic;
+                 CREATE TRIGGER event_streams_monotonic
+                 BEFORE UPDATE ON event_streams
+                 WHEN NEW.last_sequence <> OLD.last_sequence + 1
+                   OR NEW.history_complete <> OLD.history_complete
+                 BEGIN
+                     SELECT RAISE(ABORT,'event stream metadata is monotonic');
+                 END;",
+            )
+            .unwrap();
+    }
 
+    // Model a preview pilot-3 database created before the separate identity
+    // trigger existed. Normal startup schema application must install it.
+    drop(Core::open_existing(&db).unwrap());
+
+    let connection = Connection::open(&db).unwrap();
     assert!(connection
         .execute(
             "UPDATE event_streams SET source_id=?1,last_sequence=last_sequence+1
