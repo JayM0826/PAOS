@@ -405,6 +405,26 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
     if invalid_stream {
         return Err(Code::Internal);
     }
+    {
+        let mut statement = db(conn.prepare(
+            "SELECT id,domain_id,source_id,sequence FROM lifecycle_events
+             ORDER BY domain_id,source_id,sequence",
+        ))?;
+        let rows = db(statement.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        }))?;
+        for row in rows {
+            let (id, domain_id, source_id, sequence) = db(row)?;
+            if id != super::lifecycle_event_id(&domain_id, &source_id, sequence) {
+                return Err(Code::Internal);
+            }
+        }
+    }
     let foreign_key_violation: bool = db(conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)",
         [],
@@ -658,6 +678,32 @@ mod tests {
             crate::Core::inspect_snapshot(&snapshot),
             Err(Code::Internal)
         );
+    }
+
+    #[test]
+    fn snapshot_rejects_event_id_mismatches() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let snapshot = scratch.0.join("snapshot.sqlite");
+        let mut core = crate::Core::initialize_demo(&source).unwrap();
+        core.prepare_local_run("run:event-id-check").unwrap();
+        drop(core);
+        crate::Core::create_snapshot(&source, &snapshot).unwrap();
+
+        let corrupt = Connection::open(&snapshot).unwrap();
+        corrupt
+            .execute_batch("DROP TRIGGER lifecycle_events_no_update;")
+            .unwrap();
+        let inconsistent_id = format!("event:{}", "0".repeat(64));
+        corrupt
+            .execute(
+                "UPDATE lifecycle_events SET id=?1 WHERE sequence=1",
+                [&inconsistent_id],
+            )
+            .unwrap();
+        drop(corrupt);
+
+        assert_eq!(crate::Core::inspect_snapshot(&snapshot), Err(Code::Internal));
     }
 
     #[test]

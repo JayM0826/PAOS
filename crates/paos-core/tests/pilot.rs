@@ -1089,6 +1089,20 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
             [first["source_id"].as_str().unwrap()],
         )
         .is_err());
+
+    let inconsistent_id = format!("event:{}", "0".repeat(64));
+    sql.execute_batch("DROP TRIGGER lifecycle_events_no_update;")
+        .unwrap();
+    sql.execute(
+        "UPDATE lifecycle_events SET id=?1 WHERE sequence=1",
+        [&inconsistent_id],
+    )
+    .unwrap();
+    assert_eq!(
+        core.read_run_events("run:event-journal", 0, 10),
+        Err(Code::Internal),
+        "event reads must reject IDs that do not match their source and sequence"
+    );
 }
 
 #[test]

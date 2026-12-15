@@ -139,6 +139,7 @@ impl Core {
                 || domain_id != DOMAIN
                 || source_id
                     != super::lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"))
+                || id != super::lifecycle_event_id(&domain_id, &source_id, sequence)
             {
                 return Err(Code::Internal);
             }

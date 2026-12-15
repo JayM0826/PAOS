@@ -1286,6 +1286,17 @@ fn lifecycle_event_reference(kind: &str, value: &str) -> String {
     format!("{kind}:{:x}", Sha256::digest(value.as_bytes()))
 }
 
+fn lifecycle_event_id(domain_id: &str, source_id: &str, sequence: i64) -> String {
+    let mut digest = Sha256::new();
+    digest.update(b"PAOS-local-lifecycle-event-v1\0");
+    for value in [domain_id.as_bytes(), source_id.as_bytes()] {
+        digest.update((value.len() as u64).to_be_bytes());
+        digest.update(value);
+    }
+    digest.update(sequence.to_be_bytes());
+    format!("event:{:x}", digest.finalize())
+}
+
 fn lifecycle_correlation_reference(value: &str) -> String {
     let canonical = value.split_once(':').is_some_and(|(kind, id)| {
         !kind.is_empty()
@@ -1363,14 +1374,7 @@ fn append_lifecycle_event(
     if changed != 1 {
         return Err(Code::Conflict);
     }
-    let mut digest = Sha256::new();
-    digest.update(b"PAOS-local-lifecycle-event-v1\0");
-    for value in [DOMAIN.as_bytes(), source_id.as_bytes()] {
-        digest.update((value.len() as u64).to_be_bytes());
-        digest.update(value);
-    }
-    digest.update(sequence.to_be_bytes());
-    let event_id = format!("event:{:x}", digest.finalize());
+    let event_id = lifecycle_event_id(DOMAIN, &source_id, sequence);
     let occurred_at: Option<String> = db(tx.query_row(
         "SELECT strftime('%Y-%m-%dT%H:%M:%SZ',?1,'unixepoch')",
         [occurred_at],
