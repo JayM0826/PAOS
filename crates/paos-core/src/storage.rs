@@ -819,12 +819,16 @@ impl Store {
 
     fn degrade_after_full_with(&self, remove_reserve: impl FnOnce(&Path) -> std::io::Result<()>) {
         let reserve = suffix(&self.path, ".paos-reserve");
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "degraded-before-reserve-release");
         let reserve_released = match fs::symlink_metadata(&reserve) {
             Ok(meta) if validate_metadata(&reserve, &meta, 0o600, true).is_ok() => {
                 remove_reserve(&reserve).is_ok() && sync_parent(&self.path).is_ok()
             }
             _ => false,
         };
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "degraded-reserve-release");
         if reserve_released {
             crash_at("after-reserve-release");
         }
@@ -832,8 +836,12 @@ impl Store {
         // must not skip the independent durable degraded latches: the reserve
         // can still look healthy even though this Core just exhausted storage.
         let _ = self.ensure_degraded_marker();
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "degraded-sidecar-marker-verified");
         crash_at("after-degraded-marker");
         let _ = self.persist_degraded_database();
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "degraded-database-audit-committed");
         crash_at("after-degraded-audit");
     }
 

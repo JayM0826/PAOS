@@ -1431,7 +1431,10 @@ fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Comman
         .env("PAOS_EXT4_ENOSPC_CHILD", mode);
     if matches!(
         mode,
-        "recovery-reserve"
+        "full"
+            | "degrade-marker"
+            | "degrade-audit"
+            | "recovery-reserve"
             | "recovery-commit"
             | "recovery-ready-marker"
             | "recovery-marker-removed"
@@ -1512,6 +1515,29 @@ fn ext4_paused_child(root: &Path, mode: &str, crash_at: &str) -> TestWriter {
                     "renamed reserve must retain its allocated blocks"
                 );
                 assert!(parsed[3]["allocated_bytes"]["reserve_tmp"].is_null());
+            } else if mode == "full" {
+                let parsed = measurements
+                    .iter()
+                    .map(|sample| serde_json::from_str::<Value>(sample).unwrap())
+                    .collect::<Vec<_>>();
+                assert_ext4_measurements(
+                    &parsed,
+                    &[
+                        "degraded-before-reserve-release",
+                        "degraded-reserve-release",
+                    ],
+                );
+                let reserve_bytes_before = parsed[0]["allocated_bytes"]["reserve"]
+                    .as_u64()
+                    .expect("the pre-release sample must include the allocated reserve");
+                assert!(parsed[1]["allocated_bytes"]["reserve"].is_null());
+                assert!(parsed[1]["allocated_bytes"]["degraded_marker"].is_null());
+                assert!(
+                    parsed[1]["available_bytes"].as_u64().unwrap()
+                        > parsed[0]["available_bytes"].as_u64().unwrap(),
+                    "releasing the reserve must return ext4 blocks before writing degraded latches"
+                );
+                assert!(reserve_bytes_before > 0);
             }
             child
         }
@@ -1806,6 +1832,13 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     .test_degrade_after_full()
                     .unwrap();
                 panic!("the degraded-marker crash cut did not abort");
+            }
+            "degrade-audit" => {
+                storage::Store::open(&db_path)
+                    .unwrap()
+                    .test_degrade_after_full()
+                    .unwrap();
+                panic!("the degraded-audit crash cut did not abort");
             }
             "writer" => {
                 let store = storage::Store::open(&db_path).unwrap();
@@ -2512,10 +2545,93 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(core.status().unwrap()["consumed_calls"], 2);
 
     drop(core);
+    let audit_records_before_degraded_transition = Core::read_status(&db_path).unwrap()
+        ["audit_records"]
+        .as_i64()
+        .unwrap();
+    checkpoint_ext4_wal_truncate(&db_path);
+    let degraded_transition_wal_snapshot = pin_ext4_wal_snapshot(&db_path);
     let marker_crash = ext4_child(&root, "degrade-marker", Some("after-degraded-marker"));
     assert!(!marker_crash.status.success());
+    let marker_samples = ext4_measurements(&marker_crash);
+    assert_ext4_measurements(
+        &marker_samples,
+        &[
+            "degraded-before-reserve-release",
+            "degraded-reserve-release",
+            "degraded-sidecar-marker-verified",
+        ],
+    );
+    assert!(marker_samples[0]["allocated_bytes"]["reserve"]
+        .as_u64()
+        .is_some());
+    assert!(marker_samples[0]["allocated_bytes"]["degraded_marker"].is_null());
+    assert!(marker_samples[1]["allocated_bytes"]["reserve"].is_null());
+    assert!(marker_samples[1]["allocated_bytes"]["degraded_marker"].is_null());
+    assert!(marker_samples[2]["allocated_bytes"]["degraded_marker"]
+        .as_u64()
+        .is_some());
+    assert!(
+        marker_samples[1]["available_bytes"].as_u64().unwrap()
+            > marker_samples[0]["available_bytes"].as_u64().unwrap(),
+        "releasing the reserve must return ext4 blocks before writing degraded latches"
+    );
+    assert!(
+        marker_samples[2]["available_bytes"].as_u64().unwrap()
+            < marker_samples[1]["available_bytes"].as_u64().unwrap(),
+        "writing the durable degraded marker must consume measurable ext4 blocks"
+    );
     assert!(!root.join("pilot.db.paos-reserve").exists());
     assert!(root.join("pilot.db.paos-degraded").is_file());
+    let audit_crash = ext4_child(&root, "degrade-audit", Some("after-degraded-audit"));
+    assert!(!audit_crash.status.success());
+    let audit_samples = ext4_measurements(&audit_crash);
+    assert_ext4_measurements(
+        &audit_samples,
+        &[
+            "degraded-before-reserve-release",
+            "degraded-reserve-release",
+            "degraded-sidecar-marker-verified",
+            "degraded-database-audit-committed",
+        ],
+    );
+    assert!(audit_samples[0]["allocated_bytes"]["reserve"].is_null());
+    assert!(audit_samples[0]["allocated_bytes"]["degraded_marker"]
+        .as_u64()
+        .is_some());
+    assert!(audit_samples[2]["allocated_bytes"]["degraded_marker"]
+        .as_u64()
+        .is_some());
+    assert!(audit_samples[3]["allocated_bytes"]["database"]
+        .as_u64()
+        .is_some());
+    let wal_bytes_after_audit = audit_samples[3]["allocated_bytes"]["wal"]
+        .as_u64()
+        .expect("the committed degraded audit must leave an allocated WAL");
+    assert!(
+        wal_bytes_after_audit > 0,
+        "the committed degraded audit must allocate WAL blocks"
+    );
+    let wal_bytes_after_marker = audit_samples[2]["allocated_bytes"]["wal"]
+        .as_u64()
+        .unwrap_or_default();
+    assert!(
+        wal_bytes_after_audit >= wal_bytes_after_marker,
+        "the degraded metadata/audit boundary must preserve or grow the pinned WAL allocation"
+    );
+    assert!(
+        audit_samples[3]["available_bytes"].as_u64().unwrap()
+            < audit_samples[2]["available_bytes"].as_u64().unwrap(),
+        "persisting degraded metadata and its audit must consume measurable ext4 blocks"
+    );
+    assert_eq!(
+        Core::read_status(&db_path).unwrap()["audit_records"]
+            .as_i64()
+            .unwrap(),
+        audit_records_before_degraded_transition + 1,
+        "the degraded database commit must add exactly one audit record"
+    );
+    drop(degraded_transition_wal_snapshot);
     assert_eq!(
         Core::read_status(&db_path).unwrap()["storage"]["status"],
         "degraded"
