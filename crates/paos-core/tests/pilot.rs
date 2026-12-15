@@ -1095,7 +1095,7 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
         "DROP TRIGGER lifecycle_events_no_update;
          PRAGMA ignore_check_constraints=ON;",
     )
-        .unwrap();
+    .unwrap();
     let invalid_timestamp = format!("{}Z", "x".repeat(19));
     sql.execute(
         "UPDATE lifecycle_events SET occurred_at=?1 WHERE sequence=1",
