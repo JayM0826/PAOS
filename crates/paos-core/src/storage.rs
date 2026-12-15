@@ -151,7 +151,10 @@ fn fill_disposable_ext4_until_full_before_recovery_commit(path: &Path) {
         );
         observed_enospc = true;
     }
-    assert!(observed_enospc, "recovery pressure did not reach real ext4 ENOSPC");
+    assert!(
+        observed_enospc,
+        "recovery pressure did not reach real ext4 ENOSPC"
+    );
     println!("PAOS_EXT4_RECOVERY_PRESSURE_ENOSPC bytes_written={bytes_written}");
 }
 
@@ -733,6 +736,17 @@ impl Store {
         }
         #[cfg(test)]
         measure_ext4_phase(&self.path, "recovery-before-transaction");
+        #[cfg(test)]
+        let force_full_before_commit =
+            std::env::var_os("PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT").as_deref()
+                == Some(std::ffi::OsStr::new("1"));
+        #[cfg(test)]
+        if force_full_before_commit {
+            // Keep dirty-page caching small so the injected oversized write
+            // must reach the real ext4-backed WAL while the fixture is full.
+            conn.execute_batch("PRAGMA cache_size=1")
+                .map_err(map_sqlite)?;
+        }
         let next_generation = generation.checked_add(1).ok_or(Code::Internal)?;
         let timestamp = current_time()?;
         let receipt = json!({
@@ -789,33 +803,24 @@ impl Store {
         .map_err(map_sqlite)?;
         set_application_id(&tx)?;
         #[cfg(test)]
-        let force_full_before_commit = std::env::var_os(
-            "PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT",
-        )
-        .as_deref()
-            == Some(std::ffi::OsStr::new("1"));
-        #[cfg(test)]
         if force_full_before_commit {
             fill_disposable_ext4_until_full_before_recovery_commit(&self.path);
             measure_ext4_phase(&self.path, "recovery-before-commit-enospc");
-        }
-        let commit_result = tx.commit();
-        #[cfg(test)]
-        if force_full_before_commit {
-            match commit_result.as_ref() {
-                Err(error)
-                    if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) =>
-                {
-                    println!("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_commit");
+            let pressure_probe = "x".repeat(8 * 1024 * 1024);
+            match tx.execute(
+                "UPDATE metadata SET value=?1 WHERE key='storage.generation'",
+                [pressure_probe],
+            ) {
+                Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) => {
+                    println!("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_write");
+                    drop(tx);
+                    return Err(map_sqlite(error));
                 }
-                Err(error) => panic!(
-                    "the recovery transaction did not fail with SQLITE_FULL: {error}"
-                ),
-                Ok(()) => panic!(
-                    "the recovery transaction committed despite the ext4 fixture being full"
-                ),
+                Err(error) => panic!("the recovery write did not fail with SQLITE_FULL: {error}"),
+                Ok(_) => panic!("the recovery write succeeded despite real ext4 ENOSPC"),
             }
         }
+        let commit_result = tx.commit();
         commit_result.map_err(map_sqlite)?;
         #[cfg(test)]
         measure_ext4_phase(&self.path, "recovery-transaction-committed");

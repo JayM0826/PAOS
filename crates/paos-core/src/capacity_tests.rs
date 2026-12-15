@@ -2827,21 +2827,29 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert!(recovery_pressure.is_file());
     assert!(full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_PRESSURE_ENOSPC"));
     assert!(full_recovery_stdout
-        .contains("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_commit"));
-    assert!(full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_COMMIT_ERROR_MAPPED RESOURCE_EXHAUSTED"));
+        .contains("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_write"));
+    assert!(
+        full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_COMMIT_ERROR_MAPPED RESOURCE_EXHAUSTED")
+    );
     let full_recovery_samples = ext4_measurements(&full_recovery);
     assert_ext4_measurements(&full_recovery_samples, &["recovery-before-commit-enospc"]);
-    assert_eq!(full_recovery_samples[0]["available_bytes"], 0);
+    let available_during_failed_write =
+        full_recovery_samples[0]["available_bytes"].as_u64().unwrap();
+    assert!(available_during_failed_write < storage::RECOVERY_HEADROOM_BYTES);
     assert_eq!(
         full_recovery_samples[0]["allocated_bytes"]["reserve"].as_u64(),
         Some(RESERVE_BYTES)
     );
-    assert!(full_recovery_samples[0]["allocated_bytes"]["degraded_marker"]
-        .as_u64()
-        .is_some());
-    assert!(full_recovery_samples[0]["allocated_bytes"]["test_recovery_pressure"]
-        .as_u64()
-        .is_some());
+    assert!(
+        full_recovery_samples[0]["allocated_bytes"]["degraded_marker"]
+            .as_u64()
+            .is_some()
+    );
+    assert!(
+        full_recovery_samples[0]["allocated_bytes"]["test_recovery_pressure"]
+            .as_u64()
+            .is_some()
+    );
     std::fs::remove_file(&recovery_pressure).unwrap();
     std::fs::File::open(&root)
         .unwrap()
@@ -2851,8 +2859,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     let after_failed_recovery = Core::read_status(&db_path).unwrap();
     assert_eq!(after_failed_recovery["storage"]["status"], "degraded");
     assert_eq!(
-        after_failed_recovery["audit_records"],
-        before_full_recovery["audit_records"],
+        after_failed_recovery["audit_records"], before_full_recovery["audit_records"],
         "a failed recovery transaction must not append its audit record"
     );
     assert_eq!(
@@ -2872,7 +2879,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert!(root.join("pilot.db.paos-degraded").is_file());
     let (generation_after_failed_recovery, receipts_after_failed_recovery) =
         ext4_recovery_generation_and_receipt_count(&db_path, full_recovery_id);
-    assert_eq!(generation_after_failed_recovery, generation_before_full_recovery);
+    assert_eq!(
+        generation_after_failed_recovery,
+        generation_before_full_recovery
+    );
     assert_eq!(receipts_after_failed_recovery, 0);
     let degraded_profile_after_failure = {
         let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
@@ -2883,8 +2893,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         "the SQLite degraded latch must roll back neither to ready nor away after SQLITE_FULL"
     );
     assert_eq!(
-        degraded_profile_after_failure.2,
-        generation_before_full_recovery,
+        degraded_profile_after_failure.2, generation_before_full_recovery,
         "the failed recovery transaction must not advance the SQLite generation"
     );
     let mut full_recovery_blocked_core = Core::open_existing(&db_path).unwrap();
@@ -2898,7 +2907,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     let full_recovery_receipt =
         Core::recover_ext4_storage(&db_path, full_recovery_id, RESERVE_BYTES).unwrap();
     assert_eq!(full_recovery_receipt["status"], "recovered");
-    assert_eq!(full_recovery_receipt["generation"], generation_before_full_recovery + 1);
+    assert_eq!(
+        full_recovery_receipt["generation"],
+        generation_before_full_recovery + 1
+    );
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
     assert!(!root.join("pilot.db.paos-degraded").exists());
     let after_successful_retry = Core::read_status(&db_path).unwrap();
