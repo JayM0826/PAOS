@@ -2781,7 +2781,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert!(!root.join("pilot.db.paos-degraded").exists());
     // The parent process retains its local poison until a new Core validates
     // the later-generation recovery receipt and healthy sidecars.
-    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "degraded");
+    assert_eq!(
+        Core::storage_status(&db_path).unwrap()["status"],
+        "degraded"
+    );
     let reopened = Core::open_existing(&db_path).unwrap();
     assert_eq!(reopened.status().unwrap()["storage"]["status"], "ready");
     drop(reopened);

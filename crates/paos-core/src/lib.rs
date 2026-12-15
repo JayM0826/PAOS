@@ -327,14 +327,13 @@ impl Core {
                     // prove recovery committed before the process stopped in cleanup.
                     // If a follow-up health check fails, keep this open read-only.
                     recovery_repaired = true;
-                    files_healthy = matches!(
-                        store.files_healthy_on_disk(Some(reserve_bytes)),
-                        Ok(true)
-                    ) && (!store.is_process_poisoned()
-                        || matches!(
-                            store.committed_recovery_proves_poison_refresh(&read_conn),
-                            Ok(true)
-                        ));
+                    files_healthy =
+                        matches!(store.files_healthy_on_disk(Some(reserve_bytes)), Ok(true))
+                            && (!store.is_process_poisoned()
+                                || matches!(
+                                    store.committed_recovery_proves_poison_refresh(&read_conn),
+                                    Ok(true)
+                                ));
                 }
                 Ok(false) | Err(_) => {
                     // A missing receipt or failed sidecar cleanup is not proof that
