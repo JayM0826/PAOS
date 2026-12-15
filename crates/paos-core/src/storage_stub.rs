@@ -75,6 +75,9 @@ impl Store {
 }
 
 pub fn note_disk_full() {}
+pub fn disk_full_seen() -> bool {
+    false
+}
 pub fn set_application_id(_conn: &Connection) -> Result<()> {
     Err(Code::Unsupported)
 }
