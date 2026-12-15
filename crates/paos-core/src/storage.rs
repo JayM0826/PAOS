@@ -83,8 +83,8 @@ fn trace_ext4_phase(phase: &str) {
     let Some(socket_path) = std::env::var_os("PAOS_EXT4_TRACE_MARKER_SOCKET") else {
         return;
     };
-    let thread_path = std::fs::read_link("/proc/thread-self")
-        .expect("could not identify the ext4 test thread");
+    let thread_path =
+        std::fs::read_link("/proc/thread-self").expect("could not identify the ext4 test thread");
     let thread_id = thread_path
         .file_name()
         .and_then(|value| value.to_str())
