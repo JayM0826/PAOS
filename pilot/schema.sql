@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS lifecycle_events (
         AND substr(correlation_id,instr(correlation_id,':')+1) <> ''
         AND substr(correlation_id,instr(correlation_id,':')+1) NOT GLOB '*[^A-Za-z0-9._-]*'
     ),
-    payload_json TEXT NOT NULL CHECK(length(payload_json) BETWEEN 2 AND 2048 AND json_valid(payload_json)),
+    payload_json TEXT NOT NULL CHECK(length(CAST(payload_json AS BLOB)) BETWEEN 2 AND 2048 AND json_valid(payload_json)),
     UNIQUE(domain_id,source_id,sequence),
     FOREIGN KEY(domain_id,source_id) REFERENCES event_streams(domain_id,source_id)
 );

@@ -1091,11 +1091,24 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
         .is_err());
 
     let inconsistent_id = format!("event:{}", "0".repeat(64));
-    sql.execute_batch(
-        "DROP TRIGGER lifecycle_events_no_update;
-         PRAGMA ignore_check_constraints=ON;",
-    )
-    .unwrap();
+    sql.execute_batch("DROP TRIGGER lifecycle_events_no_update;")
+        .unwrap();
+    let multibyte_payload = format!(r#"{{"value":"{}"}}"#, "😀".repeat(600));
+    assert!(multibyte_payload.len() > 2048);
+    let multibyte_character_count: i64 = sql
+        .query_row("SELECT length(?1)", [&multibyte_payload], |row| row.get(0))
+        .unwrap();
+    assert!(multibyte_character_count < 2048);
+    assert!(
+        sql.execute(
+            "UPDATE lifecycle_events SET payload_json=?1 WHERE sequence=1",
+            [&multibyte_payload],
+        )
+        .is_err(),
+        "SQLite must enforce the UTF-8 byte limit, not the character count"
+    );
+    sql.execute_batch("PRAGMA ignore_check_constraints=ON;")
+        .unwrap();
     let invalid_timestamp = format!("{}Z", "x".repeat(19));
     sql.execute(
         "UPDATE lifecycle_events SET occurred_at=?1 WHERE sequence=1",
