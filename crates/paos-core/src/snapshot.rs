@@ -344,9 +344,7 @@ pub(super) fn snapshot_format(conn: &Connection) -> Result<&'static str> {
         )
         .optional())?;
     let format = match version.as_deref() {
-        Some(SNAPSHOT_VERSION) if source_format.as_deref() == Some(DB_VERSION) => {
-            SNAPSHOT_VERSION
-        }
+        Some(SNAPSHOT_VERSION) if source_format.as_deref() == Some(DB_VERSION) => SNAPSHOT_VERSION,
         Some(LEGACY_SNAPSHOT_VERSION)
             if matches!(
                 source_format.as_deref(),
