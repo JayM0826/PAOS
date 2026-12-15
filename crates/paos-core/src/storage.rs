@@ -21,6 +21,8 @@ pub const RECOVERY_HEADROOM_BYTES: u64 = 1024 * 1024;
 const APPLICATION_ID: u32 = 0x5041_4f52; // "PAOR"
 const MARKER_HEADER: &str = "PAOS-EXT4-RESERVE-V1";
 const EXT4_SUPER_MAGIC: u64 = 0xef53;
+#[cfg(test)]
+pub(crate) const TEST_RECOVERY_PRESSURE_FILE: &str = ".paos-test-recovery-commit-pressure";
 
 thread_local! {
     static DISK_FULL_SEEN: Cell<bool> = const { Cell::new(false) };
@@ -47,6 +49,10 @@ pub(crate) fn measure_ext4_phase(path: &Path, phase: &str) {
         ("degraded_marker", suffix(path, ".paos-degraded")),
         ("reserve", suffix(path, ".paos-reserve")),
         ("reserve_tmp", suffix(path, ".paos-reserve.tmp")),
+        (
+            "test_recovery_pressure",
+            parent.join(TEST_RECOVERY_PRESSURE_FILE),
+        ),
     ]
     .into_iter()
     .map(|(name, file)| {
@@ -65,6 +71,79 @@ pub(crate) fn measure_ext4_phase(path: &Path, phase: &str) {
         })
     );
     let _ = std::io::stdout().flush();
+}
+
+#[cfg(test)]
+fn fill_disposable_ext4_until_full_before_recovery_commit(path: &Path) {
+    const ENABLE_ENV: &str = "PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT";
+    const ROOT_ENV: &str = "PAOS_EXT4_ENOSPC_ROOT";
+    const MAX_PRESSURE_BYTES: u64 = 256 * 1024 * 1024;
+    static WRITE_CHUNK: [u8; 64 * 1024] = [0; 64 * 1024];
+
+    if std::env::var_os(ENABLE_ENV).as_deref() != Some(std::ffi::OsStr::new("1")) {
+        return;
+    }
+
+    let parent = path.parent().expect("database path has a parent");
+    let fixture_root = std::env::var_os(ROOT_ENV).expect("missing ext4 fixture root");
+    assert_eq!(
+        fs::canonicalize(parent).expect("could not canonicalize database parent"),
+        fs::canonicalize(fixture_root).expect("could not canonicalize ext4 fixture root"),
+        "test-only full-disk injection must stay inside the verified ext4 fixture"
+    );
+    assert_eq!(
+        path.file_name().and_then(|name| name.to_str()),
+        Some("pilot.db"),
+        "test-only full-disk injection must target the disposable pilot database"
+    );
+
+    let pressure_path = parent.join(TEST_RECOVERY_PRESSURE_FILE);
+    assert!(
+        !pressure_path.exists(),
+        "refusing to overwrite an existing recovery-pressure fixture file"
+    );
+    let mut pressure = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&pressure_path)
+        .expect("could not create the recovery-pressure fixture file");
+    pressure
+        .write_all(&WRITE_CHUNK)
+        .expect("could not allocate the initial recovery-pressure block");
+    pressure
+        .sync_all()
+        .expect("could not sync the initial recovery-pressure block");
+    File::open(parent)
+        .expect("could not open the ext4 fixture directory")
+        .sync_all()
+        .expect("could not sync the recovery-pressure directory entry");
+
+    let mut bytes_written = WRITE_CHUNK.len() as u64;
+    loop {
+        assert!(
+            bytes_written.saturating_add(WRITE_CHUNK.len() as u64) <= MAX_PRESSURE_BYTES,
+            "ext4 fixture did not reach ENOSPC within the bounded pressure-file limit"
+        );
+        match pressure.write_all(&WRITE_CHUNK) {
+            Ok(()) => bytes_written += WRITE_CHUNK.len() as u64,
+            Err(error) if error.kind() == std::io::ErrorKind::StorageFull => break,
+            Err(error) => panic!("writing recovery-pressure fixture failed: {error}"),
+        }
+        match pressure.sync_data() {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::StorageFull => break,
+            Err(error) => panic!("syncing recovery-pressure fixture failed: {error}"),
+        }
+    }
+    if let Err(error) = pressure.sync_all() {
+        assert_eq!(
+            error.kind(),
+            std::io::ErrorKind::StorageFull,
+            "unexpected recovery-pressure sync failure: {error}"
+        );
+    }
+    println!("PAOS_EXT4_RECOVERY_PRESSURE_ENOSPC bytes_written={bytes_written}");
 }
 
 pub fn note_disk_full() {
@@ -645,6 +724,17 @@ impl Store {
         }
         #[cfg(test)]
         measure_ext4_phase(&self.path, "recovery-before-transaction");
+        #[cfg(test)]
+        let force_full_before_commit =
+            std::env::var_os("PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT").as_deref()
+                == Some(std::ffi::OsStr::new("1"));
+        #[cfg(test)]
+        if force_full_before_commit {
+            // Keep dirty-page caching small so the injected oversized write
+            // must reach the real ext4-backed WAL while the fixture is full.
+            conn.execute_batch("PRAGMA cache_size=1")
+                .map_err(map_sqlite)?;
+        }
         let next_generation = generation.checked_add(1).ok_or(Code::Internal)?;
         let timestamp = current_time()?;
         let receipt = json!({
@@ -700,7 +790,26 @@ impl Store {
         )
         .map_err(map_sqlite)?;
         set_application_id(&tx)?;
-        tx.commit().map_err(map_sqlite)?;
+        #[cfg(test)]
+        if force_full_before_commit {
+            fill_disposable_ext4_until_full_before_recovery_commit(&self.path);
+            measure_ext4_phase(&self.path, "recovery-before-commit-enospc");
+            let pressure_probe = "x".repeat(8 * 1024 * 1024);
+            match tx.execute(
+                "UPDATE metadata SET value=?1 WHERE key='storage.generation'",
+                [pressure_probe],
+            ) {
+                Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) => {
+                    println!("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_write");
+                    drop(tx);
+                    return Err(map_sqlite(error));
+                }
+                Err(error) => panic!("the recovery write did not fail with SQLITE_FULL: {error}"),
+                Ok(_) => panic!("the recovery write succeeded despite real ext4 ENOSPC"),
+            }
+        }
+        let commit_result = tx.commit();
+        commit_result.map_err(map_sqlite)?;
         #[cfg(test)]
         measure_ext4_phase(&self.path, "recovery-transaction-committed");
         crash_at("after-recovery-commit");
