@@ -3,9 +3,9 @@ use std::cell::Cell;
 #[cfg(target_os = "linux")]
 use std::io::BufRead;
 use std::io::Write;
-use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::process::Stdio;
 use std::process::{Child, Command};
