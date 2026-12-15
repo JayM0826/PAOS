@@ -19,6 +19,8 @@ paos /var/lib/paos/pilot.db storage-status
 
 There is no automatic reserve-size default. `65536` bytes is the current minimum candidate and must remain qualified by the disposable ext4 test; operators may select a larger explicit value. The recovery path also requires at least 1 MiB of free ext4 space after re-creating the reserve. Linux CI reports fixture-scoped net available-space changes for the degraded-admission and recovery paths. These observations are not peak write sizes, universal upper bounds, or production reserve recommendations.
 
+The phase-marked trace artifact from [PR #124 Linux CI run #49588660060](https://github.com/JayM0826/PAOS/actions/runs/49588660060) recorded 63 test phases, 3,019 target-device allocation events and 6 free events, with no trace-buffer loss. In five reserve-creation intervals, each 64 KiB reserve produced 16 allocated 4 KiB blocks. Three successful recovery-transaction intervals recorded 20 gross allocated blocks total and at most 7 blocks (28 KiB) in any one interval. This is a single x86_64 GitHub-hosted runner observation (`7.0.0-1018-aws`), not a total-filesystem peak: the tracepoints omit filesystem metadata and journal activity, and the measurement does not qualify every kernel, mount option, device or power-loss scenario. The archived artifact contains both the raw trace and JSON phase summaries.
+
 `storage-init` creates a preallocated same-directory reserve, a stable sidecar lock, and a profile marker. It changes the database format from `pilot-1` to `pilot-2`; older PAOS writers reject that format rather than bypassing the new storage admission path. The reserve profile is opt-in. Databases that have not enabled it keep the existing pilot behavior.
 
 ### Full-disk and recovery behavior
@@ -65,6 +67,8 @@ paos /var/lib/paos/pilot.db storage-status
 ```
 
 系统不会自动猜测预留容量。`65536` 字节是当前候选下限，必须由一次性 ext4 测试持续验证；操作者也可明确指定更大容量。恢复时，重新建立预留文件后还必须留有至少 1 MiB ext4 可用空间。Linux CI 报告降级准入和恢复路径在特定夹具中的净可用空间变化。这些观测值不代表过程峰值、通用上界或生产预留容量建议。
+
+[PR #124 Linux CI 运行 #49588660060](https://github.com/JayM0826/PAOS/actions/runs/49588660060) 生成了带阶段标记的追踪工件：63 个测试阶段、3,019 个目标设备分配事件、6 个释放事件，追踪缓冲区没有丢失。5 个预留创建区间中，每个 64 KiB 预留都对应 16 个已分配的 4 KiB 块；3 个成功恢复事务区间合计观测到 20 个 gross 分配块，单个区间最多 7 块（28 KiB）。这是 GitHub 托管 x86_64 runner（`7.0.0-1018-aws`）上的单次观测，不是文件系统总峰值：追踪点不包含文件系统元数据和日志活动；也不代表所有内核、挂载选项、设备或断电场景均已通过资格验证。归档工件包含原始追踪和 JSON 阶段汇总。
 
 `storage-init` 会创建同目录预留文件、稳定的旁路锁及配置标记，并将数据库格式从 `pilot-1` 升至 `pilot-2`。旧版 PAOS 写入程序会拒绝该格式，避免绕过新的存储准入流程。预留配置默认关闭；未启用的数据库保持原有原型行为。
 
