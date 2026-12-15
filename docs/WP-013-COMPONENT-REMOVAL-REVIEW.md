@@ -86,14 +86,19 @@ CTS-055 needs a real quarantine and provider reconciliation path. All referenced
 Independent self-review against REQ-004/009, REQ-034/045 and CTS-054 found two more IDL gaps. First, a globally keyed operation or plan ID could reveal another operator/domain's record through a conflict response; all plan/operation lookups must use the authenticated operator/domain namespace, with a uniform denial for absent and inaccessible targets across mutation and status methods. Second, denied lifecycle attempts require a durable security-audit decision before the denial reply. If that audit commit fails, fail closed with a generic persistence error and no lifecycle or grant mutation. Together with the earlier finding, operation-ID binding must include the exact approved plan, observed revision and canonical effect set; each plan is claimed by at most one operation in the acceptance transaction; acceptance and blocked-state changes are audited in the same transaction as their durable state; same-state retries and status reads do not duplicate lifecycle events. A deployment, plan or operation ID in the request is only a lookup key, never proof of authority. Exact error codes, retryability, canonical effect encoding and audit event fields remain for IDL review. These findings harden the design only; no runtime behavior is approved by this review.
 
 
-## Additional maintainer decisions before freezing / 冻结前新增维护者决定 (2026-12-14)
+## Additional maintainer decisions before freezing / 冻结前新增维护者决定 (2026-12-15)
 
 Independent review found two candidate-contract gaps; neither is a runtime defect in the code-free mock, and neither authorizes an implementation choice:
 
 1. **Clock outage and operation status (REQ-049/050; CTS-054/055).** The current candidate applies `CLOCK_BOOTTIME`/boot-ID admission checks to `component.status`, so an unsupported or temporarily unreadable clock also blocks the read-only reconciliation path. Maintainers must decide whether status for an already accepted operation may be clock-independent while still requiring authenticated peer, namespace and current authority checks, or whether fail-closed `UNSUPPORTED`/`UNAVAILABLE` is intentional. No status-availability policy is frozen.
 2. **Reuse after pre-acceptance `REMOVAL_BLOCKED` (REQ-034/049; CTS-054).** The draft says a rejected attempt creates no operation record and consumes no `operation_id`, then asks clients to use a new ID. Without a durable binding/tombstone, the service cannot enforce that freshness or distinguish later reuse from the denied attempt. Maintainers must decide whether rejected IDs are reusable, with a distinct audit-attempt identity, or durably burned/bound by a tombstone and quota policy. No retry/ID-reuse rule is frozen.
 
+3. **Re-enable after disable (REQ-049/050; CTS-050).** The candidate exposes `disable` and `uninstall`, but no `component.enable` path. Architecture §26.4 says disable retains the deployment and distinguishes it from uninstall; re-enabling requires validation and current authority. Because the candidate revokes deployment grants, omitting enable makes disable one-way for that deployment. Maintainers must decide whether this first slice includes a separately authorized enable operation, or explicitly scopes re-enable out and avoids claiming complete REQ-049 behavior. If enable is included, its validation, dependency/provider checks, fresh-grant behavior and audit must be specified; revoked grants must not be silently restored.
+4. **Resume trigger for an accepted blocked operation (REQ-045/050; CTS-049/054).** The draft says a blocked operation can be retried after its blocker is resolved and refers to a durable recovery worker, but defines no observable trigger. `component.status` is read-only, and the exact retry behavior of `component.disable`/`component.remove` is not specified for an already accepted blocked operation. Maintainers must choose a startup/event-driven worker, an explicit retry method, or an exact same-operation request that safely resumes; retries must not duplicate state transitions, receipts or audit events.
+
 ### Reviewer recommendation (not a frozen policy)
+
+If disable is intended to be reversible in this slice, add an explicit `component.enable` contract. Revalidate the artifact/version, deployment revision, dependencies, required providers and current policy inside the writer transaction; require a fresh authorization decision and issue newly scoped grants only after explicit approval. Never restore grants revoked by disable. Otherwise, label one-way disable as a deliberate pilot limitation and keep REQ-049 partial. For accepted blocked operations, prefer a durable worker that resumes on startup and after relevant blocker-clearing commits; keep `component.status` read-only. If the worker is out of scope, define an explicit retry request using the same immutable operation ID/binding. These are review recommendations, not frozen method semantics.
 
 The design should preserve a read-only `component.status` path for an already accepted operation during a temporary monotonic-clock failure, when peer identity and the operator/domain scope can still be verified without that clock. This path must not admit a new plan, accept work, evaluate time-based expiry, or perform a recovery transition. If the authority check itself depends on unavailable time, fail closed. This follows §26.4's need to keep unresolved outcomes queryable without relaxing time checks on mutations.
 
@@ -186,14 +191,19 @@ For an operation ID from a pre-acceptance `REMOVAL_BLOCKED`, allow reuse with a 
 | 两个域引用同一内容 | 仅解除获准卸载的部署，另一部署及其内容引用保留，跨域请求看不到目标详情。 | CTS-056 |
 
 
-### 冻结前新增维护者决定（2026-12-14）
+### 冻结前新增维护者决定（2026-12-15）
 
 独立复审发现两处候选契约缺口；它们都不是无代码模拟实现中的运行时缺陷，也不授权我们擅自选择实现方案：
 
 1. **时钟故障时的操作状态查询（REQ-049/050；CTS-054/055）。** 当前候选对 `component.status` 也要求先通过 `CLOCK_BOOTTIME`/boot ID 接入检查，因此不支持或暂时无法读取时钟时，只读对账入口也会被关闭。维护者须决定：已受理操作的状态查询能否不依赖时钟，但仍核验对端身份、命名空间和当前权限；还是有意在时钟故障时 fail-closed 返回 `UNSUPPORTED`/`UNAVAILABLE`。状态查询的可用性策略尚未冻结。
 2. **`REMOVAL_BLOCKED` 拒绝后的操作 ID 是否可复用（REQ-034/049；CTS-054）。** 草案规定受理前的拒绝不创建操作记录、不消耗 `operation_id`，随后又要求客户端改用新 ID。若没有持久绑定/墓碑，服务无法强制“必须是新 ID”，也无法区分该 ID 后续重用与先前被拒尝试。维护者须决定：拒绝 ID 可否复用（并明确审计尝试的独立标识），或是否用墓碑持久绑定/烧毁 ID，并确定相应配额策略。重试及 ID 复用规则尚未冻结。
 
+3. **停用后的重新启用（REQ-049/050；CTS-050）。** 候选仅提供 `disable` 和 `uninstall`，没有 `component.enable` 路径。架构 §26.4 规定停用保留部署，并将其与卸载区分；重新启用前须重新验证并检查当前权限。由于候选会撤销部署授权，缺少启用路径会使该部署的停用不可逆。维护者须决定首个切片是否包含单独授权的启用操作，还是明确将重新启用排除在外并避免声称 REQ-049 已完整满足。若包含启用，须定义重新验证、依赖/必需提供者检查、新授权行为及审计；不得静默恢复已撤销的授权。
+4. **已受理受阻操作的恢复触发方式（REQ-045/050；CTS-049/054）。** 草案称受阻原因解除后可重试，也提到持久化恢复工作器，但没有定义可观察的触发方式。`component.status` 是只读查询，而对已受理受阻操作重复调用 `component.disable`/`component.remove` 的行为尚未明确。维护者须选择启动/事件驱动的工作器、显式重试方法，或可安全恢复的同一操作请求；重试不得重复生成状态转换、回执或审计事件。
+
 ### 评审建议（尚未冻结的策略）
+
+如果首个切片中的停用需要可逆，应增加明确的 `component.enable` 契约：在写事务内重新验证 artifact/版本、部署修订号、依赖、必需提供者和当前策略；重新进行授权判定，仅在明确批准后签发新的范围授权，绝不恢复停用时撤销的授权。否则，应把“停用后不可重新启用”标明为试点限制，并继续将 REQ-049 标为部分覆盖。对已受理的受阻操作，建议由持久化工作器在启动时及相关阻塞解除事务后恢复；`component.status` 保持只读。若首版不包含工作器，则定义使用相同不可变操作 ID/绑定的显式重试请求。以上只是评审建议，尚未冻结方法语义。
 
 建议在单调时钟暂时不可用时，仍为已受理操作保留只读 `component.status` 查询，前提是可以不依赖该时钟核验对端身份及操作者/域范围。此路径不得受理新计划或操作，不得判断依赖时间的过期条件，也不得执行恢复状态变更。若权限核验本身依赖当前不可用的时间，则 fail closed。这符合第 26.4 节让未决结果保持可查询的要求，同时不放宽会改变状态的操作时效检查。
 
