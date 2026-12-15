@@ -1507,7 +1507,10 @@ fn verify_recovery_preflight_with_hot_journal(root: &Path) {
     let journal_bytes = std::fs::metadata(&hot_journal)
         .expect("the crashed rollback journal must remain hot")
         .len();
-    assert!(journal_bytes > 512, "the rollback journal has no page records");
+    assert!(
+        journal_bytes > 512,
+        "the rollback journal has no page records"
+    );
 
     std::fs::remove_file(root.join("pilot-hot-journal.db.paos-reserve")).unwrap();
     std::fs::File::open(root)
@@ -1540,7 +1543,10 @@ fn verify_recovery_preflight_with_hot_journal(root: &Path) {
         .expect("recovery should replay SQLite's hot journal after reserve and headroom are ready");
     assert_eq!(receipt["status"], "recovered");
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
-    assert!(!hot_journal.exists(), "SQLite did not clear the hot journal");
+    assert!(
+        !hot_journal.exists(),
+        "SQLite did not clear the hot journal"
+    );
 
     let recovered = Core::open_existing(&db_path).unwrap();
     let persisted_payload: Vec<u8> = recovered

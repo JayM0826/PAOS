@@ -51,11 +51,7 @@ impl Store {
     pub fn clear_degraded_marker(&self) -> Result<()> {
         Err(Code::Unsupported)
     }
-    pub fn prepare_recovery_files(
-        &self,
-        _recovery_id: &str,
-        _reserve_bytes: u64,
-    ) -> Result<bool> {
+    pub fn prepare_recovery_files(&self, _recovery_id: &str, _reserve_bytes: u64) -> Result<bool> {
         Err(Code::Unsupported)
     }
     pub fn recover(

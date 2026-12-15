@@ -445,11 +445,7 @@ impl Store {
 
     /// Restore the filesystem reserve and verify recovery headroom before any
     /// read-write SQLite open can replay a hot journal or WAL state.
-    pub fn prepare_recovery_files(
-        &self,
-        recovery_id: &str,
-        reserve_bytes: u64,
-    ) -> Result<bool> {
+    pub fn prepare_recovery_files(&self, recovery_id: &str, reserve_bytes: u64) -> Result<bool> {
         if !valid_recovery_id(recovery_id)
             || reserve_bytes < MIN_RESERVE_BYTES
             || reserve_bytes > i64::MAX as u64
@@ -469,6 +465,22 @@ impl Store {
         let marker_ready = marker == Some((reserve_bytes, true));
         let reserve_ready = self.reserve_file_complete(reserve_bytes)?;
         let degraded_marker = path_exists(&suffix(&self.path, ".paos-degraded"))?;
+
+        // A retry that changes the binding for an already-healthy reserve
+        // must reach the receipt check without changing sidecars or reserve
+        // files. The SQLite open is safe after its explicit headroom check,
+        // and the stable lock remains held throughout.
+        if let Some((marked_bytes, true)) = marker {
+            if marked_bytes != reserve_bytes
+                && !degraded_marker
+                && self.reserve_file_complete(marked_bytes)?
+            {
+                if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
+                    return Err(Code::ResourceExhausted);
+                }
+                return Ok(false);
+            }
+        }
         let recovery_pending = !marker_ready || !reserve_ready || degraded_marker;
 
         if recovery_pending {
