@@ -1336,9 +1336,7 @@ fn validate_lifecycle_event_fields(
         .split_once(':')
         .is_some_and(|(kind, reference)| {
             let mut bytes = kind.bytes();
-            bytes
-                .next()
-                .is_some_and(|byte| byte.is_ascii_lowercase())
+            bytes.next().is_some_and(|byte| byte.is_ascii_lowercase())
                 && bytes.all(|byte| {
                     byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_-".contains(&byte)
                 })
