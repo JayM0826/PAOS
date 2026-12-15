@@ -24,6 +24,14 @@ WP-020 C binary64 换算候选在 [PR #122](https://github.com/JayM0826/PAOS/pul
 
 以上仅是本地原型的部分证据。ext4 夹具和 QEMU 结果不构成真实物理断电资格验证。CTS-049 仍要求接近满盘并注入满盘及断电故障；89 项规范系统 CTS 仍全部为 `not_run`，REQ-045 尚未完成。
 
+## Contributor README audit-page smoke, 2026-12-15
+
+The English and Chinese READMEs now include the same fresh-database audit-pagination example. `tools/verify_readme_audit_pagination.py` runs the actual Rust CLI as separate processes, checks the simulated receipt, verifies page one contains audit sequences 1–2, derives the next cursor from the final returned sequence, and verifies page two contains sequence 3. It also confirms the demo consumed exactly one call. The script passed Python syntax checking and runs in both architecture jobs after the Rust build. Bilingual structure validation and `git diff --check` passed. On implementation head `b35003d`, push workflow [#49457820270](https://github.com/JayM0826/PAOS/actions/runs/49457820270) and PR workflow [#49457826868](https://github.com/JayM0826/PAOS/actions/runs/49457826868) passed the x86_64 and ARM64 Rust jobs, the ext4 fixture, and the specification/oracle checks. This verifies the contributor example; it does not mark any canonical CTS complete. [PR #127](https://github.com/JayM0826/PAOS/pull/127)
+
+## README 贡献者审计分页检查，2026-12-15
+
+英文与中文 README 现在包含相同的全新数据库审计分页示例。`tools/verify_readme_audit_pagination.py` 通过多个独立进程运行真实 Rust CLI，检查模拟回执，确认第一页包含序号 1–2 的审计记录，再从返回的最后一个序号派生下一页游标，并确认第二页包含序号 3；同时核对演示只消耗一次调用。脚本语法检查通过，并在 Rust 构建后的 x86_64 和 ARM64 任务中运行。双语结构校验和 `git diff --check` 均通过。实现头部 `b35003d` 的推送工作流 [#49457820270](https://github.com/JayM0826/PAOS/actions/runs/49457820270) 与 PR 工作流 [#49457826868](https://github.com/JayM0826/PAOS/actions/runs/49457826868) 均通过 x86_64/ARM64 Rust 任务、ext4 夹具及规范/oracle 检查。此验证只证明贡献者示例可运行，不代表任何规范 CTS 已完成。[PR #127](https://github.com/JayM0826/PAOS/pull/127)
+
 The dated entries below preserve earlier evidence snapshots; where branch heads or run links differ, this current section is authoritative. 下方按日期保留历史证据；若分支头部或 CI 链接不同，应以本节最新记录为准。
 
 ## G1 roadmap status refresh, 2026-12-14
