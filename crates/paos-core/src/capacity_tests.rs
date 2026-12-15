@@ -1458,6 +1458,7 @@ fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Comman
             | "recovery-reserve"
             | "recovery-commit"
             | "recovery-commit-enospc"
+            | "recovery-commit-enospc-crash"
             | "recovery-ready-marker"
             | "recovery-marker-removed"
     ) {
@@ -1465,7 +1466,7 @@ fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Comman
     } else {
         command.env_remove("PAOS_EXT4_MEASURE");
     }
-    if mode == "recovery-commit-enospc" {
+    if matches!(mode, "recovery-commit-enospc" | "recovery-commit-enospc-crash") {
         command.env("PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT", "1");
     } else {
         command.env_remove("PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT");
@@ -1812,6 +1813,14 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     "a real SQLITE_FULL at recovery commit must map to RESOURCE_EXHAUSTED"
                 );
                 println!("PAOS_EXT4_RECOVERY_WRITE_ERROR_MAPPED RESOURCE_EXHAUSTED");
+            }
+            "recovery-commit-enospc-crash" => {
+                let _ = Core::recover_ext4_storage(
+                    &db_path,
+                    "recovery:ext4-write-full-crash",
+                    RESERVE_BYTES,
+                );
+                panic!("the recovery SQLITE_FULL rollback crash cut did not abort");
             }
             "recovery-marker-removed" => {
                 let _ =
@@ -2939,6 +2948,95 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(
         Core::read_status(&db_path).unwrap()["audit_records"],
         after_successful_retry["audit_records"]
+    );
+
+    // A crash after SQLite rolls back SQLITE_FULL but before the admission
+    // guard's drop handler releases the reserve must remain safely degraded.
+    let core = Core::open_existing(&db_path).unwrap();
+    core.storage.test_degrade_after_full().unwrap();
+    drop(core);
+    checkpoint_ext4_wal_truncate(&db_path);
+    let write_full_crash_id = "recovery:ext4-write-full-crash";
+    let before_write_full_crash = Core::read_status(&db_path).unwrap();
+    assert_eq!(before_write_full_crash["storage"]["status"], "degraded");
+    let (generation_before_write_full_crash, receipts_before_write_full_crash) =
+        ext4_recovery_generation_and_receipt_count(&db_path, write_full_crash_id);
+    assert_eq!(receipts_before_write_full_crash, 0);
+    assert!(!recovery_pressure.exists());
+    let mut recovery_write_full_cut = ext4_paused_child(
+        &root,
+        "recovery-commit-enospc-crash",
+        "after-recovery-sqlite-full-rollback",
+    );
+    assert!(recovery_pressure.is_file());
+    recovery_write_full_cut.0.kill().unwrap();
+    assert!(!recovery_write_full_cut.0.wait().unwrap().success());
+    std::fs::remove_file(&recovery_pressure).unwrap();
+    std::fs::File::open(&root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync removal of recovery crash pressure file");
+
+    let after_write_full_crash = Core::read_status(&db_path).unwrap();
+    assert_eq!(after_write_full_crash["storage"]["status"], "degraded");
+    assert_eq!(
+        after_write_full_crash["audit_records"], before_write_full_crash["audit_records"],
+        "the crashed recovery transaction must not append its audit record"
+    );
+    assert_eq!(
+        after_write_full_crash["completed_invocations"],
+        before_write_full_crash["completed_invocations"]
+    );
+    assert_eq!(
+        after_write_full_crash["consumed_calls"], before_write_full_crash["consumed_calls"]
+    );
+    assert!(
+        root.join("pilot.db.paos-reserve").is_file(),
+        "the preflight reserve must remain until normal failure cleanup runs"
+    );
+    assert!(root.join("pilot.db.paos-degraded").is_file());
+    let (generation_after_write_full_crash, receipts_after_write_full_crash) =
+        ext4_recovery_generation_and_receipt_count(&db_path, write_full_crash_id);
+    assert_eq!(
+        generation_after_write_full_crash,
+        generation_before_write_full_crash
+    );
+    assert_eq!(receipts_after_write_full_crash, 0);
+    let mut write_full_crash_blocked_core = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        write_full_crash_blocked_core.prepare_local_run("run:recovery-write-full-crash-blocked"),
+        Err(Code::ResourceExhausted),
+        "writes must remain denied after the failed recovery process is killed"
+    );
+    drop(write_full_crash_blocked_core);
+
+    let write_full_crash_receipt =
+        Core::recover_ext4_storage(&db_path, write_full_crash_id, RESERVE_BYTES).unwrap();
+    assert_eq!(write_full_crash_receipt["status"], "recovered");
+    assert_eq!(
+        write_full_crash_receipt["generation"],
+        generation_before_write_full_crash + 1
+    );
+    let after_write_full_retry = Core::read_status(&db_path).unwrap();
+    assert_eq!(
+        after_write_full_retry["audit_records"],
+        before_write_full_crash["audit_records"].as_i64().unwrap() + 1
+    );
+    let (generation_after_write_full_retry, receipts_after_write_full_retry) =
+        ext4_recovery_generation_and_receipt_count(&db_path, write_full_crash_id);
+    assert_eq!(
+        generation_after_write_full_retry,
+        generation_before_write_full_crash + 1
+    );
+    assert_eq!(receipts_after_write_full_retry, 1);
+    assert_eq!(
+        Core::recover_ext4_storage(&db_path, write_full_crash_id, RESERVE_BYTES).unwrap(),
+        write_full_crash_receipt,
+        "retry after the failed recovery crash must replay exactly one receipt"
+    );
+    assert_eq!(
+        Core::read_status(&db_path).unwrap()["audit_records"],
+        after_write_full_retry["audit_records"]
     );
 
     // Malformed sidecars remain diagnosable but never admit a writer. A bad

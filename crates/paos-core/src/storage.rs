@@ -802,6 +802,7 @@ impl Store {
                 Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) => {
                     println!("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_write");
                     drop(tx);
+                    crash_at("after-recovery-sqlite-full-rollback");
                     return Err(map_sqlite(error));
                 }
                 Err(error) => panic!("the recovery write did not fail with SQLITE_FULL: {error}"),
