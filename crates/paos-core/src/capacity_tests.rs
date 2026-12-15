@@ -1474,6 +1474,90 @@ fn ext4_child_with_timeout(
 }
 
 #[cfg(target_os = "linux")]
+fn verify_recovery_preflight_with_hot_journal(root: &Path) {
+    const RESERVE_BYTES: u64 = 64 * 1024;
+    const RECOVERY_HEADROOM_BYTES: u64 = 1024 * 1024;
+    const PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
+
+    let db_path = root.join("pilot-hot-journal.db");
+    let mut core = Core::open(&db_path).unwrap();
+    core.bootstrap_demo().unwrap();
+    core.conn
+        .execute_batch(
+            "CREATE TABLE test_hot_journal_payload(id INTEGER PRIMARY KEY, payload BLOB)",
+        )
+        .unwrap();
+    let original_payload = vec![0x11; PAYLOAD_BYTES];
+    core.conn
+        .execute(
+            "INSERT INTO test_hot_journal_payload(id,payload) VALUES (1,?1)",
+            [&original_payload],
+        )
+        .unwrap();
+    drop(core);
+    Core::enable_ext4_reserve(&db_path, RESERVE_BYTES).unwrap();
+
+    let hot_journal_crash = ext4_child(
+        root,
+        "recovery-hot-journal",
+        Some("after-hot-journal-write"),
+    );
+    assert!(!hot_journal_crash.status.success());
+    let hot_journal = root.join("pilot-hot-journal.db-journal");
+    let journal_bytes = std::fs::metadata(&hot_journal)
+        .expect("the crashed rollback journal must remain hot")
+        .len();
+    assert!(journal_bytes > 512, "the rollback journal has no page records");
+
+    std::fs::remove_file(root.join("pilot-hot-journal.db.paos-reserve")).unwrap();
+    std::fs::File::open(root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync hot-journal reserve removal");
+    let pressure = root.join("hot-journal-recovery-pressure.bin");
+    fill_ext4_to_free(root, &pressure, RECOVERY_HEADROOM_BYTES / 2);
+
+    assert_eq!(
+        Core::recover_ext4_storage(&db_path, "recovery:hot-journal", RESERVE_BYTES),
+        Err(Code::ResourceExhausted),
+        "recovery must refuse low headroom before opening SQLite read-write"
+    );
+    assert_eq!(
+        std::fs::metadata(&hot_journal).unwrap().len(),
+        journal_bytes,
+        "the failed low-headroom attempt must not trigger SQLite hot-journal rollback"
+    );
+    assert!(root.join("pilot-hot-journal.db.paos-reserve").is_file());
+    assert!(root.join("pilot-hot-journal.db.paos-degraded").is_file());
+
+    std::fs::remove_file(&pressure).unwrap();
+    std::fs::File::open(root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync hot-journal pressure removal");
+    assert!(ext4_available_bytes(root) >= RECOVERY_HEADROOM_BYTES);
+    let receipt = Core::recover_ext4_storage(&db_path, "recovery:hot-journal", RESERVE_BYTES)
+        .expect("recovery should replay SQLite's hot journal after reserve and headroom are ready");
+    assert_eq!(receipt["status"], "recovered");
+    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
+    assert!(!hot_journal.exists(), "SQLite did not clear the hot journal");
+
+    let recovered = Core::open_existing(&db_path).unwrap();
+    let persisted_payload: Vec<u8> = recovered
+        .conn
+        .query_row(
+            "SELECT payload FROM test_hot_journal_payload WHERE id=1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        persisted_payload, original_payload,
+        "SQLite recovery must roll back the uncommitted page writes"
+    );
+}
+
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires tools/verify_ext4_enospc.sh and a disposable ext4 loop filesystem"]
 fn physical_ext4_enospc_rolls_back_invocation() {
@@ -1597,6 +1681,31 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 );
                 panic!("the ready-marker crash cut did not abort");
             }
+            "recovery-hot-journal" => {
+                let hot_db = root.join("pilot-hot-journal.db");
+                let conn = Connection::open(&hot_db).unwrap();
+                let mode: String = conn
+                    .query_row("PRAGMA journal_mode=DELETE", [], |row| row.get(0))
+                    .unwrap();
+                assert_eq!(mode.to_ascii_lowercase(), "delete");
+                conn.pragma_update(None, "synchronous", "FULL").unwrap();
+                conn.pragma_update(None, "cache_size", 1).unwrap();
+                conn.pragma_update(None, "cache_spill", true).unwrap();
+                conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+                let replacement = vec![0x22; 8 * 1024 * 1024];
+                conn.execute(
+                    "UPDATE test_hot_journal_payload SET payload=?1 WHERE id=1",
+                    [replacement],
+                )
+                .unwrap();
+                conn.execute(
+                    "UPDATE metadata SET value='invalid' WHERE key='storage.generation'",
+                    [],
+                )
+                .unwrap();
+                storage::crash_at("after-hot-journal-write");
+                panic!("the hot-journal crash cut did not abort");
+            }
             "enable-primary" => {
                 let _ = Core::enable_ext4_reserve(&db_path, RESERVE_BYTES);
                 panic!("the storage-init crash cut did not abort");
@@ -1673,6 +1782,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
 
     verify_protected_temp_file_full(&root);
     verify_protected_active_transaction_full(&root);
+    verify_recovery_preflight_with_hot_journal(&root);
 
     let mut core = Core::open(&db_path).unwrap();
     core.bootstrap_demo().unwrap();
@@ -2145,8 +2255,8 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .unwrap();
 
     // Replaying a committed recovery after reserve loss still requires enough
-    // free space; a failed attempt removes its just-recreated reserve so a
-    // later retry cannot bypass the headroom check.
+    // free space. A failed attempt keeps the reserve and degraded latch in
+    // place, and every retry checks headroom again before opening SQLite RW.
     std::fs::remove_file(root.join("pilot.db.paos-reserve")).unwrap();
     std::fs::File::open(&root)
         .unwrap()
@@ -2158,7 +2268,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2),
         Err(Code::ResourceExhausted)
     );
-    assert!(!root.join("pilot.db.paos-reserve").exists());
+    assert!(root.join("pilot.db.paos-reserve").is_file());
     assert_eq!(
         Core::storage_status(&db_path).unwrap()["status"],
         "degraded"

@@ -433,17 +433,23 @@ impl Core {
             return Err(Code::Unsupported);
         }
         let _lock = store.acquire_recovery_lock()?;
+        let recovery_pending = store.prepare_recovery_files(recovery_id, reserve_bytes)?;
+        #[cfg(test)]
+        storage::crash_at("after-recovery-file-preflight");
         let mut conn = db(Connection::open_with_flags(
             store.path(),
             OpenFlags::SQLITE_OPEN_READ_WRITE,
         ))?;
         db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+        if store.available_bytes()? < storage::RECOVERY_HEADROOM_BYTES {
+            return Err(Code::ResourceExhausted);
+        }
         db(conn.pragma_update(None, "temp_store", "FILE"))?;
         check_pilot_version(&conn, false, DB_VERSION)?;
         if storage::profile_metadata(&conn)?.is_none() {
             return Err(Code::VersionMismatch);
         }
-        store.recover(&mut conn, recovery_id, reserve_bytes)
+        store.recover(&mut conn, recovery_id, reserve_bytes, recovery_pending)
     }
 
     /// Record a validated, authenticated local transport rejection without

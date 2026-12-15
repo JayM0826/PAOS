@@ -443,6 +443,46 @@ impl Store {
         Ok(())
     }
 
+    /// Restore the filesystem reserve and verify recovery headroom before any
+    /// read-write SQLite open can replay a hot journal or WAL state.
+    pub fn prepare_recovery_files(
+        &self,
+        recovery_id: &str,
+        reserve_bytes: u64,
+    ) -> Result<bool> {
+        if !valid_recovery_id(recovery_id)
+            || reserve_bytes < MIN_RESERVE_BYTES
+            || reserve_bytes > i64::MAX as u64
+        {
+            return Err(Code::InvalidArgument);
+        }
+        if !self.storage_marker_safe_to_rewrite()? {
+            return Err(Code::PermissionDenied);
+        }
+        let marker = match read_marker(&suffix(&self.path, ".paos-storage")) {
+            Ok(marker) => marker,
+            // A safe regular marker with invalid contents can be repaired by
+            // the normal recovery transaction after the reserve is restored.
+            Err(Code::PermissionDenied) => None,
+            Err(code) => return Err(code),
+        };
+        let marker_ready = marker == Some((reserve_bytes, true));
+        let reserve_ready = self.reserve_file_complete(reserve_bytes)?;
+        let degraded_marker = path_exists(&suffix(&self.path, ".paos-degraded"))?;
+        let recovery_pending = !marker_ready || !reserve_ready || degraded_marker;
+
+        if recovery_pending {
+            self.ensure_degraded_marker()?;
+        }
+        if !reserve_ready {
+            self.recreate_reserve(reserve_bytes)?;
+        }
+        if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
+            return Err(Code::ResourceExhausted);
+        }
+        Ok(recovery_pending)
+    }
+
     pub fn available_bytes(&self) -> Result<u64> {
         let stat = statvfs(self.path.parent().ok_or(Code::InvalidArgument)?)
             .map_err(|_| Code::Unsupported)?;
@@ -456,6 +496,7 @@ impl Store {
         conn: &mut Connection,
         recovery_id: &str,
         reserve_bytes: u64,
+        recovery_pending: bool,
     ) -> Result<Value> {
         if !valid_recovery_id(recovery_id)
             || reserve_bytes < MIN_RESERVE_BYTES
@@ -510,7 +551,7 @@ impl Store {
             self.clear_degraded_marker()?;
             return Ok(value);
         }
-        if !degraded && self.reserve_complete(configured_bytes)? {
+        if !degraded && self.reserve_complete(configured_bytes)? && !recovery_pending {
             if path_exists(&suffix(&self.path, ".paos-degraded"))? {
                 self.clear_degraded_marker()?;
             }
