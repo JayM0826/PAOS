@@ -231,7 +231,7 @@ fn prepare_store(
     enable_wal(conn)?;
     db(conn.pragma_update(None, "synchronous", "FULL"))?;
     let tx = TrackedTransaction::new(db(
-        conn.transaction_with_behavior(TransactionBehavior::Immediate),
+        conn.transaction_with_behavior(TransactionBehavior::Immediate)
     )?);
     // Another pilot process could have initialized the database in the meantime.
     let initialized = check_pilot_version(&tx, allow_empty, DB_VERSION)?;
@@ -435,7 +435,7 @@ impl Core {
         db(conn.pragma_update(None, "temp_store", "FILE"))?;
         db(prepare_store(&mut conn, false, false)?.commit())?;
         let tx = TrackedTransaction::new(db(
-            conn.transaction_with_behavior(TransactionBehavior::Immediate),
+            conn.transaction_with_behavior(TransactionBehavior::Immediate)
         )?);
         for (key, value) in [
             ("storage.mode", "ext4-reserve-v1".to_owned()),
@@ -779,21 +779,22 @@ impl Core {
         // Validate first: arbitrary request strings never become stored audit IDs.
         req.validate()?;
         let _admission = self.write_admission()?;
-        let tx = TrackedTransaction::new(self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|error| {
-                if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
-                    storage::note_disk_full();
-                    Code::ResourceExhausted
-                } else if local.is_some()
-                    && error.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
-                {
-                    Code::Unavailable
-                } else {
-                    Code::Internal
-                }
-            })?);
+        let tx = TrackedTransaction::new(
+            self.conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|error| {
+                    if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+                        storage::note_disk_full();
+                        Code::ResourceExhausted
+                    } else if local.is_some()
+                        && error.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
+                    {
+                        Code::Unavailable
+                    } else {
+                        Code::Internal
+                    }
+                })?,
+        );
         Self::verify_write_profile(&self.storage, &tx)?;
         let now = clock()?;
         if let Some((id, index)) = plan {

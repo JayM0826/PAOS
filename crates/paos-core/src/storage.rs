@@ -15,10 +15,10 @@ use std::cell::Cell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::thread;
 #[cfg(test)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const STORAGE_LOCK_WAIT: Duration = Duration::from_secs(1);
@@ -1244,9 +1244,7 @@ fn lock_exclusive(path: &Path, timeout: Duration) -> Result<Flock<File>> {
             FlockArg::LockExclusiveNonblock,
         ) {
             Ok(lock) => return Ok(lock),
-            Err((_file, error))
-                if error == Errno::EWOULDBLOCK || error == Errno::EAGAIN =>
-            {
+            Err((_file, error)) if error == Errno::EWOULDBLOCK || error == Errno::EAGAIN => {
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 if remaining.is_zero() {
                     return Err(Code::Unavailable);
@@ -1484,8 +1482,7 @@ mod tests {
     fn exclusive_storage_lock_wait_is_bounded_and_retryable() {
         let scratch = Scratch::new();
         let path = scratch.0.join("pilot.db.paos-lock");
-        let held = Flock::lock(open_stable_lock(&path).unwrap(), FlockArg::LockExclusive)
-            .unwrap();
+        let held = Flock::lock(open_stable_lock(&path).unwrap(), FlockArg::LockExclusive).unwrap();
 
         let started = Instant::now();
         assert!(matches!(
