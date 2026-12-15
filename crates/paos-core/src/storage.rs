@@ -339,19 +339,37 @@ impl Store {
         self.profile_generation = Some(generation);
     }
 
-    /// A receipt-backed recovery performed by another process may have made a
-    /// new generation healthy. Give newly opened Core instances a fresh latch;
-    /// existing Stores keep the poisoned Arc and remain read-only.
-    pub fn accept_committed_recovery(&mut self, generation: i64) {
-        self.profile_generation = Some(generation);
+    pub fn is_process_poisoned(&self) -> bool {
+        self.process_poison.poisoned.load(Ordering::Acquire)
+    }
+
+    pub fn committed_recovery_proves_poison_refresh(&self, conn: &Connection) -> Result<bool> {
+        let Some((reserve_bytes, degraded, generation)) = profile_metadata(conn)? else {
+            return Ok(false);
+        };
         let poisoned_at = self.process_poison.generation.load(Ordering::Acquire);
-        if self.process_poison.poisoned.load(Ordering::Acquire)
-            && poisoned_at >= 0
-            && generation > poisoned_at
+        if !self.is_process_poisoned()
+            || poisoned_at < 0
+            || generation <= poisoned_at
+            || degraded
+            || !self.reserve_complete(reserve_bytes)?
+            || path_exists(&suffix(&self.path, ".paos-degraded"))?
         {
-            clear_process_poison(&self.path);
-            self.process_poison = process_poison_for(&self.path);
+            return Ok(false);
         }
+        self.valid_recovery_receipt(conn, generation, reserve_bytes)
+    }
+
+    /// A receipt-backed recovery may clear poison for new Stores only after
+    /// the caller finishes all fallible work under its existing admission.
+    pub fn accept_committed_recovery(&mut self, conn: &Connection) -> Result<bool> {
+        if !self.committed_recovery_proves_poison_refresh(conn)? {
+            return Ok(false);
+        }
+        self.profile_generation = profile_metadata(conn)?.map(|(_, _, generation)| generation);
+        clear_process_poison(&self.path);
+        self.process_poison = process_poison_for(&self.path);
+        Ok(true)
     }
 
     pub fn validate_environment(&self) -> Result<()> {
@@ -517,8 +535,14 @@ impl Store {
     pub fn files_healthy(&self, expected_bytes: Option<u64>) -> Result<bool> {
         if !self.protected
             || self.process_poison.poisoned.load(Ordering::Acquire)
-            || path_exists(&suffix(&self.path, ".paos-degraded"))?
         {
+            return Ok(false);
+        }
+        self.files_healthy_on_disk(expected_bytes)
+    }
+
+    pub fn files_healthy_on_disk(&self, expected_bytes: Option<u64>) -> Result<bool> {
+        if !self.protected || path_exists(&suffix(&self.path, ".paos-degraded"))? {
             return Ok(false);
         }
         let Some(expected) = expected_bytes else {
@@ -572,6 +596,26 @@ impl Store {
         if !self.storage_marker_safe_to_rewrite()? {
             return Ok(false);
         }
+        if !self.reserve_file_complete(reserve_bytes)?
+            || !self.valid_recovery_receipt(conn, generation, reserve_bytes)?
+        {
+            return Ok(false);
+        }
+        write_marker(&self.path, reserve_bytes, "ready")?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "recovery-ready-marker-synced");
+        self.clear_degraded_marker()?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "recovery-degraded-marker-cleared");
+        Ok(true)
+    }
+
+    fn valid_recovery_receipt(
+        &self,
+        conn: &Connection,
+        generation: i64,
+        reserve_bytes: u64,
+    ) -> Result<bool> {
         let receipts_table_exists: bool = conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table'
@@ -580,7 +624,7 @@ impl Store {
                 |row| row.get(0),
             )
             .map_err(map_sqlite)?;
-        if !receipts_table_exists || !self.reserve_file_complete(reserve_bytes)? {
+        if !receipts_table_exists {
             return Ok(false);
         }
         let receipt: Option<(String, String)> = conn
@@ -595,17 +639,9 @@ impl Store {
         let Some((recovery_id, receipt_text)) = receipt else {
             return Ok(false);
         };
-        if decode_recovery_receipt(&receipt_text, &recovery_id, generation, reserve_bytes).is_err()
-        {
-            return Ok(false);
-        }
-        write_marker(&self.path, reserve_bytes, "ready")?;
-        #[cfg(test)]
-        measure_ext4_phase(&self.path, "recovery-ready-marker-synced");
-        self.clear_degraded_marker()?;
-        #[cfg(test)]
-        measure_ext4_phase(&self.path, "recovery-degraded-marker-cleared");
-        Ok(true)
+        let receipt_is_valid =
+            decode_recovery_receipt(&receipt_text, &recovery_id, generation, reserve_bytes).is_ok();
+        Ok(receipt_is_valid)
     }
 
     pub fn ensure_degraded_marker(&self) -> Result<()> {
@@ -971,10 +1007,9 @@ impl Store {
         DISK_FULL_SEEN.with(|seen| seen.set(false));
         TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
         let mut admitted_store = self.clone();
-        if let Ok(conn) = Connection::open_with_flags(
-            &self.path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        ) {
+        if let Ok(conn) =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        {
             if let Ok(Some((_, _, generation))) = profile_metadata(&conn) {
                 admitted_store.profile_generation = Some(generation);
             }
@@ -996,10 +1031,9 @@ impl Store {
         DISK_FULL_SEEN.with(|seen| seen.set(false));
         TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
         let mut admitted_store = self.clone();
-        if let Ok(conn) = Connection::open_with_flags(
-            &self.path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        ) {
+        if let Ok(conn) =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        {
             if let Ok(Some((_, _, generation))) = profile_metadata(&conn) {
                 admitted_store.profile_generation = Some(generation);
             }
@@ -1100,9 +1134,7 @@ impl Store {
                 Ordering::Acquire,
             );
         }
-        self.process_poison
-            .poisoned
-            .store(true, Ordering::Release);
+        self.process_poison.poisoned.store(true, Ordering::Release);
     }
 
     fn degrade_after_ambiguous_full_with(&self, ensure_marker: impl FnOnce() -> Result<()>) {
