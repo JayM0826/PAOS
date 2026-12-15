@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-042 snapshot format downgrade validation, 2026-12-15
+
+Self-review found that a `pilot-snapshot-2` journal could be relabeled with both `pilot-snapshot-1` and source `pilot-2`; format metadata would agree while the legacy path skipped required per-run stream coverage. Snapshot validation now requires both lifecycle-journal tables for format 2 and neither for format 1. A regression changes both labels and expects inspection to reject the mislabeled snapshot. The bilingual snapshot guide documents this boundary. This changes read-only snapshot validation/admission only; no event schema, write behavior, public wire API or CTS status changed. Snapshot IDs remain consistency identifiers, not cryptographic proof.
+
+## WP-042 快照格式降级校验，2026-12-15
+
+自审发现，`pilot-snapshot-2` 生命周期日志可被同时改标为 `pilot-snapshot-1` 和源库 `pilot-2`；元数据彼此一致后，旧格式路径会跳过必需的逐运行日志流覆盖检查。现要求格式 2 必须同时包含两张生命周期日志表，格式 1 必须均不包含，并新增同时篡改两个标签后应拒绝检查的回归。双语快照指南已说明这一边界。本次仅影响只读快照格式校验/准入，未修改事件 Schema、写入行为、公共 wire API 或 CTS 状态。快照 ID 仍只用于一致性核验，不是密码学证明。
+
 ## WP-012 near-full ext4 pre-commit cut, 2026-12-14
 
 Self-review found that CTS-049 had a near-full ext4/QEMU cut after commit, but its existing before-commit cut did not combine ext4 ENOSPC with the same near-full invocation. Added a disposable dual-architecture QEMU scenario that fills only its fixture-owned pressure file to actual ext4 `ENOSPC` from SQLite's commit hook, then lets the host kill the guest before the WAL commit record is written. Recovery checks that the run remains queued, no idempotency binding or quota charge survives, the prior audit remains intact, and the earlier committed receipt still replays; it then retries near full and verifies one receipt and one charge. The separate `0600` sentinel survives selective fixture cleanup. The first CI attempt caught a rustfmt-only difference, fixed in `08312ec`. The strengthened code/test head `75ca2c2`, including the post-restart prior-receipt replay, passed PR Rust/spec/pilot CI [#49406760679](https://github.com/JayM0826/PAOS/actions/runs/49406760679) on x86_64/ARM64, including the physical ext4 fixture, and PR dual-architecture QEMU [#49406760696](https://github.com/JayM0826/PAOS/actions/runs/49406760696). Push Rust/spec/pilot CI [#49406749473](https://github.com/JayM0826/PAOS/actions/runs/49406749473) and dual-architecture QEMU [#49406749486](https://github.com/JayM0826/PAOS/actions/runs/49406749486) also passed. Local shell/Python syntax, static spec/oracle/layout/bilingual checks, and `git diff --check` pass; this Windows host has no Rust toolchain. This is a virtual power cut, not physical power-loss qualification; all 89 canonical CTS remain `not_run`.

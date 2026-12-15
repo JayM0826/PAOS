@@ -343,9 +343,9 @@ pub(super) fn snapshot_format(conn: &Connection) -> Result<&'static str> {
             |row| row.get(0),
         )
         .optional())?;
-    match version.as_deref() {
+    let format = match version.as_deref() {
         Some(SNAPSHOT_VERSION) if source_format.as_deref() == Some(DB_VERSION) => {
-            Ok(SNAPSHOT_VERSION)
+            SNAPSHOT_VERSION
         }
         Some(LEGACY_SNAPSHOT_VERSION)
             if matches!(
@@ -353,11 +353,20 @@ pub(super) fn snapshot_format(conn: &Connection) -> Result<&'static str> {
                 None | Some(super::LEGACY_DB_VERSION) | Some(super::PREVIOUS_DB_VERSION)
             ) =>
         {
-            Ok(LEGACY_SNAPSHOT_VERSION)
+            LEGACY_SNAPSHOT_VERSION
         }
-        Some(SNAPSHOT_VERSION | LEGACY_SNAPSHOT_VERSION) => Err(Code::Internal),
-        _ => Err(Code::VersionMismatch),
+        Some(SNAPSHOT_VERSION | LEGACY_SNAPSHOT_VERSION) => return Err(Code::Internal),
+        _ => return Err(Code::VersionMismatch),
+    };
+    // Format labels define whether the journal tables exist, even for callers
+    // that only use the snapshot format to select read-only data paths.
+    let journal_required = format == SNAPSHOT_VERSION;
+    let has_streams = has_table(conn, "event_streams")?;
+    let has_events = has_table(conn, "lifecycle_events")?;
+    if has_streams != journal_required || has_events != journal_required {
+        return Err(Code::Internal);
     }
+    Ok(format)
 }
 
 fn validate_snapshot(conn: &Connection) -> Result<&'static str> {
@@ -378,10 +387,10 @@ pub(super) fn validate_snapshot_integrity(conn: &Connection) -> Result<()> {
 fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
     let streams = has_table(conn, "event_streams")?;
     let events = has_table(conn, "lifecycle_events")?;
-    if streams != events || (required && !streams) {
+    if streams != required || events != required {
         return Err(Code::Internal);
     }
-    if !streams {
+    if !required {
         return Ok(());
     }
     let invalid_stream: bool = db(conn.query_row(
@@ -671,6 +680,28 @@ mod tests {
             .execute(
                 "UPDATE metadata SET value=?1 WHERE key='version'",
                 [LEGACY_SNAPSHOT_VERSION],
+            )
+            .unwrap();
+
+        assert_eq!(
+            crate::Core::inspect_snapshot(&snapshot),
+            Err(Code::Internal)
+        );
+    }
+
+    #[test]
+    fn snapshot_rejects_lifecycle_tables_when_both_labels_claim_legacy_format() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let snapshot = scratch.0.join("snapshot.sqlite");
+        drop(crate::Core::initialize_demo(&source).unwrap());
+        crate::Core::create_snapshot(&source, &snapshot).unwrap();
+
+        Connection::open(&snapshot)
+            .unwrap()
+            .execute_batch(
+                "UPDATE metadata SET value='pilot-snapshot-1' WHERE key='version';
+                 UPDATE metadata SET value='pilot-2' WHERE key='snapshot.source_format';",
             )
             .unwrap();
 
