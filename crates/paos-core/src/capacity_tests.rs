@@ -1,6 +1,10 @@
 use super::*;
 use std::cell::Cell;
+#[cfg(target_os = "linux")]
+use std::io::BufRead;
 use std::io::Write;
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::process::Stdio;
@@ -22,6 +26,57 @@ fn reset_sqlite_full_autocommit() {
 
 fn take_sqlite_full_autocommit() -> Option<bool> {
     SQLITE_FULL_AUTOCOMMIT.with(|observed| observed.take())
+}
+
+#[cfg(target_os = "linux")]
+fn wait_for_fixture_file(path: &Path, timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    while !path.is_file() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(path.is_file(), "timed out waiting for {}", path.display());
+}
+
+#[cfg(target_os = "linux")]
+fn assert_fixture_file_absent_for(path: &Path, duration: Duration) {
+    let deadline = Instant::now() + duration;
+    while Instant::now() < deadline {
+        assert!(!path.exists(), "unexpectedly created {}", path.display());
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn fixture_allocated_bytes(path: &Path) -> u64 {
+    std::fs::metadata(path)
+        .expect("fixture allocation marker must exist")
+        .blocks()
+        .saturating_mul(512)
+}
+
+#[cfg(target_os = "linux")]
+fn checkpoint_ext4_wal_truncate(path: &Path) {
+    let conn = Connection::open(path).expect("could not open ext4 fixture for WAL checkpoint");
+    conn.busy_timeout(Duration::from_secs(5)).unwrap();
+    let (busy, _, _): (i64, i64, i64) = conn
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .expect("could not checkpoint the ext4 fixture WAL");
+    assert_eq!(busy, 0, "ext4 fixture WAL checkpoint was busy");
+}
+
+#[cfg(target_os = "linux")]
+fn pin_ext4_wal_snapshot(path: &Path) -> Connection {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .expect("could not open read-only ext4 fixture snapshot");
+    conn.busy_timeout(Duration::from_secs(5)).unwrap();
+    conn.execute_batch("BEGIN DEFERRED")
+        .expect("could not begin the ext4 fixture WAL snapshot");
+    let _: i64 = conn
+        .query_row("SELECT count(*) FROM audit", [], |row| row.get(0))
+        .expect("could not pin the ext4 fixture WAL snapshot");
+    conn
 }
 
 struct StorageTestDir(PathBuf);
@@ -1161,6 +1216,183 @@ fn verify_protected_active_transaction_full(root: &Path) {
 }
 
 #[cfg(target_os = "linux")]
+fn open_unlinked_files_in(directory: &Path) -> Vec<(String, PathBuf)> {
+    std::fs::read_dir("/proc/self/fd")
+        .expect("Linux procfs must expose the test process file descriptors")
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let fd = entry.file_name().into_string().ok()?;
+            let target = std::fs::read_link(entry.path()).ok()?;
+            let target = target.to_str()?.strip_suffix(" (deleted)")?;
+            let target = PathBuf::from(target);
+            (target.parent() == Some(directory)).then_some((fd, target))
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn verify_protected_temp_file_full(root: &Path) {
+    const RESERVE_BYTES: u64 = 64 * 1024;
+    const TEMP_TRIGGER_BLOB_BYTES: usize = 32 * 1024 * 1024;
+    const TARGET_FREE_BYTES: u64 = 4 * 1024 * 1024;
+
+    let db_path = root.join("pilot-temp-file-full.db");
+    let mut core = Core::open(&db_path).unwrap();
+    core.bootstrap_demo().unwrap();
+    core.issue_demo_grant("grant:temp-full", 100, 3600, 1)
+        .unwrap();
+    core.prepare_local_run("run:temp-full").unwrap();
+    drop(core);
+
+    Core::enable_ext4_reserve(&db_path, RESERVE_BYTES).unwrap();
+    let mut core = Core::open_existing(&db_path).unwrap();
+    let temp_store: i64 = core
+        .conn
+        .pragma_query_value(None, "temp_store", |row| row.get(0))
+        .unwrap();
+    assert_eq!(
+        temp_store, 1,
+        "protected SQLite must use file-backed temp storage"
+    );
+    let unlinked_files_before = open_unlinked_files_in(root);
+    core.conn
+        .execute_batch(
+            "PRAGMA temp.cache_size=16;
+             CREATE TEMP TABLE test_ext4_temp_growth(payload BLOB);
+             INSERT INTO test_ext4_temp_growth VALUES (zeroblob(1048576));",
+        )
+        .unwrap();
+
+    let databases = {
+        let mut statement = core.conn.prepare("PRAGMA database_list").unwrap();
+        statement
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(1)?, row.get::<_, String>(2)?))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap()
+    };
+    assert!(
+        databases.iter().any(|(name, _)| name == "temp"),
+        "TEMP objects must be attached to SQLite's temporary database"
+    );
+    let unlinked_files_after = open_unlinked_files_in(root);
+    let (temp_fd, temp_filename) = unlinked_files_after
+        .iter()
+        .find(|file| !unlinked_files_before.contains(file))
+        .expect("file-backed TEMP objects must open an unlinked temporary file");
+    assert_eq!(
+        temp_filename.parent(),
+        Some(root),
+        "SQLite's TEMP database file must be on the validated SQLITE_TMPDIR ext4 path"
+    );
+    assert!(
+        std::fs::metadata(Path::new("/proc/self/fd").join(temp_fd))
+            .unwrap()
+            .len()
+            >= 1024 * 1024,
+        "the open TEMP database file must contain the seeded 1 MiB object"
+    );
+    core.conn
+        .execute_batch(&format!(
+            "CREATE TEMP TRIGGER test_ext4_temp_full_audit
+             BEFORE INSERT ON main.audit
+             WHEN NEW.request_id='req:temp-full' AND NEW.action='invocation.complete'
+             BEGIN
+                 INSERT INTO test_ext4_temp_growth VALUES (zeroblob({TEMP_TRIGGER_BLOB_BYTES}));
+             END;"
+        ))
+        .unwrap();
+
+    let baseline = core.status().unwrap();
+    let pressure_path = root.join("temp-file-pressure.bin");
+    assert!(!pressure_path.exists());
+    fill_ext4_to_free(root, &pressure_path, TARGET_FREE_BYTES);
+    assert!(
+        ext4_available_bytes(root) <= TARGET_FREE_BYTES,
+        "the temp-file ENOSPC case must begin with only bounded ext4 headroom"
+    );
+
+    reset_sqlite_full_autocommit();
+    let request = Request::demo("req:temp-full", "grant:temp-full");
+    assert_eq!(
+        core.invoke_local(
+            &request,
+            "run:temp-full",
+            DEMO_INSTANCE,
+            "key:temp-full",
+            101,
+        ),
+        Err(Code::ResourceExhausted),
+        "a write that exhausts SQLite's TEMP database on ext4 must fail closed"
+    );
+    let observed_autocommit = take_sqlite_full_autocommit()
+        .expect("SQLite must report SQLITE_FULL while writing the file-backed TEMP database");
+    assert!(
+        observed_autocommit,
+        "SQLite must have automatically rolled back the failed TEMP transaction"
+    );
+    eprintln!("PAOS_EXT4_TEMP_SQLITE_FULL autocommit_at_error={observed_autocommit}");
+    assert!(core.conn.is_autocommit());
+    let temp_rows: i64 = core
+        .conn
+        .query_row("SELECT count(*) FROM test_ext4_temp_growth", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(temp_rows, 1, "the failed TEMP trigger write must roll back");
+    let degraded = core.status().unwrap();
+    assert_eq!(degraded["storage"]["status"], "degraded");
+    assert_eq!(degraded["consumed_calls"], baseline["consumed_calls"]);
+    assert_eq!(
+        degraded["completed_invocations"],
+        baseline["completed_invocations"]
+    );
+    let run: (String, bool) = core
+        .conn
+        .query_row(
+            "SELECT status, EXISTS(SELECT 1 FROM local_invocation_bindings
+             WHERE idempotency_key='key:temp-full') FROM runs WHERE id='run:temp-full'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(run, ("queued".into(), false));
+    let completed_audit_rows: i64 = core
+        .conn
+        .query_row(
+            "SELECT count(*) FROM audit
+             WHERE request_id='req:temp-full' AND action='invocation.complete'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(completed_audit_rows, 0);
+    assert_eq!(
+        core.prepare_local_run("run:temp-full-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(core);
+
+    assert!(!root.join("pilot-temp-file-full.db.paos-reserve").exists());
+    assert!(root.join("pilot-temp-file-full.db.paos-degraded").is_file());
+    std::fs::remove_file(&pressure_path).unwrap();
+    std::fs::File::open(root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync temporary-file pressure removal");
+    let mut reopened = Core::open_existing(&db_path).unwrap();
+    assert_eq!(reopened.status().unwrap()["storage"]["status"], "degraded");
+    assert_eq!(
+        reopened.prepare_local_run("run:temp-full-reopen-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(reopened);
+    println!("PAOS_EXT4_TEMP_FILE_ENOSPC path=SQLITE_TMPDIR outcome=degraded-read-only");
+}
+
+#[cfg(target_os = "linux")]
 fn ext4_child(root: &Path, mode: &str, crash_at: Option<&str>) -> std::process::Output {
     ext4_child_command(root, mode, crash_at).output().unwrap()
 }
@@ -1183,6 +1415,38 @@ fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Comman
         command.env_remove("PAOS_STORAGE_CRASH_AT");
     }
     command
+}
+
+#[cfg(target_os = "linux")]
+fn ext4_paused_child(root: &Path, mode: &str, crash_at: &str) -> TestWriter {
+    let mut child = TestWriter(
+        ext4_child_command(root, mode, Some(crash_at))
+            .env("PAOS_STORAGE_CRASH_HOLD", "1")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let stdout = child.0.stdout.take().unwrap();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        for line in std::io::BufReader::new(stdout).lines() {
+            let Ok(line) = line else { break };
+            if let Some(point) = line.strip_prefix("PAOS_STORAGE_CRASH_CUT_READY ") {
+                let _ = sender.send(point.to_owned());
+                return;
+            }
+        }
+        let _ = sender.send(String::new());
+    });
+    match receiver.recv_timeout(Duration::from_secs(30)) {
+        Ok(point) if point == crash_at => child,
+        result => {
+            let _ = child.0.kill();
+            let _ = child.0.wait();
+            panic!("child did not pause at {crash_at}: {result:?}");
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -1218,6 +1482,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     const TARGET_FREE_BYTES: u64 = 4 * 1024 * 1024;
     const TRIGGER_BLOB_BYTES: usize = 32 * 1024 * 1024;
     const RESERVE_BYTES: u64 = 64 * 1024;
+    const MAX_OBSERVED_NET_AVAILABLE_DROP_BYTES: u64 = 512 * 1024;
 
     let root = PathBuf::from(std::env::var_os(ROOT_ENV).expect("missing disposable ext4 root"));
     let root = std::fs::canonicalize(root).expect("cannot resolve ext4 mount");
@@ -1263,6 +1528,52 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     "PAOS_EXT4_SQLITE_FULL_OBSERVED available_bytes={}",
                     ext4_available_bytes(&root)
                 );
+            }
+            "stale-writer-failure-race" => {
+                let mut core = Core::open_existing(&db_path)
+                    .expect("could not pre-open the healthy protected database");
+                assert_eq!(core.status().unwrap()["storage"]["status"], "ready");
+                std::fs::write(root.join("failure-race-writer-ready"), b"ready\n").unwrap();
+                wait_for_fixture_file(
+                    &root.join("failure-race-writer-go"),
+                    Duration::from_secs(30),
+                );
+                assert!(matches!(
+                    core.storage.try_acquire_recovery_lock(),
+                    Err(Code::Unavailable)
+                ));
+                std::fs::write(root.join("failure-race-writer-started"), b"started\n").unwrap();
+                assert_eq!(
+                    core.prepare_local_run("run:failure-race-writer"),
+                    Err(Code::ResourceExhausted),
+                    "a pre-opened healthy Core must recheck storage state after waiting for the failure transition lock"
+                );
+                let marker = root.join("failure-race-writer-rejected");
+                let mut marker_file = std::fs::File::create(&marker).unwrap();
+                marker_file.write_all(b"rejected\n").unwrap();
+                marker_file.sync_all().unwrap();
+                std::fs::File::open(&root).unwrap().sync_all().unwrap();
+                wait_for_fixture_file(
+                    &root.join("failure-race-writer-release"),
+                    Duration::from_secs(30),
+                );
+            }
+            "recovery-race-writer" => {
+                let store = storage::Store::open(&db_path).unwrap();
+                assert!(matches!(
+                    store.try_acquire_recovery_lock(),
+                    Err(Code::Unavailable)
+                ));
+                std::fs::write(root.join("recovery-race-writer-blocked"), b"blocked\n").unwrap();
+                let mut core = Core::open_existing(&db_path)
+                    .expect("recovery contender could not reopen the protected database");
+                assert_eq!(core.status().unwrap()["storage"]["status"], "degraded");
+                assert_eq!(
+                    core.prepare_local_run("run:recovery-race-writer"),
+                    Err(Code::ResourceExhausted),
+                    "a writer waiting behind interrupted recovery must observe the degraded profile"
+                );
+                std::fs::write(root.join("recovery-race-writer-rejected"), b"rejected\n").unwrap();
             }
             "recovery-reserve" => {
                 let _ = Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES);
@@ -1360,6 +1671,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         "refusing to overwrite an existing pressure file"
     );
 
+    verify_protected_temp_file_full(&root);
     verify_protected_active_transaction_full(&root);
 
     let mut core = Core::open(&db_path).unwrap();
@@ -1511,6 +1823,25 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     drop(admission);
     drop(core);
 
+    // Start from a checkpointed WAL, then pin its read snapshot before the
+    // ENOSPC transaction so later writes cannot hide space use by recycling it.
+    checkpoint_ext4_wal_truncate(&db_path);
+    let failure_wal_snapshot = pin_ext4_wal_snapshot(&db_path);
+
+    // Keep a second process's healthy Core open before the failure transition.
+    // Its next write must wait for the sidecar lock and recheck the reserve.
+    let mut failure_racer = TestWriter(
+        ext4_child_command(&root, "stale-writer-failure-race", None)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_fixture_file(
+        &root.join("failure-race-writer-ready"),
+        Duration::from_secs(10),
+    );
+
     let free_before = ext4_available_bytes(&root);
     assert!(
         free_before > TARGET_FREE_BYTES + TRIGGER_BLOB_BYTES as u64,
@@ -1545,15 +1876,55 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     );
     eprintln!("PAOS_EXT4_BEFORE_WRITE free={free_after_fill} blob={TRIGGER_BLOB_BYTES}");
 
-    let child = ext4_child(&root, "full", Some("after-reserve-release"));
-    assert!(
-        !child.status.success(),
-        "the reserve-release crash cut did not terminate the writer\nstdout:\n{}\nstderr:\n{}",
-        String::from_utf8_lossy(&child.stdout),
-        String::from_utf8_lossy(&child.stderr)
+    let mut failure_cut = ext4_paused_child(&root, "full", "after-reserve-release");
+    std::fs::write(root.join("failure-race-writer-go"), b"go\n").unwrap();
+    wait_for_fixture_file(
+        &root.join("failure-race-writer-started"),
+        Duration::from_secs(10),
     );
+    assert_fixture_file_absent_for(
+        &root.join("failure-race-writer-rejected"),
+        Duration::from_millis(250),
+    );
+    let lock_probe = storage::Store::open(&db_path).unwrap();
+    assert!(matches!(
+        lock_probe.try_acquire_recovery_lock(),
+        Err(Code::Unavailable)
+    ));
+    let free_before_degraded_latches = ext4_available_bytes(&root);
+    failure_cut.0.kill().unwrap();
+    let failure_cut_status = failure_cut.0.wait().unwrap();
+    assert!(!failure_cut_status.success());
+    wait_for_fixture_file(
+        &root.join("failure-race-writer-rejected"),
+        Duration::from_secs(10),
+    );
+    let free_after_degraded_latches = ext4_available_bytes(&root);
+    let test_marker_allocation =
+        fixture_allocated_bytes(&root.join("failure-race-writer-rejected"));
+    let degraded_latch_growth = free_before_degraded_latches
+        .checked_sub(free_after_degraded_latches)
+        .expect("available ext4 space increased during the degraded-latch measurement")
+        .checked_sub(test_marker_allocation)
+        .expect("fixture marker exceeded the measured available-space drop");
+    assert!(
+        degraded_latch_growth <= MAX_OBSERVED_NET_AVAILABLE_DROP_BYTES,
+        "degraded admission marker/database/audit path reduced available space by {degraded_latch_growth} net bytes, above the fixture threshold"
+    );
+    eprintln!(
+        "PAOS_EXT4_DEGRADED_LATCH_NET_AVAILABLE_DROP reserve={} available_before={} available_after={} fixture_marker={} measured_net={} fixture_threshold={}",
+        RESERVE_BYTES,
+        free_before_degraded_latches,
+        free_after_degraded_latches,
+        test_marker_allocation,
+        degraded_latch_growth,
+        MAX_OBSERVED_NET_AVAILABLE_DROP_BYTES
+    );
+    drop(failure_wal_snapshot);
+    std::fs::write(root.join("failure-race-writer-release"), b"release\n").unwrap();
+    assert!(failure_racer.0.wait().unwrap().success());
     assert!(!root.join("pilot.db.paos-reserve").exists());
-    assert!(!root.join("pilot.db.paos-degraded").exists());
+    assert!(root.join("pilot.db.paos-degraded").is_file());
 
     std::fs::remove_file(&filler).expect("could not free the ext4 pressure file");
     std::fs::File::open(&root)
@@ -1606,6 +1977,15 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         )
         .unwrap();
     assert_eq!(run, ("queued".into(), false));
+    let raced_runs: i64 = core
+        .conn
+        .query_row(
+            "SELECT count(*) FROM runs WHERE id='run:failure-race-writer'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(raced_runs, 0, "the racing writer must not create a run");
     let spill_rows: i64 = core
         .conn
         .query_row("SELECT count(*) FROM test_ext4_growth", [], |row| {
@@ -1615,14 +1995,50 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(spill_rows, 0);
     drop(core);
 
-    let crash_before_recovery_commit =
-        ext4_child(&root, "recovery-reserve", Some("after-reserve-recreated"));
-    assert!(!crash_before_recovery_commit.status.success());
-    assert!(root.join("pilot.db.paos-reserve").is_file());
-    assert_eq!(
-        Core::read_status(&db_path).unwrap()["storage"]["status"],
-        "degraded"
+    let mut recovery_cut = ext4_paused_child(&root, "recovery-reserve", "after-reserve-recreated");
+    let mut recovery_racer = TestWriter(
+        ext4_child_command(&root, "recovery-race-writer", None)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
     );
+    wait_for_fixture_file(
+        &root.join("recovery-race-writer-blocked"),
+        Duration::from_secs(10),
+    );
+    assert_fixture_file_absent_for(
+        &root.join("recovery-race-writer-rejected"),
+        Duration::from_millis(250),
+    );
+    recovery_cut.0.kill().unwrap();
+    assert!(!recovery_cut.0.wait().unwrap().success());
+    wait_for_fixture_file(
+        &root.join("recovery-race-writer-rejected"),
+        Duration::from_secs(10),
+    );
+    assert!(recovery_racer.0.wait().unwrap().success());
+    assert!(root.join("pilot.db.paos-reserve").is_file());
+    let recovery_race_status = Core::read_status(&db_path).unwrap();
+    assert_eq!(recovery_race_status["storage"]["status"], "degraded");
+    assert_eq!(
+        recovery_race_status["audit_records"], degraded_status["audit_records"],
+        "the recovery contender must not add writes or audit entries"
+    );
+    let recovery_race_core = Core::open_existing(&db_path).unwrap();
+    let recovery_race_runs: i64 = recovery_race_core
+        .conn
+        .query_row(
+            "SELECT count(*) FROM runs WHERE id='run:recovery-race-writer'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        recovery_race_runs, 0,
+        "the recovery writer must not create a run"
+    );
+    drop(recovery_race_core);
 
     // A pre-commit recovery must not begin SQLite writes until the reserve is
     // back and the documented recovery headroom is available.
@@ -1641,11 +2057,29 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Core::read_status(&db_path).unwrap()["storage"]["status"],
         "degraded"
     );
+    assert!(
+        root.join("pilot.db.paos-reserve").is_file(),
+        "low-headroom recovery must leave the recreated reserve in place"
+    );
+    let mut low_headroom_core = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        low_headroom_core.prepare_local_run("run:ext4-low-headroom-blocked"),
+        Err(Code::ResourceExhausted),
+        "writes must remain denied when reserve recreation succeeds but recovery headroom is insufficient"
+    );
+    drop(low_headroom_core);
     std::fs::remove_file(&low_headroom_file).unwrap();
     std::fs::File::open(&root)
         .unwrap()
         .sync_all()
         .expect("could not sync low-headroom fixture removal");
+    let mut freed_headroom_core = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        freed_headroom_core.prepare_local_run("run:ext4-recovery-still-required"),
+        Err(Code::ResourceExhausted),
+        "freeing capacity alone must not admit writes before recovery commits"
+    );
+    drop(freed_headroom_core);
     std::fs::remove_file(root.join("pilot.db.paos-reserve")).unwrap();
     std::fs::File::open(&root)
         .unwrap()
@@ -1656,15 +2090,19 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     recovery_store.recreate_reserve(RESERVE_BYTES * 2).unwrap();
     drop(recovery_lock);
 
+    checkpoint_ext4_wal_truncate(&db_path);
+    let recovery_wal_snapshot = pin_ext4_wal_snapshot(&db_path);
     let free_before_commit = ext4_available_bytes(&root);
     let crash_after_recovery_commit =
         ext4_child(&root, "recovery-commit", Some("after-recovery-commit"));
     assert!(!crash_after_recovery_commit.status.success());
     let free_after_commit = ext4_available_bytes(&root);
-    let recovery_transaction_growth = free_before_commit.saturating_sub(free_after_commit);
+    let recovery_transaction_growth = free_before_commit
+        .checked_sub(free_after_commit)
+        .expect("available ext4 space increased during the recovery-transaction measurement");
     assert!(
-        recovery_transaction_growth <= 512 * 1024,
-        "recovery metadata transaction used {recovery_transaction_growth} bytes after reserve recreation"
+        recovery_transaction_growth <= MAX_OBSERVED_NET_AVAILABLE_DROP_BYTES,
+        "recovery metadata transaction reduced available space by {recovery_transaction_growth} net bytes, above the fixture threshold"
     );
     let committed_recovery_status = Core::read_status(&db_path).unwrap();
     assert_eq!(committed_recovery_status["storage"]["status"], "degraded");
@@ -1682,10 +2120,12 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     let recovery =
         Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2).unwrap();
     eprintln!(
-        "PAOS_EXT4_RECOVERY reserve={} transaction_growth={} headroom_min=1048576",
+        "PAOS_EXT4_RECOVERY reserve={} transaction_net_available_drop={} fixture_threshold={} headroom_min=1048576",
         RESERVE_BYTES * 2,
-        recovery_transaction_growth
+        recovery_transaction_growth,
+        MAX_OBSERVED_NET_AVAILABLE_DROP_BYTES
     );
+    drop(recovery_wal_snapshot);
     assert_eq!(
         recovery,
         Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2).unwrap(),
