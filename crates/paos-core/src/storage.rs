@@ -12,12 +12,15 @@ use paos_types::{Code, Result, ACTOR, DOMAIN};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 #[cfg(test)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -35,6 +38,31 @@ pub(crate) const TEST_RECOVERY_PRESSURE_FILE: &str = ".paos-test-recovery-commit
 thread_local! {
     static DISK_FULL_SEEN: Cell<bool> = const { Cell::new(false) };
     static TRANSACTION_ROLLBACK_UNCERTAIN: Cell<bool> = const { Cell::new(false) };
+}
+
+type ProcessPoisonRegistry = Mutex<HashMap<PathBuf, Arc<AtomicBool>>>;
+
+fn process_poison_registry() -> &'static ProcessPoisonRegistry {
+    static REGISTRY: OnceLock<ProcessPoisonRegistry> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn process_poison_for(path: &Path) -> Arc<AtomicBool> {
+    let mut registry = process_poison_registry()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Arc::clone(
+        registry
+            .entry(path.to_path_buf())
+            .or_insert_with(|| Arc::new(AtomicBool::new(false))),
+    )
+}
+
+fn clear_process_poison(path: &Path) {
+    process_poison_registry()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(path);
 }
 
 #[cfg(test)]
@@ -209,6 +237,7 @@ pub struct Store {
     path: PathBuf,
     protected: bool,
     marker_bytes: Option<u64>,
+    process_poison: Arc<AtomicBool>,
 }
 
 pub struct Admission {
@@ -240,6 +269,7 @@ impl Store {
                 path: PathBuf::from(":memory:"),
                 protected: false,
                 marker_bytes: None,
+                process_poison: Arc::new(AtomicBool::new(false)),
             });
         }
         let path = normalized_database_path(path.as_ref())?;
@@ -268,6 +298,7 @@ impl Store {
             .is_some_and(|application_id| application_id == APPLICATION_ID)
             || sidecars;
         let store = Self {
+            process_poison: process_poison_for(&path),
             path,
             protected,
             marker_bytes,
@@ -315,6 +346,9 @@ impl Store {
                 store: None,
                 lock: None,
             });
+        }
+        if self.process_poison.load(Ordering::Acquire) {
+            return Err(Code::ResourceExhausted);
         }
         self.validate_environment()?;
         let lock = lock_exclusive(&suffix(&self.path, ".paos-lock"), STORAGE_LOCK_WAIT)?;
@@ -378,6 +412,7 @@ impl Store {
             }
         }
         let store = Self {
+            process_poison: process_poison_for(&path),
             path,
             protected: true,
             marker_bytes: Some(reserve_bytes),
@@ -441,7 +476,10 @@ impl Store {
     }
 
     pub fn files_healthy(&self, expected_bytes: Option<u64>) -> Result<bool> {
-        if !self.protected || path_exists(&suffix(&self.path, ".paos-degraded"))? {
+        if !self.protected
+            || self.process_poison.load(Ordering::Acquire)
+            || path_exists(&suffix(&self.path, ".paos-degraded"))?
+        {
             return Ok(false);
         }
         let Some(expected) = expected_bytes else {
@@ -536,7 +574,7 @@ impl Store {
         match fs::symlink_metadata(&marker) {
             Ok(meta) => {
                 validate_metadata(&marker, &meta, 0o600, true)?;
-                Ok(())
+                sync_parent(&self.path)
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 let mut options = OpenOptions::new();
@@ -661,6 +699,7 @@ impl Store {
         if let Some((marked_bytes, true)) = marker {
             if marked_bytes != reserve_bytes
                 && !degraded_marker
+                && !self.process_poison.load(Ordering::Acquire)
                 && self.reserve_file_complete(marked_bytes)?
             {
                 if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
@@ -669,7 +708,10 @@ impl Store {
                 return Ok(false);
             }
         }
-        let recovery_pending = !marker_ready || !reserve_ready || degraded_marker;
+        let recovery_pending = !marker_ready
+            || !reserve_ready
+            || degraded_marker
+            || self.process_poison.load(Ordering::Acquire);
 
         if recovery_pending {
             self.ensure_degraded_marker()?;
@@ -753,6 +795,7 @@ impl Store {
             self.clear_degraded_marker()?;
             #[cfg(test)]
             measure_ext4_phase(&self.path, "recovery-degraded-marker-cleared");
+            clear_process_poison(&self.path);
             return Ok(value);
         }
         if !degraded && self.reserve_complete(configured_bytes)? && !recovery_pending {
@@ -879,6 +922,7 @@ impl Store {
         #[cfg(test)]
         measure_ext4_phase(&self.path, "recovery-degraded-marker-cleared");
         crash_at("after-degraded-marker-removed");
+        clear_process_poison(&self.path);
         Ok(receipt)
     }
 
@@ -979,17 +1023,24 @@ impl Store {
     }
 
     fn degrade_after_full(&self) {
-        self.degrade_after_full_with(|reserve| fs::remove_file(reserve));
+        self.degrade_after_full_with(
+            |reserve| fs::remove_file(reserve),
+            || self.ensure_degraded_marker(),
+            || self.persist_degraded_database(),
+        );
     }
 
     fn degrade_after_ambiguous_full(&self) {
+        self.degrade_after_ambiguous_full_with(|| self.ensure_degraded_marker());
+    }
+
+    fn degrade_after_ambiguous_full_with(&self, ensure_marker: impl FnOnce() -> Result<()>) {
+        self.process_poison.store(true, Ordering::Release);
         // Never open SQLite or free the reserve while this process could still
-        // have an active failed transaction. A durable sidecar alone closes
-        // admission. If marker persistence fails, reserve absence is a second
-        // fail-closed signal; retry the marker after releasing space.
-        if self.ensure_degraded_marker().is_ok()
-            || path_exists(&suffix(&self.path, ".paos-degraded")).unwrap_or(false)
-        {
+        // have an active failed transaction. A successfully synced sidecar
+        // closes admission. If syncing it fails, a visible directory entry is
+        // not enough: release and sync the reserve as an independent latch.
+        if ensure_marker().is_ok() {
             return;
         }
         let reserve = suffix(&self.path, ".paos-reserve");
@@ -1003,7 +1054,13 @@ impl Store {
         }
     }
 
-    fn degrade_after_full_with(&self, remove_reserve: impl FnOnce(&Path) -> std::io::Result<()>) {
+    fn degrade_after_full_with(
+        &self,
+        remove_reserve: impl FnOnce(&Path) -> std::io::Result<()>,
+        ensure_marker: impl FnOnce() -> Result<()>,
+        persist_database: impl FnOnce() -> Result<()>,
+    ) {
+        self.process_poison.store(true, Ordering::Release);
         let reserve = suffix(&self.path, ".paos-reserve");
         #[cfg(test)]
         measure_ext4_phase(&self.path, "degraded-before-reserve-release");
@@ -1021,11 +1078,11 @@ impl Store {
         // SQLITE_FULL itself closes write admission. A failed unlink or sync
         // must not skip the independent durable degraded latches: the reserve
         // can still look healthy even though this Core just exhausted storage.
-        let _ = self.ensure_degraded_marker();
+        let _ = ensure_marker();
         #[cfg(test)]
         measure_ext4_phase(&self.path, "degraded-sidecar-marker-verified");
         crash_at("after-degraded-marker");
-        let _ = self.persist_degraded_database();
+        let _ = persist_database();
         #[cfg(test)]
         measure_ext4_phase(&self.path, "degraded-database-audit-committed");
         crash_at("after-degraded-audit");
@@ -1041,8 +1098,36 @@ impl Store {
     #[cfg(test)]
     pub fn test_degrade_after_full_with_release_failure(&self) -> Result<()> {
         let _admission = self.acquire_recovery_lock()?;
-        self.degrade_after_full_with(|_| {
-            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        self.degrade_after_full_with(
+            |_| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+            || self.ensure_degraded_marker(),
+            || self.persist_degraded_database(),
+        );
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn test_degrade_after_full_with_all_latches_failing(&self) -> Result<()> {
+        let _admission = self.acquire_recovery_lock()?;
+        self.degrade_after_full_with(
+            |_| Err(std::io::Error::from(std::io::ErrorKind::StorageFull)),
+            || Err(Code::ResourceExhausted),
+            || Err(Code::ResourceExhausted),
+        );
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn test_degrade_after_ambiguous_full_with_unsynced_marker(&self) -> Result<()> {
+        let _admission = self.acquire_recovery_lock()?;
+        self.degrade_after_ambiguous_full_with(|| {
+            let marker = suffix(&self.path, ".paos-degraded");
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true).mode(0o600);
+            let mut file = options.open(&marker).map_err(io_code)?;
+            file.write_all(b"PAOS-DEGRADED-V1\n").map_err(io_code)?;
+            file.sync_all().map_err(io_code)?;
+            Err(Code::Unavailable)
         });
         Ok(())
     }

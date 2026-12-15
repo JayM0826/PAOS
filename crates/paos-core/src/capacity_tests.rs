@@ -2813,6 +2813,68 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     Core::recover_ext4_storage(&db_path, "recovery:reserve-release-failed", RESERVE_BYTES).unwrap();
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
 
+    // If every on-disk degradation signal fails, the process-local latch must
+    // still block existing and newly opened Core instances until recovery.
+    let mut all_latches_failed = Core::open_existing(&db_path).unwrap();
+    all_latches_failed
+        .storage
+        .test_degrade_after_full_with_all_latches_failing()
+        .unwrap();
+    assert!(root.join("pilot.db.paos-reserve").is_file());
+    assert!(!root.join("pilot.db.paos-degraded").exists());
+    assert!(!storage::profile_metadata(&all_latches_failed.conn)
+        .unwrap()
+        .unwrap()
+        .1);
+    assert_eq!(
+        all_latches_failed.prepare_local_run("run:all-latches-failed-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "degraded");
+    let mut reopened_after_all_latches_failed = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        reopened_after_all_latches_failed.status().unwrap()["storage"]["status"],
+        "degraded"
+    );
+    assert_eq!(
+        reopened_after_all_latches_failed
+            .prepare_local_run("run:reopened-all-latches-failed-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(reopened_after_all_latches_failed);
+    Core::recover_ext4_storage(&db_path, "recovery:all-latches-failed", RESERVE_BYTES).unwrap();
+    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
+    assert_eq!(
+        all_latches_failed.prepare_local_run("run:old-core-remains-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(all_latches_failed);
+
+    // A marker visible after parent-directory sync failure is not sufficient
+    // for an ambiguous rollback; reserve removal and directory sync must make
+    // the fallback durable before the handler returns.
+    let core = Core::open_existing(&db_path).unwrap();
+    core.storage
+        .test_degrade_after_ambiguous_full_with_unsynced_marker()
+        .unwrap();
+    assert!(!root.join("pilot.db.paos-reserve").exists());
+    assert!(root.join("pilot.db.paos-degraded").is_file());
+    assert!(!core.storage.files_healthy(Some(RESERVE_BYTES)).unwrap());
+    drop(core);
+    let mut ambiguous_reopened = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        ambiguous_reopened.status().unwrap()["storage"]["status"],
+        "degraded"
+    );
+    assert_eq!(
+        ambiguous_reopened.prepare_local_run("run:ambiguous-marker-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(ambiguous_reopened);
+    Core::recover_ext4_storage(&db_path, "recovery:ambiguous-marker-sync", RESERVE_BYTES)
+        .unwrap();
+    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
+
     // REQ-045 / CTS-049 partial: force real ext4 ENOSPC after the recovery
     // receipt, generation and audit writes are in SQLite's transaction but
     // before its commit record, then prove rollback and same-ID retry.

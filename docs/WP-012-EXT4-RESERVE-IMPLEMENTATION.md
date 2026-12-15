@@ -29,6 +29,8 @@ Every Core mutation checks the profile while holding the stable sidecar `flock`.
 
 When a protected SQLite write returns `SQLITE_FULL`, the failed transaction unwinds first. The admission guard releases and syncs the reserve, writes a durable degraded marker, then attempts to record the degraded state and audit event. The missing/invalid reserve and marker both fail closed. Even an unsafe degraded-marker sidecar is treated as a read-only degraded latch so status remains diagnosable; recovery refuses to replace it, and an operator must inspect and remove the unexpected sidecar before retrying recovery. Reads, status inspection, and snapshot/export remain available; new Core writes return `RESOURCE_EXHAUSTED` until recovery.
 
+If reserve removal, sidecar persistence, and the SQLite degraded-state write all fail, a process-local latch still denies writes for that database to every Core instance in the process. A successful explicit recovery clears the registry for newly opened Core instances; instances already holding the poisoned latch remain read-only and must be restarted. This last-resort latch is not durable across process termination. If all three on-disk signals fail together, keep the process alive and complete operator recovery before restarting; this combined failure has not been qualified as power-loss safe.
+
 After freeing disk space, the operator supplies a stable, globally unique recovery ID and an explicit reserve size:
 
 ```sh
@@ -77,6 +79,8 @@ paos /var/lib/paos/pilot.db storage-status
 Core 的每项写入都在持有同一个稳定旁路 `flock` 时核验配置。锁文件由后台账户持有，权限为 `0600`，不会删除或替换。受保护数据库将 SQLite 临时存储设为文件模式，并要求使用已核验的 `SQLITE_TMPDIR` 路径。
 
 受保护 SQLite 写入返回 `SQLITE_FULL` 时，失败事务先退出。准入锁随后释放并同步预留空间，写入持久降级标记，再尝试记录数据库降级状态与审计事件。预留文件缺失或不合规都会关闭写入。即使降级标记 sidecar 本身不安全，系统仍将其视为只读降级锁存，使状态查询可用；恢复流程不会替换它，操作者须先检查并移除异常 sidecar，再重试恢复。只读查询、状态检查和快照/导出仍可使用；恢复前，新的 Core 写入返回 `RESOURCE_EXHAUSTED`。
+
+若预留释放、sidecar 持久化和 SQLite 降级状态写入全部失败，进程内按数据库路径设置的锁存仍会拒绝该进程中所有 Core 实例的写入。显式恢复成功后，新打开的 Core 可使用新锁存；此前已持有旧锁存的实例继续只读，必须重启。该最后防线不能跨进程终止持久保存。若三种磁盘锁存同时失败，必须保持进程运行，并在重启前完成操作者恢复；此极端组合尚未通过断电安全验证。
 
 操作者清出磁盘空间后，提供稳定且全局唯一的恢复 ID 和明确容量：
 
@@ -167,13 +171,13 @@ The loop-ext4 CI matrix formats the disposable image with 1,024-, 2,048- and 4,0
 
 loop-ext4 CI 矩阵会以 1,024、2,048 和 4,096 字节文件系统块格式化一次性镜像，并使用 Ubuntu 24.04 runner 的默认 ext4 挂载选项。每个任务都以原始非特权用户运行测试命令，由仅 root 运行的监测器配置隔离的 tracefs 实例。测试专用阶段标签经由归调用者账户持有的私有 Unix 流套接字发送给监测器；监测器将其写入 `trace_marker` 并确认后，测试才继续。tracefs 描述符不会暴露给测试进程。这些阶段标记把 ext4 分配/释放事件对齐到预留文件 `fallocate`、恢复事务和注入的满盘写入回滚。每个任务分别归档原始追踪和 JSON 区间汇总；若缺少预期区间或 trace 缓冲区报告丢失则失败。汇总统计一次性 loop 设备上的 ext4 成功块分配事件，以及释放事件报告的块数；`max_observed_gross_blocks_per_interval` 仅是标记窗口内的分配事件计数。该矩阵只在同一 runner/内核和默认挂载配置下改变文件系统块大小；它不包含所有 ext4 元数据/日志活动，不证明文件系统总峰值、通用上界或生产预留容量。
 
-### Latest implementation self-review / 最新运行时自审 (2026-12-15)
+### Implementation self-review and fail-closed follow-up / 运行时自审与拒写补充 (2026-12-16)
 
-The contract review found that production relied on `rusqlite::Transaction` drop behavior instead of explicitly checking transaction state after `SQLITE_FULL`. Immediate and recovery transactions now use a tracked wrapper: it observes `Connection::is_autocommit()` while the failed transaction is alive, issues `ROLLBACK` only when the transaction remains active, and verifies autocommit before the admission guard handles storage degradation. If rollback remains ambiguous, the guard persists a degraded sidecar without opening another SQLite writer; it retains the reserve when the marker exists and only releases the reserve as a second fail-closed signal if marker persistence fails. The existing protected ext4 regression exercises the still-active transaction and verifies autocommit after the API returns.
+The contract review found that production relied on `rusqlite::Transaction` drop behavior instead of explicitly checking transaction state after `SQLITE_FULL`. Immediate and recovery transactions now use a tracked wrapper: it observes `Connection::is_autocommit()` while the failed transaction is alive, issues `ROLLBACK` only when the transaction remains active, and verifies autocommit before the admission guard handles storage degradation. If rollback remains ambiguous, the guard accepts a marker only after its file and parent directory have been synced. If marker persistence fails, it releases and syncs the reserve as an independent fail-closed signal; mere marker visibility is not treated as durable. A process-local per-database latch blocks writes if all persistent signals fail. Fault-injection regressions cover the unsynced-marker ordering and simultaneous failure of reserve removal, marker persistence, and database persistence. The all-signals-failed case injects operation errors rather than simulating real disk/controller faults; it is not power-loss qualified. The in-memory latch cannot survive process termination, so keep the process alive and complete operator recovery before restart if all three persistent signals fail.
 
 The same review found that blocking `flock` could exceed the local daemon's five-second response budget. Lock acquisition now polls nonblocking `flock` every 10 ms for at most one second and returns `UNAVAILABLE` under contention. A regression holds the stable lock through that bound, verifies prompt failure, then confirms a retry succeeds after release. Current-head CI evidence is recorded below. This remains disposable ext4/QEMU evidence; physical power-loss qualification and CTS-049 remain incomplete.
 
-契约复审发现，运行时代码此前依赖 `rusqlite::Transaction` 析构时回滚，没有在 `SQLITE_FULL` 后显式检查事务状态。现在写事务与恢复事务都通过跟踪包装器执行：事务对象仍存活时读取 `Connection::is_autocommit()`；仅在事务仍活动时执行 `ROLLBACK`；随后核验自动提交状态，再由准入锁处理存储降级。若回滚状态仍不确定，准入锁只持久化降级 sidecar，不再打开另一个 SQLite 写连接；标记存在时保留预留文件，只有标记无法持久化时才释放预留，以预留缺失作为第二道拒绝写入信号。现有受保护 ext4 回归覆盖事务仍活动的情况，并在 API 返回后确认自动提交状态。
+契约复审发现，运行时代码此前依赖 `rusqlite::Transaction` 析构时回滚，没有在 `SQLITE_FULL` 后显式检查事务状态。现在写事务与恢复事务都通过跟踪包装器执行：事务对象仍存活时读取 `Connection::is_autocommit()`；仅在事务仍活动时执行 `ROLLBACK`；随后核验自动提交状态，再由准入锁处理存储降级。若回滚状态仍不确定，准入锁必须确认标记文件和父目录均已同步，才把 sidecar 视为持久锁存；持久化失败时会释放并同步预留文件，单凭标记当前可见不能认定已持久化。若预留释放、标记写入和数据库降级写入全部失败，按数据库路径设置的进程内锁存仍会拒绝该进程中的所有 Core 写入。显式恢复成功后，新打开的 Core 可获得新锁存；此前已持有旧锁存的 Core 继续只读并须重启。该最后防线只在进程内有效，不能跨进程终止持久保存；三个磁盘锁存同时失败时，须保持进程运行并先完成操作者恢复再重启。新增的故障注入回归覆盖未同步标记的处理顺序和三种持久锁存同时失败。三种失败场景通过注入操作错误模拟，不等于真实磁盘或控制器故障，也未通过断电资格验证。
 
 同一轮复审还发现，阻塞式 `flock` 可能超过本地后台五秒响应期限。现在锁以非阻塞方式每 10 毫秒重试，最多等待一秒；竞争超时返回 `UNAVAILABLE`。新增回归会持有稳定锁至该上限，核对调用及时失败，并在释放锁后确认重试成功。当前头部 CI 证据记录在下节。此处仍是一次性 ext4/QEMU 证据；实物断电资格验证和 CTS-049 尚未完成。
 
