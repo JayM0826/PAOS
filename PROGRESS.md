@@ -1,5 +1,27 @@
 # PAOS development evidence and remaining work
 
+## Current G1/G2 evidence, 2026-12-15
+
+The approved local storage slice remains open for review in [PR #124](https://github.com/JayM0826/PAOS/pull/124), head `f0fd140`. Its disposable loop-ext4 fixture forces SQLite's file-backed TEMP database to real `SQLITE_FULL`, checks automatic rollback, unchanged invocation/quota/idempotency state and degraded read-only behavior after reopen, and exercises cross-process writer races. WAL-pinned measurements observed net available-space changes of 4 KiB for degraded admission with a 64 KiB reserve and 28 KiB for recovery with a 128 KiB reserve. The 512 KiB threshold applies only to this 128 MiB fixture, database state and tested path; it is not a peak-write measurement, universal bound or production reserve recommendation. Current-head Rust/spec/pilot CI [#49432641557](https://github.com/JayM0826/PAOS/actions/runs/49432641557) and dual-architecture QEMU [#49432641498](https://github.com/JayM0826/PAOS/actions/runs/49432641498) passed.
+
+The dependent lifecycle journal [PR #125](https://github.com/JayM0826/PAOS/pull/125) is open at head `79ba4b4`. State transitions and events commit in one SQLite transaction; active event reads and snapshot inspection recompute the deterministic ID binding and reject mismatches. Pilot-2 to pilot-3 migration still requires every old database writer to stop and the database to remain offline until migration completes. The journal has no retention policy, subscriber API, outbox worker or external effects; its ID check is consistency validation, not tamper evidence. Current-head Rust/spec/pilot CI [#49437755286](https://github.com/JayM0826/PAOS/actions/runs/49437755286) and dual-architecture QEMU [#49437755290](https://github.com/JayM0826/PAOS/actions/runs/49437755290) passed.
+
+The WP-020 C binary64 conversion candidate is open in [PR #122](https://github.com/JayM0826/PAOS/pull/122), head `3d1e2a8`. Host UBSan and both ESP-IDF/FreeRTOS and Zephyr ESP32-S3 emulation jobs passed in [Micro CI #49187460738](https://github.com/JayM0826/PAOS/actions/runs/49187460738); Rust/spec CI [#49187460729](https://github.com/JayM0826/PAOS/actions/runs/49187460729) passed on x86_64 and ARM64. This remains a candidate contract requiring maintainer review; no physical-board result is claimed.
+
+These are partial local-pilot evidence only. The ext4 and QEMU results do not qualify physical power loss. CTS-049 still requires near-full storage plus injected full-disk and power-loss cases; all 89 canonical system CTS remain `not_run`, and REQ-045 is incomplete.
+
+## 当前 G1/G2 证据（2026-12-15）
+
+获批的本地存储切片仍在 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 开放评审，头部为 `f0fd140`。一次性 loop-ext4 夹具让 SQLite 文件型 TEMP 数据库遭遇真实 `SQLITE_FULL`，核验自动回滚、调用/配额/幂等状态不变、重开后仍降级只读，并覆盖跨进程 writer 竞态。WAL 快照保护测量记录：64 KiB 预留下，降级准入路径净可用空间变化为 4 KiB；128 KiB 预留下，恢复路径为 28 KiB。512 KiB 阈值仅适用于这份 128 MiB 夹具、数据库状态和被测路径；不代表峰值写入量、通用上界或生产预留建议。当前头部 Rust/规范/原型 CI [#49432641557](https://github.com/JayM0826/PAOS/actions/runs/49432641557) 与双架构 QEMU [#49432641498](https://github.com/JayM0826/PAOS/actions/runs/49432641498) 均已通过。
+
+依赖的生命周期日志 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 当前开放，头部为 `79ba4b4`。状态转换与事件在同一 SQLite 事务提交；读取活动日志和检查快照时会重算确定性 ID 绑定，并拒绝不匹配项。pilot-2 升级至 pilot-3 仍要求停止所有旧数据库写入者，并在迁移完成前保持数据库离线。此日志没有保留策略、订阅 API、outbox worker 或外部副作用；ID 校验只检查一致性，不提供防篡改证明。当前头部 Rust/规范/原型 CI [#49437755286](https://github.com/JayM0826/PAOS/actions/runs/49437755286) 和双架构 QEMU [#49437755290](https://github.com/JayM0826/PAOS/actions/runs/49437755290) 均已通过。
+
+WP-020 C binary64 换算候选在 [PR #122](https://github.com/JayM0826/PAOS/pull/122) 开放，头部为 `3d1e2a8`。主机 UBSan 以及 ESP-IDF/FreeRTOS 和 Zephyr ESP32-S3 仿真任务均已通过 [Micro CI #49187460738](https://github.com/JayM0826/PAOS/actions/runs/49187460738)；Rust/规范 CI [#49187460729](https://github.com/JayM0826/PAOS/actions/runs/49187460729) 已在 x86_64 与 ARM64 通过。它仍是待维护者评审的候选契约；没有实体开发板结果。
+
+以上仅是本地原型的部分证据。ext4 夹具和 QEMU 结果不构成真实物理断电资格验证。CTS-049 仍要求接近满盘并注入满盘及断电故障；89 项规范系统 CTS 仍全部为 `not_run`，REQ-045 尚未完成。
+
+The dated entries below preserve earlier evidence snapshots; where branch heads or run links differ, this current section is authoritative. 下方按日期保留历史证据；若分支头部或 CI 链接不同，应以本节最新记录为准。
+
 ## G1 roadmap status refresh, 2026-12-14
 
 The English and Chinese G1 roadmap cells now distinguish validated local daemon slices, the open ext4 implementation, its stacked lifecycle-journal PR, and design-only component-removal/outbox proposals. They cite current evidence and retain offline-migration, retention, identity and full-CTS limitations. No runtime or canonical contract files changed. PR #124 head `47eee3d` passed Rust/spec/pilot CI [#918](https://github.com/JayM0826/PAOS/actions/runs/49351738294) and QEMU [#439](https://github.com/JayM0826/PAOS/actions/runs/49351738380); PR #125 head `a1c4e5e` passed CI [#922](https://github.com/JayM0826/PAOS/actions/runs/49355298524) and QEMU [#442](https://github.com/JayM0826/PAOS/actions/runs/49355298662). All 89 canonical system CTS remain `not_run`; CTS-049 and REQ-045 are incomplete.
