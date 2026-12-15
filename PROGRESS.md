@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## WP-002 retryability review against ADR-025, 2026-12-15
+
+Independent runtime and architecture reviews found two omissions in the candidate retry matrix. It now records the accepted local-profile cases where `UNAVAILABLE` may follow a committed mock invocation: transport loss, a stale/future response or unavailable client clock preventing receipt validation, and failure to deliver a committed receipt. Recovery uses a new per-call transport message ID with the same invocation ID, idempotency key and canonical binding, then rechecks current authorization; this exception is limited to the durably deduplicated pure mock. The matrix also states that exact-key recovery/reconciliation resends consume the same finite attempt and total-time budget. After exhaustion, only a separately specified non-effecting query with its own finite limits may continue; otherwise the outcome requires operator/human resolution. Documentation only: no runtime, schema, error vocabulary or CTS changed. `git diff --check` passed locally; updated-head CI is pending. All 89 canonical system CTS remain `not_run`.
+
+## WP-002 对照 ADR-025 的重试语义复审，2026-12-15
+
+独立运行时与架构审查发现候选重试矩阵有两处遗漏。现补充已批准的本地配置中，纯模拟调用可能已提交后仍返回 `UNAVAILABLE` 的情况：传输中断、响应过旧/超前或客户端时钟不可用导致回执无法校验，以及已提交回执无法交付。恢复时为本次调用生成新的传输消息 ID，保留相同调用 ID、幂等键和规范绑定，并重新核验当前授权；该例外仅限具有持久去重的纯模拟能力。矩阵也明确：以精确键重发进行恢复/对账，仍消耗同一有限尝试次数和总时限。限额耗尽后，只有另行定义且有独立有限时限的非执行查询才能继续；否则交由操作者/用户处理。本次仅改文档，未改运行时、Schema、错误词汇或 CTS。`git diff --check` 本地通过；更新头部的 CI 尚待运行。89 项规范系统 CTS 仍为 `not_run`。
+
 ## WP-002 standing-rule retry self-review, 2026-12-15
 
 Self-review found that the candidate retry wording incorrectly applied the one-time approval's "unconsumed" condition to standing rules. The bilingual worksheet now distinguishes a still-valid, unconsumed one-time approval from the same standing-rule ID/revision remaining current and valid for the exact request. Committed recovery still rechecks issuer authority and grant lifecycle and does not consume approval again. Documentation only: no runtime, schema, wire contract, canonical error vocabulary or CTS status changed. Reviewed head `7e9f361` passed GitHub Actions push run [#49462078110](https://github.com/JayM0826/PAOS/actions/runs/49462078110) and PR run [#49462083616](https://github.com/JayM0826/PAOS/actions/runs/49462083616), including x86_64/aarch64 Rust checks, spec/pilot oracles and the physical ext4 ENOSPC fixture. All 89 canonical system CTS remain `not_run`.
