@@ -167,7 +167,7 @@ Rust/SQL 可信 Core、C Micro、Python 第一 Harness/Skills、TypeScript 第�
 
 ## 生命周期日志最新进展（2026-12-15）
 
-依赖的 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 当前文档头部为 `626799c`（代码/测试头部 `a73ae05`），堆叠在 #124 之上。自审发现，格式错误的 RFC3339 时间戳、非对象 JSON 载荷，以及超过 2048 字节写入上限的载荷，可能通过读取/快照校验。现由活动事件读取和快照检查共用校验器，验证原型事件类型、UTC 时间戳、规范关联 ID、对象载荷以及同一 2048 字节限制，并继续校验事件 ID 和日志连续性。新增回归覆盖活动读取和快照中的超限载荷；仅在隔离测试数据库中绕过 Schema CHECK，以模拟已落盘的异常记录。代码/测试头部 PR Rust/规范/原型 CI [#49504073404](https://github.com/JayM0826/PAOS/actions/runs/49504073404) 和双架构 QEMU [#49504073437](https://github.com/JayM0826/PAOS/actions/runs/49504073437) 已在 x86_64 与 ARM64 通过。pilot-2 升级至 pilot-3 仍要求停止所有旧写入者，并在迁移完成前保持数据库离线。该日志仍是内部能力：尚无保留策略、订阅者、outbox 投递或外部副作用。89 项规范系统 CTS 仍全部为 `not_run`。
+依赖的 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 当前代码/测试头部为 `468aeb8`，堆叠在 #124 之上。自审发现，格式错误的 RFC3339 时间戳、非对象 JSON 载荷，以及超过 2048 字节写入上限的载荷，可能通过读取/快照校验。现由活动事件读取和快照检查共用校验器，验证原型事件类型、UTC 时间戳、规范关联 ID、对象载荷以及同一 2048 字节限制，并继续校验事件 ID 和日志连续性。SQLite Schema 也现按 UTF‑8 字节计算载荷上限：新增回归使用合法的 2412 字节、612 字符 JSON，并确认 SQL 约束拒绝它。另有隔离损坏数据夹具只在测试中绕过 Schema CHECK，用来验证读取端会拒绝已存储的不合规记录。PR Rust/规范/原型 CI [#49512284185](https://github.com/JayM0826/PAOS/actions/runs/49512284185) 已在 x86_64 与 ARM64 通过，包括完整 workspace 测试、Clippy 和真实 ext4 夹具；双架构 QEMU [#49512284794](https://github.com/JayM0826/PAOS/actions/runs/49512284794) 仍在运行。pilot-2 升级至 pilot-3 仍要求停止所有旧写入者，并在迁移完成前保持数据库离线。该日志仍是内部能力：尚无保留策略、订阅者、outbox 投递或外部副作用。89 项规范系统 CTS 仍全部为 `not_run`。
 
 ## 未知结果 outbox 设计最新进展（2026-12-15）
 
