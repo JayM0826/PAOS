@@ -5,6 +5,8 @@ use std::io::BufRead;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
+use std::os::unix::fs::MetadataExt;
+#[cfg(target_os = "linux")]
 use std::process::Stdio;
 use std::process::{Child, Command};
 use std::thread;
@@ -42,6 +44,39 @@ fn assert_fixture_file_absent_for(path: &Path, duration: Duration) {
         assert!(!path.exists(), "unexpectedly created {}", path.display());
         thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[cfg(target_os = "linux")]
+fn fixture_allocated_bytes(path: &Path) -> u64 {
+    std::fs::metadata(path)
+        .expect("fixture allocation marker must exist")
+        .blocks()
+        .saturating_mul(512)
+}
+
+#[cfg(target_os = "linux")]
+fn checkpoint_ext4_wal_truncate(path: &Path) {
+    let conn = Connection::open(path).expect("could not open ext4 fixture for WAL checkpoint");
+    conn.busy_timeout(Duration::from_secs(5)).unwrap();
+    let (busy, _, _): (i64, i64, i64) = conn
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .expect("could not checkpoint the ext4 fixture WAL");
+    assert_eq!(busy, 0, "ext4 fixture WAL checkpoint was busy");
+}
+
+#[cfg(target_os = "linux")]
+fn pin_ext4_wal_snapshot(path: &Path) -> Connection {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .expect("could not open read-only ext4 fixture snapshot");
+    conn.busy_timeout(Duration::from_secs(5)).unwrap();
+    conn.execute_batch("BEGIN DEFERRED")
+        .expect("could not begin the ext4 fixture WAL snapshot");
+    let _: i64 = conn
+        .query_row("SELECT count(*) FROM audit", [], |row| row.get(0))
+        .expect("could not pin the ext4 fixture WAL snapshot");
+    conn
 }
 
 struct StorageTestDir(PathBuf);
@@ -1447,6 +1482,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     const TARGET_FREE_BYTES: u64 = 4 * 1024 * 1024;
     const TRIGGER_BLOB_BYTES: usize = 32 * 1024 * 1024;
     const RESERVE_BYTES: u64 = 64 * 1024;
+    const MAX_OBSERVED_NET_AVAILABLE_DROP_BYTES: u64 = 512 * 1024;
 
     let root = PathBuf::from(std::env::var_os(ROOT_ENV).expect("missing disposable ext4 root"));
     let root = std::fs::canonicalize(root).expect("cannot resolve ext4 mount");
@@ -1512,7 +1548,15 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     Err(Code::ResourceExhausted),
                     "a pre-opened healthy Core must recheck storage state after waiting for the failure transition lock"
                 );
-                std::fs::write(root.join("failure-race-writer-rejected"), b"rejected\n").unwrap();
+                let marker = root.join("failure-race-writer-rejected");
+                let mut marker_file = std::fs::File::create(&marker).unwrap();
+                marker_file.write_all(b"rejected\n").unwrap();
+                marker_file.sync_all().unwrap();
+                std::fs::File::open(&root).unwrap().sync_all().unwrap();
+                wait_for_fixture_file(
+                    &root.join("failure-race-writer-release"),
+                    Duration::from_secs(30),
+                );
             }
             "recovery-race-writer" => {
                 let store = storage::Store::open(&db_path).unwrap();
@@ -1779,6 +1823,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     drop(admission);
     drop(core);
 
+    // Start from a checkpointed WAL, then pin its read snapshot before the
+    // ENOSPC transaction so later writes cannot hide space use by recycling it.
+    checkpoint_ext4_wal_truncate(&db_path);
+    let failure_wal_snapshot = pin_ext4_wal_snapshot(&db_path);
+
     // Keep a second process's healthy Core open before the failure transition.
     // Its next write must wait for the sidecar lock and recheck the reserve.
     let mut failure_racer = TestWriter(
@@ -1842,6 +1891,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         lock_probe.try_acquire_recovery_lock(),
         Err(Code::Unavailable)
     ));
+    let free_before_degraded_latches = ext4_available_bytes(&root);
     failure_cut.0.kill().unwrap();
     let failure_cut_status = failure_cut.0.wait().unwrap();
     assert!(!failure_cut_status.success());
@@ -1849,6 +1899,29 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         &root.join("failure-race-writer-rejected"),
         Duration::from_secs(10),
     );
+    let free_after_degraded_latches = ext4_available_bytes(&root);
+    let test_marker_allocation =
+        fixture_allocated_bytes(&root.join("failure-race-writer-rejected"));
+    let degraded_latch_growth = free_before_degraded_latches
+        .checked_sub(free_after_degraded_latches)
+        .expect("available ext4 space increased during the degraded-latch measurement")
+        .checked_sub(test_marker_allocation)
+        .expect("fixture marker exceeded the measured available-space drop");
+    assert!(
+        degraded_latch_growth <= MAX_OBSERVED_NET_AVAILABLE_DROP_BYTES,
+        "degraded admission marker/database/audit path reduced available space by {degraded_latch_growth} net bytes, above the fixture threshold"
+    );
+    eprintln!(
+        "PAOS_EXT4_DEGRADED_LATCH_NET_AVAILABLE_DROP reserve={} available_before={} available_after={} fixture_marker={} measured_net={} fixture_threshold={}",
+        RESERVE_BYTES,
+        free_before_degraded_latches,
+        free_after_degraded_latches,
+        test_marker_allocation,
+        degraded_latch_growth,
+        MAX_OBSERVED_NET_AVAILABLE_DROP_BYTES
+    );
+    drop(failure_wal_snapshot);
+    std::fs::write(root.join("failure-race-writer-release"), b"release\n").unwrap();
     assert!(failure_racer.0.wait().unwrap().success());
     assert!(!root.join("pilot.db.paos-reserve").exists());
     assert!(root.join("pilot.db.paos-degraded").is_file());
@@ -2017,15 +2090,19 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     recovery_store.recreate_reserve(RESERVE_BYTES * 2).unwrap();
     drop(recovery_lock);
 
+    checkpoint_ext4_wal_truncate(&db_path);
+    let recovery_wal_snapshot = pin_ext4_wal_snapshot(&db_path);
     let free_before_commit = ext4_available_bytes(&root);
     let crash_after_recovery_commit =
         ext4_child(&root, "recovery-commit", Some("after-recovery-commit"));
     assert!(!crash_after_recovery_commit.status.success());
     let free_after_commit = ext4_available_bytes(&root);
-    let recovery_transaction_growth = free_before_commit.saturating_sub(free_after_commit);
+    let recovery_transaction_growth = free_before_commit
+        .checked_sub(free_after_commit)
+        .expect("available ext4 space increased during the recovery-transaction measurement");
     assert!(
-        recovery_transaction_growth <= 512 * 1024,
-        "recovery metadata transaction used {recovery_transaction_growth} bytes after reserve recreation"
+        recovery_transaction_growth <= MAX_OBSERVED_NET_AVAILABLE_DROP_BYTES,
+        "recovery metadata transaction reduced available space by {recovery_transaction_growth} net bytes, above the fixture threshold"
     );
     let committed_recovery_status = Core::read_status(&db_path).unwrap();
     assert_eq!(committed_recovery_status["storage"]["status"], "degraded");
@@ -2043,10 +2120,12 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     let recovery =
         Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2).unwrap();
     eprintln!(
-        "PAOS_EXT4_RECOVERY reserve={} transaction_growth={} headroom_min=1048576",
+        "PAOS_EXT4_RECOVERY reserve={} transaction_net_available_drop={} fixture_threshold={} headroom_min=1048576",
         RESERVE_BYTES * 2,
-        recovery_transaction_growth
+        recovery_transaction_growth,
+        MAX_OBSERVED_NET_AVAILABLE_DROP_BYTES
     );
+    drop(recovery_wal_snapshot);
     assert_eq!(
         recovery,
         Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2).unwrap(),
