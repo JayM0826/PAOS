@@ -276,6 +276,7 @@ def summarize_trace(trace, target_device):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mount", required=True, type=Path)
+    parser.add_argument("--mount-profile", required=True, choices=("default", "noatime"))
     parser.add_argument("--artifact-prefix", required=True, type=Path)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -292,6 +293,16 @@ def main():
     mount = args.mount.resolve(strict=True)
     if not mount.is_dir():
         raise RuntimeError(f"ext4 fixture is not a directory: {mount}")
+    mount_options = subprocess.run(
+        ["findmnt", "--noheadings", "--output", "OPTIONS", "--target", str(mount)],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip().split(",")
+    if not mount_options or mount_options == [""]:
+        raise RuntimeError("findmnt returned no mount options for the ext4 fixture")
+    if args.mount_profile == "noatime" and "noatime" not in mount_options:
+        raise RuntimeError("requested noatime profile is absent from mounted options")
     artifact_prefix = args.artifact_prefix.resolve()
     artifact_prefix.parent.mkdir(parents=True, exist_ok=True)
     trace_path = artifact_prefix.with_name(artifact_prefix.name + ".trace")
@@ -360,8 +371,10 @@ def main():
         stats_problems = read_trace_stats(instance)
         observation = summarize_trace(trace, (major, minor))
         summary = {
-            "schema": "paos-ext4-allocation-observation-v1",
+            "schema": "paos-ext4-allocation-observation-v2",
             "fixture_mount": str(mount),
+            "mount_profile": args.mount_profile,
+            "mount_options": mount_options,
             "device_major": major,
             "device_minor": minor,
             "kernel_event_filter": device_filter,
