@@ -89,7 +89,8 @@ def configure_instance(root, mount):
         write_control(instance / "buffer_size_kb", str(buffer_kb))
         write_control(instance / "trace", "\n")
         major, minor = os.major(mount.stat().st_dev), os.minor(mount.stat().st_dev)
-        device_filter = f"dev == {os.makedev(major, minor)}"
+        kernel_device_number = (major << 20) | minor
+        device_filter = f"dev == {kernel_device_number}"
         for event_name in ("ext4_allocate_blocks", "ext4_free_blocks"):
             event_dir = instance / "events" / "ext4" / event_name
             write_control(event_dir / "filter", device_filter)
