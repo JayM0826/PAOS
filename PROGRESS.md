@@ -2,11 +2,11 @@
 
 ## WP-012 ext4 allocator trace capture, 2026-12-15
 
-The disposable physical ext4 job is wired to capture successful ext4 allocation/free tracepoints between test-only phase markers. A root-only helper creates an isolated tracefs instance, passes an open trace-marker descriptor to Cargo while dropping the test command back to the invoking user, and archives raw trace plus JSON intervals. It requires the reserve-allocation, successful-recovery-transaction and failed-full-write rollback windows, and rejects trace-buffer loss. No measured totals are claimed yet; the next PR CI run must produce and retain the artifact. This event count omits ext4 metadata/journal activity and is not a total-usage peak, universal bound or production reserve recommendation.
+The disposable physical ext4 job is wired to capture ext4 allocation/free tracepoints between test-only phase markers. A root-only helper creates an isolated tracefs instance and a private Unix stream socket owned by the invoking account. The unprivileged Cargo test sends each phase label through that socket; the helper writes it to tracefs and acknowledges it before the test continues. Raw trace and JSON intervals are archived, and missing windows or trace-buffer loss fail the job. No measured totals are claimed yet; the next PR CI run must produce and retain the artifact. This event count omits ext4 metadata/journal activity and is not a total-usage peak, universal bound or production reserve recommendation.
 
 ## WP-012 ext4 分配器事件追踪，2026-12-15
 
-一次性物理 ext4 工作流现已配置为捕获仅测试阶段标记之间的 ext4 分配事件及释放事件报告的块数。仅 root 运行的辅助程序会创建独立 tracefs 实例，在把 Cargo 测试进程降权回发起用户后，向其传递已打开的 trace marker 描述符，并归档原始追踪和 JSON 区间汇总。它要求捕获预留分配、成功恢复事务及满盘写入失败回滚三个区间，并拒绝有丢失事件的追踪。当前尚无实测事件总量；需要下一次 PR CI 运行生成并保留证据。该计数不含 ext4 元数据/日志活动，不是总空间峰值、通用上界或生产预留建议。
+一次性物理 ext4 工作流现已配置为捕获仅测试阶段标记之间的 ext4 分配事件及释放事件报告的块数。仅 root 运行的辅助程序会创建独立 tracefs 实例和归调用者账户持有的私有 Unix 流套接字。非特权 Cargo 测试通过套接字发送每个阶段标签；辅助程序将其写入 tracefs 并确认后测试才继续。工作流归档原始追踪和 JSON 区间汇总；缺少区间或追踪事件丢失都会令任务失败。当前尚无实测事件总量；需要下一次 PR CI 运行生成并保留证据。该计数不含 ext4 元数据/日志活动，不是总空间峰值、通用上界或生产预留建议。
 
 ## WP-012 process cut after recovery SQLITE_FULL rollback, 2026-12-15
 

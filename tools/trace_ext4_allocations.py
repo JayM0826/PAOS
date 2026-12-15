@@ -8,8 +8,10 @@ import platform
 from pathlib import Path
 import pwd
 import re
+import socket
 import subprocess
 import sys
+import threading
 import uuid
 
 
@@ -17,7 +19,9 @@ TRACE_RECORD = re.compile(
     r"^\s*.*-(?P<pid>\d+)\s+\[\s*\d+\].*?\s"
     r"(?P<timestamp>\d+\.\d+):\s+(?P<event>[\w:]+):\s?(?P<payload>.*)$"
 )
-PHASE_MARKER = re.compile(r"PAOS_EXT4_PHASE phase=([a-z0-9-]+)")
+PHASE_MARKER = re.compile(
+    r"PAOS_EXT4_PHASE pid=(\d+) tid=(\d+) phase=([a-z0-9-]+)"
+)
 
 
 def write_control(path, value):
@@ -126,20 +130,55 @@ def read_trace_stats(instance):
     return problems
 
 
+def serve_phase_markers(listener, stopping, marker_fd, errors):
+    while not stopping.is_set():
+        try:
+            connection, _ = listener.accept()
+        except socket.timeout:
+            continue
+        except OSError as error:
+            if not stopping.is_set():
+                errors.append(f"trace marker listener failed: {error}")
+            return
+
+        with connection:
+            try:
+                chunks = []
+                while chunk := connection.recv(256):
+                    chunks.append(chunk)
+                payload = b"".join(chunks)
+                marker = payload.decode("ascii")
+                if not PHASE_MARKER.fullmatch(marker):
+                    raise RuntimeError("test process sent an invalid ext4 phase marker")
+                record = payload + b"\n"
+                if os.write(marker_fd, record) != len(record):
+                    raise RuntimeError("tracefs accepted only part of an ext4 phase marker")
+                connection.sendall(b"\x06")
+            except Exception as error:
+                errors.append(str(error))
+                try:
+                    connection.sendall(b"\x15")
+                except OSError:
+                    pass
+                return
+
+
 def summarize_trace(trace, target_device):
     active_phase = {}
     active_counts = {}
+    source_pid_by_tid = {}
     intervals = []
     marker_count = 0
     allocation_events = 0
     free_events = 0
 
-    def close_interval(pid, next_phase, end_timestamp):
-        old_phase = active_phase[pid]
-        counts = active_counts.pop(pid)
+    def close_interval(tid, next_phase, end_timestamp):
+        old_phase = active_phase[tid]
+        counts = active_counts.pop(tid)
         intervals.append(
             {
-                "pid": pid,
+                "pid": source_pid_by_tid[tid],
+                "tid": tid,
                 "from_phase": old_phase,
                 "to_phase": next_phase,
                 "start_trace_seconds": counts.pop("start_trace_seconds"),
@@ -157,12 +196,15 @@ def summarize_trace(trace, target_device):
         payload = match.group("payload")
         marker = PHASE_MARKER.search(payload)
         if event == "tracing_mark_write" and marker:
-            phase = marker.group(1)
+            source_pid = int(marker.group(1))
+            tid = int(marker.group(2))
+            phase = marker.group(3)
             marker_count += 1
-            if pid in active_phase:
-                close_interval(pid, phase, match.group("timestamp"))
-            active_phase[pid] = phase
-            active_counts[pid] = {
+            if tid in active_phase and source_pid_by_tid[tid] == source_pid:
+                close_interval(tid, phase, match.group("timestamp"))
+            source_pid_by_tid[tid] = source_pid
+            active_phase[tid] = phase
+            active_counts[tid] = {
                 "start_trace_seconds": match.group("timestamp"),
                 "allocated_blocks": 0,
                 "allocation_events": 0,
@@ -257,12 +299,27 @@ def main():
     trace_root, mounted_here = tracefs_root()
     instance = None
     marker_fd = None
+    marker_path = None
+    marker_listener = None
+    marker_thread = None
+    marker_stopping = threading.Event()
+    marker_errors = []
     try:
         instance, marker_fd, major, minor, device_filter = configure_instance(
             trace_root, mount
         )
+        marker_path = artifact_prefix.with_name(
+            f".{artifact_prefix.name}-markers-{os.getpid()}-{uuid.uuid4().hex[:8]}.sock"
+        )
+        marker_listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        marker_listener.bind(str(marker_path))
+        os.chown(marker_path, uid, gid)
+        os.chmod(marker_path, 0o600)
+        marker_listener.listen(16)
+        marker_listener.settimeout(0.2)
+
         env = os.environ.copy()
-        env["PAOS_EXT4_TRACE_MARKER_FD"] = str(marker_fd)
+        env["PAOS_EXT4_TRACE_MARKER_SOCKET"] = str(marker_path)
         env["USER"] = user.pw_name
         env["LOGNAME"] = user.pw_name
 
@@ -275,12 +332,22 @@ def main():
             command,
             cwd=Path.cwd(),
             env=env,
-            pass_fds=(marker_fd,),
             preexec_fn=drop_privileges,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
+        marker_thread = threading.Thread(
+            target=serve_phase_markers,
+            args=(marker_listener, marker_stopping, marker_fd, marker_errors),
+            name="paos-ext4-trace-markers",
+        )
+        marker_thread.start()
         stdout, stderr = process.communicate()
+        marker_stopping.set()
+        marker_listener.close()
+        marker_thread.join(timeout=5)
+        if marker_thread.is_alive():
+            marker_errors.append("trace marker listener did not stop after the test process")
         sys.stdout.buffer.write(stdout)
         sys.stderr.buffer.write(stderr)
         sys.stdout.flush()
@@ -319,6 +386,7 @@ def main():
         errors = []
         if process.returncode:
             errors.append(f"test command exited with status {process.returncode}")
+        errors.extend(marker_errors)
         if stats_problems:
             errors.append("trace buffer lost events: " + ", ".join(stats_problems))
         if process.returncode == 0:
@@ -353,6 +421,16 @@ def main():
             raise RuntimeError("; ".join(errors))
         return 0
     finally:
+        marker_stopping.set()
+        if marker_listener is not None:
+            marker_listener.close()
+        if marker_thread is not None and marker_thread.is_alive():
+            marker_thread.join(timeout=5)
+        if marker_path is not None:
+            try:
+                marker_path.unlink()
+            except FileNotFoundError:
+                pass
         if marker_fd is not None:
             os.close(marker_fd)
         if instance is not None:
