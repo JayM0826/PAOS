@@ -1466,7 +1466,10 @@ fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Comman
     } else {
         command.env_remove("PAOS_EXT4_MEASURE");
     }
-    if matches!(mode, "recovery-commit-enospc" | "recovery-commit-enospc-crash") {
+    if matches!(
+        mode,
+        "recovery-commit-enospc" | "recovery-commit-enospc-crash"
+    ) {
         command.env("PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT", "1");
     } else {
         command.env_remove("PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT");
@@ -2988,7 +2991,8 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         before_write_full_crash["completed_invocations"]
     );
     assert_eq!(
-        after_write_full_crash["consumed_calls"], before_write_full_crash["consumed_calls"]
+        after_write_full_crash["consumed_calls"],
+        before_write_full_crash["consumed_calls"]
     );
     assert!(
         root.join("pilot.db.paos-reserve").is_file(),
