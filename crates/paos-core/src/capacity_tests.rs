@@ -1407,6 +1407,27 @@ fn ext4_measurements(output: &std::process::Output) -> Vec<Value> {
 }
 
 #[cfg(target_os = "linux")]
+fn ext4_recovery_generation_and_receipt_count(db_path: &Path, recovery_id: &str) -> (i64, i64) {
+    let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .expect("could not open the ext4 fixture read-only");
+    let generation = conn
+        .query_row(
+            "SELECT CAST(value AS INTEGER) FROM metadata WHERE key='storage.generation'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .expect("could not read the ext4 storage generation");
+    let receipts = conn
+        .query_row(
+            "SELECT count(*) FROM storage_recovery_receipts WHERE recovery_id=?1",
+            [recovery_id],
+            |row| row.get::<_, i64>(0),
+        )
+        .expect("could not count the ext4 recovery receipt");
+    (generation, receipts)
+}
+
+#[cfg(target_os = "linux")]
 fn assert_ext4_measurements(samples: &[Value], expected: &[&str]) {
     assert_eq!(samples.len(), expected.len());
     for (sample, phase) in samples.iter().zip(expected) {
@@ -1436,12 +1457,18 @@ fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Comman
             | "degrade-audit"
             | "recovery-reserve"
             | "recovery-commit"
+            | "recovery-commit-enospc"
             | "recovery-ready-marker"
             | "recovery-marker-removed"
     ) {
         command.env("PAOS_EXT4_MEASURE", "1");
     } else {
         command.env_remove("PAOS_EXT4_MEASURE");
+    }
+    if mode == "recovery-commit-enospc" {
+        command.env("PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT", "1");
+    } else {
+        command.env_remove("PAOS_EXT4_FORCE_FULL_BEFORE_RECOVERY_COMMIT");
     }
     if let Some(point) = crash_at {
         command.env("PAOS_STORAGE_CRASH_AT", point);
@@ -1773,6 +1800,18 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 let _ =
                     Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES * 2);
                 panic!("the recovery commit crash cut did not abort");
+            }
+            "recovery-commit-enospc" => {
+                assert_eq!(
+                    Core::recover_ext4_storage(
+                        &db_path,
+                        "recovery:ext4-commit-enospc",
+                        RESERVE_BYTES,
+                    ),
+                    Err(Code::ResourceExhausted),
+                    "a real SQLITE_FULL at recovery commit must map to RESOURCE_EXHAUSTED"
+                );
+                println!("PAOS_EXT4_RECOVERY_COMMIT_ERROR_MAPPED RESOURCE_EXHAUSTED");
             }
             "recovery-marker-removed" => {
                 let _ =
@@ -2761,6 +2800,129 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     drop(release_failed_core);
     Core::recover_ext4_storage(&db_path, "recovery:reserve-release-failed", RESERVE_BYTES).unwrap();
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
+
+    // REQ-045 / CTS-049 partial: force real ext4 ENOSPC after the recovery
+    // receipt, generation and audit writes are in SQLite's transaction but
+    // before its commit record, then prove rollback and same-ID retry.
+    let core = Core::open_existing(&db_path).unwrap();
+    core.storage.test_degrade_after_full().unwrap();
+    drop(core);
+    checkpoint_ext4_wal_truncate(&db_path);
+    let full_recovery_id = "recovery:ext4-commit-enospc";
+    let before_full_recovery = Core::read_status(&db_path).unwrap();
+    assert_eq!(before_full_recovery["storage"]["status"], "degraded");
+    let (generation_before_full_recovery, receipts_before_full_recovery) =
+        ext4_recovery_generation_and_receipt_count(&db_path, full_recovery_id);
+    assert_eq!(receipts_before_full_recovery, 0);
+    let recovery_pressure = root.join(storage::TEST_RECOVERY_PRESSURE_FILE);
+    assert!(!recovery_pressure.exists());
+    let full_recovery = ext4_child(&root, "recovery-commit-enospc", None);
+    assert!(
+        full_recovery.status.success(),
+        "recovery ENOSPC child failed: stdout={} stderr={}",
+        String::from_utf8_lossy(&full_recovery.stdout),
+        String::from_utf8_lossy(&full_recovery.stderr)
+    );
+    let full_recovery_stdout = String::from_utf8_lossy(&full_recovery.stdout);
+    assert!(recovery_pressure.is_file());
+    assert!(full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_PRESSURE_ENOSPC"));
+    assert!(full_recovery_stdout
+        .contains("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_commit"));
+    assert!(full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_COMMIT_ERROR_MAPPED RESOURCE_EXHAUSTED"));
+    let full_recovery_samples = ext4_measurements(&full_recovery);
+    assert_ext4_measurements(&full_recovery_samples, &["recovery-before-commit-enospc"]);
+    assert_eq!(full_recovery_samples[0]["available_bytes"], 0);
+    assert_eq!(
+        full_recovery_samples[0]["allocated_bytes"]["reserve"].as_u64(),
+        Some(RESERVE_BYTES)
+    );
+    assert!(full_recovery_samples[0]["allocated_bytes"]["degraded_marker"]
+        .as_u64()
+        .is_some());
+    assert!(full_recovery_samples[0]["allocated_bytes"]["test_recovery_pressure"]
+        .as_u64()
+        .is_some());
+    std::fs::remove_file(&recovery_pressure).unwrap();
+    std::fs::File::open(&root)
+        .unwrap()
+        .sync_all()
+        .expect("could not sync removal of the recovery-pressure fixture file");
+
+    let after_failed_recovery = Core::read_status(&db_path).unwrap();
+    assert_eq!(after_failed_recovery["storage"]["status"], "degraded");
+    assert_eq!(
+        after_failed_recovery["audit_records"],
+        before_full_recovery["audit_records"],
+        "a failed recovery transaction must not append its audit record"
+    );
+    assert_eq!(
+        after_failed_recovery["completed_invocations"],
+        before_full_recovery["completed_invocations"]
+    );
+    assert_eq!(
+        after_failed_recovery["consumed_calls"],
+        before_full_recovery["consumed_calls"]
+    );
+    assert_eq!(
+        Core::storage_status(&db_path).unwrap()["status"],
+        "degraded",
+        "the reserve and degraded latch must remain after transaction rollback"
+    );
+    assert!(root.join("pilot.db.paos-reserve").is_file());
+    assert!(root.join("pilot.db.paos-degraded").is_file());
+    let (generation_after_failed_recovery, receipts_after_failed_recovery) =
+        ext4_recovery_generation_and_receipt_count(&db_path, full_recovery_id);
+    assert_eq!(generation_after_failed_recovery, generation_before_full_recovery);
+    assert_eq!(receipts_after_failed_recovery, 0);
+    let degraded_profile_after_failure = {
+        let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        storage::profile_metadata(&conn).unwrap().unwrap()
+    };
+    assert!(
+        degraded_profile_after_failure.1,
+        "the SQLite degraded latch must roll back neither to ready nor away after SQLITE_FULL"
+    );
+    assert_eq!(
+        degraded_profile_after_failure.2,
+        generation_before_full_recovery,
+        "the failed recovery transaction must not advance the SQLite generation"
+    );
+    let mut full_recovery_blocked_core = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        full_recovery_blocked_core.prepare_local_run("run:recovery-enospc-blocked"),
+        Err(Code::ResourceExhausted),
+        "writes must stay denied until the failed recovery transaction is retried"
+    );
+    drop(full_recovery_blocked_core);
+
+    let full_recovery_receipt =
+        Core::recover_ext4_storage(&db_path, full_recovery_id, RESERVE_BYTES).unwrap();
+    assert_eq!(full_recovery_receipt["status"], "recovered");
+    assert_eq!(full_recovery_receipt["generation"], generation_before_full_recovery + 1);
+    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
+    assert!(!root.join("pilot.db.paos-degraded").exists());
+    let after_successful_retry = Core::read_status(&db_path).unwrap();
+    assert_eq!(
+        after_successful_retry["audit_records"],
+        before_full_recovery["audit_records"].as_i64().unwrap() + 1,
+        "same-ID retry must append exactly one recovery audit record"
+    );
+    let (generation_after_successful_retry, receipts_after_successful_retry) =
+        ext4_recovery_generation_and_receipt_count(&db_path, full_recovery_id);
+    assert_eq!(
+        generation_after_successful_retry,
+        generation_before_full_recovery + 1
+    );
+    assert_eq!(receipts_after_successful_retry, 1);
+    assert_eq!(
+        Core::recover_ext4_storage(&db_path, full_recovery_id, RESERVE_BYTES).unwrap(),
+        full_recovery_receipt,
+        "a completed retry must replay its single durable recovery receipt"
+    );
+    assert_eq!(
+        Core::read_status(&db_path).unwrap()["audit_records"],
+        after_successful_retry["audit_records"]
+    );
 
     // Malformed sidecars remain diagnosable but never admit a writer. A bad
     // marker can be repaired by the normal recovery path; an unexpected
