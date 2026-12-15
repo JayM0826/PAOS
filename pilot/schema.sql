@@ -134,8 +134,11 @@ CREATE TRIGGER IF NOT EXISTS lifecycle_events_no_delete BEFORE DELETE ON lifecyc
 BEGIN SELECT RAISE(ABORT,'lifecycle events are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS event_streams_monotonic
 BEFORE UPDATE ON event_streams
-WHEN NEW.last_sequence <> OLD.last_sequence + 1 OR NEW.history_complete <> OLD.history_complete
-BEGIN SELECT RAISE(ABORT,'event stream metadata is monotonic'); END;
+WHEN NEW.domain_id <> OLD.domain_id
+  OR NEW.source_id <> OLD.source_id
+  OR NEW.last_sequence <> OLD.last_sequence + 1
+  OR NEW.history_complete <> OLD.history_complete
+BEGIN SELECT RAISE(ABORT,'event stream identity is immutable and metadata is monotonic'); END;
 CREATE TRIGGER IF NOT EXISTS event_streams_no_delete BEFORE DELETE ON event_streams
 BEGIN SELECT RAISE(ABORT,'event streams are append-only'); END;
 CREATE TABLE IF NOT EXISTS audit (

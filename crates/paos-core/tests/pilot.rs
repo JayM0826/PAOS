@@ -1,5 +1,5 @@
 use paos_core::{Core, DEMO_INSTANCE};
-use paos_types::{Code, Request};
+use paos_types::{Code, Request, DOMAIN};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -253,6 +253,43 @@ fn snapshot_rejects_an_inconsistent_lifecycle_journal() {
         )
         .unwrap();
     assert_eq!(Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+}
+
+#[test]
+fn event_stream_identity_cannot_change_with_monotonic_sequence() {
+    use rusqlite::{params, Connection};
+
+    let scratch = Scratch::new();
+    let db = scratch.db();
+    drop(Core::initialize_demo(&db).unwrap());
+
+    let connection = Connection::open(&db).unwrap();
+    let original_source = format!("run:{}", "1".repeat(64));
+    let replacement_source = format!("run:{}", "2".repeat(64));
+    connection
+        .execute(
+            "INSERT INTO event_streams(domain_id,source_id,last_sequence,history_complete)
+             VALUES (?1,?2,0,0)",
+            params![DOMAIN, original_source],
+        )
+        .unwrap();
+
+    assert!(connection
+        .execute(
+            "UPDATE event_streams SET source_id=?1,last_sequence=last_sequence+1
+             WHERE domain_id=?2 AND source_id=?3",
+            params![replacement_source, DOMAIN, original_source],
+        )
+        .is_err());
+    let (source_id, last_sequence): (String, i64) = connection
+        .query_row(
+            "SELECT source_id,last_sequence FROM event_streams WHERE domain_id=?1",
+            [DOMAIN],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(source_id, original_source);
+    assert_eq!(last_sequence, 0);
 }
 
 #[test]
