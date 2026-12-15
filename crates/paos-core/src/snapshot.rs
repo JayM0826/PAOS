@@ -791,7 +791,10 @@ mod tests {
             std::fs::copy(&snapshot, &candidate).unwrap();
             let corrupt = Connection::open(&candidate).unwrap();
             corrupt
-                .execute_batch("DROP TRIGGER lifecycle_events_no_update;")
+                .execute_batch(
+                    "DROP TRIGGER lifecycle_events_no_update;
+                     PRAGMA ignore_check_constraints=ON;",
+                )
                 .unwrap();
             corrupt.execute(sql, [value]).unwrap();
             drop(corrupt);
