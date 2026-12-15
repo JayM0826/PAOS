@@ -2545,10 +2545,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(core.status().unwrap()["consumed_calls"], 2);
 
     drop(core);
-    let audit_records_before_degraded_transition =
-        Core::read_status(&db_path).unwrap()["audit_records"]
-            .as_i64()
-            .unwrap();
+    let audit_records_before_degraded_transition = Core::read_status(&db_path).unwrap()
+        ["audit_records"]
+        .as_i64()
+        .unwrap();
     checkpoint_ext4_wal_truncate(&db_path);
     let degraded_transition_wal_snapshot = pin_ext4_wal_snapshot(&db_path);
     let marker_crash = ext4_child(&root, "degrade-marker", Some("after-degraded-marker"));
