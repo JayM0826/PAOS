@@ -768,6 +768,8 @@ mod tests {
         crate::Core::create_snapshot(&source, &snapshot).unwrap();
 
         let invalid_timestamp = format!("{}Z", "x".repeat(19));
+        let oversized_payload = format!(r#"{{"value":"{}"}}"#, "x".repeat(2048));
+        assert!(oversized_payload.len() > 2048);
         for (name, sql, value) in [
             (
                 "payload",
@@ -778,6 +780,11 @@ mod tests {
                 "timestamp",
                 "UPDATE lifecycle_events SET occurred_at=?1 WHERE sequence=1",
                 invalid_timestamp.as_str(),
+            ),
+            (
+                "oversized payload",
+                "UPDATE lifecycle_events SET payload_json=?1 WHERE sequence=1",
+                oversized_payload.as_str(),
             ),
         ] {
             let candidate = scratch.0.join(format!("{name}.sqlite"));

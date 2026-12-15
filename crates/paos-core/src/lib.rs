@@ -38,6 +38,7 @@ const PREVIOUS_DB_VERSION: &str = "pilot-2";
 const LEGACY_DB_VERSION: &str = "pilot-1";
 const DB_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCAL_DAEMON_BUSY_TIMEOUT: Duration = Duration::from_secs(3);
+const MAX_LIFECYCLE_EVENT_PAYLOAD_BYTES: usize = 2048;
 
 /// Identifier of the only capability instance implemented by the local mock.
 pub const DEMO_INSTANCE: &str = "instance:mock-temperature";
@@ -1332,6 +1333,9 @@ fn validate_lifecycle_event_fields(
     correlation_id: &str,
     payload_json: &str,
 ) -> Result<Value> {
+    if payload_json.len() > MAX_LIFECYCLE_EVENT_PAYLOAD_BYTES {
+        return Err(Code::Internal);
+    }
     let valid_correlation = correlation_id
         .split_once(':')
         .is_some_and(|(kind, reference)| {
@@ -1382,7 +1386,7 @@ fn append_lifecycle_event(
         return Err(Code::InvalidArgument);
     }
     let payload_json = serde_json::to_string(&payload).map_err(|_| Code::Internal)?;
-    if payload_json.len() > 2048 {
+    if payload_json.len() > MAX_LIFECYCLE_EVENT_PAYLOAD_BYTES {
         return Err(Code::ResourceExhausted);
     }
     let source_id = lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"));

@@ -1119,6 +1119,23 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
         Err(Code::Internal),
         "event reads must reject IDs that do not match their source and sequence"
     );
+    sql.execute(
+        "UPDATE lifecycle_events SET id=?1 WHERE sequence=1",
+        [first["events"][0]["id"].as_str().unwrap()],
+    )
+    .unwrap();
+    let oversized_payload = format!(r#"{{"value":"{}"}}"#, "x".repeat(2048));
+    assert!(oversized_payload.len() > 2048);
+    sql.execute(
+        "UPDATE lifecycle_events SET payload_json=?1 WHERE sequence=1",
+        [&oversized_payload],
+    )
+    .unwrap();
+    assert_eq!(
+        core.read_run_events("run:event-journal", 0, 10),
+        Err(Code::Internal),
+        "event reads must reject stored payloads over the write-side byte limit"
+    );
 }
 
 #[test]
