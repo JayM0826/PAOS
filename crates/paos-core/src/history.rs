@@ -144,10 +144,12 @@ impl Core {
                 return Err(Code::Internal);
             }
             expected = expected.checked_add(1).ok_or(Code::Internal)?;
-            let payload: Value = serde_json::from_str(&payload_json).map_err(|_| Code::Internal)?;
-            if !payload.is_object() {
-                return Err(Code::Internal);
-            }
+            let payload = super::validate_lifecycle_event_fields(
+                &event_type,
+                &occurred_at,
+                &correlation_id,
+                &payload_json,
+            )?;
             events.push(json!({
                 "kind":"event",
                 "schema_version":"0.1",

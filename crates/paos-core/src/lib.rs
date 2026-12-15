@@ -29,6 +29,7 @@ use std::io::Write;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const SCHEMA: &str = include_str!("../../../pilot/schema.sql");
 const SEED: &str = include_str!("../../../pilot/seed.sql");
@@ -1323,6 +1324,44 @@ fn lifecycle_correlation_reference(value: &str) -> String {
     } else {
         lifecycle_event_reference("correlation", value)
     }
+}
+
+fn validate_lifecycle_event_fields(
+    event_type: &str,
+    occurred_at: &str,
+    correlation_id: &str,
+    payload_json: &str,
+) -> Result<Value> {
+    let valid_correlation = correlation_id
+        .split_once(':')
+        .is_some_and(|(kind, reference)| {
+            let mut bytes = kind.bytes();
+            bytes
+                .next()
+                .is_some_and(|byte| byte.is_ascii_lowercase())
+                && bytes.all(|byte| {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_-".contains(&byte)
+                })
+                && !reference.is_empty()
+                && reference
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+        });
+    if !matches!(
+        event_type,
+        "run.created" | "run.state_changed" | "invocation.created" | "invocation.state_changed"
+    ) || !valid_correlation
+        || !(3..=128).contains(&correlation_id.len())
+        || !occurred_at.ends_with('Z')
+        || OffsetDateTime::parse(occurred_at, &Rfc3339).is_err()
+    {
+        return Err(Code::Internal);
+    }
+    let payload: Value = serde_json::from_str(payload_json).map_err(|_| Code::Internal)?;
+    if !payload.is_object() {
+        return Err(Code::Internal);
+    }
+    Ok(payload)
 }
 
 fn append_lifecycle_event(

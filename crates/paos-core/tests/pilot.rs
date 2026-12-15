@@ -1093,6 +1093,22 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
     let inconsistent_id = format!("event:{}", "0".repeat(64));
     sql.execute_batch("DROP TRIGGER lifecycle_events_no_update;")
         .unwrap();
+    let invalid_timestamp = format!("{}Z", "x".repeat(19));
+    sql.execute(
+        "UPDATE lifecycle_events SET occurred_at=?1 WHERE sequence=1",
+        [&invalid_timestamp],
+    )
+    .unwrap();
+    assert_eq!(
+        core.read_run_events("run:event-journal", 0, 10),
+        Err(Code::Internal),
+        "event reads must reject malformed RFC3339 timestamps"
+    );
+    sql.execute(
+        "UPDATE lifecycle_events SET occurred_at=?1 WHERE sequence=1",
+        [first["events"][0]["occurred_at"].as_str().unwrap()],
+    )
+    .unwrap();
     sql.execute(
         "UPDATE lifecycle_events SET id=?1 WHERE sequence=1",
         [&inconsistent_id],

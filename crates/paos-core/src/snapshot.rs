@@ -414,8 +414,8 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
     }
     {
         let mut statement = db(conn.prepare(
-            "SELECT id,domain_id,source_id,sequence FROM lifecycle_events
-             ORDER BY domain_id,source_id,sequence",
+            "SELECT id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json
+             FROM lifecycle_events ORDER BY domain_id,source_id,sequence",
         ))?;
         let rows = db(statement.query_map([], |row| {
             Ok((
@@ -423,13 +423,32 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
                 row.get::<_, i64>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, String>(6)?,
+                row.get::<_, String>(7)?,
             ))
         }))?;
         for row in rows {
-            let (id, domain_id, source_id, sequence) = db(row)?;
+            let (
+                id,
+                domain_id,
+                source_id,
+                sequence,
+                event_type,
+                occurred_at,
+                correlation_id,
+                payload_json,
+            ) = db(row)?;
             if id != super::lifecycle_event_id(&domain_id, &source_id, sequence) {
                 return Err(Code::Internal);
             }
+            super::validate_lifecycle_event_fields(
+                &event_type,
+                &occurred_at,
+                &correlation_id,
+                &payload_json,
+            )?;
         }
     }
     let foreign_key_violation: bool = db(conn.query_row(
@@ -736,6 +755,46 @@ mod tests {
             crate::Core::inspect_snapshot(&snapshot),
             Err(Code::Internal)
         );
+    }
+
+    #[test]
+    fn snapshot_rejects_malformed_lifecycle_event_fields() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let snapshot = scratch.0.join("snapshot.sqlite");
+        let mut core = crate::Core::initialize_demo(&source).unwrap();
+        core.prepare_local_run("run:event-envelope-check").unwrap();
+        drop(core);
+        crate::Core::create_snapshot(&source, &snapshot).unwrap();
+
+        let invalid_timestamp = format!("{}Z", "x".repeat(19));
+        for (name, sql, value) in [
+            (
+                "payload",
+                "UPDATE lifecycle_events SET payload_json=?1 WHERE sequence=1",
+                "[]",
+            ),
+            (
+                "timestamp",
+                "UPDATE lifecycle_events SET occurred_at=?1 WHERE sequence=1",
+                invalid_timestamp.as_str(),
+            ),
+        ] {
+            let candidate = scratch.0.join(format!("{name}.sqlite"));
+            std::fs::copy(&snapshot, &candidate).unwrap();
+            let corrupt = Connection::open(&candidate).unwrap();
+            corrupt
+                .execute_batch("DROP TRIGGER lifecycle_events_no_update;")
+                .unwrap();
+            corrupt.execute(sql, [value]).unwrap();
+            drop(corrupt);
+
+            assert_eq!(
+                crate::Core::inspect_snapshot(&candidate),
+                Err(Code::Internal),
+                "snapshot inspection must reject invalid {name} fields"
+            );
+        }
     }
 
     #[test]
