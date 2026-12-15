@@ -2560,9 +2560,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .as_u64()
         .is_some());
     assert!(ready_marker_samples[9]["allocated_bytes"]["storage_marker_tmp"].is_null());
-    assert!(ready_marker_samples[9]["allocated_bytes"]["degraded_marker"]
-        .as_u64()
-        .is_some());
+    assert!(
+        ready_marker_samples[9]["allocated_bytes"]["degraded_marker"]
+            .as_u64()
+            .is_some()
+    );
     assert!(root.join("pilot.db.paos-reserve").is_file());
     assert!(root.join("pilot.db.paos-degraded").is_file());
     let ready_marker_repaired = Core::open_existing(&db_path).unwrap();
@@ -2601,9 +2603,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
             "recovery-degraded-marker-cleared",
         ],
     );
-    assert!(marker_removed_samples[10]["allocated_bytes"]["storage_marker"]
-        .as_u64()
-        .is_some());
+    assert!(
+        marker_removed_samples[10]["allocated_bytes"]["storage_marker"]
+            .as_u64()
+            .is_some()
+    );
     assert!(marker_removed_samples[10]["allocated_bytes"]["storage_marker_tmp"].is_null());
     assert!(marker_removed_samples[10]["allocated_bytes"]["degraded_marker"].is_null());
     assert!(root.join("pilot.db.paos-reserve").is_file());
