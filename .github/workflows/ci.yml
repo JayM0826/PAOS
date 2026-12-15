@@ -53,6 +53,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
+      - name: Verify bilingual README onboarding and audit cursor / 验证双语 README 入门示例与审计游标
+        run: python3 tools/verify_readme_audit_pagination.py target/debug/paos
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Verify opt-in separate-account daemon / 验证显式启用的分账户后台
         shell: bash

@@ -123,6 +123,23 @@ umask 077
 
 翻页时将最后一条记录的 `seq` 作为游标。每页支持 1–100 条，记录按序号升序返回。
 
+如需在全新数据库上复现两页审计记录，可使用独立临时库：
+
+```sh
+demo=$(mktemp -d)
+chmod 700 "$demo"
+umask 077
+db="$demo/pilot.db"
+./target/debug/paos "$db" init
+./target/debug/paos "$db" discover
+./target/debug/paos "$db" grant grant:onboarding 300 1
+./target/debug/paos "$db" invoke grant:onboarding req:onboarding
+./target/debug/paos "$db" audit 0 2
+./target/debug/paos "$db" audit 2 2
+```
+
+在此全新数据库中，第一页结束于序号 2，第二页从序号 3 开始。其他情况下，请将上一页最后一条记录输出的 `seq` 传给下一页。
+
 如需将演示域的完整审计记录导出为 JSON，可运行 `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`。命令可读取活动数据库，或版本标记及 SQLite 完整性检查均通过的 pilot 快照；它从单个只读 SQLite 视图逐条输出，并在导出中标明来源，不修改数据库。此本地导出仅包含原型的事件元数据和结果，不是完整的 v0.3 审计 API，也不提供防篡改摘要链。如果命令以失败状态退出，请丢弃重定向生成的文件，因为它可能只包含部分输出。
 
 ### Linux 本地后台

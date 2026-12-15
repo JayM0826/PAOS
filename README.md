@@ -122,6 +122,23 @@ Read the committed local audit trail after the demo:
 
 To read the next page, pass the last returned `seq` as the cursor. Each page accepts a limit of 1–100 and returns events in ascending sequence order.
 
+For a clean, reproducible two-page check, use a separate temporary database:
+
+```sh
+demo=$(mktemp -d)
+chmod 700 "$demo"
+umask 077
+db="$demo/pilot.db"
+./target/debug/paos "$db" init
+./target/debug/paos "$db" discover
+./target/debug/paos "$db" grant grant:onboarding 300 1
+./target/debug/paos "$db" invoke grant:onboarding req:onboarding
+./target/debug/paos "$db" audit 0 2
+./target/debug/paos "$db" audit 2 2
+```
+
+On this fresh database, the first page ends at sequence 2; the second page starts at sequence 3. In general, pass the final `seq` printed by the previous page.
+
 To export the complete demo-domain audit history as JSON, run `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`. The command accepts the active database or a pilot snapshot whose version and SQLite integrity check pass, streams one read-only SQLite view, and reports the source in the export. It does not change the database. This local export contains the pilot's event metadata and outcomes; it is not the complete v0.3 audit API or tamper-evidence chain. If the command exits unsuccessfully, discard the redirected file because it may contain a partial stream.
 
 ### Linux local daemon
