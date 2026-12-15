@@ -1949,8 +1949,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     let recovery_race_status = Core::read_status(&db_path).unwrap();
     assert_eq!(recovery_race_status["storage"]["status"], "degraded");
     assert_eq!(
-        recovery_race_status["audit_records"],
-        degraded_status["audit_records"],
+        recovery_race_status["audit_records"], degraded_status["audit_records"],
         "the recovery contender must not add writes or audit entries"
     );
     let recovery_race_core = Core::open_existing(&db_path).unwrap();
@@ -1962,7 +1961,10 @@ fn physical_ext4_enospc_rolls_back_invocation() {
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(recovery_race_runs, 0, "the recovery writer must not create a run");
+    assert_eq!(
+        recovery_race_runs, 0,
+        "the recovery writer must not create a run"
+    );
     drop(recovery_race_core);
 
     // A pre-commit recovery must not begin SQLite writes until the reserve is
