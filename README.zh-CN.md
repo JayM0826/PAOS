@@ -148,4 +148,4 @@ Rust/SQL 可信 Core、C Micro、Python 第一 Harness/Skills、TypeScript 第�
 
 ## 生命周期日志最新进展（2026-12-15）
 
-依赖的 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 现会在读取活动运行记录和检查快照时验证确定性事件 ID：按域、来源流和序号重算 ID，不匹配即拒绝。这只是数据一致性校验，不提供密码学防篡改证明。pilot-2 升级至 pilot-3 仍要求停止所有旧数据库写入者，并在迁移完成前保持数据库离线。此日志仍是内部能力；尚无保留策略、订阅者、outbox 投递或外部副作用。PR #125 保持开放并堆叠于 #124；89 项规范系统 CTS 仍全部为 `not_run`。
+依赖的 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 当前头部为 `79ba4b4`，现会在读取活动运行记录和检查快照时验证确定性事件 ID：按域、来源流和序号重算 ID，不匹配即拒绝。这只是数据一致性校验，不提供密码学防篡改证明。pilot-2 升级至 pilot-3 仍要求停止所有旧数据库写入者，并在迁移完成前保持数据库离线。此日志仍是内部能力；尚无保留策略、订阅者、outbox 投递或外部副作用。当前头部 Rust/规范/原型 CI [#49437755286](https://github.com/JayM0826/PAOS/actions/runs/49437755286) 与双架构 QEMU [#49437755290](https://github.com/JayM0826/PAOS/actions/runs/49437755290) 均已通过。89 项规范系统 CTS 仍全部为 `not_run`。
