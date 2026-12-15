@@ -1487,10 +1487,7 @@ fn ext4_paused_child(root: &Path, mode: &str, crash_at: &str) -> TestWriter {
                     "fallocate sample must report allocated reserve blocks"
                 );
                 assert!(
-                    parsed[3]["allocated_bytes"]["reserve"]
-                        .as_u64()
-                        .unwrap()
-                        >= 64 * 1024,
+                    parsed[3]["allocated_bytes"]["reserve"].as_u64().unwrap() >= 64 * 1024,
                     "renamed reserve must retain its allocated blocks"
                 );
                 assert!(parsed[3]["allocated_bytes"]["reserve_tmp"].is_null());
