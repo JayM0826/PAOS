@@ -16,6 +16,7 @@ The project is at the pre-alpha developer preview. Our local pilot uses fictiona
 | Review the transactional lifecycle journal in [PR #125](https://github.com/JayM0826/PAOS/pull/125) | Check offline pilot-2 to pilot-3 migration, atomic state/event writes, stream continuity and snapshot version labels; #125 depends on #124 |
 | Review unknown-outcome recovery design in [PR #126](https://github.com/JayM0826/PAOS/pull/126) | Identify unresolved policy choices; this is a design proposal and does not authorize outbox runtime changes |
 | Review the C Micro binary64 conversion candidate in [PR #122](https://github.com/JayM0826/PAOS/pull/122) | Check exact binary64 versus decimal behavior, the caller's `FE_TONEAREST` precondition, and target assumptions; emulation is not a physical-board result |
+| Review the first-device security and recovery design in [PR #25](https://github.com/JayM0826/PAOS/pull/25) | Examine interrupted-sample settlement, centi-degree wire encoding, trusted-time loss detection, and flash commit ordering before implementation |
 | Review bilingual documentation | One English/Chinese requirement ID and the difference in meaning, plus suggested wording |
 | Plan a future Micro verification run | Target board, memory limits, and a way to measure one capability without external effects |
 
@@ -39,6 +40,7 @@ To join in, open an issue and tell us which task you want to try and what enviro
 | 评审 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 的事务化生命周期日志 | 检查 pilot-2 到 pilot-3 的离线迁移、状态/事件原子写入、日志连续性和快照版本标签；#125 依赖 #124 |
 | 评审 [PR #126](https://github.com/JayM0826/PAOS/pull/126) 的未知结果恢复设计 | 指出尚未决定的策略问题；这只是设计提案，不代表批准实现 outbox 运行时代码 |
 | 评审 [PR #122](https://github.com/JayM0826/PAOS/pull/122) 的 C Micro binary64 换算候选 | 检查精确 binary64 与十进制语义差异、调用方 `FE_TONEAREST` 前提和目标平台假设；仿真不等于实体板结果 |
+| 评审 [PR #25](https://github.com/JayM0826/PAOS/pull/25) 的首台设备安全与恢复设计 | 实现前检查中断样本的终态处理、百分之一摄氏度线上编码、可信时间丢失检测和 flash 提交顺序 |
 | 核对中英文文档 | 一条需求 ID、两种表述的语义差异和建议措辞 |
 | 为后续 Micro 试验设计验证方案 | 目标开发板、内存限制、一项无外部副作用的能力及其测量方法 |
 

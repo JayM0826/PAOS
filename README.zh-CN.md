@@ -30,7 +30,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 - **组件生命周期设计** — 欢迎评审仅限设计的 [WP-013 提案 PR #14](https://github.com/JayM0826/PAOS/pull/14)。目前有两项待决定：时钟故障时，限定范围内的 `component.status` 是否仍可用；受理前 `REMOVAL_BLOCKED` 后，操作 ID 能否复用，还是须用持久墓碑标记已用。本草案没有批准任何运行时策略。
 - **语言评估** — 欢迎评审 [PR #121 中的 WP-003 方案与 SQLite 对照口径](https://github.com/JayM0826/PAOS/pull/121)，或 [PR #101 的 B01 授权绑定提案](https://github.com/JayM0826/PAOS/pull/101)，并在[评审任务](https://github.com/JayM0826/PAOS/issues/89)参与讨论。B01–B10 仍为 `not_run`；目前没有基准测试获批或运行。
 - **存储与恢复** — 欢迎评审 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 的可选 ext4 容量预留与恢复实现、依赖它的本地生命周期日志 [PR #125](https://github.com/JayM0826/PAOS/pull/125)，或仅讨论未知结果恢复设计的 [PR #126](https://github.com/JayM0826/PAOS/pull/126)。这些实现 PR 仍开放；#125 基于 #124，#126 未授权 outbox 运行时代码。欢迎重点检查文件系统/设备绑定、锁覆盖范围、离线迁移、崩溃顺序及仍未证明的部分；最新 ENOSPC 与 CI 证据见下方 G1 更新。
-- **嵌入式系统** — 欢迎评审 [PR #122 的 C Micro binary64 换算候选](https://github.com/JayM0826/PAOS/pull/122)：重点看 binary64 与十进制语义的差异、调用方 `FE_TONEAREST` 前提及目标平台假设；也可贡献[第一份实体传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)。仿真向量不能代替实体板报告。
+- **嵌入式系统** — 欢迎评审 [PR #122 的 C Micro binary64 换算候选](https://github.com/JayM0826/PAOS/pull/122)：重点看 binary64 与十进制语义的差异、调用方 `FE_TONEAREST` 前提及目标平台假设。也欢迎评审[首台设备的安全与恢复设计 PR #25](https://github.com/JayM0826/PAOS/pull/25)，重点检查中断样本的终态处理、百分之一摄氏度线上编码、可信时间丢失和 flash 提交顺序；或提交[第一份实体传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)。仿真向量不能代替实体板报告。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
 
 选一项你感兴趣的任务，在 [GitHub Issues](https://github.com/JayM0826/PAOS/issues) 简单介绍自己和想做的事。已有工作包或 REQ 编号也可以一并附上。[置顶双语招募帖](https://github.com/JayM0826/PAOS/issues/1) · [贡献指南](CONTRIBUTING.md)
