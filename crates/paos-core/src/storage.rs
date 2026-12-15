@@ -73,11 +73,24 @@ fn process_poison_for(path: &Path) -> Arc<ProcessPoison> {
     )
 }
 
+#[cfg(test)]
 fn clear_process_poison(path: &Path) {
     process_poison_registry()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .remove(path);
+}
+
+fn finish_process_recovery(path: &Path, previous: &Arc<ProcessPoison>) {
+    let mut registry = process_poison_registry()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let is_active_latch = registry
+        .get(path)
+        .is_some_and(|current| Arc::ptr_eq(current, previous));
+    if is_active_latch && previous.poisoned.load(Ordering::Acquire) {
+        registry.insert(path.to_path_buf(), Arc::new(ProcessPoison::new()));
+    }
 }
 
 fn refreshed_process_poison(path: &Path, previous: &Arc<ProcessPoison>) -> Arc<ProcessPoison> {
@@ -113,6 +126,26 @@ mod process_poison_tests {
 
         first.poisoned.store(true, Ordering::Release);
         assert!(process_poison_for(&path).poisoned.load(Ordering::Acquire));
+        clear_process_poison(&path);
+    }
+
+    #[test]
+    fn healthy_replay_preserves_the_active_latch_and_stale_recovery_cannot_replace_it() {
+        let database_name = format!("paos-process-recovery-{}.db", std::process::id());
+        let path = std::env::temp_dir().join(database_name);
+        let first = process_poison_for(&path);
+
+        finish_process_recovery(&path, &first);
+        assert!(Arc::ptr_eq(&first, &process_poison_for(&path)));
+
+        first.poisoned.store(true, Ordering::Release);
+        finish_process_recovery(&path, &first);
+        let current = process_poison_for(&path);
+        assert!(!Arc::ptr_eq(&first, &current));
+        assert!(!current.poisoned.load(Ordering::Acquire));
+
+        finish_process_recovery(&path, &first);
+        assert!(Arc::ptr_eq(&current, &process_poison_for(&path)));
         clear_process_poison(&path);
     }
 }
@@ -905,7 +938,7 @@ impl Store {
             self.clear_degraded_marker()?;
             #[cfg(test)]
             measure_ext4_phase(&self.path, "recovery-degraded-marker-cleared");
-            clear_process_poison(&self.path);
+            finish_process_recovery(&self.path, &self.process_poison);
             return Ok(value);
         }
         if !degraded && self.reserve_complete(configured_bytes)? && !recovery_pending {
@@ -1032,7 +1065,7 @@ impl Store {
         #[cfg(test)]
         measure_ext4_phase(&self.path, "recovery-degraded-marker-cleared");
         crash_at("after-degraded-marker-removed");
-        clear_process_poison(&self.path);
+        finish_process_recovery(&self.path, &self.process_poison);
         Ok(receipt)
     }
 
