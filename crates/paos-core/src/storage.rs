@@ -109,10 +109,7 @@ fn refreshed_process_poison(path: &Path, previous: &Arc<ProcessPoison>) -> Arc<P
 
 #[cfg(test)]
 mod process_poison_tests {
-    use super::{
-        clear_process_poison, finish_process_recovery, process_poison_for,
-        refreshed_process_poison,
-    };
+    use super::{clear_process_poison, finish_process_recovery, process_poison_for, refreshed_process_poison};
     use std::sync::atomic::Ordering;
     use std::sync::Arc;
 
