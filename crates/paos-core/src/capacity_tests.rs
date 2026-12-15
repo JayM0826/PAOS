@@ -2822,15 +2822,20 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .unwrap();
     assert!(root.join("pilot.db.paos-reserve").is_file());
     assert!(!root.join("pilot.db.paos-degraded").exists());
-    assert!(!storage::profile_metadata(&all_latches_failed.conn)
-        .unwrap()
-        .unwrap()
-        .1);
+    assert!(
+        !storage::profile_metadata(&all_latches_failed.conn)
+            .unwrap()
+            .unwrap()
+            .1
+    );
     assert_eq!(
         all_latches_failed.prepare_local_run("run:all-latches-failed-blocked"),
         Err(Code::ResourceExhausted)
     );
-    assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "degraded");
+    assert_eq!(
+        Core::storage_status(&db_path).unwrap()["status"],
+        "degraded"
+    );
     let mut reopened_after_all_latches_failed = Core::open_existing(&db_path).unwrap();
     assert_eq!(
         reopened_after_all_latches_failed.status().unwrap()["storage"]["status"],
@@ -2871,8 +2876,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Err(Code::ResourceExhausted)
     );
     drop(ambiguous_reopened);
-    Core::recover_ext4_storage(&db_path, "recovery:ambiguous-marker-sync", RESERVE_BYTES)
-        .unwrap();
+    Core::recover_ext4_storage(&db_path, "recovery:ambiguous-marker-sync", RESERVE_BYTES).unwrap();
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
 
     // REQ-045 / CTS-049 partial: force real ext4 ENOSPC after the recovery

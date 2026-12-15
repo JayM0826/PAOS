@@ -300,7 +300,7 @@ impl Core {
         path: &Path,
         _flags: OpenFlags,
         _seed_demo: bool,
-        store: storage::Store,
+        mut store: storage::Store,
     ) -> Result<Self> {
         store.validate_environment()?;
         let _lock = store.acquire_recovery_lock()?;
@@ -313,6 +313,7 @@ impl Core {
         check_pilot_version(&read_conn, false, DB_VERSION)?;
         let (reserve_bytes, degraded, generation) =
             storage::profile_metadata(&read_conn)?.ok_or(Code::Unavailable)?;
+        store.observe_profile_generation(generation);
         let mut files_healthy = store.files_healthy(Some(reserve_bytes))?;
         if !degraded
             && !files_healthy
@@ -324,6 +325,7 @@ impl Core {
                     // The DB receipt, profile generation and correctly sized reserve
                     // prove recovery committed before the process stopped in cleanup.
                     // If a follow-up health check fails, keep this open read-only.
+                    store.accept_committed_recovery(generation);
                     files_healthy = matches!(store.files_healthy(Some(reserve_bytes)), Ok(true));
                 }
                 Ok(false) | Err(_) => {

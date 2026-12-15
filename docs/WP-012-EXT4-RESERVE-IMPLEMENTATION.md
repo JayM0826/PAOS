@@ -29,7 +29,7 @@ Every Core mutation checks the profile while holding the stable sidecar `flock`.
 
 When a protected SQLite write returns `SQLITE_FULL`, the failed transaction unwinds first. The admission guard releases and syncs the reserve, writes a durable degraded marker, then attempts to record the degraded state and audit event. The missing/invalid reserve and marker both fail closed. Even an unsafe degraded-marker sidecar is treated as a read-only degraded latch so status remains diagnosable; recovery refuses to replace it, and an operator must inspect and remove the unexpected sidecar before retrying recovery. Reads, status inspection, and snapshot/export remain available; new Core writes return `RESOURCE_EXHAUSTED` until recovery.
 
-If reserve removal, sidecar persistence, and the SQLite degraded-state write all fail, a process-local latch still denies writes for that database to every Core instance in the process. A successful explicit recovery clears the registry for newly opened Core instances; instances already holding the poisoned latch remain read-only and must be restarted. This last-resort latch is not durable across process termination. If all three on-disk signals fail together, keep the process alive and complete operator recovery before restarting; this combined failure has not been qualified as power-loss safe.
+If reserve removal, sidecar persistence, and the SQLite degraded-state write all fail, a process-local latch still denies writes for that database to every Core instance in the process. Successful recovery clears the registry for newly opened Core instances, including recovery verified at startup from a committed receipt in a later generation; instances already holding the poisoned latch remain read-only and must be restarted. This last-resort latch is not durable across process termination. If all three on-disk signals fail together, keep the process alive and complete operator recovery before restarting; this combined failure has not been qualified as power-loss safe.
 
 After freeing disk space, the operator supplies a stable, globally unique recovery ID and an explicit reserve size:
 
@@ -80,7 +80,7 @@ Core 的每项写入都在持有同一个稳定旁路 `flock` 时核验配置。
 
 受保护 SQLite 写入返回 `SQLITE_FULL` 时，失败事务先退出。准入锁随后释放并同步预留空间，写入持久降级标记，再尝试记录数据库降级状态与审计事件。预留文件缺失或不合规都会关闭写入。即使降级标记 sidecar 本身不安全，系统仍将其视为只读降级锁存，使状态查询可用；恢复流程不会替换它，操作者须先检查并移除异常 sidecar，再重试恢复。只读查询、状态检查和快照/导出仍可使用；恢复前，新的 Core 写入返回 `RESOURCE_EXHAUSTED`。
 
-若预留释放、sidecar 持久化和 SQLite 降级状态写入全部失败，进程内按数据库路径设置的锁存仍会拒绝该进程中所有 Core 实例的写入。显式恢复成功后，新打开的 Core 可使用新锁存；此前已持有旧锁存的实例继续只读，必须重启。该最后防线不能跨进程终止持久保存。若三种磁盘锁存同时失败，必须保持进程运行，并在重启前完成操作者恢复；此极端组合尚未通过断电安全验证。
+若预留释放、sidecar 持久化和 SQLite 降级状态写入全部失败，进程内按数据库路径设置的锁存仍会拒绝该进程中所有 Core 实例的写入。显式恢复成功后，新打开的 Core 可使用新锁存；若恢复由其他进程完成，启动时会依据代次更新后的有效提交回执核验恢复，再为新 Core 刷新锁存。此前已持有旧锁存的实例继续只读，必须重启。该最后防线不能跨进程终止持久保存。若三种磁盘锁存同时失败，必须保持进程运行，并在重启前完成操作者恢复；此极端组合尚未通过断电安全验证。
 
 操作者清出磁盘空间后，提供稳定且全局唯一的恢复 ID 和明确容量：
 

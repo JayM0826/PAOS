@@ -19,7 +19,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 #[cfg(test)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -40,21 +40,36 @@ thread_local! {
     static TRANSACTION_ROLLBACK_UNCERTAIN: Cell<bool> = const { Cell::new(false) };
 }
 
-type ProcessPoisonRegistry = Mutex<HashMap<PathBuf, Arc<AtomicBool>>>;
+#[derive(Debug)]
+struct ProcessPoison {
+    poisoned: AtomicBool,
+    generation: AtomicI64,
+}
+
+impl ProcessPoison {
+    fn new() -> Self {
+        Self {
+            poisoned: AtomicBool::new(false),
+            generation: AtomicI64::new(-1),
+        }
+    }
+}
+
+type ProcessPoisonRegistry = Mutex<HashMap<PathBuf, Arc<ProcessPoison>>>;
 
 fn process_poison_registry() -> &'static ProcessPoisonRegistry {
     static REGISTRY: OnceLock<ProcessPoisonRegistry> = OnceLock::new();
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn process_poison_for(path: &Path) -> Arc<AtomicBool> {
+fn process_poison_for(path: &Path) -> Arc<ProcessPoison> {
     let mut registry = process_poison_registry()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     Arc::clone(
         registry
             .entry(path.to_path_buf())
-            .or_insert_with(|| Arc::new(AtomicBool::new(false))),
+            .or_insert_with(|| Arc::new(ProcessPoison::new())),
     )
 }
 
@@ -237,7 +252,8 @@ pub struct Store {
     path: PathBuf,
     protected: bool,
     marker_bytes: Option<u64>,
-    process_poison: Arc<AtomicBool>,
+    process_poison: Arc<ProcessPoison>,
+    profile_generation: Option<i64>,
 }
 
 pub struct Admission {
@@ -269,7 +285,8 @@ impl Store {
                 path: PathBuf::from(":memory:"),
                 protected: false,
                 marker_bytes: None,
-                process_poison: Arc::new(AtomicBool::new(false)),
+                process_poison: Arc::new(ProcessPoison::new()),
+                profile_generation: None,
             });
         }
         let path = normalized_database_path(path.as_ref())?;
@@ -302,6 +319,7 @@ impl Store {
             path,
             protected,
             marker_bytes,
+            profile_generation: None,
         };
         if protected {
             store.validate_environment()?;
@@ -315,6 +333,25 @@ impl Store {
 
     pub fn is_protected(&self) -> bool {
         self.protected
+    }
+
+    pub fn observe_profile_generation(&mut self, generation: i64) {
+        self.profile_generation = Some(generation);
+    }
+
+    /// A receipt-backed recovery performed by another process may have made a
+    /// new generation healthy. Give newly opened Core instances a fresh latch;
+    /// existing Stores keep the poisoned Arc and remain read-only.
+    pub fn accept_committed_recovery(&mut self, generation: i64) {
+        self.profile_generation = Some(generation);
+        let poisoned_at = self.process_poison.generation.load(Ordering::Acquire);
+        if self.process_poison.poisoned.load(Ordering::Acquire)
+            && poisoned_at >= 0
+            && generation > poisoned_at
+        {
+            clear_process_poison(&self.path);
+            self.process_poison = process_poison_for(&self.path);
+        }
     }
 
     pub fn validate_environment(&self) -> Result<()> {
@@ -347,7 +384,7 @@ impl Store {
                 lock: None,
             });
         }
-        if self.process_poison.load(Ordering::Acquire) {
+        if self.process_poison.poisoned.load(Ordering::Acquire) {
             return Err(Code::ResourceExhausted);
         }
         self.validate_environment()?;
@@ -360,11 +397,12 @@ impl Store {
         let conn =
             Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
                 .map_err(map_sqlite)?;
-        let (current_bytes, degraded, _) =
+        let (current_bytes, degraded, generation) =
             profile_metadata(&conn)?.ok_or(Code::ResourceExhausted)?;
         drop(conn);
         let mut admitted_store = self.clone();
         admitted_store.marker_bytes = Some(current_bytes);
+        admitted_store.profile_generation = Some(generation);
         if degraded
             || path_exists(&suffix(&self.path, ".paos-degraded"))?
             || !admitted_store.files_healthy(Some(current_bytes))?
@@ -416,6 +454,7 @@ impl Store {
             path,
             protected: true,
             marker_bytes: Some(reserve_bytes),
+            profile_generation: None,
         };
         let lock = lock_exclusive(&suffix(&store.path, ".paos-lock"), STORAGE_LOCK_WAIT)?;
         // Preflight above is only an early rejection. Revalidate after taking
@@ -477,7 +516,7 @@ impl Store {
 
     pub fn files_healthy(&self, expected_bytes: Option<u64>) -> Result<bool> {
         if !self.protected
-            || self.process_poison.load(Ordering::Acquire)
+            || self.process_poison.poisoned.load(Ordering::Acquire)
             || path_exists(&suffix(&self.path, ".paos-degraded"))?
         {
             return Ok(false);
@@ -699,7 +738,7 @@ impl Store {
         if let Some((marked_bytes, true)) = marker {
             if marked_bytes != reserve_bytes
                 && !degraded_marker
-                && !self.process_poison.load(Ordering::Acquire)
+                && !self.process_poison.poisoned.load(Ordering::Acquire)
                 && self.reserve_file_complete(marked_bytes)?
             {
                 if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
@@ -711,7 +750,7 @@ impl Store {
         let recovery_pending = !marker_ready
             || !reserve_ready
             || degraded_marker
-            || self.process_poison.load(Ordering::Acquire);
+            || self.process_poison.poisoned.load(Ordering::Acquire);
 
         if recovery_pending {
             self.ensure_degraded_marker()?;
@@ -931,8 +970,17 @@ impl Store {
         let lock = lock_exclusive(&suffix(&self.path, ".paos-lock"), STORAGE_LOCK_WAIT)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
         TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
+        let mut admitted_store = self.clone();
+        if let Ok(conn) = Connection::open_with_flags(
+            &self.path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ) {
+            if let Ok(Some((_, _, generation))) = profile_metadata(&conn) {
+                admitted_store.profile_generation = Some(generation);
+            }
+        }
         Ok(Admission {
-            store: Some(self.clone()),
+            store: Some(admitted_store),
             lock: Some(lock),
         })
     }
@@ -947,8 +995,17 @@ impl Store {
         .map_err(|_| Code::Unavailable)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
         TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
+        let mut admitted_store = self.clone();
+        if let Ok(conn) = Connection::open_with_flags(
+            &self.path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ) {
+            if let Ok(Some((_, _, generation))) = profile_metadata(&conn) {
+                admitted_store.profile_generation = Some(generation);
+            }
+        }
         Ok(Admission {
-            store: Some(self.clone()),
+            store: Some(admitted_store),
             lock: Some(lock),
         })
     }
@@ -1034,8 +1091,22 @@ impl Store {
         self.degrade_after_ambiguous_full_with(|| self.ensure_degraded_marker());
     }
 
+    fn mark_process_poisoned(&self) {
+        if let Some(generation) = self.profile_generation {
+            let _ = self.process_poison.generation.compare_exchange(
+                -1,
+                generation,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            );
+        }
+        self.process_poison
+            .poisoned
+            .store(true, Ordering::Release);
+    }
+
     fn degrade_after_ambiguous_full_with(&self, ensure_marker: impl FnOnce() -> Result<()>) {
-        self.process_poison.store(true, Ordering::Release);
+        self.mark_process_poisoned();
         // Never open SQLite or free the reserve while this process could still
         // have an active failed transaction. A successfully synced sidecar
         // closes admission. If syncing it fails, a visible directory entry is
@@ -1060,7 +1131,7 @@ impl Store {
         ensure_marker: impl FnOnce() -> Result<()>,
         persist_database: impl FnOnce() -> Result<()>,
     ) {
-        self.process_poison.store(true, Ordering::Release);
+        self.mark_process_poisoned();
         let reserve = suffix(&self.path, ".paos-reserve");
         #[cfg(test)]
         measure_ext4_phase(&self.path, "degraded-before-reserve-release");
