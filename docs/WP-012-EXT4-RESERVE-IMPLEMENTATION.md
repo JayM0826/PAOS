@@ -171,11 +171,17 @@ loop-ext4 CI 矩阵会以 1,024、2,048 和 4,096 字节文件系统块格式化
 
 The contract review found that production relied on `rusqlite::Transaction` drop behavior instead of explicitly checking transaction state after `SQLITE_FULL`. Immediate and recovery transactions now use a tracked wrapper: it observes `Connection::is_autocommit()` while the failed transaction is alive, issues `ROLLBACK` only when the transaction remains active, and verifies autocommit before the admission guard handles storage degradation. If rollback remains ambiguous, the guard persists a degraded sidecar without opening another SQLite writer; it retains the reserve when the marker exists and only releases the reserve as a second fail-closed signal if marker persistence fails. The existing protected ext4 regression exercises the still-active transaction and verifies autocommit after the API returns.
 
-The same review found that blocking `flock` could exceed the local daemon's five-second response budget. Lock acquisition now polls nonblocking `flock` every 10 ms for at most one second and returns `UNAVAILABLE` under contention. A regression holds the stable lock through that bound, verifies prompt failure, then confirms a retry succeeds after release. Current-head CI evidence will be recorded after the updated branch checks complete. This remains disposable ext4/QEMU evidence; physical power-loss qualification and CTS-049 remain incomplete.
+The same review found that blocking `flock` could exceed the local daemon's five-second response budget. Lock acquisition now polls nonblocking `flock` every 10 ms for at most one second and returns `UNAVAILABLE` under contention. A regression holds the stable lock through that bound, verifies prompt failure, then confirms a retry succeeds after release. Current-head CI evidence is recorded below. This remains disposable ext4/QEMU evidence; physical power-loss qualification and CTS-049 remain incomplete.
 
 契约复审发现，运行时代码此前依赖 `rusqlite::Transaction` 析构时回滚，没有在 `SQLITE_FULL` 后显式检查事务状态。现在写事务与恢复事务都通过跟踪包装器执行：事务对象仍存活时读取 `Connection::is_autocommit()`；仅在事务仍活动时执行 `ROLLBACK`；随后核验自动提交状态，再由准入锁处理存储降级。若回滚状态仍不确定，准入锁只持久化降级 sidecar，不再打开另一个 SQLite 写连接；标记存在时保留预留文件，只有标记无法持久化时才释放预留，以预留缺失作为第二道拒绝写入信号。现有受保护 ext4 回归覆盖事务仍活动的情况，并在 API 返回后确认自动提交状态。
 
-同一轮复审还发现，阻塞式 `flock` 可能超过本地后台五秒响应期限。现在锁以非阻塞方式每 10 毫秒重试，最多等待一秒；竞争超时返回 `UNAVAILABLE`。新增回归会持有稳定锁至该上限，核对调用及时失败，并在释放锁后确认重试成功。更新分支的当前 CI 证据会在检查结束后补记。此处仍是一次性 ext4/QEMU 证据；实物断电资格验证和 CTS-049 尚未完成。
+同一轮复审还发现，阻塞式 `flock` 可能超过本地后台五秒响应期限。现在锁以非阻塞方式每 10 毫秒重试，最多等待一秒；竞争超时返回 `UNAVAILABLE`。新增回归会持有稳定锁至该上限，核对调用及时失败，并在释放锁后确认重试成功。当前头部 CI 证据记录在下节。此处仍是一次性 ext4/QEMU 证据；实物断电资格验证和 CTS-049 尚未完成。
+
+### Updated implementation validation / 最新实现验证 (2026-12-15)
+
+Runtime/self-review head `604c0b4` and its formatting follow-up `617c19f` passed current PR Rust/spec/pilot CI [#49630887810](https://github.com/JayM0826/PAOS/actions/runs/49630887810): x86_64 and ARM64 formatting, workspace tests, build, Clippy, daemon/migration checks, plus the 1,024-, 2,048- and 4,096-byte ext4 block-size jobs. Dual-architecture QEMU [#49630887897](https://github.com/JayM0826/PAOS/actions/runs/49630887897) passed the reserve-enabled reboot, ENOSPC rollback and recovery scenarios on x86_64 and ARM64. These are disposable CI fixtures; they do not qualify physical power loss or production reserve/headroom sizing. CTS-049 remains incomplete, and the PR is still open for maintainer review.
+
+运行时/自审提交 `604c0b4` 及格式修正提交 `617c19f` 已通过当前 PR Rust/规范/原型 CI [#49630887810](https://github.com/JayM0826/PAOS/actions/runs/49630887810)：x86_64 与 ARM64 的格式、工作区测试、构建、Clippy、后台/迁移检查均通过；1,024、2,048 和 4,096 字节 ext4 块大小任务也全部通过。双架构 QEMU [#49630887897](https://github.com/JayM0826/PAOS/actions/runs/49630887897) 已在 x86_64 与 ARM64 通过启用预留后的重启、ENOSPC 回滚和恢复场景。这些均为一次性 CI 夹具，不能证明实物断电可靠性，也不能确定生产环境的预留/恢复余量。CTS-049 仍未完成，PR 继续开放供维护者审阅。
 
 #### Block-size matrix observations / 块大小矩阵实测
 
