@@ -2828,7 +2828,9 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert!(full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_PRESSURE_ENOSPC"));
     assert!(full_recovery_stdout
         .contains("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_write"));
-    assert!(full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_WRITE_ERROR_MAPPED RESOURCE_EXHAUSTED"));
+    assert!(
+        full_recovery_stdout.contains("PAOS_EXT4_RECOVERY_WRITE_ERROR_MAPPED RESOURCE_EXHAUSTED")
+    );
     let full_recovery_samples = ext4_measurements(&full_recovery);
     let failed_write_samples = full_recovery_samples
         .iter()
@@ -2842,11 +2844,9 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         failed_write_sample["allocated_bytes"]["reserve"].as_u64(),
         Some(RESERVE_BYTES)
     );
-    assert!(
-        failed_write_sample["allocated_bytes"]["degraded_marker"]
-            .as_u64()
-            .is_some()
-    );
+    assert!(failed_write_sample["allocated_bytes"]["degraded_marker"]
+        .as_u64()
+        .is_some());
     assert!(
         failed_write_sample["allocated_bytes"]["test_recovery_pressure"]
             .as_u64()
@@ -2875,9 +2875,12 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(
         Core::storage_status(&db_path).unwrap()["status"],
         "degraded",
-        "the reserve and degraded latch must remain after transaction rollback"
+        "degraded storage status must remain after transaction rollback"
     );
-    assert!(root.join("pilot.db.paos-reserve").is_file());
+    assert!(
+        !root.join("pilot.db.paos-reserve").exists(),
+        "the full-disk handler must release the reserve so it can persist degraded status"
+    );
     assert!(root.join("pilot.db.paos-degraded").is_file());
     let (generation_after_failed_recovery, receipts_after_failed_recovery) =
         ext4_recovery_generation_and_receipt_count(&db_path, full_recovery_id);
