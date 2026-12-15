@@ -62,7 +62,7 @@ For a future implementation with real runtimes, §26.4 also requires draining or
 
 | Requirement | First mock candidate | Explicitly outside this slice |
 | --- | --- | --- |
-| REQ-045 | Persist plan request binding, plan/creation audit, acceptance, phase changes, finalization, operation receipt and corresponding lifecycle audit in SQLite before each acknowledgement; resume an accepted operation after reopen. | Physical disk-full handling, reserve capacity and general storage recovery remain WP-012 / PR #83. This candidate does not prove CTS-049. |
+| REQ-045 | Persist plan request binding, plan/creation audit, acceptance, phase changes, finalization, operation receipt and corresponding lifecycle audit in SQLite before each acknowledgement; resume an accepted operation after reopen. | Physical disk-full handling, reserve capacity and general storage recovery remain WP-012 / PR #83. At-rest encryption and key custody for the D0 plan/operation records are unresolved in this slice; the current local pilot database is plaintext and trusted only against other local users, not its owner or root. Keep the first candidate on fictional, nonsecret data and mark REQ-045 partial. Device/production use requires a separately reviewed encryption, key provisioning/rotation, backup/recovery and key-loss policy. This candidate does not prove CTS-049. |
 | REQ-046 | Treat the fixture as one optional, code-free demo deployment; leave profile requirements separate from install state. | No product default policy or profile downgrade flow. |
 | REQ-047 | Keep the demo artifact reference distinct from its per-domain deployment ID and references. | General manifests, signatures, SBOM/license verification, artifact publication and dependency resolution are not implemented. |
 | REQ-048 | None. | Install, update, staging, migration and rollback are outside this removal slice. |
@@ -88,7 +88,7 @@ Independent self-review against REQ-004/009, REQ-034/045 and CTS-054 found two m
 
 ## Additional maintainer decisions before freezing / 冻结前新增维护者决定 (2026-12-15)
 
-Independent review found two candidate-contract gaps; neither is a runtime defect in the code-free mock, and neither authorizes an implementation choice:
+A read-only cross-check against REQ-045 adds a fifth design/assurance gate. These are not runtime defects in the code-free mock and do not authorize us to choose unresolved policy:
 
 1. **Clock outage and operation status (REQ-049/050; CTS-054/055).** The current candidate applies `CLOCK_BOOTTIME`/boot-ID admission checks to `component.status`, so an unsupported or temporarily unreadable clock also blocks the read-only reconciliation path. Maintainers must decide whether status for an already accepted operation may be clock-independent while still requiring authenticated peer, namespace and current authority checks, or whether fail-closed `UNSUPPORTED`/`UNAVAILABLE` is intentional. No status-availability policy is frozen.
 2. **Reuse after pre-acceptance `REMOVAL_BLOCKED` (REQ-034/049; CTS-054).** The draft says a rejected attempt creates no operation record and consumes no `operation_id`, then asks clients to use a new ID. Without a durable binding/tombstone, the service cannot enforce that freshness or distinguish later reuse from the denied attempt. Maintainers must decide whether rejected IDs are reusable, with a distinct audit-attempt identity, or durably burned/bound by a tombstone and quota policy. No retry/ID-reuse rule is frozen.
@@ -96,9 +96,13 @@ Independent review found two candidate-contract gaps; neither is a runtime defec
 3. **Re-enable after disable (REQ-049/050; CTS-050).** The candidate exposes `disable` and `uninstall`, but no `component.enable` path. Architecture §26.4 says disable retains the deployment and distinguishes it from uninstall; re-enabling requires validation and current authority. Because the candidate revokes deployment grants, omitting enable makes disable one-way for that deployment. Maintainers must decide whether this first slice includes a separately authorized enable operation, or explicitly scopes re-enable out and avoids claiming complete REQ-049 behavior. If enable is included, its validation, dependency/provider checks, fresh-grant behavior and audit must be specified; revoked grants must not be silently restored.
 4. **Resume trigger for an accepted blocked operation (REQ-045/050; CTS-049/054).** The draft says a blocked operation can be retried after its blocker is resolved and refers to a durable recovery worker, but defines no observable trigger. `component.status` is read-only, and the exact retry behavior of `component.disable`/`component.remove` is not specified for an already accepted blocked operation. Maintainers must choose a startup/event-driven worker, an explicit retry method, or an exact same-operation request that safely resumes; retries must not duplicate state transitions, receipts or audit events.
 
+5. **At-rest encryption and key custody for D0 lifecycle records (REQ-045; CTS-049).** The candidate correctly classifies its plan-request ledger and operation/receipt journal as D0, but the scope table lists only disk-full/reserve recovery as deferred. The existing local pilot database is plaintext and is not protected from its owning account or root. Maintainers must decide whether the first code-free mock explicitly limits records to fictional, nonsecret data and marks REQ-045 partial, while encryption remains a pre-device/production gate, or whether encryption/key custody must precede even this candidate. Any device/production path needs reviewed provisioning, rotation, backup/restore and key-loss/compromise behavior; the ext4 reserve does not provide encryption.
+
 ### Reviewer recommendation (not a frozen policy)
 
 If disable is intended to be reversible in this slice, add an explicit `component.enable` contract. Revalidate the artifact/version, deployment revision, dependencies, required providers and current policy inside the writer transaction; require a fresh authorization decision and issue newly scoped grants only after explicit approval. Never restore grants revoked by disable. Otherwise, label one-way disable as a deliberate pilot limitation and keep REQ-049 partial. For accepted blocked operations, prefer a durable worker that resumes on startup and after relevant blocker-clearing commits; keep `component.status` read-only. If the worker is out of scope, define an explicit retry request using the same immutable operation ID/binding. These are review recommendations, not frozen method semantics.
+
+For REQ-045, keep the first code-free candidate limited to fictional, nonsecret records and label encryption/key custody as unresolved unless maintainers explicitly expand its scope. The current ext4-backed pilot database is plaintext; it provides no confidentiality against the service-account owner or root. Before device/production use, freeze the D0 encryption and key lifecycle, including provisioning, rotation, backup/restore and loss/compromise recovery. This is a scope/assurance boundary, not an implementation approval.
 
 The design should preserve a read-only `component.status` path for an already accepted operation during a temporary monotonic-clock failure, when peer identity and the operator/domain scope can still be verified without that clock. This path must not admit a new plan, accept work, evaluate time-based expiry, or perform a recovery transition. If the authority check itself depends on unavailable time, fail closed. This follows §26.4's need to keep unresolved outcomes queryable without relaxing time checks on mutations.
 
@@ -171,7 +175,7 @@ For an operation ID from a pre-acceptance `REMOVAL_BLOCKED`, allow reuse with a 
 
 | 需求 | 首个模拟候选覆盖 | 明确不属于此切片 |
 | --- | --- | --- |
-| REQ-045 | 在每次确认前将计划请求绑定、计划/创建审计、受理、阶段变化、完成、操作回执及对应生命周期审计写入 SQLite；重开后继续已受理操作。 | 真实满盘处理、预留空间和通用存储恢复属于 WP-012 / PR #83。本候选不证明 CTS-049。 |
+| REQ-045 | 在每次确认前将计划请求绑定、计划/创建审计、受理、阶段变化、完成、操作回执及对应生命周期审计写入 SQLite；重开后继续已受理操作。 | 真实满盘处理、预留空间和通用存储恢复属于 WP-012 / PR #83。本切片也未定义 D0 计划/操作记录的静态加密和密钥托管；当前本地 pilot 数据库为明文，只信任本机其他用户，不防数据库所有者或 root。首个候选应限于虚构、非秘密数据，并将 REQ-045 标为部分覆盖。用于设备/生产前，须另行评审加密、密钥配置/轮换、备份/恢复及密钥丢失策略。本候选不证明 CTS-049。 |
 | REQ-046 | 将固定样例归类为可选、无代码的演示部署；将 Profile 必需能力与安装状态分开。 | 不涵盖产品默认策略或 Profile 降级流程。 |
 | REQ-047 | 将演示 artifact 引用与各域独立的 deployment ID 和引用关系分开。 | 不实现通用 manifest、签名、SBOM/许可校验、artifact 发布和依赖解析。 |
 | REQ-048 | 无。 | 安装、更新、暂存、迁移和回滚不属于本卸载切片。 |
@@ -201,9 +205,14 @@ For an operation ID from a pre-acceptance `REMOVAL_BLOCKED`, allow reuse with a 
 3. **停用后的重新启用（REQ-049/050；CTS-050）。** 候选仅提供 `disable` 和 `uninstall`，没有 `component.enable` 路径。架构 §26.4 规定停用保留部署，并将其与卸载区分；重新启用前须重新验证并检查当前权限。由于候选会撤销部署授权，缺少启用路径会使该部署的停用不可逆。维护者须决定首个切片是否包含单独授权的启用操作，还是明确将重新启用排除在外并避免声称 REQ-049 已完整满足。若包含启用，须定义重新验证、依赖/必需提供者检查、新授权行为及审计；不得静默恢复已撤销的授权。
 4. **已受理受阻操作的恢复触发方式（REQ-045/050；CTS-049/054）。** 草案称受阻原因解除后可重试，也提到持久化恢复工作器，但没有定义可观察的触发方式。`component.status` 是只读查询，而对已受理受阻操作重复调用 `component.disable`/`component.remove` 的行为尚未明确。维护者须选择启动/事件驱动的工作器、显式重试方法，或可安全恢复的同一操作请求；重试不得重复生成状态转换、回执或审计事件。
 
+5. **D0 生命周期记录的静态加密与密钥托管（REQ-045；CTS-049）。** 候选已将计划请求账本及操作/回执日志归类为 D0，但范围表只把满盘/预留恢复列为后续工作。当前本地 pilot 数据库为明文，无法防御数据库所有者或 root。维护者须决定：首个无代码模拟仅保存虚构、非秘密数据并将 REQ-045 标记为部分覆盖，同时把加密列为设备/生产前置门槛；还是要求本候选先完成加密/密钥托管。任何设备/生产路径都需评审密钥配置、轮换、备份/恢复和密钥丢失/泄露处理；ext4 预留不提供加密。
+
+
 ### 评审建议（尚未冻结的策略）
 
 如果首个切片中的停用需要可逆，应增加明确的 `component.enable` 契约：在写事务内重新验证 artifact/版本、部署修订号、依赖、必需提供者和当前策略；重新进行授权判定，仅在明确批准后签发新的范围授权，绝不恢复停用时撤销的授权。否则，应把“停用后不可重新启用”标明为试点限制，并继续将 REQ-049 标为部分覆盖。对已受理的受阻操作，建议由持久化工作器在启动时及相关阻塞解除事务后恢复；`component.status` 保持只读。若首版不包含工作器，则定义使用相同不可变操作 ID/绑定的显式重试请求。以上只是评审建议，尚未冻结方法语义。
+
+REQ-045 方面，首个无代码候选应限于虚构、非秘密记录，并将加密/密钥托管标为未决，除非维护者明确扩大范围。当前 ext4 pilot 数据库为明文，不能防御服务账户所有者或 root。用于设备/生产前，须冻结 D0 加密与密钥生命周期，包括配置、轮换、备份/恢复及密钥丢失/泄露后的恢复。这是范围与保证边界，不是实现授权。
 
 建议在单调时钟暂时不可用时，仍为已受理操作保留只读 `component.status` 查询，前提是可以不依赖该时钟核验对端身份及操作者/域范围。此路径不得受理新计划或操作，不得判断依赖时间的过期条件，也不得执行恢复状态变更。若权限核验本身依赖当前不可用的时间，则 fail closed。这符合第 26.4 节让未决结果保持可查询的要求，同时不放宽会改变状态的操作时效检查。
 
