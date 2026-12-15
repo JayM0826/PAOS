@@ -4,9 +4,9 @@ use std::cell::Cell;
 use std::io::BufRead;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
 #[cfg(target_os = "linux")]
 use std::process::Stdio;
+use std::process::{Child, Command};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -33,6 +33,15 @@ fn wait_for_fixture_file(path: &Path, timeout: Duration) {
         thread::sleep(Duration::from_millis(10));
     }
     assert!(path.is_file(), "timed out waiting for {}", path.display());
+}
+
+#[cfg(target_os = "linux")]
+fn assert_fixture_file_absent_for(path: &Path, duration: Duration) {
+    let deadline = Instant::now() + duration;
+    while Instant::now() < deadline {
+        assert!(!path.exists(), "unexpectedly created {}", path.display());
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 struct StorageTestDir(PathBuf);
@@ -1493,17 +1502,17 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     &root.join("failure-race-writer-go"),
                     Duration::from_secs(30),
                 );
+                assert!(matches!(
+                    core.storage.try_acquire_recovery_lock(),
+                    Err(Code::Unavailable)
+                ));
                 std::fs::write(root.join("failure-race-writer-started"), b"started\n").unwrap();
                 assert_eq!(
                     core.prepare_local_run("run:failure-race-writer"),
                     Err(Code::ResourceExhausted),
                     "a pre-opened healthy Core must recheck storage state after waiting for the failure transition lock"
                 );
-                std::fs::write(
-                    root.join("failure-race-writer-rejected"),
-                    b"rejected\n",
-                )
-                .unwrap();
+                std::fs::write(root.join("failure-race-writer-rejected"), b"rejected\n").unwrap();
             }
             "recovery-race-writer" => {
                 let store = storage::Store::open(&db_path).unwrap();
@@ -1511,8 +1520,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     store.try_acquire_recovery_lock(),
                     Err(Code::Unavailable)
                 ));
-                std::fs::write(root.join("recovery-race-writer-blocked"), b"blocked\n")
-                    .unwrap();
+                std::fs::write(root.join("recovery-race-writer-blocked"), b"blocked\n").unwrap();
                 let mut core = Core::open_existing(&db_path)
                     .expect("recovery contender could not reopen the protected database");
                 assert_eq!(core.status().unwrap()["storage"]["status"], "degraded");
@@ -1521,11 +1529,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                     Err(Code::ResourceExhausted),
                     "a writer waiting behind interrupted recovery must observe the degraded profile"
                 );
-                std::fs::write(
-                    root.join("recovery-race-writer-rejected"),
-                    b"rejected\n",
-                )
-                .unwrap();
+                std::fs::write(root.join("recovery-race-writer-rejected"), b"rejected\n").unwrap();
             }
             "recovery-reserve" => {
                 let _ = Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES);
@@ -1829,9 +1833,9 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         &root.join("failure-race-writer-started"),
         Duration::from_secs(10),
     );
-    assert!(
-        !root.join("failure-race-writer-rejected").exists(),
-        "the stale writer must remain blocked while the failed process holds admission"
+    assert_fixture_file_absent_for(
+        &root.join("failure-race-writer-rejected"),
+        Duration::from_millis(250),
     );
     let lock_probe = storage::Store::open(&db_path).unwrap();
     assert!(matches!(
@@ -1918,11 +1922,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(spill_rows, 0);
     drop(core);
 
-    let mut recovery_cut = ext4_paused_child(
-        &root,
-        "recovery-reserve",
-        "after-reserve-recreated",
-    );
+    let mut recovery_cut = ext4_paused_child(&root, "recovery-reserve", "after-reserve-recreated");
     let mut recovery_racer = TestWriter(
         ext4_child_command(&root, "recovery-race-writer", None)
             .stdout(Stdio::null())
@@ -1934,9 +1934,9 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         &root.join("recovery-race-writer-blocked"),
         Duration::from_secs(10),
     );
-    assert!(
-        !root.join("recovery-race-writer-rejected").exists(),
-        "the recovery contender must not pass the recovery lock"
+    assert_fixture_file_absent_for(
+        &root.join("recovery-race-writer-rejected"),
+        Duration::from_millis(250),
     );
     recovery_cut.0.kill().unwrap();
     assert!(!recovery_cut.0.wait().unwrap().success());
@@ -1946,10 +1946,24 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     );
     assert!(recovery_racer.0.wait().unwrap().success());
     assert!(root.join("pilot.db.paos-reserve").is_file());
+    let recovery_race_status = Core::read_status(&db_path).unwrap();
+    assert_eq!(recovery_race_status["storage"]["status"], "degraded");
     assert_eq!(
-        Core::read_status(&db_path).unwrap()["storage"]["status"],
-        "degraded"
+        recovery_race_status["audit_records"],
+        degraded_status["audit_records"],
+        "the recovery contender must not add writes or audit entries"
     );
+    let recovery_race_core = Core::open_existing(&db_path).unwrap();
+    let recovery_race_runs: i64 = recovery_race_core
+        .conn
+        .query_row(
+            "SELECT count(*) FROM runs WHERE id='run:recovery-race-writer'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(recovery_race_runs, 0, "the recovery writer must not create a run");
+    drop(recovery_race_core);
 
     // A pre-commit recovery must not begin SQLite writes until the reserve is
     // back and the documented recovery headroom is available.
