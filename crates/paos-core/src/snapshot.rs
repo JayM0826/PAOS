@@ -703,7 +703,10 @@ mod tests {
             .unwrap();
         drop(corrupt);
 
-        assert_eq!(crate::Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+        assert_eq!(
+            crate::Core::inspect_snapshot(&snapshot),
+            Err(Code::Internal)
+        );
     }
 
     #[test]
