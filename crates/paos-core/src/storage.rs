@@ -13,7 +13,11 @@ use std::cell::Cell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+#[cfg(test)]
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const MIN_RESERVE_BYTES: u64 = 64 * 1024;
@@ -71,6 +75,43 @@ pub(crate) fn measure_ext4_phase(path: &Path, phase: &str) {
         })
     );
     let _ = std::io::stdout().flush();
+    trace_ext4_phase(phase);
+}
+
+#[cfg(test)]
+fn trace_ext4_phase(phase: &str) {
+    let Some(socket_path) = std::env::var_os("PAOS_EXT4_TRACE_MARKER_SOCKET") else {
+        return;
+    };
+    let thread_path =
+        std::fs::read_link("/proc/thread-self").expect("could not identify the ext4 test thread");
+    let thread_id = thread_path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .and_then(|value| value.parse::<u32>().ok())
+        .expect("invalid ext4 test thread ID");
+    let mut marker = UnixStream::connect(socket_path)
+        .expect("could not connect to the ext4 trace marker supervisor");
+    marker
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("could not set the ext4 trace marker response timeout");
+    marker
+        .write_all(
+            format!(
+                "PAOS_EXT4_PHASE pid={} tid={thread_id} phase={phase}",
+                std::process::id()
+            )
+            .as_bytes(),
+        )
+        .expect("could not submit the ext4 trace phase marker");
+    marker
+        .shutdown(std::net::Shutdown::Write)
+        .expect("could not finish the ext4 trace phase marker");
+    let mut acknowledged = [0u8; 1];
+    marker
+        .read_exact(&mut acknowledged)
+        .expect("ext4 trace marker supervisor did not acknowledge the phase");
+    assert_eq!(acknowledged, [0x06], "ext4 trace marker was rejected");
 }
 
 #[cfg(test)]
@@ -802,6 +843,7 @@ impl Store {
                 Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) => {
                     println!("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_write");
                     drop(tx);
+                    trace_ext4_phase("recovery-write-full-rolled-back");
                     crash_at("after-recovery-sqlite-full-rollback");
                     return Err(map_sqlite(error));
                 }

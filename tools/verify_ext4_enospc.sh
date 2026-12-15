@@ -48,8 +48,12 @@ sync -f "$mount_dir/.paos-ext4-enospc-fixture"
 test "$(findmnt --noheadings --output FSTYPE --target "$mount_dir" | tr -d '[:space:]')" = "ext4"
 printf 'Disposable ext4 image mounted at %s\n' "$mount_dir"
 
-SQLITE_TMPDIR="$mount_dir" \
-PAOS_EXT4_ENOSPC_ROOT="$mount_dir" \
+trace_artifact_prefix="$work_parent/paos-ext4-allocation"
+sudo --preserve-env=PATH,HOME,CARGO_HOME,RUSTUP_HOME \
+  python3 tools/trace_ext4_allocations.py \
+  --mount "$mount_dir" \
+  --artifact-prefix "$trace_artifact_prefix" \
+  -- env SQLITE_TMPDIR="$mount_dir" PAOS_EXT4_ENOSPC_ROOT="$mount_dir" \
   cargo test --locked --package paos-core --lib \
   capacity_tests::physical_ext4_enospc_rolls_back_invocation \
   -- --ignored --exact --nocapture
