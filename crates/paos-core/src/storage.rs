@@ -1,6 +1,8 @@
 //! Linux ext4 reserve profile. All paths are local to the pilot database.
 #![cfg(target_os = "linux")]
 
+use super::TrackedTransaction;
+
 use nix::errno::Errno;
 use nix::fcntl::{fallocate, FallocateFlags, Flock, FlockArg, OFlag};
 use nix::sys::statfs::statfs;
@@ -16,9 +18,11 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 #[cfg(test)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-#[cfg(test)]
-use std::time::Duration;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const STORAGE_LOCK_WAIT: Duration = Duration::from_secs(1);
+const STORAGE_LOCK_POLL: Duration = Duration::from_millis(10);
 
 pub const MIN_RESERVE_BYTES: u64 = 64 * 1024;
 pub const RECOVERY_HEADROOM_BYTES: u64 = 1024 * 1024;
@@ -30,6 +34,7 @@ pub(crate) const TEST_RECOVERY_PRESSURE_FILE: &str = ".paos-test-recovery-commit
 
 thread_local! {
     static DISK_FULL_SEEN: Cell<bool> = const { Cell::new(false) };
+    static TRANSACTION_ROLLBACK_UNCERTAIN: Cell<bool> = const { Cell::new(false) };
 }
 
 #[cfg(test)]
@@ -191,6 +196,14 @@ pub fn note_disk_full() {
     DISK_FULL_SEEN.with(|seen| seen.set(true));
 }
 
+pub fn disk_full_seen() -> bool {
+    DISK_FULL_SEEN.with(Cell::get)
+}
+
+pub fn note_rollback_uncertain() {
+    TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(true));
+}
+
 #[derive(Clone, Debug)]
 pub struct Store {
     path: PathBuf,
@@ -206,9 +219,14 @@ pub struct Admission {
 impl Drop for Admission {
     fn drop(&mut self) {
         let full = DISK_FULL_SEEN.with(|seen| seen.replace(false));
+        let rollback_uncertain = TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.replace(false));
         if full {
             if let Some(store) = &self.store {
-                store.degrade_after_full();
+                if rollback_uncertain {
+                    store.degrade_after_ambiguous_full();
+                } else {
+                    store.degrade_after_full();
+                }
             }
         }
         drop(self.lock.take());
@@ -292,18 +310,16 @@ impl Store {
     pub fn acquire(&self, _expected_bytes: Option<u64>) -> Result<Admission> {
         if !self.protected {
             DISK_FULL_SEEN.with(|seen| seen.set(false));
+            TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
             return Ok(Admission {
                 store: None,
                 lock: None,
             });
         }
         self.validate_environment()?;
-        let lock = Flock::lock(
-            open_stable_lock(&suffix(&self.path, ".paos-lock"))?,
-            FlockArg::LockExclusive,
-        )
-        .map_err(|_| Code::Unavailable)?;
+        let lock = lock_exclusive(&suffix(&self.path, ".paos-lock"), STORAGE_LOCK_WAIT)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
+        TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
         // The Core may have read an older profile before waiting on this lock.
         // Re-read the database's current profile under the lock so recovery
         // cannot race a stale writer into downgrading the new reserve size.
@@ -366,11 +382,7 @@ impl Store {
             protected: true,
             marker_bytes: Some(reserve_bytes),
         };
-        let lock = Flock::lock(
-            open_stable_lock(&suffix(&store.path, ".paos-lock"))?,
-            FlockArg::LockExclusive,
-        )
-        .map_err(|_| Code::Unavailable)?;
+        let lock = lock_exclusive(&suffix(&store.path, ".paos-lock"), STORAGE_LOCK_WAIT)?;
         // Preflight above is only an early rejection. Revalidate after taking
         // the stable lock so a concurrent initializer cannot reset a profile
         // that the first initializer has already committed.
@@ -396,6 +408,7 @@ impl Store {
         fs::set_permissions(&store.path, fs::Permissions::from_mode(0o600)).map_err(io_code)?;
         validate_database_file(&store.path, true)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
+        TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
         let reserve = suffix(&store.path, ".paos-reserve");
         if path_exists(&reserve)? {
             validate_regular_file(&reserve, 0o600, true)?;
@@ -787,9 +800,10 @@ impl Store {
             "reserve_bytes": reserve_bytes,
         });
         let receipt_text = serde_json::to_string(&receipt).map_err(|_| Code::Internal)?;
-        let tx = conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(map_sqlite)?;
+        let tx = TrackedTransaction::new(
+            conn.transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(map_sqlite)?,
+        );
         tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS storage_recovery_receipts (
                 generation INTEGER NOT NULL CHECK(generation >= 0),
@@ -842,10 +856,11 @@ impl Store {
             ) {
                 Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull) => {
                     println!("PAOS_EXT4_RECOVERY_SQLITE_FULL observed_at=transaction_write");
+                    let code = map_sqlite(error);
                     drop(tx);
                     trace_ext4_phase("recovery-write-full-rolled-back");
                     crash_at("after-recovery-sqlite-full-rollback");
-                    return Err(map_sqlite(error));
+                    return Err(code);
                 }
                 Err(error) => panic!("the recovery write did not fail with SQLITE_FULL: {error}"),
                 Ok(_) => panic!("the recovery write succeeded despite real ext4 ENOSPC"),
@@ -869,12 +884,9 @@ impl Store {
 
     pub fn acquire_recovery_lock(&self) -> Result<Admission> {
         self.validate_environment()?;
-        let lock = Flock::lock(
-            open_stable_lock(&suffix(&self.path, ".paos-lock"))?,
-            FlockArg::LockExclusive,
-        )
-        .map_err(|_| Code::Unavailable)?;
+        let lock = lock_exclusive(&suffix(&self.path, ".paos-lock"), STORAGE_LOCK_WAIT)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
+        TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
         Ok(Admission {
             store: Some(self.clone()),
             lock: Some(lock),
@@ -890,6 +902,7 @@ impl Store {
         )
         .map_err(|_| Code::Unavailable)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
+        TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
         Ok(Admission {
             store: Some(self.clone()),
             lock: Some(lock),
@@ -897,7 +910,7 @@ impl Store {
     }
 
     pub fn mark_degraded_in_database(conn: &Connection, reserve_bytes: Option<u64>) -> Result<()> {
-        let tx = conn.unchecked_transaction().map_err(map_sqlite)?;
+        let tx = TrackedTransaction::new(conn.unchecked_transaction().map_err(map_sqlite)?);
         if let Some(bytes) = reserve_bytes {
             tx.execute(
                 "INSERT INTO metadata(key,value) VALUES('storage.mode','ext4-reserve-v1')
@@ -967,6 +980,27 @@ impl Store {
 
     fn degrade_after_full(&self) {
         self.degrade_after_full_with(|reserve| fs::remove_file(reserve));
+    }
+
+    fn degrade_after_ambiguous_full(&self) {
+        // Never open SQLite or free the reserve while this process could still
+        // have an active failed transaction. A durable sidecar alone closes
+        // admission. If marker persistence fails, reserve absence is a second
+        // fail-closed signal; retry the marker after releasing space.
+        if self.ensure_degraded_marker().is_ok()
+            || path_exists(&suffix(&self.path, ".paos-degraded")).unwrap_or(false)
+        {
+            return;
+        }
+        let reserve = suffix(&self.path, ".paos-reserve");
+        if let Ok(meta) = fs::symlink_metadata(&reserve) {
+            if validate_metadata(&reserve, &meta, 0o600, true).is_ok()
+                && fs::remove_file(&reserve).is_ok()
+                && sync_parent(&self.path).is_ok()
+            {
+                let _ = self.ensure_degraded_marker();
+            }
+        }
     }
 
     fn degrade_after_full_with(&self, remove_reserve: impl FnOnce(&Path) -> std::io::Result<()>) {
@@ -1201,6 +1235,27 @@ fn open_stable_lock(path: &Path) -> Result<File> {
     Ok(file)
 }
 
+fn lock_exclusive(path: &Path, timeout: Duration) -> Result<Flock<File>> {
+    let file = open_stable_lock(path)?;
+    let deadline = Instant::now() + timeout;
+    loop {
+        match Flock::lock(
+            file.try_clone().map_err(io_code)?,
+            FlockArg::LockExclusiveNonblock,
+        ) {
+            Ok(lock) => return Ok(lock),
+            Err((_file, error)) if error == Errno::EWOULDBLOCK || error == Errno::EAGAIN => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return Err(Code::Unavailable);
+                }
+                thread::sleep(STORAGE_LOCK_POLL.min(remaining));
+            }
+            Err((_file, _error)) => return Err(Code::Unavailable),
+        }
+    }
+}
+
 fn validate_database_file(path: &Path, private_mode: bool) -> Result<()> {
     let meta = fs::symlink_metadata(path).map_err(io_code)?;
     let parent = path.parent().ok_or(Code::InvalidArgument)?;
@@ -1379,11 +1434,13 @@ fn map_sqlite(error: rusqlite::Error) -> Code {
 
 #[cfg(test)]
 mod tests {
-    use super::path_exists;
+    use super::{lock_exclusive, open_stable_lock, path_exists, STORAGE_LOCK_WAIT};
+    use nix::fcntl::{Flock, FlockArg};
     use paos_types::Code;
     use std::fs::{self, File};
+    use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     struct Scratch(PathBuf);
 
@@ -1396,6 +1453,7 @@ mod tests {
                 timestamp.as_nanos()
             ));
             fs::create_dir(&path).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
             Self(path)
         }
     }
@@ -1418,5 +1476,25 @@ mod tests {
             path_exists(&not_a_directory.join(".paos-degraded")),
             Err(Code::Unsupported)
         );
+    }
+
+    #[test]
+    fn exclusive_storage_lock_wait_is_bounded_and_retryable() {
+        let scratch = Scratch::new();
+        let path = scratch.0.join("pilot.db.paos-lock");
+        let held = Flock::lock(open_stable_lock(&path).unwrap(), FlockArg::LockExclusive).unwrap();
+
+        let started = Instant::now();
+        assert!(matches!(
+            lock_exclusive(&path, STORAGE_LOCK_WAIT),
+            Err(Code::Unavailable)
+        ));
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "lock contention must return before the local daemon deadline"
+        );
+
+        drop(held);
+        assert!(lock_exclusive(&path, Duration::from_millis(50)).is_ok());
     }
 }

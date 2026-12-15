@@ -21,11 +21,13 @@ pub use plans::{
     validate_local_plan, DuePlanCursor, DuePlanPage, LocalPlanStep, LOCAL_PLAN_FORMAT,
 };
 use rusqlite::{
-    params, Connection, ErrorCode, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
+    params, Connection, DropBehavior, ErrorCode, OpenFlags, OptionalExtension, Transaction,
+    TransactionBehavior,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::Write;
+use std::ops::Deref;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -80,6 +82,63 @@ fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
             Code::Internal
         }
     })
+}
+
+/// Keeps the SQLite transaction alive long enough to observe and explicitly
+/// clear a still-active transaction after SQLITE_FULL, before the storage
+/// admission guard releases the reserve or persists degraded state.
+struct TrackedTransaction<'conn> {
+    inner: Option<Transaction<'conn>>,
+}
+
+impl<'conn> TrackedTransaction<'conn> {
+    fn new(inner: Transaction<'conn>) -> Self {
+        Self { inner: Some(inner) }
+    }
+
+    fn commit(mut self) -> rusqlite::Result<()> {
+        let inner = self.inner.as_ref().expect("transaction is present");
+        let result = inner.execute_batch("COMMIT");
+        if let Err(error) = &result {
+            if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+                storage::note_disk_full();
+            }
+        } else {
+            self.inner
+                .as_mut()
+                .expect("transaction is present")
+                .set_drop_behavior(DropBehavior::Ignore);
+            self.inner.take();
+        }
+        result
+    }
+}
+
+impl<'conn> Deref for TrackedTransaction<'conn> {
+    type Target = Transaction<'conn>;
+
+    fn deref(&self) -> &Self::Target {
+        self.inner.as_ref().expect("transaction is present")
+    }
+}
+
+impl<'conn> Drop for TrackedTransaction<'conn> {
+    fn drop(&mut self) {
+        if !storage::disk_full_seen() {
+            return;
+        }
+        let Some(transaction) = self.inner.as_mut() else {
+            return;
+        };
+        if !transaction.is_autocommit() {
+            let _ = transaction.execute_batch("ROLLBACK");
+        }
+        if transaction.is_autocommit() {
+            transaction.set_drop_behavior(DropBehavior::Ignore);
+        } else {
+            storage::note_rollback_uncertain();
+        }
+    }
 }
 
 fn current_time() -> Result<i64> {
@@ -170,14 +229,16 @@ fn prepare_store(
     conn: &mut Connection,
     allow_empty: bool,
     seed_demo: bool,
-) -> Result<Transaction<'_>> {
+) -> Result<TrackedTransaction<'_>> {
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
     db(conn.pragma_update(None, "foreign_keys", "ON"))?;
     // Check the format before persisting WAL mode in the file.
     check_pilot_version(conn, allow_empty, DB_VERSION)?;
     enable_wal(conn)?;
     db(conn.pragma_update(None, "synchronous", "FULL"))?;
-    let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+    let tx = TrackedTransaction::new(db(
+        conn.transaction_with_behavior(TransactionBehavior::Immediate)
+    )?);
     // Another pilot process could have initialized the database in the meantime.
     let initialized = check_pilot_version(&tx, allow_empty, DB_VERSION)?;
     db(tx.execute_batch(SCHEMA))?;
@@ -388,8 +449,8 @@ impl Core {
         }
     }
 
-    /// Bound dispatch lock contention below the mock client's five-second
-    /// response wait and leave time for the server to send an error.
+    /// Storage-lock acquisition retries nonblocking for at most one second,
+    /// leaving room inside the mock client's five-second response deadline.
     pub fn open_for_local_daemon(path: impl AsRef<Path>) -> Result<Self> {
         let core = Self::open_existing(path)?;
         db(core.conn.busy_timeout(LOCAL_DAEMON_BUSY_TIMEOUT))?;
@@ -407,7 +468,9 @@ impl Core {
         db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
         db(conn.pragma_update(None, "temp_store", "FILE"))?;
         db(prepare_store(&mut conn, false, false)?.commit())?;
-        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+        let tx = TrackedTransaction::new(db(
+            conn.transaction_with_behavior(TransactionBehavior::Immediate)
+        )?);
         for (key, value) in [
             ("storage.mode", "ext4-reserve-v1".to_owned()),
             ("storage.reserve_bytes", reserve_bytes.to_string()),
@@ -502,9 +565,9 @@ impl Core {
         }
         let _admission = self.write_admission()?;
         let timestamp = current_time().map_err(|_| Code::Unavailable)?;
-        let tx = db(self
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
         Self::verify_write_profile(&self.storage, &tx)?;
         db(tx.execute(
             "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
@@ -516,9 +579,9 @@ impl Core {
 
     pub fn bootstrap_demo(&mut self) -> Result<()> {
         let _admission = self.write_admission()?;
-        let tx = db(self
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
         Self::verify_write_profile(&self.storage, &tx)?;
         // INSERT OR IGNORE never reactivates revoked fixtures on restart.
         db(tx.execute_batch(SEED))?;
@@ -533,9 +596,9 @@ impl Core {
         }
         let expires = now.checked_add(ttl).ok_or(Code::InvalidArgument)?;
         let _admission = self.write_admission()?;
-        let tx = db(self
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
         Self::verify_write_profile(&self.storage, &tx)?;
         let context = match load_context(&tx, now) {
             Ok(context) => context,
@@ -570,9 +633,9 @@ impl Core {
             return Err(Code::InvalidArgument);
         }
         let _admission = self.write_admission()?;
-        let tx = db(self
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
         Self::verify_write_profile(&self.storage, &tx)?;
         if let Err(code) = require_demo_operator(&tx) {
             if code == Code::PermissionDenied {
@@ -607,9 +670,9 @@ impl Core {
             return Err(Code::InvalidArgument);
         }
         let _admission = self.write_admission()?;
-        let tx = db(self
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
         Self::verify_write_profile(&self.storage, &tx)?;
         let context = load_context(&tx, 0)?;
         if !context.all_active
@@ -643,9 +706,9 @@ impl Core {
             return Err(Code::InvalidArgument);
         }
         let _admission = self.write_admission()?;
-        let tx = db(self
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
         Self::verify_write_profile(&self.storage, &tx)?;
         require_demo_operator(&tx)?;
         let (status, has_invocation): (String, bool) = db(tx
@@ -758,21 +821,22 @@ impl Core {
         // Validate first: arbitrary request strings never become stored audit IDs.
         req.validate()?;
         let _admission = self.write_admission()?;
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|error| {
-                if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
-                    storage::note_disk_full();
-                    Code::ResourceExhausted
-                } else if local.is_some()
-                    && error.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
-                {
-                    Code::Unavailable
-                } else {
-                    Code::Internal
-                }
-            })?;
+        let tx = TrackedTransaction::new(
+            self.conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|error| {
+                    if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+                        storage::note_disk_full();
+                        Code::ResourceExhausted
+                    } else if local.is_some()
+                        && error.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
+                    {
+                        Code::Unavailable
+                    } else {
+                        Code::Internal
+                    }
+                })?,
+        );
         Self::verify_write_profile(&self.storage, &tx)?;
         let now = clock()?;
         if let Some((id, index)) = plan {
@@ -1464,7 +1528,7 @@ fn audit(
     Ok(())
 }
 
-fn deny(tx: Transaction<'_>, now: i64, req: &Request, code: Code) -> Result<Receipt> {
+fn deny(tx: TrackedTransaction<'_>, now: i64, req: &Request, code: Code) -> Result<Receipt> {
     // Log authenticated local actor, not the claimed actor or another domain.
     audit(
         &tx,
@@ -1480,7 +1544,7 @@ fn deny(tx: Transaction<'_>, now: i64, req: &Request, code: Code) -> Result<Rece
 }
 
 fn deny_admin<T>(
-    tx: Transaction<'_>,
+    tx: TrackedTransaction<'_>,
     now: i64,
     request_id: &str,
     action: &str,
