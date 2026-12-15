@@ -14,7 +14,7 @@ The English architecture requires intent and argument digest persistence before 
 2. Store the original actor ID and admission-authentication provenance (authenticated session or OS-verified peer), immutable invocation binding, the caller's REQ-014 idempotency key and its approved scope, a unique durable `(scope, caller_key) -> invocation + binding` mapping, a bounded/versioned canonical provider request that can be reconstructed byte-for-byte after restart, its argument digest, the separate durable provider idempotency key, quota reservation, lifecycle events and outbox intent in one SQLite transaction before any dispatch attempt. Authenticate the caller and establish visibility of the mapped scope before returning prior state or distinguishing a binding conflict; otherwise deny without revealing whether the mapping exists. An exact same-scope caller replay may return the existing invocation/state only after current authorization is rechecked; rebinding that key to a different complete invocation binding conflicts before dispatch. The exact caller-key scope and binding fields remain subject to WP-002 approval. The request must not contain raw credentials. Persist the dispatching transition and its event before handing the exact request and provider key to the provider.
 3. Keep the provider boundary outside the Core database transaction. The test fixture uses a separate durable mock-provider ledger so process-abort tests can distinguish “intent committed”, “provider accepted”, and “receipt committed”. That ledger is test infrastructure; it is not a shipped adapter or evidence of real-provider behavior.
 4. Keep the caller idempotency key and provider idempotency key as distinct identities. Bind the provider key to the one invocation and argument digest selected by the durable caller-key mapping. Reuse the same provider key and exact binding for a confirmed safe retry; never allocate a new invocation or provider key for a caller replay. A changed binding is a conflict. Providers lacking durable idempotency and authoritative status query cannot be retried automatically after an uncertain dispatch.
-5. On restart, treat a durable intent not known to have reached the provider as pending. Treat a committed dispatch marker without a committed receipt as outcome_unknown; query status first. Record a confirmed provider result and the corresponding invocation/event/outbox state atomically. Keep unresolved outcomes visible and block automatic retry or cancellation claims.
+5. On restart, treat a durable intent with no dispatch marker as pending. A committed marker records `dispatching` while handoff is in progress; an authoritative provider status confirming acceptance/in-progress maps a not-yet-unknown invocation to `running` (and its run to `running`). If acceptance or a result cannot be established, map it to `outcome_unknown` and query status before considering a retry. If the run has already durably entered `outcome_unknown`, a later in-progress observation must not silently regress it; follow the separate state-mapping decision below. Record confirmed provider observations and the corresponding invocation/event/outbox state atomically. Keep unresolved outcomes visible and block unsafe retry or cancellation claims.
 6. Treat event delivery and effect dispatch as separate concerns. Event consumers receive stable event IDs and may observe duplicates; consumers deduplicate. No event is a command or authorization.
 7. Represent quota reservations as durable rows uniquely bound to an invocation, with reserved, consumed and released states. Under the writer transaction, admit a new invocation only when consumed calls plus active reservations remain below the grant limit. A confirmed successful receipt moves its reservation to consumed and increments the existing calls count atomically. A pre-dispatch denial or provider-confirmed no-effect terminal result moves it to released. An unresolved outcome retains the reservation and counts against the limit; never expire it automatically. Before dispatch, atomically revalidate the persisted actor's current membership/domain and the full durable authorization binding required by §7: grant issuer/subject/audience/scope/constraints/expiry, capability instance/provider/version, task, policy epoch/term, resource references/digests, approval/action digest, budget, and reservation. The actor ID must originate at admission from the authenticated local session or kernel-verified peer, never request JSON; worker/service identity remains separate and cannot replace the original actor. Whether the intent survives expiry/disconnect of the admission session while actor membership and grant remain valid is an approval question below. Any other mismatch denies dispatch and releases a reservation proven to be pre-dispatch in that transaction. The effect of revocation racing after the dispatch marker commits remains an approval question below.
 8. Preserve invocation, outbox and reconciliation history across schema migration, snapshot export/inspection and component changes. Operational restore and automatic resume are outside this slice: WP-042 snapshots are inspection-only, and REQ-027 restore must replay revocations and cannot roll back policy epochs. Every schema upgrade must stop all older writers and keep the database offline until migration completes; a new binary cannot fence an already-open old writer. Outbox mode requires the healthy ext4 reserve profile; storage exhaustion must fail closed before dispatch and preserve measured headroom for bounded settlement. The first release allows at most one unsettled intent per database and denies new effectful admissions while it remains unresolved.
@@ -35,15 +35,18 @@ This proposal covers the invocation side-effect outbox only. It does not add eve
 | Result is still unknown or provider status is unsupported | Preserve the reservation and journal, expose unresolved state, and require operator/user review; no manual clear operation exists in this slice. |
 | Confirmed final result committed | Return the stored result on an authorized, identical replay; never charge quota twice. |
 
-### Candidate terminal-state mapping
+### Candidate run/invocation/outbox state mapping
 
-The architecture keeps run and invocation state machines distinct. The first slice must not infer one state from the other without a committed mapping. This candidate uses the following mapping for its existing one-invocation-per-run pilot; the mapping, its public visibility, and its migration remain review gates, not frozen policy.
+The architecture keeps run and invocation state machines distinct. The first slice must not infer one state from the other without a committed mapping. Here `dispatching` means the durable marker/handoff is in progress; `running` requires an authoritative provider status confirming acceptance/in-progress; an ambiguous or lost response is `outcome_unknown`. This candidate uses the following mapping for its existing one-invocation-per-run pilot; the mapping, its public visibility, and its migration remain review gates, not frozen policy.
 
 | Provider evidence / durable point | Invocation | Run | Outbox | Reservation |
 |---|---|---|---|---|
 | Intent committed, dispatch marker absent | `authorized` | `running` | `pending` | `reserved` |
 | Pre-dispatch cancellation, authorization denial, or storage denial, with durable proof that no dispatch marker exists | `failed` or `canceled` according to cause | `failed` or `canceled` according to cause | `suppressed` | `released` |
-| Dispatch marker committed; no authoritative result yet, including timeout, unavailable, rate limit, or non-authoritative `not found` | `outcome_unknown` | `outcome_unknown` | `reconciling` | `reserved` |
+| Dispatch marker committed and handoff is in progress | `dispatching` | `running` | `dispatching` | `reserved` |
+| Provider authoritatively confirms acceptance/in-progress before the run has entered `outcome_unknown`, with no terminal result | `running` | `running` | `reconciling` | `reserved` |
+| Dispatch may have reached the provider, but acceptance/result cannot be established (including timeout, unavailable, rate limit, or non-authoritative `not found`) | `outcome_unknown` | `outcome_unknown` | `reconciling` | `reserved` |
+| Provider later confirms accepted/in-progress after the run has entered `outcome_unknown` | `outcome_unknown` | `outcome_unknown` | `reconciling` | `reserved` |
 | Verified provider success receipt | `succeeded` | `succeeded` | `settled` | `consumed` |
 | Authoritative evidence of terminal failure with no effect | `failed` | `failed` | `settled` | `released` |
 | Authoritative confirmation of cancellation with no unresolved effect | `canceled` | `canceled` | `settled` | `released` |
@@ -73,9 +76,9 @@ REQ-045 §25.3 classifies critical authority, transaction and lifecycle journals
 Before admitting an effectful invocation, atomically reserve enough capacity for its intent, exact bounded request, audit and worst-case terminal settlement; enforce `retained_history_bytes + active_settlement_reservations <= configured_cap`. An unknown outcome retains its full reservation. If capacity cannot be reserved, reject new invocations with `RESOURCE_EXHAUSTED` before dispatch and record the durable admission-closed state using a separately reserved D0 latch/write allowance. Keep read/status/export available and use the existing reservation to settle previously admitted work. Increase a cap only through a separately reviewed offline operation after a verified backup and size check; never evict retained D0 history to reopen admission.
 
 One contract decision remains: once admission is closed, how should repeated rejected requests be recorded without unboundedly growing the journal? Decide whether they are outside the invocation lifecycle journal or receive a separately bounded rejection/audit allowance. A finite no-pruning cap cannot durably append an unlimited number of rejection rows. This candidate sets no universal byte/event value and is not approved policy or evidence of production/G1 completion.
-## Implementation-readiness self-review (2026-12-13)
+## Implementation-readiness self-review (2026-12-15)
 
-The core failure model is sound, but this candidate is not yet ready for runtime implementation. Review against the currently implemented WP-011/WP-012 boundary found eight conditions that must be explicit before code:
+The core failure model is sound, but this candidate is not yet ready for runtime implementation. Review against the currently implemented WP-011/WP-012 boundary found readiness conditions that must be explicit before code:
 
 1. **Admission identity and session limits.** The current Linux mock verifies the kernel peer UID at connection setup, maps the approved client to the fixed pilot actor, and limits an established session to 30 seconds or 16 requests. It has no durable session ID or logout operation ([WP-011 guide](../../docs/WP-011-LINUX-MOCK.md)). Therefore the first outbox slice must persist the original actor and peer-UID provenance; it cannot promise per-session logout cancellation or immediate cancellation when an OS account/group changes after handshake. A committed intent survives disconnect/session expiry, while dispatch rechecks the PAOS membership and grant stored in the database. Add logout-aware cancellation only with a reviewed session contract.
 2. **Reserve and unresolved-work bound.** Outbox mode must require the approved ext4 reserve profile to be initialized and healthy; otherwise the promised recovery headroom is absent. The first local pilot admits at most one nonterminal outbox intent per database and denies further effectful admissions until it is settled. An unknown outcome remains nonterminal indefinitely. It never auto-releases the reservation and exposes no manual “clear unknown” operation in this slice; only authoritative provider evidence can settle it. Measure the maximum intent/claim/settlement write against the configured reserve in the ext4 fixture and refuse activation if the reserve is insufficient. Keep settled records; compaction needs its own reviewed retention rule.
@@ -88,12 +91,13 @@ The core failure model is sound, but this candidate is not yet ready for runtime
 
 These constraints make a conservative implementation candidate reviewable without inventing a logout API, assuming unavailable storage, or overstating what the mock proves. They do not replace the owner decisions below; runtime work remains gated on acceptance of the policy and these boundaries.
 
-9. **Run/invocation separation.** English architecture §10 requires `outcome_unknown` in both state machines, but the current pilot `runs.status` constraint has no such value and the invocation table has no outbox states. Define how the separate run, invocation, outbox, audit/event and reservation states move atomically, including restart and reconciliation. The one-invocation-per-run mapping above is only a candidate. A schema migration, status/history/export behavior, and tests must preserve the distinction; never make `run` state an alias for provider state.
+9. **Run/invocation separation.** English architecture §10 defines the invocation path `pending -> authorized -> dispatching -> running -> terminal/outcome_unknown` and requires run-level `outcome_unknown`; the current pilot `runs.status` constraint has no such value and the invocation table has no outbox states. Define how separate run, invocation, outbox, audit/event and reservation states move atomically, including restart and reconciliation. `running` requires authoritative provider acceptance/in-progress evidence and must remain distinct from `outcome_unknown`; the one-invocation-per-run mapping above is only a candidate. The architecture permits `outcome_unknown -> queued` only for a confirmed safe retry, not a direct return to `running`: approve how a later provider in-progress observation is recorded without regressing the run, or propose a separate canonical state-transition review. A schema migration, status/history/export behavior, and tests must preserve the distinction; never make `run` state an alias for provider state.
 10. **Provider late arrival and `not found`.** A status query may race a delayed original delivery. Define authoritative `not found` evidence and require provider-side same-key/same-request deduplication to survive that race for the complete unsettled period. After provider status or key retention expires, keep the outcome unresolved; do not retry with a new key or release quota.
 11. **Storage boundary and admission latch.** Specify the measured byte accounting (database pages, indexes, WAL and the worst-case settlement write), and recheck ext4 health/headroom in the transaction that commits the dispatch marker, not only at admission. Define the durable admission-closed latch, its reserved write allowance, and its relationship to the ext4 degraded-state sidecar; if the latch cannot be persisted, fail closed without acknowledging an invocation. The already-open question about repeated post-cap rejection auditing remains unresolved.
 12. **Restore scope.** Operational restore and automatic resumed dispatch are unsupported in this first slice. Snapshot inspection must preserve unresolved bindings and reservations. Before a future restore can dispatch, define a restore generation or equivalent fencing mechanism that prevents an old worker from replaying already-settled work.
 13. **Authority lease and worker fencing.** The stable storage lock and single-worker compare-and-set provide local mutual exclusion, not the authority lease and `fencing_token` required by REQ-018. Either implement and verify the lease/stale-worker check before dispatch, or explicitly scope this local pilot as partial REQ-018 coverage and prevent it from claiming canonical run ownership.
 14. **Trusted time and rollback.** [WP-002's method review](../../docs/WP-002-LOCAL-METHOD-REVIEW.md) defines grant validity using server time and exclusive expiration; [PILOT-001](../../docs/PILOT-001.md) states its host wall clock is not rollback-protected. Define the first-slice trusted-time source and rollback/freshness signal. If current authorization freshness cannot be established, fail closed before dispatch and before disclosing replay state. Test the exact expiry boundary, reboot and backward-clock cases; do not treat wall-clock time alone as proof of current authority.
+15. **REQ-045 encryption and key custody.** The architecture requires encryption for critical storage, while the current local pilot explicitly has no encrypted store. Before any outbox journal is enabled, define at-rest protection for the D0 invocation, caller/provider key mappings, provider request, authorization binding, lifecycle records and snapshots, including key provisioning/custody, rotation, loss/recovery and export behavior. If the first local mock slice defers encryption, mark REQ-045 unmet and keep the feature development-only; plaintext persistence is not evidence of satisfying this requirement.
 
 ## Decisions requested before runtime implementation
 
@@ -107,14 +111,16 @@ These constraints make a conservative implementation candidate reviewable withou
 
 8. **Storage recovery bound:** Approve requiring the healthy ext4 reserve profile and at most one unsettled intent per database in the first slice. Define measured byte accounting and the admission-closed latch; check ext4 reserve health/headroom both at admission and at dispatch-marker commit. The exact worst-case settlement write must be measured in the physical ext4 fixture before enabling the feature.
 9. **Caller idempotency identity:** Approve the caller-key scope and complete binding under WP-002. The caller key must remain distinct from the provider key; authenticate the caller and establish scope visibility before returning prior state or distinguishing a binding conflict. An exact same-scope replay returns the same invocation/outcome only after current authorization is rechecked; changed binding conflicts before dispatch. Preserve this mapping for at least the lifetime of its invocation/outbox history and across snapshots.
-10. **Run state mapping:** Approve or revise the distinct run/invocation/outbox transition mapping above. Define the public status and history behavior and migration for adding run-level `outcome_unknown`; an invocation result must not be silently substituted for the run state.
+10. **Run state mapping:** Approve or revise the distinct run/invocation/outbox transition mapping above. Define public status/history and migration for adding run-level `outcome_unknown`. In particular, decide how a provider-confirmed in-progress observation after a run has entered `outcome_unknown` is represented without an unapproved transition back to `running`, or route a change to the canonical transition graph through separate review. An invocation result must not be silently substituted for the run state.
 11. **Trusted time and rollback:** Approve a trusted time source, the exclusive expiry boundary, and the rollback/freshness failure behavior. If current authorization cannot be established, fail closed before dispatch and before disclosing replay state. Until rollback detection or protection is defined and tested, host wall-clock time alone does not establish current grant validity.
+12. **REQ-045 encryption and key custody:** Define at-rest protection for the D0 invocation journal, caller/provider key mappings, provider request, authorization binding, lifecycle records and snapshots, including key provisioning/custody, rotation, loss/recovery and export behavior. If encryption is deferred for the first local-mock slice, explicitly leave REQ-045 unmet and keep that feature development-only; plaintext persistence does not satisfy the requirement.
 
 ## Required implementation evidence after approval
 
 - Schema migration and rollback from the then-current pilot format; old writers must reject newer formats.
 - Fault cuts before intent commit, after intent commit, after provider acceptance, and after provider-result persistence but before PAOS receipt persistence.
 - Explicit cuts after the dispatch marker but before provider receipt, after provider acceptance with the response lost, after authoritative outcome discovery but before local settlement (including `ENOSPC`/process abort), and after final commit with acknowledgement lost. Verify one provider-ledger mutation and converged invocation, reservation, event and receipt state.
+- Verify that an authoritative in-progress query is represented distinctly from an unknown provider observation, and that a later in-progress result after a run is already `outcome_unknown` does not take an unapproved transition back to `running`.
 - Restart reconstructs the exact canonical request and identical provider key; a digest-only record is insufficient. Provider timeout, unavailability, rate limit and non-authoritative “not found” remain unresolved without busy retry or reservation release.
 - An exact caller replay in its approved scope resolves to the same invocation and outcome only after caller authentication, scope visibility and current authorization checks; a changed complete binding conflicts before dispatch only after caller authentication and scope visibility are established. An unauthorized caller cannot distinguish an absent key from a stored mapping. Provider-side duplicate delivery with the same provider key returns one provider result; a changed argument digest conflicts.
 - Concurrent invocations cannot exceed a grant limit; a crash or denial releases only a reservation proven never to have been dispatched, while unknown outcomes retain it.
@@ -123,6 +129,7 @@ These constraints make a conservative implementation candidate reviewable withou
 - Disk-full and ext4 reserve tests prove failure before dispatch and bounded reconciliation after intent commit.
 - Measure the byte-accounting boundary, recheck ext4 reserve health/headroom at both admission and dispatch-marker commit, and inject failure of the admission-closed latch.
 - Authority-time freshness, exclusive-expiry boundary and clock rollback tests deny dispatch/replay whenever current authorization cannot be established. If the pilot does not implement REQ-018 leases, label the coverage partial and test that no stale worker can dispatch under the chosen local-only boundary.
+- Verify the approved D0 at-rest encryption and key lifecycle behavior, including unavailable/wrong keys, rotation, snapshots/export and failure handling. If the first slice defers encryption, prove outbox mode remains development-only and makes no REQ-045 or production-compliance claim.
 - Snapshot tests cover export/inspection continuity only. Operational restore remains disabled until trusted restore watermark/epoch replay and worker fencing meet REQ-027.
 - Event ordering, per-stream cursors, deduplication, snapshot continuity and incomplete legacy history remain verifiable.
 - Linux x86_64 and ARM64 build/test evidence; full canonical CTS statuses stay unchanged unless those complete acceptance scenarios are run.
@@ -145,7 +152,7 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 2. 在任何派发尝试前，以一个 SQLite 事务持久化原始 actor ID 及其入场认证来源（认证会话或操作系统核验的对端）、不可变调用绑定、调用方 REQ-014 幂等键及其批准后的作用域、唯一的持久映射 `(scope, caller_key) -> invocation + binding`、可在重启后逐字节重建的有界/带版本规范提供者请求、参数摘要、与调用方密钥相互独立的持久化 provider 幂等键、配额预留、生命周期事件和 outbox 意图。返回既有状态或区分改绑冲突前，必须先认证调用方并确认其可见该映射作用域；否则应拒绝，且不得泄露映射是否存在。同一作用域、完整绑定相同的调用方重放，只有在重新核验当前授权后才可返回既有 invocation/state；同一密钥改绑到其他完整调用绑定时，必须在派发前冲突。调用方密钥的精确作用域和绑定字段仍由 WP-002 批准。请求中不得包含原始凭据。将完全相同的请求和 provider key 交给提供者前，先持久化 dispatching 状态迁移及其事件。
 3. 提供者边界位于 Core 数据库事务之外。测试夹具使用独立、持久的模拟提供者账本，让进程中止测试可以区分“意图已提交”“提供者已接受”和“回执已提交”。该账本属于测试基础设施，不是随产品提供的适配器，也不能证明真实提供者行为。
 4. 将调用方幂等键与 provider 幂等键视为两种不同标识。provider key 绑定到持久调用方密钥映射所选定的唯一 invocation 及其参数摘要。确认可以安全重试时，复用相同 provider key 和完全相同绑定；调用方重放绝不得新建 invocation 或 provider key。绑定变化必须冲突。若提供者缺少持久幂等能力和权威状态查询，派发结果不确定后不得自动重试。
-5. 重启后，尚无证据表明已送达提供者的持久意图保持待派发；已提交派发标记但未提交回执的调用转为 outcome_unknown，先按相同密钥查询状态。确认的提供者结果与对应的调用/事件/outbox 状态在同一事务中提交。未解决结果必须可见，禁止自动重试或声称已取消。
+5. 重启后，没有派发标记的持久意图保持待派发。派发标记已提交时，交付过程记为 `dispatching`；提供者以权威状态确认已接受/仍在执行时，尚未进入 `outcome_unknown` 的 invocation 才映射为 `running`（其 run 也为 `running`）。无法确认是否接受或无法确认结果时映射为 `outcome_unknown`，考虑重试前先查询状态。若 run 已持久进入 `outcome_unknown`，后续的执行中状态不得令其静默回退；按下方单独的状态映射决策处理。确认的提供者状态观察与对应的调用/事件/outbox 状态在同一事务中提交。未解决结果必须可见，禁止不安全重试或声称已取消。
 6. 将事件投递与副作用派发分开处理。事件消费者收到稳定事件 ID，可能观察到重复，因此必须自行去重。事件不是命令，也不是授权。
 7. 以调用 ID 为唯一绑定保存持久配额预留行，状态为 reserved、consumed 或 released。在写事务中，仅当已用调用数加活动预留数仍低于 Grant 限额时才接纳新调用。确认成功后，在同一事务中将预留改为 consumed 并增加现有 calls 计数；派发前拒绝，或提供者确认无副作用的终态结果，则将预留改为 released。结果未决时保留预留并计入限额；不得自动过期释放。派发前，须在同一个事务中复核持久化 actor 当前的 membership/domain，并按第 7 节完整核验持久授权绑定：grant issuer/subject/audience/scope/constraints/expiry、capability instance/provider/version、task、policy epoch/term、资源引用/摘要、approval/action digest、预算和预留。actor ID 必须在调用入场时来自认证本地会话或操作系统核验的对端，不能来自请求 JSON；worker/service identity 不得替代原 actor。若原会话已过期或断开，但 actor、membership 和 grant 仍有效，该意图是否继续有效仍待确认。其他任何字段不匹配都拒绝派发，并在同一事务中释放已证明尚未派发的预留。dispatch 标记提交后再发生撤权时的语义仍待确认。
 8. 在 schema 迁移、快照导出/检查及组件变更期间保留调用、outbox 和对账历史。首版不支持实际恢复或自动续派：WP-042 快照目前仅供检查，REQ-027 要求恢复时重放撤权记录且不得回滚策略 epoch。每次升级格式都必须先停止所有旧版写入者，并保持数据库离线直到迁移完成；新版无法隔离已经打开的旧版写入进程。Outbox 模式必须要求健康的 ext4 预留配置；存储耗尽须在派发前 fail-closed，并为有界结算保留经实测的余量。首版每个数据库最多允许一条未结清意图；只要结果未决，就拒绝新的副作用调用。
@@ -165,15 +172,18 @@ PILOT-001 当前在一个 SQLite 事务中提交纯模拟调用、配额和回�
 | 结果仍未知，或提供者不支持状态查询 | 保留配额预留和日志，公开未决状态，并供操作者/用户查看；首版不提供人工清除操作。 |
 | 已提交确认的终态结果 | 在授权与请求绑定一致时返回已存结果；不得重复扣配额。 |
 
-### 候选终态映射
+### 候选 run/invocation/outbox 状态映射
 
-英文架构将 run 和 invocation 作为不同状态机。首版不得在没有已提交映射的情况下从一者推断另一者。下表针对当前每个 run 仅有一个 invocation 的 pilot 给出候选映射；映射规则、对外可见性及迁移均仍待评审，并非已冻结政策。
+英文架构将 run 和 invocation 作为不同状态机。首版不得在没有已提交映射的情况下从一者推断另一者。此处 `dispatching` 表示派发标记已写入、交付仍在进行；只有提供者以权威状态确认接受/执行中时，才映射为 `running`；响应丢失或状态不明则为 `outcome_unknown`。下表针对当前每个 run 仅有一个 invocation 的 pilot 给出候选映射；映射规则、对外可见性及迁移均仍待评审，并非已冻结政策。
 
 | 提供者证据/持久化位置 | Invocation | Run | Outbox | 预留 |
 |---|---|---|---|---|
 | 意图已提交，派发标记尚未提交 | `authorized` | `running` | `pending` | `reserved` |
 | 派发前取消、授权拒绝或存储拒绝，且有持久证据证明派发标记从未提交 | 依原因标为 `failed` 或 `canceled` | 依原因标为 `failed` 或 `canceled` | `suppressed` | `released` |
-| 派发标记已提交，尚无权威结果，包括 timeout、unavailable、rate limit 或非权威 `not found` | `outcome_unknown` | `outcome_unknown` | `reconciling` | `reserved` |
+| 派发标记已提交，交付给提供者的过程仍在进行 | `dispatching` | `running` | `dispatching` | `reserved` |
+| 提供者以权威状态确认已接受/仍在执行，且 run 尚未进入 `outcome_unknown`，也没有终态结果 | `running` | `running` | `reconciling` | `reserved` |
+| 请求可能已到达提供者，但无法确认其接受或结果（包括 timeout、unavailable、rate limit 或非权威 `not found`） | `outcome_unknown` | `outcome_unknown` | `reconciling` | `reserved` |
+| run 已进入 `outcome_unknown` 后，提供者才确认已接受/仍在执行 | `outcome_unknown` | `outcome_unknown` | `reconciling` | `reserved` |
 | 已验证的提供者成功回执 | `succeeded` | `succeeded` | `settled` | `consumed` |
 | 权威证据确认终态失败且无副作用 | `failed` | `failed` | `settled` | `released` |
 | 权威确认取消且没有未决副作用 | `canceled` | `canceled` | `settled` | `released` |
@@ -203,7 +213,7 @@ REQ-045 第 25.3 节把关键权限、交易和生命周期日志列为 D0：不
 接纳可能产生副作用的调用前，在同一事务中为意图、精确且有界的请求、审计和最坏终态结算原子预留容量，并满足 `已保留历史字节数 + 活跃结算预留 <= 配置上限`。未知结果保留全部预留。容量无法预留时，必须在派发前以 `RESOURCE_EXHAUSTED` 拒绝新调用，并使用单独预留的 D0 锁存/写入余量持久记录停止接纳状态；只读状态查询/导出仍可用，已接纳的工作可使用其原有预留完成结算。提高上限须通过单独审定的离线操作，并先验证备份与实际占用；不得淘汰 D0 历史来重新开放接纳。
 
 仍有一项契约待决定：接纳关闭后，如何记录不断重复的拒绝请求而不让日志无界增长？须明确这类请求是否不进入调用生命周期日志，或使用单独且有界的拒绝/审计预算。有限且禁止裁剪的上限无法为无限拒绝请求逐条持久追加。本候选没有设定通用字节/事件数值，尚非批准政策，也不能证明生产或 G1 已完成。
-## 实施就绪度自审（2026-12-14）
+## 实施就绪度自审（2026-12-15）
 
 核心故障模型合理，但该候选尚未达到运行时代码实施条件。对照当前 WP-011/WP-012 边界后，自审发现必须先明确以下条件：
 
@@ -216,12 +226,13 @@ REQ-045 第 25.3 节把关键权限、交易和生命周期日志列为 D0：不
 7. **运行时路径一致性。** 当前产品模拟调用会内联完成，而独立 provider ledger 只用于测试。仅测试账本不能证明已部署后台可恢复未知结果。启用 outbox 的配置必须保证该模式下所有调用都经过 reservation/outbox/marker 路径，缺少指定提供者状态能力时 fail-closed；须先决定固定持久 mock ledger 是否属于可选运行时边界。
 8. **离线迁移窗口。** 新数据库格式无法隔离已打开数据库的旧版写入进程。迁移前必须停止所有能写旧格式的进程，并保持数据库离线直到迁移完成；需补充迁移及失败回滚证据。不能只依赖新版程序在旧 writer 重新打开时拒绝它。
 
-9. **run 与 invocation 状态分离。** 英文架构第 10 节要求两个状态机都支持 `outcome_unknown`，但当前 pilot 的 `runs.status` 和 invocation 表约束均不允许此状态。必须定义两种状态、outbox、审计/事件和预留如何在崩溃及对账期间原子迁移，并明确 schema 迁移、未决重放/查询和历史导出行为。上方每 run 对应一个 invocation 的映射仅为候选；不得把 run 状态当成 provider 状态的别名。
+9. **run 与 invocation 状态分离。** 英文架构第 10 节定义 invocation 状态路径 `pending -> authorized -> dispatching -> running -> terminal/outcome_unknown`，并要求 run 级 `outcome_unknown`；但当前 pilot 的 `runs.status` 没有此值，invocation 表也没有 outbox 状态。必须定义 run、invocation、outbox、审计/事件和预留如何在崩溃及对账期间原子迁移，并明确 schema 迁移、未决重放/查询和历史导出行为。`running` 必须以提供者权威接受/执行中证据为准，并与 `outcome_unknown` 区分。架构只允许确认安全重试时 `outcome_unknown -> queued`，不允许直接回到 `running`：须决定后续查询确认执行中时如何记录且不使 run 状态回退，或另行评审规范状态图变更。上方每 run 对应一个 invocation 的映射仅为候选；不得把 run 状态当成 provider 状态的别名。
 10. **提供者延迟到达。** 状态查询可能与原请求延迟送达发生竞争。必须定义 `not found` 的权威证据，并保证在整个未决期间，同 provider key + 同规范请求的提供者去重不失效。提供者状态或密钥保留期过后，继续保持未知；不得改用新密钥重试或释放额度。
 11. **容量边界与停止接纳锁存。** 明确实测字节统计范围（数据库页、索引、WAL 和最坏终态结算写入），并在提交 dispatch marker 时再次检查 ext4 健康和余量，不能只在接纳时检查。定义持久化停止接纳锁存、单独预留的写入空间以及它和 ext4 降级 sidecar 的关系；若锁存无法持久化，则 fail-closed 且不得确认调用。超限后重复拒绝如何审计仍未解决。
 12. **恢复范围。** 首版不支持实际恢复及自动续派。快照检查必须保留未决绑定和预留。未来恢复任务派发前，须定义恢复 generation 或等效 fencing，防止旧 worker 重放已结算工作；同时实现 REQ-027 的可信水位、撤权重放和策略 epoch 防回滚。
 13. **Authority lease 与 worker fencing。** 稳定存储锁和单 worker compare-and-set 只提供本地互斥，并不等于 REQ-018 要求的 authority lease 与 `fencing_token`。必须选择：派发前实现并验证租约/旧 worker 检查，或明确标为 REQ-018 部分覆盖，并禁止宣称具备规范定义的 run 所有权。
 14. **可信时间与时钟回拨。** [WP-002 方法评审](../../docs/WP-002-LOCAL-METHOD-REVIEW.md)规定以服务端时间判断授权有效期，且过期边界为排他；[PILOT-001](../../docs/PILOT-001.md)说明主机 wall clock 未防回拨。定义首版可信时间来源和 freshness/回拨信号。若无法建立当前授权时效，则派发前 fail-closed，且不得披露重放状态。启用 outbox 前测试精确过期边界、重启和时钟倒退；wall clock 单独不能证明授权仍有效。
+15. **REQ-045 加密与密钥管理。** 英文架构要求关键存储加密，而现有本地 pilot 明确没有加密存储。启用任何 outbox 日志前，须定义 D0 调用记录、调用方/provider 密钥映射、提供者请求、授权绑定、生命周期记录及快照的静态加密保护，并明确密钥配置/保管、轮换、丢失/恢复和导出行为。若首个本地模拟切片暂缓加密，须标明 REQ-045 尚未满足，并将功能限制为开发用途；明文持久化不能作为满足该要求的证据。
 
 这些限制让保守实现候选可以接受评审，而不虚构 logout API、不假设当前缺少的存储能力，也不夸大模拟结果的证明范围。但它们不能代替下方所有者决策；运行时代码仍须等候对政策和这些边界的明确接受。
 
@@ -237,14 +248,16 @@ REQ-045 第 25.3 节把关键权限、交易和生命周期日志列为 D0：不
 
 8. **存储恢复边界：** 是否批准首版强制要求健康的 ext4 预留配置，并把每库未结清意图限制为一条？明确字节测量范围与停止接纳锁存；在接纳和提交派发标记时均核验 ext4 预留健康/余量。启用前须在真实 ext4 夹具中测出最坏结算写入余量。
 9. **调用方幂等身份：** 请在 WP-002 下批准调用方密钥作用域及完整绑定。调用方 key 必须与 provider key 分开；返回既有状态或区分改绑冲突前，先认证调用方并确认其可见对应作用域。同作用域完全相同的重放只有在重新核验当前授权后才可返回同一 invocation/outcome；改绑只在完成调用方认证和作用域可见性核验后才可于派发前冲突。未授权调用方不得区分密钥不存在还是已有映射。该映射至少保留到其 invocation/outbox 历史终止，并跨快照保存。
-10. **运行状态映射：** 批准或修改上方 run/invocation/outbox 的分离状态映射；定义新增 run-level `outcome_unknown` 的公开查询、历史行为及迁移，不得以 invocation 状态暗中替代 run 状态。
+10. **运行状态映射：** 批准或修改上方 run/invocation/outbox 的分离状态映射；定义新增 run-level `outcome_unknown` 的公开查询、历史行为及迁移。特别决定 run 已进入 `outcome_unknown` 后，提供者查询又确认执行中时如何表示，避免未经批准直接回到 `running`；或将规范状态图变更另行评审。不得以 invocation 状态暗中替代 run 状态。
 11. **可信时间：** 批准可信时间来源、排他过期边界及回拨/freshness 失败时不派发且不披露重放数据的规则；在能够检测或防止时钟回拨前，首版不得仅凭主机 wall clock 证明 grant 仍有效。
+12. **REQ-045 加密与密钥管理：** 定义 D0 调用日志、调用方/provider 密钥映射、提供者请求、授权绑定、生命周期记录和快照的静态加密保护，以及密钥配置/保管、轮换、丢失/恢复和导出行为。若首个本地模拟切片暂缓加密，须明确 REQ-045 尚未满足，并将该功能限制为开发用途；明文持久化不满足该要求。
 
 ## 批准后实施所需证据
 
 - 从当时最新 pilot 格式迁移并验证回滚；旧写入程序必须拒绝更新格式。新增 run 和 invocation 的 `outcome_unknown`，保留二者状态区别，定义未决重放/查询行为，并原子协调 run、invocation、outbox、event 与预留状态。
 - 覆盖意图提交前、意图提交后、提供者接受后、提供者结果持久化但 PAOS 回执未持久化等崩溃切点。
 - 明确测试派发标记提交后、提供者应答前；提供者接受但响应丢失；获知权威结果后、本地结算前遇到 `ENOSPC`/进程中止；以及最终提交后调用方未收到确认。核对提供者账本只变更一次，并验证调用、预留、事件和回执最终收敛。
+- 验证权威“执行中”查询与提供者状态未知有明确区别；若 run 已是 `outcome_unknown` 后才收到执行中状态，不能未经批准迁移回 `running`。
 - 跨重启后重建完全相同的规范请求与 provider key；只保存摘要不足以重放。provider timeout、unavailable、rate limit 和非权威 not-found 必须保持未决，不能忙循环或释放预留。测试原请求延迟送达和同 key 提供者去重竞争。
 - 在批准的作用域中，相同调用方 key 和完整绑定只有在通过调用方认证、作用域可见性及当前授权核验后，才可解析到同一 invocation/outcome；改绑须在认证和作用域可见性核验后于派发前冲突。未授权调用方不得区分密钥不存在还是已有映射。provider ledger 收到相同 provider key 的重复派发时返回同一结果；参数摘要变化时冲突。
 - 并发调用不得突破 Grant 限额；仅在能证明从未派发时，崩溃恢复或拒绝流程才释放预留，未知结果必须保留。
@@ -252,6 +265,7 @@ REQ-045 第 25.3 节把关键权限、交易和生命周期日志列为 D0：不
 - 负向复核应在派发前分别改变持久化 actor 归属、membership/domain、grant issuer/subject/audience/scope/epoch、task、provider/capability instance/version、资源绑定、approval digest 或预算，并验证系统拒绝派发、仅释放可证明尚未派发的预留；worker/service identity 不得替代原 actor。按获批的会话时限决策测试会话过期/断开及显式登出/凭据撤销。dispatch 标记提交后的撤权按获批的线性化决策处理。恢复和状态查询不得伪造成功或取消。
 - 磁盘写满及 ext4 预留测试证明派发前失败，并能在意图提交后完成有界对账。测量字节统计范围，在接纳与提交 dispatch marker 时复核预留健康/余量，并注入停止接纳锁存写入失败。
 - 可信 authority time、排他过期边界和时钟回拨测试应在无法建立当前授权时拒绝派发/重放。若首版不实现 REQ-018 租约，须标明部分覆盖并测试本地边界不会让陈旧 worker 派发。
+- 验证已批准的 D0 静态加密与密钥生命周期行为，包括密钥不可用/错误、轮换、快照/导出及失败处理。若首版暂缓加密，须证明 outbox 模式仅限开发用途，且不宣称满足 REQ-045 或生产合规。
 - 快照测试仅覆盖导出/检查连续性。须等可信恢复水位、epoch 撤权重放和 worker fencing 满足 REQ-027 后，才能启用实际恢复。
 - 事件顺序、逐流游标、去重、快照连续性和旧历史不完整标记仍可核验。
 - 提供 Linux x86_64 与 ARM64 构建/测试证据；除非完整执行验收场景，不改变规范 CTS 状态。

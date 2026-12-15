@@ -14,6 +14,8 @@ A third independent audit found that the design persisted the provider idempoten
 
 A follow-up review found six more safety gaps and updated ADR-026 in both languages. Its candidate now maps run and invocation states separately through `outcome_unknown`, with atomic outbox/event/quota settlement; requires provider deduplication to survive a delayed original request; defines ext4 checks at admission and dispatch; makes trusted-time freshness and rollback an explicit dispatch/replay gate; distinguishes a local lock from the REQ-018 authority lease/fencing requirement; and limits this slice to snapshot export/inspection because operational restore must meet REQ-027 revocation and epoch anti-rollback rules. The implementation-readiness list now has 14 explicit conditions and 11 owner decisions. Local spec, pilot, layout, bilingual and WP-002 validators passed; this did not run Rust or canonical CTS, which remain unverified/`not_run`. All items remain review gates: no runtime code or canonical contract changed.
 
+On 2026-12-15, a further independent audit found two omissions. The ADR now distinguishes `dispatching`, provider-confirmed `running`, and `outcome_unknown` in its bilingual state mapping. Comparing the recovery path to Architecture §10 also showed that a run already in `outcome_unknown` cannot transition directly back to `running`; the candidate preserves that state on a later in-progress observation and leaves the final policy for maintainer review. The ADR also adds an explicit REQ-045 gate for at-rest encryption and key custody across D0 records and snapshots; deferring it keeps outbox use development-only and does not claim REQ-045 compliance. The current ADR has 15 readiness conditions and 12 owner decisions. This remains documentation only; no runtime or canonical contract changed.
+
 ## WP-012 持久 outbox 与未知结果设计提案，2026-12-13
 
 依据英文架构第 10 节及 REQ-014/017–019/034/038/045 起草了 [ADR-026](spec/adr/ADR-026-durable-mock-outbox-and-reconciliation.md)。提案限定为本地固定模拟派发，描述意图/日志/配额预留的原子提交、提供者幂等与状态查询、未知结果恢复及崩溃切点证据。
@@ -27,6 +29,8 @@ A follow-up review found six more safety gaps and updated ADR-026 in both langua
 第三份独立审查发现，设计要求持久化 provider 幂等键，却没有明确要求另行保存调用方 REQ-014 幂等键映射。ADR-026 现要求持久化批准作用域内唯一的 caller-key 到 invocation/binding 映射：通过调用方认证、作用域可见性及当前授权核验后，精确重放才可返回原 invocation/outcome；只有在映射可披露时，改绑才于派发前报告冲突。未授权调用方不得知道密钥不存在还是已有记录。映射须与调用/outbox 历史同寿命并跨快照保留。调用方 key 的准确作用域仍由 WP-002 决定；所有者评审门槛因此增至九项。本次未修改运行时代码或 wire 契约。
 
 后续自审又发现六项安全缺口，并已将 ADR-026 中英文同步更新：分别定义 run 与 invocation 的 `outcome_unknown` 及 outbox/事件/额度原子结算；要求提供者去重覆盖原请求延迟送达的竞争；在接纳和派发时都检查 ext4 余量；把可信时间与时钟回拨纳入派发/重放门禁；明确本地锁不等于 REQ-018 authority lease/fencing；首版仅支持快照导出/检查，因为实际恢复须满足 REQ-027 撤权重放和策略 epoch 防回滚。实施就绪清单现含 14 项条件和 11 项所有者决策。本地规范、pilot、布局、双语及 WP-002 校验器均通过；这些检查未运行 Rust 或完整规范 CTS，后两者仍未核验/`not_run`。这些内容仍是评审门槛；没有修改运行时代码或规范契约。
+
+2026-12-15 的进一步独立审查发现两项遗漏。ADR 现以中英双语状态表区分 `dispatching`、提供者权威确认的 `running` 和 `outcome_unknown`。对照英文架构第 10 节还发现，run 一旦进入 `outcome_unknown` 就不能直接迁回 `running`；候选方案在后续查询得到执行中状态时保留该状态，并将最终政策留给维护者评审。ADR 还新增 REQ-045 门槛，要求明确 D0 记录及快照的静态加密与密钥管理；若暂缓，则 outbox 仅限开发用途，不能声称满足 REQ-045。目前 ADR 有 15 项实施就绪条件和 12 项所有者决策。本次仅改文档，未修改运行时代码或规范契约。
 
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
