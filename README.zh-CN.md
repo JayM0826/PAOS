@@ -145,3 +145,7 @@ Rust/SQL 可信 Core、C Micro、Python 第一 Harness/Skills、TypeScript 第�
 ## G1 存储进展（2026-12-15）
 
 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 仍开放，当前头部为 `f0fd140`。一次性真实 ext4 夹具会通过 32 MiB 临时表写入，让 SQLite 文件型 TEMP 数据库遭遇真实 `SQLITE_FULL`；它核实 TEMP 文件位于夹具 ext4 路径、SQLite 已自动回滚（`autocommit=true`）、调用/配额/幂等状态未变化，并且重开后仍保持降级只读。两条跨进程竞态覆盖故障转换与恢复期间的旁路锁；两个 writer 都被拒绝，未新建 run 或额外审计。新增 WAL 快照保护测量记录：64 KiB 预留容量下，降级准入路径净可用空间减少 4 KiB；128 KiB 预留容量下，恢复事务净减少 28 KiB。512 KiB 断言仅是这份一次性 128 MiB loop ext4 夹具、数据库状态和运行路径的阈值；它不代表过程峰值、通用上界或生产预留容量建议。PR Rust/规范/原型 CI [#49432641557](https://github.com/JayM0826/PAOS/actions/runs/49432641557)、双架构 QEMU [#49432641498](https://github.com/JayM0826/PAOS/actions/runs/49432641498)、推送 CI [#49432633878](https://github.com/JayM0826/PAOS/actions/runs/49432633878) 和推送 QEMU [#49432633855](https://github.com/JayM0826/PAOS/actions/runs/49432633855) 均已通过。这仍只是 CTS-049 局部证据：QEMU 强停不构成真实物理断电资格验证；89 项规范 CTS 仍全部为 `not_run`。
+
+## 生命周期日志最新进展（2026-12-15）
+
+依赖的 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 现会在读取活动运行记录和检查快照时验证确定性事件 ID：按域、来源流和序号重算 ID，不匹配即拒绝。这只是数据一致性校验，不提供密码学防篡改证明。pilot-2 升级至 pilot-3 仍要求停止所有旧数据库写入者，并在迁移完成前保持数据库离线。此日志仍是内部能力；尚无保留策略、订阅者、outbox 投递或外部副作用。PR #125 保持开放并堆叠于 #124；89 项规范系统 CTS 仍全部为 `not_run`。
