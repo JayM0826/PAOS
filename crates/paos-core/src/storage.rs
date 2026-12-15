@@ -27,7 +27,7 @@ thread_local! {
 }
 
 #[cfg(test)]
-fn measure_ext4_phase(path: &Path, phase: &str) {
+pub(crate) fn measure_ext4_phase(path: &Path, phase: &str) {
     if std::env::var("PAOS_EXT4_MEASURE").ok().as_deref() != Some("1") {
         return;
     }
@@ -390,7 +390,11 @@ impl Store {
             return Ok(false);
         }
         write_marker(&self.path, reserve_bytes, "ready")?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "recovery-ready-marker-synced");
         self.clear_degraded_marker()?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "recovery-degraded-marker-cleared");
         Ok(true)
     }
 
@@ -611,7 +615,11 @@ impl Store {
             }
             set_application_id(conn)?;
             write_marker(&self.path, reserve_bytes, "ready")?;
+            #[cfg(test)]
+            measure_ext4_phase(&self.path, "recovery-ready-marker-synced");
             self.clear_degraded_marker()?;
+            #[cfg(test)]
+            measure_ext4_phase(&self.path, "recovery-degraded-marker-cleared");
             return Ok(value);
         }
         if !degraded && self.reserve_complete(configured_bytes)? && !recovery_pending {
@@ -635,6 +643,8 @@ impl Store {
         if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
             return Err(Code::ResourceExhausted);
         }
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "recovery-before-transaction");
         let next_generation = generation.checked_add(1).ok_or(Code::Internal)?;
         let timestamp = current_time()?;
         let receipt = json!({
@@ -691,10 +701,16 @@ impl Store {
         .map_err(map_sqlite)?;
         set_application_id(&tx)?;
         tx.commit().map_err(map_sqlite)?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "recovery-transaction-committed");
         crash_at("after-recovery-commit");
         write_marker(&self.path, reserve_bytes, "ready")?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "recovery-ready-marker-synced");
         crash_at("after-recovery-ready-marker");
         self.clear_degraded_marker()?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "recovery-degraded-marker-cleared");
         crash_at("after-degraded-marker-removed");
         Ok(receipt)
     }

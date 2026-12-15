@@ -1398,6 +1398,26 @@ fn ext4_child(root: &Path, mode: &str, crash_at: Option<&str>) -> std::process::
 }
 
 #[cfg(target_os = "linux")]
+fn ext4_measurements(output: &std::process::Output) -> Vec<Value> {
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.strip_prefix("PAOS_EXT4_MEASURE "))
+        .map(|sample| serde_json::from_str(sample).unwrap())
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
+fn assert_ext4_measurements(samples: &[Value], expected: &[&str]) {
+    assert_eq!(samples.len(), expected.len());
+    for (sample, phase) in samples.iter().zip(expected) {
+        assert_eq!(sample["phase"], *phase);
+        assert!(sample["available_bytes"].as_u64().is_some());
+        assert!(sample["allocated_bytes"]["database"].as_u64().is_some());
+        println!("PAOS_EXT4_MEASURE {sample}");
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Command {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
@@ -1409,7 +1429,13 @@ fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Comman
         ])
         .env("PAOS_EXT4_ENOSPC_ROOT", root)
         .env("PAOS_EXT4_ENOSPC_CHILD", mode);
-    if mode == "recovery-reserve" {
+    if matches!(
+        mode,
+        "recovery-reserve"
+            | "recovery-commit"
+            | "recovery-ready-marker"
+            | "recovery-marker-removed"
+    ) {
         command.env("PAOS_EXT4_MEASURE", "1");
     } else {
         command.env_remove("PAOS_EXT4_MEASURE");
@@ -1468,12 +1494,7 @@ fn ext4_paused_child(root: &Path, mode: &str, crash_at: &str) -> TestWriter {
                     .iter()
                     .map(|sample| serde_json::from_str::<Value>(sample).unwrap())
                     .collect::<Vec<_>>();
-                for (sample, phase) in parsed.iter().zip(expected) {
-                    assert_eq!(sample["phase"], phase);
-                    assert!(sample["available_bytes"].as_u64().is_some());
-                    assert!(sample["allocated_bytes"]["database"].as_u64().is_some());
-                    println!("PAOS_EXT4_MEASURE {sample}");
-                }
+                assert_ext4_measurements(&parsed, &expected);
                 assert!(
                     parsed[0]["available_bytes"].as_u64().unwrap()
                         > parsed[1]["available_bytes"].as_u64().unwrap(),
@@ -2265,6 +2286,16 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     let crash_after_recovery_commit =
         ext4_child(&root, "recovery-commit", Some("after-recovery-commit"));
     assert!(!crash_after_recovery_commit.status.success());
+    let recovery_samples = ext4_measurements(&crash_after_recovery_commit);
+    assert_ext4_measurements(
+        &recovery_samples,
+        &[
+            "recovery-file-preflight-complete",
+            "recovery-sqlite-opened",
+            "recovery-before-transaction",
+            "recovery-transaction-committed",
+        ],
+    );
     let free_after_commit = ext4_available_bytes(&root);
     let recovery_transaction_growth = free_before_commit
         .checked_sub(free_after_commit)
@@ -2509,6 +2540,29 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Some("after-recovery-ready-marker"),
     );
     assert!(!ready_marker_crash.status.success());
+    let ready_marker_samples = ext4_measurements(&ready_marker_crash);
+    assert_ext4_measurements(
+        &ready_marker_samples,
+        &[
+            "reserve-temp-created",
+            "reserve-fallocated",
+            "reserve-file-synced",
+            "reserve-renamed",
+            "reserve-directory-synced",
+            "recovery-file-preflight-complete",
+            "recovery-sqlite-opened",
+            "recovery-before-transaction",
+            "recovery-transaction-committed",
+            "recovery-ready-marker-synced",
+        ],
+    );
+    assert!(ready_marker_samples[9]["allocated_bytes"]["storage_marker"]
+        .as_u64()
+        .is_some());
+    assert!(ready_marker_samples[9]["allocated_bytes"]["storage_marker_tmp"].is_null());
+    assert!(ready_marker_samples[9]["allocated_bytes"]["degraded_marker"]
+        .as_u64()
+        .is_some());
     assert!(root.join("pilot.db.paos-reserve").is_file());
     assert!(root.join("pilot.db.paos-degraded").is_file());
     let ready_marker_repaired = Core::open_existing(&db_path).unwrap();
@@ -2530,6 +2584,28 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Some("after-degraded-marker-removed"),
     );
     assert!(!marker_removed_crash.status.success());
+    let marker_removed_samples = ext4_measurements(&marker_removed_crash);
+    assert_ext4_measurements(
+        &marker_removed_samples,
+        &[
+            "reserve-temp-created",
+            "reserve-fallocated",
+            "reserve-file-synced",
+            "reserve-renamed",
+            "reserve-directory-synced",
+            "recovery-file-preflight-complete",
+            "recovery-sqlite-opened",
+            "recovery-before-transaction",
+            "recovery-transaction-committed",
+            "recovery-ready-marker-synced",
+            "recovery-degraded-marker-cleared",
+        ],
+    );
+    assert!(marker_removed_samples[10]["allocated_bytes"]["storage_marker"]
+        .as_u64()
+        .is_some());
+    assert!(marker_removed_samples[10]["allocated_bytes"]["storage_marker_tmp"].is_null());
+    assert!(marker_removed_samples[10]["allocated_bytes"]["degraded_marker"].is_null());
     assert!(root.join("pilot.db.paos-reserve").is_file());
     assert!(!root.join("pilot.db.paos-degraded").exists());
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");

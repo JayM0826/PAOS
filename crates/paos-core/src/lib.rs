@@ -434,6 +434,8 @@ impl Core {
         }
         let _lock = store.acquire_recovery_lock()?;
         let recovery_pending = store.prepare_recovery_files(recovery_id, reserve_bytes)?;
+        #[cfg(all(test, target_os = "linux"))]
+        storage::measure_ext4_phase(store.path(), "recovery-file-preflight-complete");
         #[cfg(test)]
         storage::crash_at("after-recovery-file-preflight");
         let mut conn = db(Connection::open_with_flags(
@@ -449,6 +451,8 @@ impl Core {
         if storage::profile_metadata(&conn)?.is_none() {
             return Err(Code::VersionMismatch);
         }
+        #[cfg(all(test, target_os = "linux"))]
+        storage::measure_ext4_phase(store.path(), "recovery-sqlite-opened");
         store.recover(&mut conn, recovery_id, reserve_bytes, recovery_pending)
     }
 
