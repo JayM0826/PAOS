@@ -1409,6 +1409,11 @@ fn ext4_child_command(root: &Path, mode: &str, crash_at: Option<&str>) -> Comman
         ])
         .env("PAOS_EXT4_ENOSPC_ROOT", root)
         .env("PAOS_EXT4_ENOSPC_CHILD", mode);
+    if mode == "recovery-reserve" {
+        command.env("PAOS_EXT4_MEASURE", "1");
+    } else {
+        command.env_remove("PAOS_EXT4_MEASURE");
+    }
     if let Some(point) = crash_at {
         command.env("PAOS_STORAGE_CRASH_AT", point);
     } else {
@@ -1423,24 +1428,75 @@ fn ext4_paused_child(root: &Path, mode: &str, crash_at: &str) -> TestWriter {
         ext4_child_command(root, mode, Some(crash_at))
             .env("PAOS_STORAGE_CRASH_HOLD", "1")
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(Stdio::inherit())
             .spawn()
             .unwrap(),
     );
     let stdout = child.0.stdout.take().unwrap();
     let (sender, receiver) = std::sync::mpsc::channel();
     thread::spawn(move || {
+        let mut measurements = Vec::new();
+        let mut sent_cut = false;
         for line in std::io::BufReader::new(stdout).lines() {
             let Ok(line) = line else { break };
+            if let Some(sample) = line.strip_prefix("PAOS_EXT4_MEASURE ") {
+                measurements.push(sample.to_owned());
+            }
             if let Some(point) = line.strip_prefix("PAOS_STORAGE_CRASH_CUT_READY ") {
-                let _ = sender.send(point.to_owned());
-                return;
+                if !sent_cut {
+                    let _ = sender.send((point.to_owned(), measurements.clone()));
+                    sent_cut = true;
+                }
             }
         }
-        let _ = sender.send(String::new());
+        if !sent_cut {
+            let _ = sender.send((String::new(), measurements));
+        }
     });
     match receiver.recv_timeout(Duration::from_secs(30)) {
-        Ok(point) if point == crash_at => child,
+        Ok((point, measurements)) if point == crash_at => {
+            if mode == "recovery-reserve" {
+                let expected = [
+                    "reserve-temp-created",
+                    "reserve-fallocated",
+                    "reserve-file-synced",
+                    "reserve-renamed",
+                    "reserve-directory-synced",
+                ];
+                assert_eq!(measurements.len(), expected.len());
+                let parsed = measurements
+                    .iter()
+                    .map(|sample| serde_json::from_str::<Value>(sample).unwrap())
+                    .collect::<Vec<_>>();
+                for (sample, phase) in parsed.iter().zip(expected) {
+                    assert_eq!(sample["phase"], phase);
+                    assert!(sample["available_bytes"].as_u64().is_some());
+                    assert!(sample["allocated_bytes"]["database"].as_u64().is_some());
+                    println!("PAOS_EXT4_MEASURE {sample}");
+                }
+                assert!(
+                    parsed[0]["available_bytes"].as_u64().unwrap()
+                        > parsed[1]["available_bytes"].as_u64().unwrap(),
+                    "fallocate must reduce non-root available ext4 space"
+                );
+                assert!(
+                    parsed[1]["allocated_bytes"]["reserve_tmp"]
+                        .as_u64()
+                        .unwrap()
+                        >= 64 * 1024,
+                    "fallocate sample must report allocated reserve blocks"
+                );
+                assert!(
+                    parsed[3]["allocated_bytes"]["reserve"]
+                        .as_u64()
+                        .unwrap()
+                        >= 64 * 1024,
+                    "renamed reserve must retain its allocated blocks"
+                );
+                assert!(parsed[3]["allocated_bytes"]["reserve_tmp"].is_null());
+            }
+            child
+        }
         result => {
             let _ = child.0.kill();
             let _ = child.0.wait();

@@ -26,6 +26,47 @@ thread_local! {
     static DISK_FULL_SEEN: Cell<bool> = const { Cell::new(false) };
 }
 
+#[cfg(test)]
+fn measure_ext4_phase(path: &Path, phase: &str) {
+    if std::env::var("PAOS_EXT4_MEASURE").ok().as_deref() != Some("1") {
+        return;
+    }
+
+    let parent = path.parent().expect("database path has a parent");
+    let stat = statvfs(parent).expect("could not sample ext4 fixture space");
+    let available_bytes = (stat.blocks_available() as u64)
+        .checked_mul(stat.fragment_size() as u64)
+        .expect("ext4 available-space sample overflowed");
+    let files = [
+        ("database", path.to_path_buf()),
+        ("wal", suffix(path, "-wal")),
+        ("shm", suffix(path, "-shm")),
+        ("rollback_journal", suffix(path, "-journal")),
+        ("storage_marker", suffix(path, ".paos-storage")),
+        ("storage_marker_tmp", suffix(path, ".paos-storage.tmp")),
+        ("degraded_marker", suffix(path, ".paos-degraded")),
+        ("reserve", suffix(path, ".paos-reserve")),
+        ("reserve_tmp", suffix(path, ".paos-reserve.tmp")),
+    ]
+    .into_iter()
+    .map(|(name, file)| {
+        let allocated_bytes = fs::symlink_metadata(file)
+            .ok()
+            .map(|metadata| metadata.blocks().saturating_mul(512));
+        (name.to_owned(), json!(allocated_bytes))
+    })
+    .collect::<serde_json::Map<_, _>>();
+    println!(
+        "PAOS_EXT4_MEASURE {}",
+        json!({
+            "phase": phase,
+            "available_bytes": available_bytes,
+            "allocated_bytes": files,
+        })
+    );
+    let _ = std::io::stdout().flush();
+}
+
 pub fn note_disk_full() {
     DISK_FULL_SEEN.with(|seen| seen.set(true));
 }
@@ -433,12 +474,22 @@ impl Store {
         let mut options = OpenOptions::new();
         options.write(true).read(true).create_new(true).mode(0o600);
         let file = options.open(&staging).map_err(io_code)?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "reserve-temp-created");
         fallocate(&file, FallocateFlags::empty(), 0, reserve_bytes as i64)
             .map_err(|_| Code::ResourceExhausted)?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "reserve-fallocated");
         file.sync_all().map_err(io_code)?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "reserve-file-synced");
         drop(file);
         fs::rename(&staging, &final_path).map_err(io_code)?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "reserve-renamed");
         sync_parent(&self.path)?;
+        #[cfg(test)]
+        measure_ext4_phase(&self.path, "reserve-directory-synced");
         crash_at("after-reserve-recreated");
         Ok(())
     }
