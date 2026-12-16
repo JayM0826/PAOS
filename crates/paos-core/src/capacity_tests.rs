@@ -647,7 +647,7 @@ fn qemu_ext4_reserve_precommit_cut() {
             );
             let mut core = Core::open_existing(&path).unwrap();
             let before = core.status().unwrap();
-            assert_eq!(before["storage"]["status"], "ready");
+            assert_eq!(before["storage"]["status"], "degraded");
             assert_eq!(before["consumed_calls"], 1);
             assert_eq!(before["completed_invocations"], 1);
             qemu_ext4_emit("before", &before);
@@ -671,6 +671,23 @@ fn qemu_ext4_reserve_precommit_cut() {
                 "rollback",
                 &serde_json::json!({"binding_exists": binding_exists}),
             );
+            drop(core);
+
+            let recovery = Core::recover_ext4_storage(
+                &path,
+                "recovery:qemu-ext4-precommit",
+                RESERVE_BYTES,
+            )
+            .unwrap();
+            qemu_ext4_emit("recovery_receipt", &recovery);
+            qemu_ext4_emit("after_recovery", &Core::read_status(&path).unwrap());
+            qemu_ext4_emit("storage_ready", &Core::storage_status(&path).unwrap());
+            qemu_ext4_emit(
+                "recovered_audit",
+                &Core::read_audit_page(&path, 0, 20).unwrap(),
+            );
+
+            let mut core = Core::open_existing(&path).unwrap();
 
             let prior = Request::demo("inv:boot", "grant:boot");
             let prior_receipt = core

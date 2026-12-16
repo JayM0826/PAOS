@@ -498,8 +498,9 @@ def verify_ext4_precommit_cut(evidence, arch):
     recovery_id, recovery = read_boot(
         evidence / "reserve-precommit-recovery.log", "reserve-precommit-recovery",
         {"reboot_kib", "reclaimed_kib", "available_kib", "before", "storage_before",
-         "audit", "queued", "rollback", "prior_receipt", "receipt", "replay", "after",
-         "final_audit"},
+         "audit", "queued", "rollback", "recovery_receipt", "after_recovery",
+         "storage_ready", "recovered_audit", "prior_receipt", "receipt", "replay",
+         "after", "final_audit"},
         arch=arch,
     )
     require(cut_id != recovery_id, "expected two distinct pre-commit guest boots")
@@ -527,12 +528,12 @@ def verify_ext4_precommit_cut(evidence, arch):
             "the prior receipt was not committed before the near-full request")
 
     before = recovery["before"]
-    require(before["storage"]["status"] == "ready"
+    require(before["storage"]["status"] == "degraded"
             and before["consumed_calls"] == 1
             and before["completed_invocations"] == 1,
-            "uncommitted invocation state survived the abrupt virtual power cut")
-    require(recovery["storage_before"]["status"] == "ready",
-            "pre-commit recovery unexpectedly degraded the reserve profile")
+            "the interrupted write intent did not block writes after the abrupt virtual power cut")
+    require(recovery["storage_before"]["status"] == "degraded",
+            "the interrupted write intent did not leave the reserve profile degraded")
     require(recovery["audit"] == cut["audit"],
             "the pre-commit cut changed the previously committed audit prefix")
     require(recovery["queued"] == cut["queued"],
@@ -541,6 +542,25 @@ def verify_ext4_precommit_cut(evidence, arch):
             "the interrupted transaction left its idempotency binding")
     require(recovery["prior_receipt"] == {**cut["prior_receipt"], "replayed": True},
             "the previously committed receipt did not survive the pre-commit cut")
+    recovery_receipt = recovery["recovery_receipt"]
+    require(recovery_receipt["status"] == "recovered"
+            and recovery_receipt["recovery_id"] == "recovery:qemu-ext4-precommit"
+            and recovery_receipt["reserve_bytes"] == 65536
+            and recovery_receipt["generation"] == 1,
+            "operator recovery returned the wrong pre-commit recovery receipt")
+    require(recovery["after_recovery"]["storage"]["status"] == "ready"
+            and recovery["after_recovery"]["storage"]["generation"] == 1
+            and recovery["after_recovery"]["consumed_calls"] == 1
+            and recovery["after_recovery"]["completed_invocations"] == 1
+            and recovery["storage_ready"]["status"] == "ready"
+            and recovery["storage_ready"]["generation"] == 1,
+            "operator recovery did not clear the intent while preserving pre-commit state")
+    recovered_events = recovery["recovered_audit"]["events"]
+    require(recovered_events[:-2] == recovery["audit"]["events"]
+            and [(row["action"], row["request_id"]) for row in recovered_events[-2:]] == [
+                ("storage.degraded", "storage:degraded:0"),
+                ("storage.recover", "storage:recovery:qemu-ext4-precommit"),
+            ], "pre-commit recovery did not preserve and extend the audit prefix")
     require(0 <= recovery["reboot_kib"] <= 256,
             "ext4 journal replay left too much free space before fixture reclamation")
     require(recovery["reclaimed_kib"] > 8192,
@@ -561,9 +581,9 @@ def verify_ext4_precommit_cut(evidence, arch):
             and recovery["after"]["completed_invocations"] == 2,
             "retry after the uncommitted cut was not charged exactly once")
     events = recovery["final_audit"]["events"]
-    require(events[:len(cut["audit"]["events"])] == cut["audit"]["events"]
+    require(events[:len(recovered_events)] == recovered_events
             and [(row["action"], row["request_id"])
-                 for row in events[len(cut["audit"]["events"]):]] == [
+                 for row in events[len(recovered_events):]] == [
                      ("invocation.replay", "inv:boot"),
                      ("invocation.authorize", "inv:capacity"),
                      ("invocation.complete", "inv:capacity"),
@@ -574,7 +594,7 @@ def verify_ext4_precommit_cut(evidence, arch):
         encoding="utf-8", errors="replace").splitlines()
     require("PAOS_PROTECTED_FIXTURE_FILE_PRESERVED" in recovery_log,
             "pre-commit cleanup changed the separate protected fixture file")
-    print("PASS near-full ext4 ENOSPC before commit, abrupt virtual power cut, rollback and one-charge retry")
+    print("PASS near-full ext4 ENOSPC before commit, abrupt power cut, durable-intent recovery and one-charge retry")
     return cut_id, recovery_id
 
 
