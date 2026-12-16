@@ -544,12 +544,11 @@ impl Store {
     }
 
     fn persist_write_intent_active(&self) -> Result<()> {
-        let mut conn = Connection::open_with_flags(
-            &self.path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
-        )
-        .map_err(map_sqlite)?;
-        conn.busy_timeout(Duration::from_secs(5)).map_err(map_sqlite)?;
+        let mut conn =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+                .map_err(map_sqlite)?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(map_sqlite)?;
         conn.pragma_update(None, "synchronous", "FULL")
             .map_err(map_sqlite)?;
         conn.pragma_update(None, "temp_store", "FILE")
@@ -581,12 +580,11 @@ impl Store {
     }
 
     fn clear_write_intent(&self) -> Result<()> {
-        let mut conn = Connection::open_with_flags(
-            &self.path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
-        )
-        .map_err(map_sqlite)?;
-        conn.busy_timeout(Duration::from_secs(5)).map_err(map_sqlite)?;
+        let mut conn =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+                .map_err(map_sqlite)?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(map_sqlite)?;
         conn.pragma_update(None, "synchronous", "FULL")
             .map_err(map_sqlite)?;
         conn.pragma_update(None, "temp_store", "FILE")
@@ -1219,16 +1217,15 @@ impl Store {
         }
         self.validate_environment()?;
         let _admission = self.acquire_recovery_lock()?;
-        let read_conn = Connection::open_with_flags(
-            &self.path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .map_err(map_sqlite)?;
-        let (_, degraded, _) = profile_metadata(&read_conn)?.ok_or(Code::VersionMismatch)?;
+        let read_conn =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(map_sqlite)?;
+        let (reserve_bytes, degraded, _) =
+            profile_metadata(&read_conn)?.ok_or(Code::VersionMismatch)?;
         let mode_v2 = profile_v2(&read_conn)?;
         let intent_active = write_intent_active(&read_conn)?;
         if mode_v2 {
-            return if !degraded && !intent_active && self.files_healthy(None)? {
+            return if !degraded && !intent_active && self.files_healthy(Some(reserve_bytes))? {
                 Ok(())
             } else {
                 Err(Code::ResourceExhausted)
@@ -1237,18 +1234,17 @@ impl Store {
         if degraded
             || intent_active
             || path_exists(&suffix(&self.path, ".paos-degraded"))?
-            || !self.files_healthy(None)?
+            || !self.files_healthy(Some(reserve_bytes))?
         {
             return Err(Code::ResourceExhausted);
         }
         drop(read_conn);
 
-        let mut conn = Connection::open_with_flags(
-            &self.path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
-        )
-        .map_err(map_sqlite)?;
-        conn.busy_timeout(Duration::from_secs(5)).map_err(map_sqlite)?;
+        let mut conn =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+                .map_err(map_sqlite)?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(map_sqlite)?;
         conn.pragma_update(None, "synchronous", "FULL")
             .map_err(map_sqlite)?;
         conn.pragma_update(None, "temp_store", "FILE")
@@ -1543,7 +1539,10 @@ fn profile_mode(conn: &Connection) -> Result<Option<String>> {
         )
         .optional()
         .map_err(map_sqlite)?;
-    if mode.as_deref().is_some_and(|mode| mode != PROFILE_V1 && mode != PROFILE_V2) {
+    if mode
+        .as_deref()
+        .is_some_and(|mode| mode != PROFILE_V1 && mode != PROFILE_V2)
+    {
         return Err(Code::VersionMismatch);
     }
     Ok(mode)
