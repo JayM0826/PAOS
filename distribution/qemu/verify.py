@@ -529,6 +529,7 @@ def verify_ext4_precommit_cut(evidence, arch):
 
     before = recovery["before"]
     require(before["storage"]["status"] == "degraded"
+            and before["storage"]["write_intent"] == "active"
             and before["consumed_calls"] == 1
             and before["completed_invocations"] == 1,
             "the interrupted write intent did not block writes after the abrupt virtual power cut")
@@ -546,19 +547,20 @@ def verify_ext4_precommit_cut(evidence, arch):
     require(recovery_receipt["status"] == "recovered"
             and recovery_receipt["recovery_id"] == "recovery:qemu-ext4-precommit"
             and recovery_receipt["reserve_bytes"] == 65536
-            and recovery_receipt["generation"] == 1,
+            and recovery_receipt["generation"] == 2,
             "operator recovery returned the wrong pre-commit recovery receipt")
     require(recovery["after_recovery"]["storage"]["status"] == "ready"
-            and recovery["after_recovery"]["storage"]["generation"] == 1
+            and recovery["after_recovery"]["storage"]["generation"] == 2
             and recovery["after_recovery"]["consumed_calls"] == 1
             and recovery["after_recovery"]["completed_invocations"] == 1
+            and recovery["after_recovery"]["storage"]["write_intent"] == "clean"
             and recovery["storage_ready"]["status"] == "ready"
-            and recovery["storage_ready"]["generation"] == 1,
+            and recovery["storage_ready"]["generation"] == 2,
             "operator recovery did not clear the intent while preserving pre-commit state")
     recovered_events = recovery["recovered_audit"]["events"]
     require(recovered_events[:-2] == recovery["audit"]["events"]
             and [(row["action"], row["request_id"]) for row in recovered_events[-2:]] == [
-                ("storage.degraded", "storage:degraded:0"),
+                ("storage.degraded", "storage:degraded:1"),
                 ("storage.recover", "storage:recovery:qemu-ext4-precommit"),
             ], "pre-commit recovery did not preserve and extend the audit prefix")
     require(0 <= recovery["reboot_kib"] <= 256,
