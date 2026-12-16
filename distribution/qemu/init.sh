@@ -152,6 +152,9 @@ exercise_reserved_full_storage() {
         storage_cli "$db" grant grant:boot 600 1
         storage_cli "$db" grant grant:capacity 600 1
         emit_command prior_receipt storage_cli "$db" invoke grant:boot inv:boot
+        # Make the normal daemon call hit deterministic ENOSPC after admission
+        # intent is durable, while keeping enough space for that intent itself.
+        ext4_transaction_probe install-trigger
         emit_command enabled_storage storage_cli "$db" storage-init 65536
         emit_command initial_storage storage_cli "$db" storage-status
         start_daemon
@@ -163,15 +166,23 @@ exercise_reserved_full_storage() {
         emit_command before storage_cli "$db" status
         emit_command audit storage_cli "$db" audit 0 20
         test ! -e "$filler"
-        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=1024 2>&1); then
+        # Leave enough free ext4 blocks for the FULL-synced admission intent.
+        # The protected application transaction must then reach real ENOSPC,
+        # release the reserve, and persist the degraded state.
+        available=$(free_state_kib)
+        fill_kib=$((available - 128))
+        test "$fill_kib" -gt 0
+        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib" 2>&1); then
+            :
+        else
+            printf '%s\n' "$fill"
             exit 1
         fi
-        printf '%s\n' "$fill"
-        printf '%s\n' "$fill" | busybox grep -Fq 'No space left on device'
         busybox sync
         available=$(free_state_kib)
         emit available_kib "$available"
-        test "$available" -le 3
+        test "$available" -ge 64
+        test "$available" -le 160
         result=0
         denial=$(call_capacity 2>&1) || result=$?
         test "$result" -eq 1
@@ -198,6 +209,7 @@ exercise_reserved_full_storage() {
     emit_command after_recovery storage_cli "$db" status
     emit_command storage_ready storage_cli "$db" storage-status
     emit_command recovered_audit storage_cli "$db" audit 0 20
+    ext4_transaction_probe remove-trigger
     socket=/state/paos/paos-ext4-reserve-recovery.sock
     start_daemon
     emit_command prior_receipt storage_cli "$db" invoke grant:boot inv:boot

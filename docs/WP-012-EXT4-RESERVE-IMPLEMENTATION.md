@@ -23,13 +23,21 @@ The phase-marked trace artifact from [PR #124 Linux CI run #49588660060](https:/
 
 `storage-init` creates a preallocated same-directory reserve, a stable sidecar lock, and a profile marker. It changes the database format from `pilot-1` to `pilot-2`; older PAOS writers reject that format rather than bypassing the new storage admission path. The reserve profile is opt-in. Databases that have not enabled it keep the existing pilot behavior.
 
+The current reserve profile is `ext4-reserve-v2`. It persists `storage.write_intent=active` in its own `synchronous=FULL` SQLite transaction under the stable lock before every protected Core mutation, including startup's idempotent schema preparation. The application transaction changes the intent back to `clean` in the same commit as its protected write. If an application transaction rolls back and SQLite confirms autocommit, the admission guard clears the intent in a separate full-sync transaction. A process crash or uncertain rollback leaves it active; subsequent processes open read-only and require explicit `storage-recover` with a fresh recovery ID. This also covers the case where reserve removal, sidecar persistence, and the degraded-database write all fail. The existing process-local latch remains an additional same-process guard.
+
+Existing healthy `ext4-reserve-v1` profiles have no durable pre-write intent. Stop every older writer, review whether a prior incident could have exhausted all v1 degradation signals, then run the explicit upgrade. V1 databases report `upgrade_required` and open read-only until upgraded. The upgrade refuses degraded or unhealthy profiles. It cannot infer whether an earlier v1 incident was lost when its process exited.
+
+```sh
+paos /var/lib/paos/pilot.db storage-upgrade
+```
+
 ### Full-disk and recovery behavior
 
 Every Core mutation checks the profile while holding the stable sidecar `flock`. The lock file is service-owned, mode `0600`, and is never removed or replaced. For the protected database, SQLite temporary storage is set to file mode and must use the validated `SQLITE_TMPDIR` path.
 
 When a protected SQLite write returns `SQLITE_FULL`, the failed transaction unwinds first. The admission guard releases and syncs the reserve, writes a durable degraded marker, then attempts to record the degraded state and audit event. The missing/invalid reserve and marker both fail closed. Even an unsafe degraded-marker sidecar is treated as a read-only degraded latch so status remains diagnosable; recovery refuses to replace it, and an operator must inspect and remove the unexpected sidecar before retrying recovery. Reads, status inspection, and snapshot/export remain available; new Core writes return `RESOURCE_EXHAUSTED` until recovery.
 
-If reserve removal, sidecar persistence, and the SQLite degraded-state write all fail, a process-local latch still denies writes for that database to every Core instance in that process. It does not fence an independent process: the admission guard releases the per-operation flock, so another process with database access can see the unchanged reserve and database state as healthy. Process exit also discards the latch. Successful recovery clears the registry for newly opened Core instances, including recovery verified at startup from a committed receipt in a later generation; instances already holding the poisoned latch remain read-only and must be restarted. The one-shot `storage-recover` CLI cannot recover through a fence held only in another process, and no same-process daemon recovery operation currently exists. Therefore the all-three-signals-failed injection is only a same-process behavior check, not a system-wide fail-closed guarantee; multi-process/restart behavior and physical power loss remain unqualified. Before treating this profile as production-ready, define and implement either an authenticated same-process recovery path with a long-lived single writer, or a durable cross-process latch with explicit restart recovery.
+If reserve removal, sidecar persistence, and the SQLite degraded-state write all fail after a protected mutation, the durable active intent remains in SQLite. Any process that opens the database—including after a restart—reports it degraded and refuses writes until explicit recovery clears the intent in the recovery receipt/generation transaction. The recovery must use a fresh ID when an older receipt exists, because that receipt predates the pending intent. The process-local latch continues to block existing Core instances; those already-open instances remain read-only after recovery and must be restarted. The cross-process test starts a fresh process with no shared memory latch and verifies that the active intent alone blocks its write. This is a database-level fail-closed result under the stated ext4, SQLite `synchronous=FULL`, and filesystem assumptions; it does not qualify physical power loss, controller cache behavior, or every hardware/storage stack.
 
 After freeing disk space, the operator supplies a stable, globally unique recovery ID and an explicit reserve size:
 
@@ -74,13 +82,21 @@ paos /var/lib/paos/pilot.db storage-status
 
 `storage-init` 会创建同目录预留文件、稳定的旁路锁及配置标记，并将数据库格式从 `pilot-1` 升至 `pilot-2`。旧版 PAOS 写入程序会拒绝该格式，避免绕过新的存储准入流程。预留配置默认关闭；未启用的数据库保持原有原型行为。
 
+当前预留配置为 `ext4-reserve-v2`。每次受保护 Core 写入（包括启动时幂等的 schema 准备）前，程序在持有稳定锁的情况下，先用独立的 `synchronous=FULL` SQLite 事务持久化 `storage.write_intent=active`。应用事务会在同一次提交中把意图改回 `clean`。若应用事务回滚且 SQLite 确认已恢复 autocommit，准入锁会再用一次 full-sync 事务清除意图；进程崩溃或回滚状态不确定时，意图会继续保持 active。后续进程只能只读打开数据库，并须使用新的恢复 ID 执行显式 `storage-recover`。因此，即使预留释放、sidecar 持久化和数据库降级写入全部失败，也能阻止其他进程及重启后的写入。原有进程内锁存仍作为本进程的额外保护。
+
+现有健康的 `ext4-reserve-v1` 配置没有写入前的持久化意图。停止所有旧版写入者，审查此前是否发生过 v1 无法记录的“三种降级信号全部失败”事故，然后执行显式升级。v1 数据库会报告 `upgrade_required`，并在升级前保持只读；降级或存储状态不健康时拒绝升级。升级程序无法判断进程退出前是否丢失过旧版故障记录。
+
+```sh
+paos /var/lib/paos/pilot.db storage-upgrade
+```
+
 ### 磁盘写满与恢复
 
 Core 的每项写入都在持有同一个稳定旁路 `flock` 时核验配置。锁文件由后台账户持有，权限为 `0600`，不会删除或替换。受保护数据库将 SQLite 临时存储设为文件模式，并要求使用已核验的 `SQLITE_TMPDIR` 路径。
 
 受保护 SQLite 写入返回 `SQLITE_FULL` 时，失败事务先退出。准入锁随后释放并同步预留空间，写入持久降级标记，再尝试记录数据库降级状态与审计事件。预留文件缺失或不合规都会关闭写入。即使降级标记 sidecar 本身不安全，系统仍将其视为只读降级锁存，使状态查询可用；恢复流程不会替换它，操作者须先检查并移除异常 sidecar，再重试恢复。只读查询、状态检查和快照/导出仍可使用；恢复前，新的 Core 写入返回 `RESOURCE_EXHAUSTED`。
 
-若预留释放、sidecar 持久化和 SQLite 降级状态写入全部失败，按数据库路径设置的进程内锁存仍会拒绝该进程中所有 Core 实例的写入。但它不能隔离独立进程：准入锁会释放逐操作 flock，因此能够访问数据库的另一进程可能把未变化的预留/数据库状态视为健康；原进程退出也会丢失锁存。显式恢复成功后，新打开的 Core 可使用新锁存；若恢复由其他进程完成，启动时会依据代次更新后的有效提交回执核验恢复，再为新 Core 刷新锁存。此前已持有旧锁存的实例继续只读，必须重启。当前一次性 `storage-recover` CLI 无法经由另一个进程持有的锁进行恢复，现有后台也没有同进程恢复操作。因此三种信号同时失败的注入只验证同进程行为，不构成系统级拒写保证；多进程/重启行为及实物断电仍未验证。若要把此配置用于生产，须先实现经过认证的同进程恢复路径和长驻单写入者，或定义可跨进程持久的锁存及明确的重启恢复策略。
+受保护写入发生故障后，即使预留释放、sidecar 持久化和 SQLite 降级状态写入全部失败，SQLite 中的持久化写入意图仍保持 active。任何进程（包括重启后的进程）都会把数据库报告为降级并拒绝写入，直到显式恢复在回执/代次事务中清除此意图。若已有较早的恢复回执，恢复必须使用新 ID，因为旧回执早于待处理意图。进程内锁存继续阻止原进程中已打开的 Core；这些实例在恢复后仍只读，必须重启。跨进程回归用例启动一个没有共享内存锁存的新进程，确认单凭 active 意图即可拒绝写入。此结论依赖已声明的 ext4、SQLite `synchronous=FULL` 和文件系统假设；它不构成实物断电、控制器缓存行为或所有硬件/存储栈的资格验证。
 
 操作者清出磁盘空间后，提供稳定且全局唯一的恢复 ID 和明确容量：
 
@@ -173,7 +189,9 @@ loop-ext4 CI 矩阵会以 1,024、2,048 和 4,096 字节文件系统块格式化
 
 ### Implementation self-review and fail-closed follow-up / 运行时自审与拒写补充 (2026-12-16)
 
-The contract review found that production relied on `rusqlite::Transaction` drop behavior instead of explicitly checking transaction state after `SQLITE_FULL`. Immediate and recovery transactions now use a tracked wrapper: it observes `Connection::is_autocommit()` while the failed transaction is alive, issues `ROLLBACK` only when the transaction remains active, and verifies autocommit before the admission guard handles storage degradation. If rollback remains ambiguous, the guard accepts a marker only after its file and parent directory have been synced. If marker persistence fails, it releases and syncs the reserve as an independent durable signal; mere marker visibility is not treated as durable. A process-local per-database latch blocks writes from Core instances in that process if all persistent signals fail. Independent follow-up review found that this latch does not fence a separate process because the per-operation flock is released, and the one-shot `storage-recover` CLI cannot recover through a lock held by another process. The all-signals-failed test injects operation errors rather than simulating real disk/controller faults and proves only same-process behavior; it is not power-loss qualified. Before production use, the storage profile needs a reviewed single-writer recovery-control path or a durable cross-process latch and restart policy.
+The contract review found that production relied on `rusqlite::Transaction` drop behavior instead of explicitly checking transaction state after `SQLITE_FULL`. Immediate and recovery transactions now use a tracked wrapper: it observes `Connection::is_autocommit()` while the failed transaction is alive, issues `ROLLBACK` only when the transaction remains active, and verifies autocommit before the admission guard handles storage degradation. If rollback remains ambiguous, the guard accepts a marker only after its file and parent directory have been synced. If marker persistence fails, it releases and syncs the reserve as an independent durable signal; mere marker visibility is not treated as durable. A process-local per-database latch remains an additional guard for Core instances already open in that process.
+
+The earlier in-memory latch alone could not fence another process after the per-operation `flock` was released. The v2 profile closes that gap for protected mutations by committing `storage.write_intent=active` with SQLite `synchronous=FULL` under the stable lock before the application transaction begins. The intent is cleared in the application commit, or in a separate full-sync transaction only after SQLite confirms rollback. A crash, ambiguous rollback, or failure to clear the intent leaves it active; new processes and restarts open read-only until explicit recovery. The cross-process ext4 regression injects failures in the other durable degradation paths, starts a fresh OS process with no shared memory latch, and confirms that the active database intent blocks its write. If PAOS cannot durably arm the intent, it does not begin the protected mutation. These tests inject storage-operation failures and use disposable ext4 fixtures; they do not simulate real disk/controller faults or qualify physical power loss.
 
 The same review found that blocking `flock` could exceed the local daemon's five-second response budget. Lock acquisition now polls nonblocking `flock` every 10 ms for at most one second and returns `UNAVAILABLE` under contention. A regression holds the stable lock through that bound, verifies prompt failure, then confirms a retry succeeds after release. Current-head CI evidence is recorded below. This remains disposable ext4/QEMU evidence; physical power-loss qualification and CTS-049 remain incomplete.
 
@@ -181,11 +199,19 @@ The same review found that blocking `flock` could exceed the local daemon's five
 
 同一轮复审还发现，阻塞式 `flock` 可能超过本地后台五秒响应期限。现在锁以非阻塞方式每 10 毫秒重试，最多等待一秒；竞争超时返回 `UNAVAILABLE`。新增回归会持有稳定锁至该上限，核对调用及时失败，并在释放锁后确认重试成功。当前头部 CI 证据记录在下节。此处仍是一次性 ext4/QEMU 证据；实物断电资格验证和 CTS-049 尚未完成。
 
+原先仅靠进程内锁存时，逐操作 `flock` 释放后无法阻止另一个进程写入。v2 配置通过在应用事务开始前，先于稳定锁内用 SQLite `synchronous=FULL` 提交 `storage.write_intent=active`，关闭了受保护写入的这一跨进程缺口。应用事务提交时清除此意图；只有 SQLite 确认回滚后，才会另用一次 full-sync 事务清除。若进程崩溃、回滚状态不确定或清除失败，active 会保留；新进程及重启后的进程均以只读方式打开，直至显式恢复。跨进程 ext4 回归会注入其他持久降级路径的失败，启动一个没有共享内存锁存的新操作系统进程，并确认数据库意图仍会阻止写入。如果 PAOS 无法持久写入该意图，受保护的业务写入就不会开始。这些测试通过故障注入和一次性 ext4 夹具验证，不模拟真实磁盘/控制器故障，也不构成实物断电资格证明。
+
 ### Updated implementation validation / 最新实现验证 (2026-12-15)
 
 Runtime/self-review head `604c0b4` and its formatting follow-up `617c19f` passed current PR Rust/spec/pilot CI [#49630887810](https://github.com/JayM0826/PAOS/actions/runs/49630887810): x86_64 and ARM64 formatting, workspace tests, build, Clippy, daemon/migration checks, plus the 1,024-, 2,048- and 4,096-byte ext4 block-size jobs. Dual-architecture QEMU [#49630887897](https://github.com/JayM0826/PAOS/actions/runs/49630887897) passed the reserve-enabled reboot, ENOSPC rollback and recovery scenarios on x86_64 and ARM64. These are disposable CI fixtures; they do not qualify physical power loss or production reserve/headroom sizing. CTS-049 remains incomplete, and the PR is still open for maintainer review.
 
 运行时/自审提交 `604c0b4` 及格式修正提交 `617c19f` 已通过当前 PR Rust/规范/原型 CI [#49630887810](https://github.com/JayM0826/PAOS/actions/runs/49630887810)：x86_64 与 ARM64 的格式、工作区测试、构建、Clippy、后台/迁移检查均通过；1,024、2,048 和 4,096 字节 ext4 块大小任务也全部通过。双架构 QEMU [#49630887897](https://github.com/JayM0826/PAOS/actions/runs/49630887897) 已在 x86_64 与 ARM64 通过启用预留后的重启、ENOSPC 回滚和恢复场景。这些均为一次性 CI 夹具，不能证明实物断电可靠性，也不能确定生产环境的预留/恢复余量。CTS-049 仍未完成，PR 继续开放供维护者审阅。
+
+### Durable intent and QEMU failure-cut validation / 持久写入意图与 QEMU 故障切点验证 (2026-12-16)
+
+Code/test head `4a8da556` passed Rust/spec/pilot/ext4 PR CI [#49708647472](https://github.com/JayM0826/PAOS/actions/runs/49708647472) and dual-architecture QEMU [#49708647466](https://github.com/JayM0826/PAOS/actions/runs/49708647466). The corresponding push runs [#49708641358](https://github.com/JayM0826/PAOS/actions/runs/49708641358) and [#49708641456](https://github.com/JayM0826/PAOS/actions/runs/49708641456) also passed. The checks cover formatting, workspace tests/build/Clippy on x86_64 and ARM64, a physical ext4 loop fixture with 1,024-, 2,048- and 4,096-byte blocks, and QEMU boots on both architectures. QEMU verifies active-intent fencing after reserve-release and pre-commit power cuts, explicit recovery with ordered degraded/recovery audit events, unchanged queued/quota state, and a single-charge retry. These disposable CI fixtures do not qualify physical power loss, controller caches or production reserve/headroom sizing; CTS-049 remains incomplete.
+
+代码/测试头部 `4a8da556` 已通过 Rust/规范/原型/ext4 PR CI [#49708647472](https://github.com/JayM0826/PAOS/actions/runs/49708647472) 和双架构 QEMU [#49708647466](https://github.com/JayM0826/PAOS/actions/runs/49708647466)。对应的推送运行 [#49708641358](https://github.com/JayM0826/PAOS/actions/runs/49708641358) 与 [#49708641456](https://github.com/JayM0826/PAOS/actions/runs/49708641456) 也已通过。检查覆盖 x86_64/ARM64 的格式、工作区测试/构建/Clippy、以 1,024/2,048/4,096 字节块运行的一次性真实 ext4 loop 夹具，以及两种架构的 QEMU 启动。QEMU 核验了释放预留和提交前断电后 active 意图仍阻断写入、显式恢复按序记录降级/恢复审计、排队/配额状态未变，且重试仅扣额一次。这些一次性夹具不构成实物断电、控制器缓存或生产预留/恢复余量资格验证；CTS-049 仍未完成。
 
 #### Block-size matrix observations / 块大小矩阵实测
 

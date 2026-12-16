@@ -645,9 +645,9 @@ fn qemu_ext4_reserve_precommit_cut() {
                 path.with_file_name("lab-owned-filler").is_file(),
                 "the refilled ext4 pressure file is missing"
             );
-            let mut core = Core::open_existing(&path).unwrap();
+            let core = Core::open_existing(&path).unwrap();
             let before = core.status().unwrap();
-            assert_eq!(before["storage"]["status"], "ready");
+            assert_eq!(before["storage"]["status"], "degraded");
             assert_eq!(before["consumed_calls"], 1);
             assert_eq!(before["completed_invocations"], 1);
             qemu_ext4_emit("before", &before);
@@ -671,6 +671,20 @@ fn qemu_ext4_reserve_precommit_cut() {
                 "rollback",
                 &serde_json::json!({"binding_exists": binding_exists}),
             );
+            drop(core);
+
+            let recovery =
+                Core::recover_ext4_storage(&path, "recovery:qemu-ext4-precommit", RESERVE_BYTES)
+                    .unwrap();
+            qemu_ext4_emit("recovery_receipt", &recovery);
+            qemu_ext4_emit("after_recovery", &Core::read_status(&path).unwrap());
+            qemu_ext4_emit("storage_ready", &Core::storage_status(&path).unwrap());
+            qemu_ext4_emit(
+                "recovered_audit",
+                &Core::read_audit_page(&path, 0, 20).unwrap(),
+            );
+
+            let mut core = Core::open_existing(&path).unwrap();
 
             let prior = Request::demo("inv:boot", "grant:boot");
             let prior_receipt = core
@@ -769,6 +783,30 @@ fn qemu_ext4_reserve_transaction_cut() {
             drop(core);
             Core::enable_ext4_reserve(&path, RESERVE_BYTES).unwrap();
             println!("PAOS_QEMU_EXT4_TRANSACTION_SEEDED");
+        }
+        Ok("install-trigger") => {
+            assert!(path.is_file(), "the QEMU ext4 probe database is missing");
+            let core = Core::open_existing(&path).unwrap();
+            core.conn
+                .execute_batch(&format!(
+                    "CREATE TABLE test_ext4_growth(payload BLOB);
+                     CREATE TRIGGER test_ext4_full BEFORE INSERT ON audit
+                     WHEN NEW.request_id='inv:capacity' AND NEW.action='invocation.complete'
+                     BEGIN INSERT INTO test_ext4_growth VALUES (zeroblob({TRIGGER_BLOB_BYTES})); END;"
+                ))
+                .unwrap();
+            println!("PAOS_QEMU_EXT4_FULL_TRIGGER_INSTALLED");
+        }
+        Ok("remove-trigger") => {
+            assert!(path.is_file(), "the QEMU ext4 probe database is missing");
+            let core = Core::open_existing(&path).unwrap();
+            core.conn
+                .execute_batch(
+                    "DROP TRIGGER IF EXISTS test_ext4_full;
+                     DROP TABLE IF EXISTS test_ext4_growth;",
+                )
+                .unwrap();
+            println!("PAOS_QEMU_EXT4_FULL_TRIGGER_REMOVED");
         }
         Ok("invoke") => {
             assert!(path.is_file(), "the QEMU ext4 probe database is missing");
@@ -1796,6 +1834,20 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 );
                 std::fs::write(root.join("recovery-race-writer-rejected"), b"rejected\n").unwrap();
             }
+            "write-intent-active" => {
+                // This is a fresh OS process: it has no access to the writer's
+                // in-memory poison latch. The durable SQLite intent alone must
+                // report degradation and refuse a protected write.
+                let mut core = Core::open_existing(&db_path)
+                    .expect("could not reopen the pending-intent profile");
+                let status = core.status().unwrap()["storage"].clone();
+                assert_eq!(status["status"], "degraded");
+                assert_eq!(status["write_intent"], "active");
+                assert_eq!(
+                    core.prepare_local_run("run:cross-process-intent-blocked"),
+                    Err(Code::ResourceExhausted)
+                );
+            }
             "recovery-reserve" => {
                 let _ = Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES);
                 panic!("the reserve recreation crash cut did not abort");
@@ -2014,6 +2066,56 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     ));
     Core::enable_ext4_reserve(&db_path, RESERVE_BYTES).unwrap();
 
+    let mut protected = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        Core::storage_status(&db_path).unwrap()["write_intent"],
+        "clean",
+        "startup schema preparation must clear its intent in its own commit"
+    );
+    assert_eq!(
+        protected.prepare_local_run("run:ext4-first"),
+        Err(Code::Conflict)
+    );
+    drop(protected);
+    assert_eq!(
+        Core::storage_status(&db_path).unwrap()["write_intent"],
+        "clean",
+        "a confirmed application rollback must clear its intent"
+    );
+
+    // A healthy v1 reserve profile must be explicitly upgraded while all
+    // writers are stopped; normal startup remains read-only until then.
+    let v1_db = root.join("pilot-v1-upgrade.db");
+    let mut v1_core = Core::open(&v1_db).unwrap();
+    v1_core.bootstrap_demo().unwrap();
+    drop(v1_core);
+    Core::enable_ext4_reserve(&v1_db, RESERVE_BYTES).unwrap();
+    let v1_conn = Connection::open(&v1_db).unwrap();
+    v1_conn
+        .execute(
+            "UPDATE metadata SET value='ext4-reserve-v1' WHERE key='storage.mode'",
+            [],
+        )
+        .unwrap();
+    v1_conn
+        .execute("DELETE FROM metadata WHERE key='storage.write_intent'", [])
+        .unwrap();
+    drop(v1_conn);
+    assert_eq!(
+        Core::storage_status(&v1_db).unwrap()["status"],
+        "upgrade_required"
+    );
+    let mut v1_read_only = Core::open_existing(&v1_db).unwrap();
+    assert_eq!(
+        v1_read_only.prepare_local_run("run:v1-upgrade-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(v1_read_only);
+    let upgraded = Core::upgrade_ext4_storage(&v1_db).unwrap();
+    assert_eq!(upgraded["mode"], "ext4-reserve-v2");
+    assert_eq!(upgraded["status"], "ready");
+    assert_eq!(upgraded["write_intent"], "clean");
+
     // A separate disposable pilot exercises interruption after the profile
     // transaction (including application ID) commits but before the ready
     // marker. Startup must close writes, then operator recovery must settle exactly once.
@@ -2198,7 +2300,13 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     std::fs::write(root.join("failure-race-writer-release"), b"release\n").unwrap();
     assert!(failure_racer.0.wait().unwrap().success());
     assert!(!root.join("pilot.db.paos-reserve").exists());
-    assert!(root.join("pilot.db.paos-degraded").is_file());
+    assert!(
+        !root.join("pilot.db.paos-degraded").exists(),
+        "the process was cut before sidecar persistence; the durable intent must be the remaining latch"
+    );
+    let interrupted_status = Core::read_status(&db_path).unwrap();
+    assert_eq!(interrupted_status["storage"]["status"], "degraded");
+    assert_eq!(interrupted_status["storage"]["write_intent"], "active");
 
     std::fs::remove_file(&filler).expect("could not free the ext4 pressure file");
     std::fs::File::open(&root)
@@ -2206,10 +2314,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .sync_all()
         .expect("could not sync the ext4 mount directory after freeing space");
 
-    // Reopening detects the reserve missing at the crash cut, persists the
-    // degraded marker and audit, then exposes a read-only Core.
+    // Reopening sees the durable intent and missing reserve, then exposes a
+    // read-only Core. Recovery will record the degradation event later.
     let mut core = Core::open_existing(&db_path).unwrap();
     assert_eq!(core.status().unwrap()["storage"]["status"], "degraded");
+    assert_eq!(core.status().unwrap()["storage"]["write_intent"], "active");
     assert_eq!(
         core.prepare_local_run("run:blocked-while-degraded"),
         Err(Code::ResourceExhausted)
@@ -2227,17 +2336,14 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     );
     assert_eq!(
         degraded_status["audit_records"],
-        baseline_status["audit_records"].as_i64().unwrap() + 1
+        baseline_status["audit_records"]
     );
     assert_eq!(degraded_status["storage"]["status"], "degraded");
+    assert_eq!(degraded_status["storage"]["write_intent"], "active");
     let degraded_audit = Core::read_audit_page(&db_path, 0, 20).unwrap();
     assert_eq!(
-        degraded_audit["events"].as_array().unwrap().len(),
-        baseline_audit["events"].as_array().unwrap().len() + 1
-    );
-    assert_eq!(
-        degraded_audit["events"][baseline_audit["events"].as_array().unwrap().len()]["action"],
-        "storage.degraded"
+        degraded_audit["events"], baseline_audit["events"],
+        "the crash cut occurs before the degradation audit transaction"
     );
 
     let core = Core::open_existing(&db_path).unwrap();
@@ -2427,6 +2533,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     long_lived_core
         .prepare_local_run("run:live-core-after-recovery")
         .unwrap();
+    assert_eq!(
+        Core::storage_status(&db_path).unwrap()["write_intent"],
+        "clean",
+        "a committed protected write must clear its intent atomically"
+    );
 
     // Replaying a committed recovery after reserve loss still requires enough
     // free space. A failed attempt keeps the reserve and degraded latch in
@@ -2852,6 +2963,13 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Err(Code::ResourceExhausted)
     );
     drop(reopened_after_all_latches_failed);
+    let cross_process_intent = ext4_child(&root, "write-intent-active", None);
+    assert!(
+        cross_process_intent.status.success(),
+        "a fresh process did not honor the durable write intent: stdout={} stderr={}",
+        String::from_utf8_lossy(&cross_process_intent.stdout),
+        String::from_utf8_lossy(&cross_process_intent.stderr)
+    );
     Core::recover_ext4_storage(&db_path, "recovery:all-latches-failed", RESERVE_BYTES).unwrap();
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
     assert_eq!(

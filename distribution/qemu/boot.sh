@@ -190,6 +190,20 @@ qemu=("$emulator" "${machine[@]}"
     -nic none -no-reboot)
 direct=(-kernel "$kernel" -initrd "$initramfs")
 cmdline="console=$console quiet loglevel=3 rdinit=/init panic=-1"
+reserve_direct=("${direct[@]}")
+if [[ -n $probe_stage ]]; then
+    mkdir -p "$scratch/probe-fixture/bin"
+    cp "$probe_stage/paos-migration-probe" "$scratch/probe-fixture/bin/"
+    probe_initramfs=$scratch/probe.cpio.gz
+    cp "$initramfs" "$probe_initramfs"
+    (
+        cd "$scratch/probe-fixture"
+        printf 'bin/paos-migration-probe\0' |
+            cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
+    ) | gzip -n >> "$probe_initramfs"
+    probe_direct=(-kernel "$kernel" -initrd "$probe_initramfs")
+    reserve_direct=("${probe_direct[@]}")
+fi
 
 record_disk() {
     printf '%s ' "$1" >> "$evidence/disk-sha256.txt"
@@ -316,22 +330,12 @@ clean_boot recover-after-cut "$cut_disk" "${direct[@]}" -append "$cmdline paos.p
 hard_stop full-disk-cut "$full_disk" PAOS_FULL_DISK_CUT_READY "${direct[@]}" \
     -append "$cmdline paos.phase=full-disk-cut"
 clean_boot full-disk-recovery "$full_disk" "${direct[@]}" -append "$cmdline paos.phase=full-disk-recovery"
-hard_stop reserve-full-disk-cut "$reserve_disk" PAOS_EXT4_RESERVE_CUT_READY "${direct[@]}" -append "$cmdline paos.phase=reserve-full-disk-cut"
-clean_boot reserve-full-disk-recovery "$reserve_disk" "${direct[@]}" -append "$cmdline paos.phase=reserve-full-disk-recovery"
+hard_stop reserve-full-disk-cut "$reserve_disk" PAOS_EXT4_RESERVE_CUT_READY "${reserve_direct[@]}" -append "$cmdline paos.phase=reserve-full-disk-cut"
+clean_boot reserve-full-disk-recovery "$reserve_disk" "${reserve_direct[@]}" -append "$cmdline paos.phase=reserve-full-disk-recovery"
 if [[ $arch == amd64 ]]; then
     exercise_slots
 fi
 if [[ -n $probe_stage ]]; then
-    mkdir -p "$scratch/probe-fixture/bin"
-    cp "$probe_stage/paos-migration-probe" "$scratch/probe-fixture/bin/"
-    probe_initramfs=$scratch/probe.cpio.gz
-    cp "$initramfs" "$probe_initramfs"
-    (
-        cd "$scratch/probe-fixture"
-        printf 'bin/paos-migration-probe\0' |
-            cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
-    ) | gzip -n >> "$probe_initramfs"
-    probe_direct=(-kernel "$kernel" -initrd "$probe_initramfs")
     hard_stop reserve-transaction-cut "$reserve_transaction_disk" \
         "PAOS_STORAGE_CRASH_CUT_READY after-reserve-release" "${probe_direct[@]}" \
         -append "$cmdline paos.phase=reserve-transaction-cut"
