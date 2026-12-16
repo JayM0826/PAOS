@@ -413,6 +413,10 @@ impl Core {
         ))?;
         db(conn.pragma_update(None, "temp_store", "FILE"))?;
         db(prepare_store(&mut conn, false, false)?.commit())?;
+        // Keep the normal clean-start layout after the FULL-synced startup
+        // intent transaction; QEMU and ext4 probes begin from a checkpointed
+        // database, and a busy reader may safely leave the WAL in place.
+        db(conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
         let Some((configured, false, _)) = storage::profile_metadata(&conn)? else {
             return Err(Code::VersionMismatch);
         };
