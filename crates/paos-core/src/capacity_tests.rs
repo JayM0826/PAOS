@@ -673,12 +673,9 @@ fn qemu_ext4_reserve_precommit_cut() {
             );
             drop(core);
 
-            let recovery = Core::recover_ext4_storage(
-                &path,
-                "recovery:qemu-ext4-precommit",
-                RESERVE_BYTES,
-            )
-            .unwrap();
+            let recovery =
+                Core::recover_ext4_storage(&path, "recovery:qemu-ext4-precommit", RESERVE_BYTES)
+                    .unwrap();
             qemu_ext4_emit("recovery_receipt", &recovery);
             qemu_ext4_emit("after_recovery", &Core::read_status(&path).unwrap());
             qemu_ext4_emit("storage_ready", &Core::storage_status(&path).unwrap());
