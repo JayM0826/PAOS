@@ -1,4 +1,15 @@
 # PAOS development evidence and remaining work
+## Latest ext4-v2 lifecycle stack synchronization, 2026-12-16
+
+PR #125 now targets PR #124 head `9ec8468` at code/test head `520a933`. This documentation-only follow-up does not change runtime code. Its Rust/spec/pilot/ext4 PR CI [#49711968805](https://github.com/JayM0826/PAOS/actions/runs/49711968805), dual-architecture QEMU PR CI [#49711968711](https://github.com/JayM0826/PAOS/actions/runs/49711968711), and matching push runs [#49711961008](https://github.com/JayM0826/PAOS/actions/runs/49711961008) and [#49711961076](https://github.com/JayM0826/PAOS/actions/runs/49711961076) all passed. The integrated branch includes the ext4 durable-intent fence and the pilot-3 lifecycle journal. The migration still requires every older writer to stop and the database to remain offline through startup migration.
+
+PR #128 is also synchronized with PR #124 head `9ec8468` at head `c932c38`. Its ext4/Rust PR matrix [#49711970235](https://github.com/JayM0826/PAOS/actions/runs/49711970235), push Rust matrix [#49711961191](https://github.com/JayM0826/PAOS/actions/runs/49711961191), and dual-architecture QEMU push run [#49711961173](https://github.com/JayM0826/PAOS/actions/runs/49711961173) passed. PRs #124, #125 and #128 remain open and unmerged. Disposable CI evidence does not qualify physical power loss or production reserve sizing; all 89 canonical CTS remain `not_run`, and CTS-049 remains incomplete.
+
+## 最新 ext4-v2 与生命周期日志分支同步，2026-12-16
+
+PR #125 现以 PR #124 头部 `9ec8468` 为基线，代码/测试集成头部为 `520a933`；本次仅更新文档，不修改运行时代码。Rust/规范/原型/ext4 PR CI [#49711968805](https://github.com/JayM0826/PAOS/actions/runs/49711968805)、双架构 QEMU PR CI [#49711968711](https://github.com/JayM0826/PAOS/actions/runs/49711968711)，以及对应推送运行 [#49711961008](https://github.com/JayM0826/PAOS/actions/runs/49711961008) 和 [#49711961076](https://github.com/JayM0826/PAOS/actions/runs/49711961076) 均已通过。集成分支同时包含 ext4 持久写入意图保护与 pilot-3 生命周期日志。迁移仍要求停止所有旧版写入程序，并在启动迁移期间保持数据库离线。
+
+PR #128 也已同步至 PR #124 头部 `9ec8468`，当前头部为 `c932c38`。其 ext4/Rust PR 矩阵 [#49711970235](https://github.com/JayM0826/PAOS/actions/runs/49711970235)、推送 Rust 矩阵 [#49711961191](https://github.com/JayM0826/PAOS/actions/runs/49711961191) 与双架构 QEMU 推送运行 [#49711961173](https://github.com/JayM0826/PAOS/actions/runs/49711961173) 均已通过。PR #124、#125 和 #128 都保持开放且未合并。这些一次性 CI 证据不构成实物断电资格验证，也不能确定生产预留容量；89 项规范 CTS 仍全部为 `not_run`，CTS-049 尚未完成。
 
 ## WP-012 synchronized ext4/lifecycle stack, 2026-12-16
 
