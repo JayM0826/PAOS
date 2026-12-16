@@ -300,7 +300,7 @@ impl Core {
         path: &Path,
         _flags: OpenFlags,
         _seed_demo: bool,
-        store: storage::Store,
+        mut store: storage::Store,
     ) -> Result<Self> {
         store.validate_environment()?;
         let _lock = store.acquire_recovery_lock()?;
@@ -313,7 +313,9 @@ impl Core {
         check_pilot_version(&read_conn, false, DB_VERSION)?;
         let (reserve_bytes, degraded, generation) =
             storage::profile_metadata(&read_conn)?.ok_or(Code::Unavailable)?;
+        store.observe_profile_generation(generation);
         let mut files_healthy = store.files_healthy(Some(reserve_bytes))?;
+        let mut recovery_repaired = false;
         if !degraded
             && !files_healthy
             && matches!(store.storage_marker_safe_to_rewrite(), Ok(true))
@@ -324,7 +326,14 @@ impl Core {
                     // The DB receipt, profile generation and correctly sized reserve
                     // prove recovery committed before the process stopped in cleanup.
                     // If a follow-up health check fails, keep this open read-only.
-                    files_healthy = matches!(store.files_healthy(Some(reserve_bytes)), Ok(true));
+                    recovery_repaired = true;
+                    files_healthy =
+                        matches!(store.files_healthy_on_disk(Some(reserve_bytes)), Ok(true))
+                            && (!store.is_process_poisoned()
+                                || matches!(
+                                    store.committed_recovery_proves_poison_refresh(&read_conn),
+                                    Ok(true)
+                                ));
                 }
                 Ok(false) | Err(_) => {
                     // A missing receipt or failed sidecar cleanup is not proof that
@@ -369,7 +378,13 @@ impl Core {
         let Some((configured, false, _)) = storage::profile_metadata(&conn)? else {
             return Err(Code::VersionMismatch);
         };
-        if configured != reserve_bytes || !store.files_healthy(Some(configured))? {
+        if configured != reserve_bytes || !store.files_healthy_on_disk(Some(configured))? {
+            return Err(Code::ResourceExhausted);
+        }
+        if recovery_repaired
+            && store.is_process_poisoned()
+            && !store.accept_committed_recovery(&conn)?
+        {
             return Err(Code::ResourceExhausted);
         }
         Ok(Self {
