@@ -32,12 +32,29 @@ pub const RECOVERY_HEADROOM_BYTES: u64 = 1024 * 1024;
 const APPLICATION_ID: u32 = 0x5041_4f52; // "PAOR"
 const MARKER_HEADER: &str = "PAOS-EXT4-RESERVE-V1";
 const EXT4_SUPER_MAGIC: u64 = 0xef53;
+const PROFILE_V1: &str = "ext4-reserve-v1";
+const PROFILE_V2: &str = "ext4-reserve-v2";
+const WRITE_INTENT_CLEAN: &str = "clean";
+const WRITE_INTENT_ACTIVE: &str = "active";
 #[cfg(test)]
 pub(crate) const TEST_RECOVERY_PRESSURE_FILE: &str = ".paos-test-recovery-commit-pressure";
 
 thread_local! {
     static DISK_FULL_SEEN: Cell<bool> = const { Cell::new(false) };
     static TRANSACTION_ROLLBACK_UNCERTAIN: Cell<bool> = const { Cell::new(false) };
+    static WRITE_INTENT_ARMED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The next application transaction belongs to an admitted protected write and
+/// must clear its durable intent in the same SQLite commit.
+pub(crate) fn take_write_intent_for_transaction() -> bool {
+    WRITE_INTENT_ARMED.with(Cell::take)
+}
+
+/// Allow the admission guard to durably clear intent after a confirmed
+/// application-transaction rollback.
+pub(crate) fn restore_write_intent_after_rollback() {
+    WRITE_INTENT_ARMED.with(|armed| armed.set(true));
 }
 
 #[derive(Debug)]
@@ -335,6 +352,7 @@ pub struct Admission {
 
 impl Drop for Admission {
     fn drop(&mut self) {
+        let no_application_transaction = WRITE_INTENT_ARMED.with(Cell::take);
         let full = DISK_FULL_SEEN.with(|seen| seen.replace(false));
         let rollback_uncertain = TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.replace(false));
         if full {
@@ -344,6 +362,14 @@ impl Drop for Admission {
                 } else {
                     store.degrade_after_full();
                 }
+            }
+        } else if no_application_transaction && !std::thread::panicking() {
+            // A caller can fail after admission but before opening its write
+            // transaction (for example, if the system clock is unavailable).
+            // Clear that intent under the still-held flock. If this cleanup
+            // fails, leave the durable intent active and require recovery.
+            if let Some(store) = &self.store {
+                let _ = store.clear_write_intent();
             }
         }
         drop(self.lock.take());
@@ -468,6 +494,7 @@ impl Store {
         if !self.protected {
             DISK_FULL_SEEN.with(|seen| seen.set(false));
             TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
+            WRITE_INTENT_ARMED.with(|armed| armed.set(false));
             return Ok(Admission {
                 store: None,
                 lock: None,
@@ -480,6 +507,7 @@ impl Store {
         let lock = lock_exclusive(&suffix(&self.path, ".paos-lock"), STORAGE_LOCK_WAIT)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
         TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
+        WRITE_INTENT_ARMED.with(|armed| armed.set(false));
         // The Core may have read an older profile before waiting on this lock.
         // Re-read the database's current profile under the lock so recovery
         // cannot race a stale writer into downgrading the new reserve size.
@@ -488,10 +516,16 @@ impl Store {
                 .map_err(map_sqlite)?;
         let (current_bytes, degraded, generation) =
             profile_metadata(&conn)?.ok_or(Code::ResourceExhausted)?;
+        let profile_v2 = profile_v2(&conn)?;
+        let write_intent_active = write_intent_active(&conn)?;
         drop(conn);
         let mut admitted_store = self.clone();
         admitted_store.marker_bytes = Some(current_bytes);
         admitted_store.profile_generation = Some(generation);
+        if !profile_v2 || write_intent_active {
+            drop(lock);
+            return Err(Code::ResourceExhausted);
+        }
         if degraded
             || path_exists(&suffix(&self.path, ".paos-degraded"))?
             || !admitted_store.files_healthy(Some(current_bytes))?
@@ -501,10 +535,73 @@ impl Store {
             drop(lock);
             return Err(Code::ResourceExhausted);
         }
+        admitted_store.persist_write_intent_active()?;
+        WRITE_INTENT_ARMED.with(|armed| armed.set(true));
         Ok(Admission {
             store: Some(admitted_store),
             lock: Some(lock),
         })
+    }
+
+    fn persist_write_intent_active(&self) -> Result<()> {
+        let mut conn =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+                .map_err(map_sqlite)?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(map_sqlite)?;
+        conn.pragma_update(None, "synchronous", "FULL")
+            .map_err(map_sqlite)?;
+        conn.pragma_update(None, "temp_store", "FILE")
+            .map_err(map_sqlite)?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite)?;
+        let changed = tx
+            .execute(
+                "UPDATE metadata SET value='active' WHERE key='storage.write_intent' AND value='clean'",
+                [],
+            )
+            .map_err(map_sqlite)?;
+        if changed != 1 {
+            return Err(Code::ResourceExhausted);
+        }
+        tx.commit().map_err(map_sqlite)
+    }
+
+    /// Persist intent before an internal protected write performed during
+    /// startup while the caller holds the stable recovery lock.
+    pub(crate) fn arm_write_intent(&self) -> Result<()> {
+        if !self.protected {
+            return Err(Code::Unsupported);
+        }
+        self.persist_write_intent_active()?;
+        WRITE_INTENT_ARMED.with(|armed| armed.set(true));
+        Ok(())
+    }
+
+    fn clear_write_intent(&self) -> Result<()> {
+        let mut conn =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+                .map_err(map_sqlite)?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(map_sqlite)?;
+        conn.pragma_update(None, "synchronous", "FULL")
+            .map_err(map_sqlite)?;
+        conn.pragma_update(None, "temp_store", "FILE")
+            .map_err(map_sqlite)?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite)?;
+        let changed = tx
+            .execute(
+                "UPDATE metadata SET value='clean' WHERE key='storage.write_intent' AND value='active'",
+                [],
+            )
+            .map_err(map_sqlite)?;
+        if changed != 1 {
+            return Err(Code::VersionMismatch);
+        }
+        tx.commit().map_err(map_sqlite)
     }
 
     pub fn begin_enable(path: impl AsRef<Path>, reserve_bytes: u64) -> Result<(Self, Admission)> {
@@ -894,6 +991,7 @@ impl Store {
         }
         let (configured_bytes, degraded, mut generation) =
             profile_metadata(conn)?.ok_or(Code::VersionMismatch)?;
+        let intent_active = write_intent_active(conn)?;
         let receipts_table_exists: bool = conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table'
@@ -915,6 +1013,11 @@ impl Store {
             None
         };
         if let Some((prior_generation, prior_bytes, receipt)) = existing {
+            if intent_active {
+                // An older successful receipt cannot clear an intent left by a
+                // later operation. Require a fresh recovery ID and generation.
+                return Err(Code::Conflict);
+            }
             if prior_generation != generation || prior_bytes != reserve_bytes as i64 {
                 return Err(Code::Conflict);
             }
@@ -941,7 +1044,12 @@ impl Store {
             finish_process_recovery(&self.path, &self.process_poison);
             return Ok(value);
         }
-        if !degraded && self.reserve_complete(configured_bytes)? && !recovery_pending {
+        if !degraded
+            && self.reserve_complete(configured_bytes)?
+            && !recovery_pending
+            && !intent_active
+            && profile_v2(conn)?
+        {
             if path_exists(&suffix(&self.path, ".paos-degraded"))? {
                 self.clear_degraded_marker()?;
             }
@@ -979,7 +1087,7 @@ impl Store {
         let timestamp = current_time()?;
         let receipt = json!({
             "mode": "LOCAL_SIMULATION_ONLY",
-            "storage": "ext4-reserve-v1",
+            "storage": PROFILE_V2,
             "status": "recovered",
             "generation": next_generation,
             "recovery_id": recovery_id,
@@ -1012,6 +1120,17 @@ impl Store {
         tx.execute(
             "UPDATE metadata SET value=?1 WHERE key='storage.reserve_bytes'",
             [reserve_bytes.to_string()],
+        )
+        .map_err(map_sqlite)?;
+        tx.execute(
+            "UPDATE metadata SET value=?1 WHERE key='storage.mode'",
+            [PROFILE_V2],
+        )
+        .map_err(map_sqlite)?;
+        tx.execute(
+            "INSERT INTO metadata(key,value) VALUES('storage.write_intent',?1)
+             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            [WRITE_INTENT_CLEAN],
         )
         .map_err(map_sqlite)?;
         tx.execute(
@@ -1074,6 +1193,7 @@ impl Store {
         let lock = lock_exclusive(&suffix(&self.path, ".paos-lock"), STORAGE_LOCK_WAIT)?;
         DISK_FULL_SEEN.with(|seen| seen.set(false));
         TRANSACTION_ROLLBACK_UNCERTAIN.with(|seen| seen.set(false));
+        WRITE_INTENT_ARMED.with(|armed| armed.set(false));
         let mut admitted_store = self.clone();
         if let Ok(conn) =
             Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -1086,6 +1206,67 @@ impl Store {
             store: Some(admitted_store),
             lock: Some(lock),
         })
+    }
+
+    /// Upgrade a healthy pre-intent profile. The caller must stop writers from
+    /// binaries predating the sidecar lock and inspect any prior all-signals-
+    /// failed incident, which v1 could not persist.
+    pub fn upgrade_profile_v1(&self) -> Result<()> {
+        if !self.protected {
+            return Err(Code::Unsupported);
+        }
+        self.validate_environment()?;
+        let _admission = self.acquire_recovery_lock()?;
+        let read_conn =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(map_sqlite)?;
+        let (reserve_bytes, degraded, _) =
+            profile_metadata(&read_conn)?.ok_or(Code::VersionMismatch)?;
+        let mode_v2 = profile_v2(&read_conn)?;
+        let intent_active = write_intent_active(&read_conn)?;
+        if mode_v2 {
+            return if !degraded && !intent_active && self.files_healthy(Some(reserve_bytes))? {
+                Ok(())
+            } else {
+                Err(Code::ResourceExhausted)
+            };
+        }
+        if degraded
+            || intent_active
+            || path_exists(&suffix(&self.path, ".paos-degraded"))?
+            || !self.files_healthy(Some(reserve_bytes))?
+        {
+            return Err(Code::ResourceExhausted);
+        }
+        drop(read_conn);
+
+        let mut conn =
+            Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+                .map_err(map_sqlite)?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(map_sqlite)?;
+        conn.pragma_update(None, "synchronous", "FULL")
+            .map_err(map_sqlite)?;
+        conn.pragma_update(None, "temp_store", "FILE")
+            .map_err(map_sqlite)?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite)?;
+        let changed = tx
+            .execute(
+                "UPDATE metadata SET value=?1 WHERE key='storage.mode' AND value=?2",
+                params![PROFILE_V2, PROFILE_V1],
+            )
+            .map_err(map_sqlite)?;
+        if changed != 1 {
+            return Err(Code::Conflict);
+        }
+        tx.execute(
+            "INSERT INTO metadata(key,value) VALUES('storage.write_intent',?1)",
+            [WRITE_INTENT_CLEAN],
+        )
+        .map_err(map_sqlite)?;
+        tx.commit().map_err(map_sqlite)
     }
 
     #[cfg(test)]
@@ -1115,10 +1296,10 @@ impl Store {
     pub fn mark_degraded_in_database(conn: &Connection, reserve_bytes: Option<u64>) -> Result<()> {
         let tx = TrackedTransaction::new(conn.unchecked_transaction().map_err(map_sqlite)?);
         if let Some(bytes) = reserve_bytes {
+            let mode = profile_mode(&tx)?.ok_or(Code::VersionMismatch)?;
             tx.execute(
-                "INSERT INTO metadata(key,value) VALUES('storage.mode','ext4-reserve-v1')
-                 ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                [],
+                "UPDATE metadata SET value=?1 WHERE key='storage.mode'",
+                [mode],
             )
             .map_err(map_sqlite)?;
             tx.execute(
@@ -1280,6 +1461,7 @@ impl Store {
     #[cfg(test)]
     pub fn test_degrade_after_full_with_all_latches_failing(&self) -> Result<()> {
         let _admission = self.acquire_recovery_lock()?;
+        self.persist_write_intent_active()?;
         self.degrade_after_full_with(
             |_| Err(std::io::Error::from(std::io::ErrorKind::StorageFull)),
             || Err(Code::ResourceExhausted),
@@ -1310,19 +1492,9 @@ pub fn set_application_id(conn: &Connection) -> Result<()> {
 }
 
 pub fn profile_metadata(conn: &Connection) -> Result<Option<(u64, bool, i64)>> {
-    let mode: Option<String> = conn
-        .query_row(
-            "SELECT value FROM metadata WHERE key='storage.mode'",
-            [],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(map_sqlite)?;
+    let mode = profile_mode(conn)?;
     if mode.is_none() {
         return Ok(None);
-    }
-    if mode.as_deref() != Some("ext4-reserve-v1") {
-        return Err(Code::VersionMismatch);
     }
     let bytes = metadata_integer(conn, "storage.reserve_bytes")?;
     let degraded = metadata_integer(conn, "storage.degraded")? != 0;
@@ -1333,6 +1505,49 @@ pub fn profile_metadata(conn: &Connection) -> Result<Option<(u64, bool, i64)>> {
     Ok(Some((bytes as u64, degraded, generation)))
 }
 
+pub fn profile_v2(conn: &Connection) -> Result<bool> {
+    Ok(profile_mode(conn)?.as_deref() == Some(PROFILE_V2))
+}
+
+pub fn write_intent_active(conn: &Connection) -> Result<bool> {
+    match profile_mode(conn)?.as_deref() {
+        Some(PROFILE_V1) => Ok(false),
+        Some(PROFILE_V2) => {
+            let intent: String = conn
+                .query_row(
+                    "SELECT value FROM metadata WHERE key='storage.write_intent'",
+                    [],
+                    |row| row.get(0),
+                )
+                .map_err(map_sqlite)?;
+            match intent.as_str() {
+                WRITE_INTENT_CLEAN => Ok(false),
+                WRITE_INTENT_ACTIVE => Ok(true),
+                _ => Err(Code::VersionMismatch),
+            }
+        }
+        _ => Err(Code::VersionMismatch),
+    }
+}
+
+fn profile_mode(conn: &Connection) -> Result<Option<String>> {
+    let mode: Option<String> = conn
+        .query_row(
+            "SELECT value FROM metadata WHERE key='storage.mode'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    if mode
+        .as_deref()
+        .is_some_and(|mode| mode != PROFILE_V1 && mode != PROFILE_V2)
+    {
+        return Err(Code::VersionMismatch);
+    }
+    Ok(mode)
+}
+
 pub fn storage_status(conn: &Connection, store: &Store) -> Result<Value> {
     let Some((bytes, degraded, generation)) = profile_metadata(conn)? else {
         if store.is_protected() {
@@ -1340,10 +1555,20 @@ pub fn storage_status(conn: &Connection, store: &Store) -> Result<Value> {
         }
         return Ok(json!({"mode":"disabled"}));
     };
+    let mode_v2 = profile_v2(conn)?;
+    let intent_active = write_intent_active(conn)?;
     let files_healthy = store.files_healthy(Some(bytes))?;
+    let status = if degraded || intent_active || !files_healthy {
+        "degraded"
+    } else if !mode_v2 {
+        "upgrade_required"
+    } else {
+        "ready"
+    };
     Ok(json!({
-        "mode": "ext4-reserve-v1",
-        "status": if degraded || !files_healthy { "degraded" } else { "ready" },
+        "mode": if mode_v2 { PROFILE_V2 } else { PROFILE_V1 },
+        "status": status,
+        "write_intent": if intent_active { WRITE_INTENT_ACTIVE } else { WRITE_INTENT_CLEAN },
         "reserve_bytes": bytes,
         "generation": generation,
         "recovery_headroom_bytes": RECOVERY_HEADROOM_BYTES,
@@ -1640,7 +1865,7 @@ fn decode_recovery_receipt(
     let receipt: RecoveryReceipt =
         serde_json::from_str(receipt_text).map_err(|_| Code::Internal)?;
     if receipt.mode != "LOCAL_SIMULATION_ONLY"
-        || receipt.storage != "ext4-reserve-v1"
+        || (receipt.storage != PROFILE_V1 && receipt.storage != PROFILE_V2)
         || receipt.status != "recovered"
         || receipt.recovery_id != recovery_id
         || receipt.generation != generation

@@ -66,6 +66,9 @@ impl Store {
     pub fn acquire_recovery_lock(&self) -> Result<Admission> {
         Err(Code::Unsupported)
     }
+    pub fn upgrade_profile_v1(&self) -> Result<()> {
+        Err(Code::Unsupported)
+    }
     pub fn mark_degraded_in_database(
         _conn: &Connection,
         _reserve_bytes: Option<u64>,
@@ -78,11 +81,21 @@ pub fn note_disk_full() {}
 pub fn disk_full_seen() -> bool {
     false
 }
+pub(crate) fn take_write_intent_for_transaction() -> bool {
+    false
+}
+pub(crate) fn restore_write_intent_after_rollback() {}
 pub fn set_application_id(_conn: &Connection) -> Result<()> {
     Err(Code::Unsupported)
 }
 pub fn profile_metadata(_conn: &Connection) -> Result<Option<(u64, bool, i64)>> {
     Ok(None)
+}
+pub fn profile_v2(_conn: &Connection) -> Result<bool> {
+    Ok(true)
+}
+pub fn write_intent_active(_conn: &Connection) -> Result<bool> {
+    Ok(false)
 }
 pub fn storage_status(_conn: &Connection, _store: &Store) -> Result<Value> {
     Ok(json!({"mode":"disabled"}))
