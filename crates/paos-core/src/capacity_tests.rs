@@ -1796,6 +1796,20 @@ fn physical_ext4_enospc_rolls_back_invocation() {
                 );
                 std::fs::write(root.join("recovery-race-writer-rejected"), b"rejected\n").unwrap();
             }
+            "write-intent-active" => {
+                // This is a fresh OS process: it has no access to the writer's
+                // in-memory poison latch. The durable SQLite intent alone must
+                // report degradation and refuse a protected write.
+                let mut core = Core::open_existing(&db_path)
+                    .expect("could not reopen the pending-intent profile");
+                let status = core.status().unwrap()["storage"].clone();
+                assert_eq!(status["status"], "degraded");
+                assert_eq!(status["write_intent"], "active");
+                assert_eq!(
+                    core.prepare_local_run("run:cross-process-intent-blocked"),
+                    Err(Code::ResourceExhausted)
+                );
+            }
             "recovery-reserve" => {
                 let _ = Core::recover_ext4_storage(&db_path, "recovery:ext4-first", RESERVE_BYTES);
                 panic!("the reserve recreation crash cut did not abort");
@@ -2013,6 +2027,56 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Err(Code::Unavailable)
     ));
     Core::enable_ext4_reserve(&db_path, RESERVE_BYTES).unwrap();
+
+    let mut protected = Core::open_existing(&db_path).unwrap();
+    assert_eq!(
+        Core::storage_status(&db_path).unwrap()["write_intent"],
+        "clean",
+        "startup schema preparation must clear its intent in its own commit"
+    );
+    assert_eq!(
+        protected.prepare_local_run("run:ext4-first"),
+        Err(Code::Conflict)
+    );
+    drop(protected);
+    assert_eq!(
+        Core::storage_status(&db_path).unwrap()["write_intent"],
+        "clean",
+        "a confirmed application rollback must clear its intent"
+    );
+
+    // A healthy v1 reserve profile must be explicitly upgraded while all
+    // writers are stopped; normal startup remains read-only until then.
+    let v1_db = root.join("pilot-v1-upgrade.db");
+    let mut v1_core = Core::open(&v1_db).unwrap();
+    v1_core.bootstrap_demo().unwrap();
+    drop(v1_core);
+    Core::enable_ext4_reserve(&v1_db, RESERVE_BYTES).unwrap();
+    let v1_conn = Connection::open(&v1_db).unwrap();
+    v1_conn
+        .execute(
+            "UPDATE metadata SET value='ext4-reserve-v1' WHERE key='storage.mode'",
+            [],
+        )
+        .unwrap();
+    v1_conn
+        .execute("DELETE FROM metadata WHERE key='storage.write_intent'", [])
+        .unwrap();
+    drop(v1_conn);
+    assert_eq!(
+        Core::storage_status(&v1_db).unwrap()["status"],
+        "upgrade_required"
+    );
+    let mut v1_read_only = Core::open_existing(&v1_db).unwrap();
+    assert_eq!(
+        v1_read_only.prepare_local_run("run:v1-upgrade-blocked"),
+        Err(Code::ResourceExhausted)
+    );
+    drop(v1_read_only);
+    let upgraded = Core::upgrade_ext4_storage(&v1_db).unwrap();
+    assert_eq!(upgraded["mode"], "ext4-reserve-v2");
+    assert_eq!(upgraded["status"], "ready");
+    assert_eq!(upgraded["write_intent"], "clean");
 
     // A separate disposable pilot exercises interruption after the profile
     // transaction (including application ID) commits but before the ready
@@ -2427,6 +2491,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     long_lived_core
         .prepare_local_run("run:live-core-after-recovery")
         .unwrap();
+    assert_eq!(
+        Core::storage_status(&db_path).unwrap()["write_intent"],
+        "clean",
+        "a committed protected write must clear its intent atomically"
+    );
 
     // Replaying a committed recovery after reserve loss still requires enough
     // free space. A failed attempt keeps the reserve and degraded latch in
@@ -2852,6 +2921,13 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Err(Code::ResourceExhausted)
     );
     drop(reopened_after_all_latches_failed);
+    let cross_process_intent = ext4_child(&root, "write-intent-active", None);
+    assert!(
+        cross_process_intent.status.success(),
+        "a fresh process did not honor the durable write intent: stdout={} stderr={}",
+        String::from_utf8_lossy(&cross_process_intent.stdout),
+        String::from_utf8_lossy(&cross_process_intent.stderr)
+    );
     Core::recover_ext4_storage(&db_path, "recovery:all-latches-failed", RESERVE_BYTES).unwrap();
     assert_eq!(Core::storage_status(&db_path).unwrap()["status"], "ready");
     assert_eq!(

@@ -86,15 +86,28 @@ fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
 /// admission guard releases the reserve or persists degraded state.
 struct TrackedTransaction<'conn> {
     inner: Option<Transaction<'conn>>,
+    clears_write_intent: bool,
 }
 
 impl<'conn> TrackedTransaction<'conn> {
     fn new(inner: Transaction<'conn>) -> Self {
-        Self { inner: Some(inner) }
+        Self {
+            inner: Some(inner),
+            clears_write_intent: storage::take_write_intent_for_transaction(),
+        }
     }
 
     fn commit(mut self) -> rusqlite::Result<()> {
         let inner = self.inner.as_ref().expect("transaction is present");
+        if self.clears_write_intent {
+            let changed = inner.execute(
+                "UPDATE metadata SET value='clean' WHERE key='storage.write_intent' AND value='active'",
+                [],
+            )?;
+            if changed != 1 {
+                return Err(rusqlite::Error::QueryReturnedNoRows);
+            }
+        }
         let result = inner.execute_batch("COMMIT");
         if let Err(error) = &result {
             if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
@@ -121,9 +134,7 @@ impl<'conn> Deref for TrackedTransaction<'conn> {
 
 impl<'conn> Drop for TrackedTransaction<'conn> {
     fn drop(&mut self) {
-        if !storage::disk_full_seen() {
-            return;
-        }
+        let full = storage::disk_full_seen();
         let Some(transaction) = self.inner.as_mut() else {
             return;
         };
@@ -131,7 +142,11 @@ impl<'conn> Drop for TrackedTransaction<'conn> {
             let _ = transaction.execute_batch("ROLLBACK");
         }
         if transaction.is_autocommit() {
-            transaction.set_drop_behavior(DropBehavior::Ignore);
+            if full {
+                transaction.set_drop_behavior(DropBehavior::Ignore);
+            } else if self.clears_write_intent {
+                storage::restore_write_intent_after_rollback();
+            }
         } else {
             storage::note_rollback_uncertain();
         }
@@ -314,6 +329,16 @@ impl Core {
         let (reserve_bytes, degraded, generation) =
             storage::profile_metadata(&read_conn)?.ok_or(Code::Unavailable)?;
         store.observe_profile_generation(generation);
+        if !storage::profile_v2(&read_conn)? {
+            // v1 has no durable pre-write intent. Keep it readable for an
+            // explicit offline upgrade, but never admit writes through it.
+            return Ok(Self {
+                conn: read_conn,
+                storage: store,
+                storage_read_only: true,
+            });
+        }
+        let write_intent_active = storage::write_intent_active(&read_conn)?;
         let mut files_healthy = store.files_healthy(Some(reserve_bytes))?;
         let mut recovery_repaired = false;
         if !degraded
@@ -342,6 +367,16 @@ impl Core {
                 }
             }
         }
+        if write_intent_active {
+            // A durable intent left by a process that did not commit its
+            // operation is itself the fail-closed latch. Do not rewrite it or
+            // infer readiness from the otherwise healthy reserve/database.
+            return Ok(Self {
+                conn: read_conn,
+                storage: store,
+                storage_read_only: true,
+            });
+        }
         if degraded || !files_healthy {
             // Sidecar metadata is untrusted input. Its presence already
             // closes writer admission; failure to validate/create the latch
@@ -369,6 +404,9 @@ impl Core {
             });
         }
         drop(read_conn);
+        // Startup's idempotent schema preparation can still write. Fence it
+        // with the same durable intent as an ordinary admitted mutation.
+        store.arm_write_intent()?;
         let mut conn = db(Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_WRITE,
@@ -453,10 +491,11 @@ impl Core {
             conn.transaction_with_behavior(TransactionBehavior::Immediate)
         )?);
         for (key, value) in [
-            ("storage.mode", "ext4-reserve-v1".to_owned()),
+            ("storage.mode", "ext4-reserve-v2".to_owned()),
             ("storage.reserve_bytes", reserve_bytes.to_string()),
             ("storage.degraded", "0".to_owned()),
             ("storage.generation", "0".to_owned()),
+            ("storage.write_intent", "clean".to_owned()),
         ] {
             db(tx.execute(
                 "INSERT INTO metadata(key,value) VALUES (?1,?2)
@@ -485,7 +524,7 @@ impl Core {
         store.finish_enable(reserve_bytes)?;
         Ok(json!({
             "mode": "LOCAL_SIMULATION_ONLY",
-            "storage": "ext4-reserve-v1",
+            "storage": "ext4-reserve-v2",
             "status": "ready",
             "reserve_bytes": reserve_bytes,
             "minimum_reserve_bytes": storage::MIN_RESERVE_BYTES,
@@ -498,6 +537,17 @@ impl Core {
         let store = storage::Store::open(path.as_ref())?;
         let conn = open_pilot_read_only(path)?;
         storage::storage_status(&conn, &store)
+    }
+
+    /// Upgrade a healthy ext4-reserve-v1 database to the durable-intent
+    /// profile. Stop every older writer before invoking this operation.
+    pub fn upgrade_ext4_storage(path: impl AsRef<Path>) -> Result<Value> {
+        let store = storage::Store::open(path.as_ref())?;
+        if !store.is_protected() {
+            return Err(Code::Unsupported);
+        }
+        store.upgrade_profile_v1()?;
+        Self::storage_status(path)
     }
 
     /// Restore a degraded ext4 reserve using an idempotent operator recovery ID.
@@ -529,9 +579,15 @@ impl Core {
         if storage::profile_metadata(&conn)?.is_none() {
             return Err(Code::VersionMismatch);
         }
+        let write_intent_active = storage::write_intent_active(&conn)?;
         #[cfg(all(test, target_os = "linux"))]
         storage::measure_ext4_phase(store.path(), "recovery-sqlite-opened");
-        store.recover(&mut conn, recovery_id, reserve_bytes, recovery_pending)
+        store.recover(
+            &mut conn,
+            recovery_id,
+            reserve_bytes,
+            recovery_pending || write_intent_active,
+        )
     }
 
     /// Record a validated, authenticated local transport rejection without
