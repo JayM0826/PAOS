@@ -770,6 +770,30 @@ fn qemu_ext4_reserve_transaction_cut() {
             Core::enable_ext4_reserve(&path, RESERVE_BYTES).unwrap();
             println!("PAOS_QEMU_EXT4_TRANSACTION_SEEDED");
         }
+        Ok("install-trigger") => {
+            assert!(path.is_file(), "the QEMU ext4 probe database is missing");
+            let core = Core::open_existing(&path).unwrap();
+            core.conn
+                .execute_batch(&format!(
+                    "CREATE TABLE test_ext4_growth(payload BLOB);
+                     CREATE TRIGGER test_ext4_full BEFORE INSERT ON audit
+                     WHEN NEW.request_id='inv:capacity' AND NEW.action='invocation.complete'
+                     BEGIN INSERT INTO test_ext4_growth VALUES (zeroblob({TRIGGER_BLOB_BYTES})); END;"
+                ))
+                .unwrap();
+            println!("PAOS_QEMU_EXT4_FULL_TRIGGER_INSTALLED");
+        }
+        Ok("remove-trigger") => {
+            assert!(path.is_file(), "the QEMU ext4 probe database is missing");
+            let core = Core::open_existing(&path).unwrap();
+            core.conn
+                .execute_batch(
+                    "DROP TRIGGER IF EXISTS test_ext4_full;
+                     DROP TABLE IF EXISTS test_ext4_growth;",
+                )
+                .unwrap();
+            println!("PAOS_QEMU_EXT4_FULL_TRIGGER_REMOVED");
+        }
         Ok("invoke") => {
             assert!(path.is_file(), "the QEMU ext4 probe database is missing");
             assert!(

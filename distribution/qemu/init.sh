@@ -152,6 +152,9 @@ exercise_reserved_full_storage() {
         storage_cli "$db" grant grant:boot 600 1
         storage_cli "$db" grant grant:capacity 600 1
         emit_command prior_receipt storage_cli "$db" invoke grant:boot inv:boot
+        # Make the normal daemon call hit deterministic ENOSPC after admission
+        # intent is durable, while keeping enough space for that intent itself.
+        ext4_transaction_probe install-trigger
         emit_command enabled_storage storage_cli "$db" storage-init 65536
         emit_command initial_storage storage_cli "$db" storage-status
         start_daemon
@@ -206,6 +209,7 @@ exercise_reserved_full_storage() {
     emit_command after_recovery storage_cli "$db" status
     emit_command storage_ready storage_cli "$db" storage-status
     emit_command recovered_audit storage_cli "$db" audit 0 20
+    ext4_transaction_probe remove-trigger
     socket=/state/paos/paos-ext4-reserve-recovery.sock
     start_daemon
     emit_command prior_receipt storage_cli "$db" invoke grant:boot inv:boot
