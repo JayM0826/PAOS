@@ -163,15 +163,23 @@ exercise_reserved_full_storage() {
         emit_command before storage_cli "$db" status
         emit_command audit storage_cli "$db" audit 0 20
         test ! -e "$filler"
-        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=1024 2>&1); then
+        # Leave enough free ext4 blocks for the FULL-synced admission intent.
+        # The protected application transaction must then reach real ENOSPC,
+        # release the reserve, and persist the degraded state.
+        available=$(free_state_kib)
+        fill_kib=$((available - 128))
+        test "$fill_kib" -gt 0
+        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib" 2>&1); then
+            :
+        else
+            printf '%s\n' "$fill"
             exit 1
         fi
-        printf '%s\n' "$fill"
-        printf '%s\n' "$fill" | busybox grep -Fq 'No space left on device'
         busybox sync
         available=$(free_state_kib)
         emit available_kib "$available"
-        test "$available" -le 3
+        test "$available" -ge 64
+        test "$available" -le 160
         result=0
         denial=$(call_capacity 2>&1) || result=$?
         test "$result" -eq 1

@@ -247,7 +247,8 @@ def verify_reserved_full_storage(evidence, arch):
     require(cut["initial_storage"]["status"] == "ready"
             and cut["initial_storage"]["reserve_bytes"] == 65536,
             "QEMU did not enable the expected ext4 reserve profile")
-    require(cut["available_kib"] <= 3, "the reserve profile fixture did not reach ENOSPC")
+    require(64 <= cut["available_kib"] <= 160,
+            "the reserve profile fixture did not preserve only admission headroom")
     require(cut["denial"]["code"] == "RESOURCE_EXHAUSTED",
             "the reserve-profile write did not fail closed on full storage")
     require(cut["before"]["storage"]["status"] == "ready"
