@@ -338,15 +338,14 @@ def verify_ext4_transaction_cut(evidence, arch):
             and queued["invocation_id"] is None,
             "transaction-cut request was not queued before the failed invocation")
     require(recovery["before"]["storage"]["status"] == "degraded"
+            and recovery["before"]["storage"]["write_intent"] == "active"
             and recovery["storage_before"]["status"] == "degraded",
-            "reserve release was not diagnosed as degraded after the virtual power cut")
+            "the interrupted write intent did not fence writes after the virtual power cut")
     for counter in ("consumed_calls", "completed_invocations"):
         require(recovery["before"][counter] == cut["before"][counter] == 1,
                 f"interrupted full transaction changed {counter}")
-    degraded_events = recovery["audit"]["events"]
-    require(degraded_events[:-1] == cut["audit"]["events"]
-            and degraded_events[-1]["action"] == "storage.degraded",
-            "recovery did not preserve the pre-cut audit prefix and diagnose the lost reserve")
+    require(recovery["audit"]["events"] == cut["audit"]["events"],
+            "the cut changed the committed audit prefix before operator recovery")
     require(recovery["queued"] == queued,
             "the interrupted request acquired an invocation binding or left the queue")
     require(recovery["rollback"] == {"growth_rows": 0, "binding_exists": False},
@@ -363,8 +362,12 @@ def verify_ext4_transaction_cut(evidence, arch):
             and recovery["storage_ready"]["generation"] == 2,
             "operator recovery did not restore the ext4 reserve")
     recovered_events = recovery["recovered_audit"]["events"]
-    require(recovered_events[:len(degraded_events)] == degraded_events
-            and recovered_events[-1]["action"] == "storage.recover",
+    require(recovered_events[:-2] == cut["audit"]["events"]
+            and [(row["action"], row["request_id"]) for row in recovered_events[-2:]] == [
+                ("storage.degraded", "storage:degraded:1"),
+                ("storage.recover", "storage:recovery:qemu-ext4-transaction"),
+            ]
+            and recovery["storage_ready"]["write_intent"] == "clean",
             "recovery did not preserve and extend the degraded audit history")
     result = recovery["receipt"]
     require(result["run_id"] == "run:capacity" and result["invocation_id"] == "inv:capacity"
