@@ -2304,8 +2304,7 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     assert_eq!(degraded_status["storage"]["write_intent"], "active");
     let degraded_audit = Core::read_audit_page(&db_path, 0, 20).unwrap();
     assert_eq!(
-        degraded_audit["events"],
-        baseline_audit["events"],
+        degraded_audit["events"], baseline_audit["events"],
         "the crash cut occurs before the degradation audit transaction"
     );
 
