@@ -645,7 +645,7 @@ fn qemu_ext4_reserve_precommit_cut() {
                 path.with_file_name("lab-owned-filler").is_file(),
                 "the refilled ext4 pressure file is missing"
             );
-            let mut core = Core::open_existing(&path).unwrap();
+            let core = Core::open_existing(&path).unwrap();
             let before = core.status().unwrap();
             assert_eq!(before["storage"]["status"], "degraded");
             assert_eq!(before["consumed_calls"], 1);
