@@ -1,5 +1,17 @@
 # PAOS development evidence and remaining work
 
+## WP-012 synchronized ext4/lifecycle stack, 2026-12-16
+
+The lifecycle-journal branch was eight commits behind the latest ext4 base. Merge head `8c24dc5f7f1fed51264119f0f7f7aaba09271855` now integrates PR #124 documentation head `4acd0f4f80c8a69de512016dd51056291a0b43ff` and its runtime parent; source and base code merged without conflicts. Documentation conflicts were resolved while retaining both the lifecycle identity-guard record and the ext4 fail-closed review. Independent read-only review of the integrated journal found no high-confidence blocking defect in transaction ordering, migration, bounded event paging, or snapshot validation.
+
+Integrated Rust/spec/pilot/ext4 CI [#49680524492](https://github.com/JayM0826/PAOS/actions/runs/49680524492) passed, including x86_64/ARM64 Rust checks and the 1,024-, 2,048- and 4,096-byte ext4 fixtures. Dual-architecture QEMU [#49680524498](https://github.com/JayM0826/PAOS/actions/runs/49680524498) passed. The latest follow-up changes update documentation only; runtime evidence refers to merge head `8c24dc5`. PRs #124 and #125 remain open and unmerged. Pilot-2 to pilot-3 migration still requires all old writers stopped and the database offline until startup migration completes. This local journal adds no outbox dispatch, retention policy or quota, and does not complete REQ-045. All 89 canonical CTS remain `not_run`; CTS-049 remains incomplete.
+
+## WP-012 ext4/生命周期日志堆叠同步，2026-12-16
+
+生命周期日志分支比最新 ext4 基线落后 8 个提交。合并头部 `8c24dc5f7f1fed51264119f0f7f7aaba09271855` 现已纳入 PR #124 文档头部 `4acd0f4f80c8a69de512016dd51056291a0b43ff` 及其运行时代码祖先；两分支代码无冲突。文档冲突解决时同时保留了生命周期流标识守卫记录和 ext4 失败关闭自审。对整合后生命周期日志的独立只读复审，在事务顺序、迁移、有界事件分页和快照校验方面未发现高置信度阻断缺陷。
+
+整栈 Rust/规范/原型/ext4 CI [#49680524492](https://github.com/JayM0826/PAOS/actions/runs/49680524492) 已通过，包含 x86_64/ARM64 Rust 检查和 1,024、2,048、4,096 字节 ext4 夹具；双架构 QEMU [#49680524498](https://github.com/JayM0826/PAOS/actions/runs/49680524498) 也已通过。随后更新仅涉及文档，运行时证据对应合并头部 `8c24dc5`。PR #124 和 #125 均保持开放且未合并。pilot-2 升级到 pilot-3 前仍须停止所有旧写入者，并在启动迁移结束前保持数据库离线。本地生命周期日志不包含 outbox 派发、保留策略或配额，也不代表完成 REQ-045。89 项规范 CTS 仍全部为 `not_run`；CTS-049 尚未完成。
+
 ## WP-012 ext4 fail-closed latch self-review, 2026-12-16
 
 Follow-up review through PR #124 runtime head `95202dbf4da80a01957045e6b8113f5f319cce79` checked the per-database process latch, refresh after cross-process recovery, concurrent Core startup, idempotent recovery replay, and durable degraded-marker fallback. If all three durable degraded signals fail, every Core in the process remains write-blocked. A new Core refreshes the process latch only after validating a later-generation committed recovery receipt and healthy storage markers; already-open Core instances retain their poisoned latch. Existing degraded markers receive a parent-directory sync, with reserve release and sync as fallback when marker durability cannot be established. Regression coverage exercises injected signal failures, recovery, concurrent refresh, stale Core rejection, and idempotent replay. Independent read-only review found no remaining fail-open race in this scope.
