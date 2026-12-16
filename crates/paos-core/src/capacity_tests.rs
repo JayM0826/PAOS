@@ -2262,7 +2262,13 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     std::fs::write(root.join("failure-race-writer-release"), b"release\n").unwrap();
     assert!(failure_racer.0.wait().unwrap().success());
     assert!(!root.join("pilot.db.paos-reserve").exists());
-    assert!(root.join("pilot.db.paos-degraded").is_file());
+    assert!(
+        !root.join("pilot.db.paos-degraded").exists(),
+        "the process was cut before sidecar persistence; the durable intent must be the remaining latch"
+    );
+    let interrupted_status = Core::read_status(&db_path).unwrap();
+    assert_eq!(interrupted_status["storage"]["status"], "degraded");
+    assert_eq!(interrupted_status["storage"]["write_intent"], "active");
 
     std::fs::remove_file(&filler).expect("could not free the ext4 pressure file");
     std::fs::File::open(&root)
@@ -2270,10 +2276,11 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         .sync_all()
         .expect("could not sync the ext4 mount directory after freeing space");
 
-    // Reopening detects the reserve missing at the crash cut, persists the
-    // degraded marker and audit, then exposes a read-only Core.
+    // Reopening sees the durable intent and missing reserve, then exposes a
+    // read-only Core. Recovery will record the degradation event later.
     let mut core = Core::open_existing(&db_path).unwrap();
     assert_eq!(core.status().unwrap()["storage"]["status"], "degraded");
+    assert_eq!(core.status().unwrap()["storage"]["write_intent"], "active");
     assert_eq!(
         core.prepare_local_run("run:blocked-while-degraded"),
         Err(Code::ResourceExhausted)
@@ -2291,17 +2298,15 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     );
     assert_eq!(
         degraded_status["audit_records"],
-        baseline_status["audit_records"].as_i64().unwrap() + 1
+        baseline_status["audit_records"]
     );
     assert_eq!(degraded_status["storage"]["status"], "degraded");
+    assert_eq!(degraded_status["storage"]["write_intent"], "active");
     let degraded_audit = Core::read_audit_page(&db_path, 0, 20).unwrap();
     assert_eq!(
-        degraded_audit["events"].as_array().unwrap().len(),
-        baseline_audit["events"].as_array().unwrap().len() + 1
-    );
-    assert_eq!(
-        degraded_audit["events"][baseline_audit["events"].as_array().unwrap().len()]["action"],
-        "storage.degraded"
+        degraded_audit["events"],
+        baseline_audit["events"],
+        "the crash cut occurs before the degradation audit transaction"
     );
 
     let core = Core::open_existing(&db_path).unwrap();
