@@ -74,7 +74,8 @@ def image_hash(path):
 
 
 def digest_line(lines, name):
-    matches = [line for line in lines if line.endswith("  " + name)]
+    # Count malformed duplicates too, then require the one canonical spelling.
+    matches = [line for line in lines if line.strip().split(maxsplit=1)[1:] == [name]]
     if len(matches) != 1 or not re.fullmatch(r"[a-f0-9]{64}  " + re.escape(name), matches[0]):
         raise ValueError(f"expected one SHA-256 record for {name}")
     return matches[0][:64]

@@ -58,7 +58,7 @@ def verify_build_provenance(evidence, arch):
         require(host["runner_image_os"] == "not-reported" and host["runner_image_version"] == "not-reported",
                 "host provenance: local runs must identify hosted image metadata as not-reported")
     source = host["source_commit"]
-    require(len(source) == 40 and all(char in "0123456789abcdefABCDEF" for char in source),
+    require(len(source) == 40 and all(char in "0123456789abcdef" for char in source),
             "host provenance: invalid source commit")
     build_lines = (evidence / "build.txt").read_text(encoding="utf-8").splitlines()
     source_lines = [line.split("=", 1)[1] for line in build_lines if line.startswith("Source=")]
