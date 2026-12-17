@@ -1,9 +1,5 @@
-# Upstream specification validation
+# Specification versions / 规范版本
 
-The v0.2 standalone validator is preserved in the original v0.1 Starter Kit and v0.2 specification archives. The current `spec/validate.py` is byte-identical to the v0.3 localized validators and supports both layouts. No separate stale validation script is active.
+Use `python spec/validate.py` for v0.4. The repository keeps the two v0.3 architecture documents for comparison. To reproduce the previous contract and checks together, use the [v0.3 snapshot](https://github.com/JayM0826/PAOS/tree/f608327addbd7ab7393bd403ffe98423f14a7647/spec).
 
----
-
-# 上游规范验证（中文）
-
-原 v0.2 独立校验脚本保留于 v0.1 Starter Kit 与 v0.2 规范归档。当前 spec/validate.py 与 v0.3 各语言校验脚本字节一致，支持两种布局；没有启用过期独立脚本。
+v0.4 使用 `python spec/validate.py` 校验。仓库保留两份 v0.3 架构正文供对照。复现旧版机器契约与配套校验时，请使用上方 v0.3 快照。

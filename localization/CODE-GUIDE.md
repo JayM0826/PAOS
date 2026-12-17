@@ -56,7 +56,7 @@ These are translations of the existing explanatory comments, not modifications t
 - Fictional non-authenticated local actors only; never import production grants. 仅虚构未认证主体，绝不导入生产授权。
 - Negative structural cases are not actual semantic enforcement. 负向结构测试非真实语义强制。
 - Packaged document requirement traceability and coverage; supplemental structures and cross-file references; no grant or code execution. 文档需求追踪及覆盖、补充结构和跨文件引用；不执行授权或代码。
-- v0.3 metadata consistency, not runtime execution. v0.3 元数据一致性，不是运行执行。
+- v0.4 metadata consistency, not runtime execution. v0.4 元数据一致性，不是运行执行。
 - Simulate atomic read-only mock and abort before commit; completed mock not a test of an external effect/Rust binary; parse embedded SQL independently. 模拟原子只读事务并在提交前中止；完成模拟不证明外部副作用或 Rust 二进制；独立解析内嵌 SQL。
 
 ## CI labels and status / CI 标签及状态

@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## Architecture v0.4 · 2026-12-17 / 架构草案
+
+[Decision](spec/adr/ADR-028-open-hardware.md) · [PAOS ONE](hardware/README.md) · [Plan / 验收计划](localization/acceptance.zh-CN.md)
+
+Chapters 36–39 add REQ-079–090 and CTS-090–101. The current plan has 101 system cases, all `not_run`. Older entries below retain their original dates and counts. Firmware, physical controls and a production board remain untested. On Windows with Python 3.11.7 and jsonschema 4.23.0 the seven specification and pilot checks listed in [VALIDATION.txt](VALIDATION.txt) passed. The validator now compares every English and Chinese requirement to the machine contract, including the first 41.
+
+第 36–39 章增加 REQ-079–090 与 CTS-090–101。现有 101 项系统用例均为 `not_run`，下方历史记录保留当时的数量。参考终端固件、物理控制和量产板卡尚待验证。Windows 上使用 Python 3.11.7 和 jsonschema 4.23.0 通过七项规范与原型检查。校验现在逐条比对中英文正文和机器契约，覆盖此前仅检查编号的前 41 条需求。
+
 ## WP-053 · Service discovery draft / 服务发现草案 · 2026-12-17
 
 [ADR-027](spec/adr/ADR-027-service-discovery.md) separates PAOS discovery controls from third-party directories and applications. On Windows, `python tools/verify_wp053_proposal.py` checked both language tables, three fictional lookup exchanges and 22 invalid bodies. The eight SD scenarios remain `not_run`. No provider, device, location, payment or system CTS was exercised.

@@ -1,3 +1,20 @@
+=== 2026-12-17 PAOS v0.4 architecture draft / 架构草案 ===
+
+Windows x86_64, Python 3.11.7, jsonschema 4.23.0. Exit 0 / 全部通过
+
+    python spec/validate.py
+    python tools/verify_pilot.py
+    python tools/verify_layout.py
+    python tools/verify_bilingual.py
+    python tools/verify_wp002_proposal.py
+    python tools/verify_wp002_envelopes.py
+    python tools/verify_wp053_proposal.py
+
+39 chapters, 90 bilingual requirements, 101 planned cases. No physical
+qualification, system CTS or language benchmark results are claimed.
+39 章，90 条双语需求，101 项验收计划。上述检查未执行真机验收、
+系统 CTS 或语言基准评估。历史条目保留当时版本。
+
 === 2026-12-08 developer preview baseline / 开发预览基线 ===
 
 Windows GNU (x86_64-pc-windows-gnu), Rust/Cargo 1.100.1, GCC 14.2.0,

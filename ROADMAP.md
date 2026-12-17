@@ -1,6 +1,8 @@
 # PAOS engineering roadmap
 
-The canonical Gate numbering is **G0-G7** (v0.3 section 22), product Gates V0-V4 (section 30). The tasks below are implementation work packages, not new Gates or promises of delivery dates.
+The canonical Gate numbering is **G0-G7** (v0.4 section 22), product Gates V0-V4 (section 30). The tasks below are implementation work packages, not new Gates or promises of delivery dates.
+
+**v0.4 hardware track.** Keep G1 local authorization and recovery in progress. In parallel, bind the two virtual boot targets to recorded image inputs under G6. Select the first ARM64 evaluation carrier under WP-062 only after documenting drivers, power, serviceable boot and recovery. WP-070 advances to physical suspend, wake, privacy and consent measurements. [PAOS ONE](hardware/README.md) · [Decision and migration](spec/adr/ADR-028-open-hardware.md)
 
 | Gate | Work package | Exit evidence | Current status |
 | --- | --- | --- | --- |
@@ -38,7 +40,9 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 
 # PAOS 研发路线图（中文）
 
-沿用 v0.3 §22 G0–G7、§30 V0–V4；WP 是实施任务，不是新 Gate 或工期承诺。
+**v0.4 硬件方向。** 继续完善 G1 本地授权和恢复，同时在 G6 关联两种虚拟启动目标与镜像输入。WP-062 先核对驱动、供电、可维护启动及恢复方案，再选首块 ARM64 评估底板。WP-070 实测休眠、唤醒、隐私与授权控制。[PAOS ONE](hardware/README.md#zh) · [决策与迁移](spec/adr/ADR-028-open-hardware.md#zh)
+
+沿用 v0.4 §22 G0–G7、§30 V0–V4；WP 是实施任务，不是新 Gate 或工期承诺。
 
 | Gate | 工作包 | 退出证据 | 当前状态 |
 |---|---|---|---|

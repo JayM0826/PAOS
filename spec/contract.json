@@ -1,9 +1,9 @@
 {
   "spec_id": "PAOS-ARCH",
   "status": "proposed",
-  "version": "0.3.0-draft",
+  "version": "0.4.0-draft",
   "schema_version": "0.1",
-  "note": "Semantic catalog and design-level lifecycle constraints, not complete RPC IDL, crypto or executable policy. Core schema 0.1 and extension schema 0.2 unchanged. v0.3 adds language strategy and verification metadata; no wire or grant changes.",
+  "note": "Design-level semantic catalog. v0.4 adds hardware and software co-design and open hardware requirements. Core 0.1 and component 0.2 schemas, method catalog, wire behavior and grants are unchanged. No executable policy or hardware qualification.",
   "protocol_families": [
     "identity_authority",
     "capability",
@@ -609,8 +609,8 @@
     {
       "id": "REQ-024",
       "section": "13",
-      "zh": "分布式框架 MUST 提供发现、连接、设备信任、状态同步、资源放置、租约调度与备份恢复。拓扑可以是中心化、有中继的 mesh 或局部直连；协议不绑定云账户。域数据按授权复制，不因节点上线自动同步全量明文。v0.1 主节点+经授权副本；长期允许多个权威副本构成共识组，不允许多个不协调权威同时签发新授权。",
-      "en": "The distributed framework MUST provide discovery, connectivity, device trust, state sync, resource placement, lease scheduling and backup/recovery. Topology may be centralized, a relayed mesh or direct local links; no mandatory cloud account. Replicate domain data by grants, not automatically in full plaintext when nodes join. v0.1 uses a primary plus authorized replicas. A later consensus group may hold authority; multiple uncoordinated authorities cannot issue new grants concurrently."
+      "zh": "分布式框架 MUST 提供发现、连接、设备信任、状态同步、资源放置、租约调度与备份恢复。拓扑可以是中心化、有中继的 mesh 或局部直连；协议不绑定云账户。域数据按授权复制，不因节点上线自动同步全量明文。v0.2 主节点+经授权副本；长期允许多个权威副本构成共识组，不允许多个不协调权威同时签发新授权。",
+      "en": "The distributed framework MUST provide discovery, connectivity, device trust, state sync, resource placement, lease scheduling and backup/recovery. Topology may be centralized, a relayed mesh or direct local links; no mandatory cloud account. Replicate domain data by grants, not automatically in full plaintext when nodes join. v0.2 uses a primary plus authorized replicas. A later consensus group may hold authority; multiple uncoordinated authorities cannot issue new grants concurrently."
     },
     {
       "id": "REQ-025",
@@ -633,8 +633,8 @@
     {
       "id": "REQ-028",
       "section": "15",
-      "zh": "Domain、Membership、资源归属与跨域 Grant MUST 从 v0.1 纳入数据模型。家庭创建者配置治理；邀请包含目标域、角色、期限和邀请 nonce，成员主动接受；退出/移除撤销 membership 及关联 Grant，停止新任务、关闭会话、必要时轮换域密钥，保留个人域不变。儿童/监护角色需要额外政策与适用法律审查；不能由家庭管理员自动拥有其他成年成员全部私人数据。",
-      "en": "Domain, Membership, ownership and cross-domain grants MUST exist in the v0.1 model. Creators configure governance. Invitations bind target domain, role, expiry and nonce; members actively accept. Exit/removal revokes membership and associated grants, stops new work, closes sessions and rotates domain keys as needed, without changing personal domains. Child/guardian roles require additional policy and applicable legal review; an administrator never automatically owns another adult's private data."
+      "zh": "Domain、Membership、资源归属与跨域 Grant MUST 从 v0.2 纳入数据模型。家庭创建者配置治理；邀请包含目标域、角色、期限和邀请 nonce，成员主动接受；退出/移除撤销 membership 及关联 Grant，停止新任务、关闭会话、必要时轮换域密钥，保留个人域不变。儿童/监护角色需要额外政策与适用法律审查；不能由家庭管理员自动拥有其他成年成员全部私人数据。",
+      "en": "Domain, Membership, ownership and cross-domain grants MUST exist in the v0.2 model. Creators configure governance. Invitations bind target domain, role, expiry and nonce; members actively accept. Exit/removal revokes membership and associated grants, stops new work, closes sessions and rotates domain keys as needed, without changing personal domains. Child/guardian roles require additional policy and applicable legal review; an administrator never automatically owns another adult's private data."
     },
     {
       "id": "REQ-029",
@@ -657,8 +657,8 @@
     {
       "id": "REQ-032",
       "section": "17",
-      "zh": "交易必须采用 `quote -> approve -> submit -> reconcile`。报价绑定 provider、capability/version、货币/金额、税费、范围、有效期、退款/取消条件和 quote digest；审批绑定实际报价与任务、域、支付工具引用和预算；提交前再次检查授权、有效期及资金预留；使用 provider 幂等键并保留回执。报价变化重新审批。不可逆操作确认前不自动提交，R3 在 v0.1 只允许模拟提供方。",
-      "en": "Transactions use `quote -> approve -> submit -> reconcile`. A quote binds provider, capability/version, currency/amount, tax/fees, scope, expiry, refund/cancellation terms and quote digest. Consent binds the actual quote, task, domain, payment-instrument reference and budget. Recheck grant, expiry and reserved funds before submission; use provider idempotency keys and retain receipts. Changed quotes require renewed approval. No irreversible submission before confirmation; R3 uses mock providers only in v0.1."
+      "zh": "交易必须采用 `quote -> approve -> submit -> reconcile`。报价绑定 provider、capability/version、货币/金额、税费、范围、有效期、退款/取消条件和 quote digest；审批绑定实际报价与任务、域、支付工具引用和预算；提交前再次检查授权、有效期及资金预留；使用 provider 幂等键并保留回执。报价变化重新审批。不可逆操作确认前不自动提交，R3 在 v0.2 只允许模拟提供方。",
+      "en": "Transactions use `quote -> approve -> submit -> reconcile`. A quote binds provider, capability/version, currency/amount, tax/fees, scope, expiry, refund/cancellation terms and quote digest. Consent binds the actual quote, task, domain, payment-instrument reference and budget. Recheck grant, expiry and reserved funds before submission; use provider idempotency keys and retain receipts. Changed quotes require renewed approval. No irreversible submission before confirmation; R3 uses mock providers only in v0.2."
     },
     {
       "id": "REQ-033",
@@ -694,7 +694,7 @@
       "id": "REQ-038",
       "section": "21",
       "zh": "Reference implementation MUST 以小型端到端可测试切片推进；生成代码必须与 Schema、状态机及 CTS 同步，Mock 和真实执行严格区分。公共接口先使用可逆安全场景；禁止初版接入真实交易或高风险物理执行。启动镜像作为独立验收件，不以 Ubuntu 应用冒充独立 OS。",
-      "en": "The reference implementation MUST progress through small end-to-end testable slices. Generated code tracks schemas, state machines and CTS. Distinguish mock from actual effects. Start public interfaces with reversible safe scenarios; no real transactions or high-risk physical actions in v0.1. A boot image is a separate acceptance artifact; an Ubuntu app is not an independent OS."
+      "en": "The reference implementation MUST progress through small end-to-end testable slices. Generated code tracks schemas, state machines and CTS. Distinguish mock from actual effects. Start public interfaces with reversible safe scenarios; no real transactions or high-risk physical actions in v0.2. A boot image is a separate acceptance artifact; an Ubuntu app is not an independent OS."
     },
     {
       "id": "REQ-039",
@@ -935,6 +935,78 @@
       "section": "35",
       "zh": "研发 MUST 保持既有 G0–G7 与 V0–V4 编号，按需引入语言与运行时；规范、模块语言矩阵、评估计划、双语文档、CI 与实际进度必须同步，未运行测试保持 not_run。",
       "en": "Development MUST retain existing G0–G7 and V0–V4 identifiers and introduce languages/runtimes as needed. The specification, module language matrix, evaluation plan, bilingual docs, CI and actual progress must stay synchronized; tests not executed remain not_run."
+    },
+    {
+      "id": "REQ-079",
+      "section": "36",
+      "zh": "参考平台 MUST 在受支持的板卡间复用核心的权限裁决、任务状态与恢复语义。板级驱动和固件通过第 5 章的平台接口接入。运行规格、角色、域和能力的指定独立于板卡型号、产品档位及供应商。",
+      "en": "The reference platform MUST reuse Core policy, task state and recovery semantics across supported boards. Isolate board drivers and firmware behind the platform interfaces in §5. Assign Profile, Role, Domain and Capability independently of board model, price tier and supplier."
+    },
+    {
+      "id": "REQ-080",
+      "section": "36",
+      "zh": "每个板卡移植方案 MUST 对硬件描述与板级支持包（BSP）进行版本管理，列明板卡与修订版、处理器架构、启动路径、驱动、存储布局、资源、必需特性和证据。激活前须将目标与镜像及实测硬件核对。硬件声明 MUST NOT 用于授予权限或证明安全性。",
+      "en": "Each board port MUST version its hardware description and board support package (BSP). Identify the board and revision, processor architecture, boot path, drivers, storage layout, resources, required features and evidence. Check the target against the image and observed hardware before activation. A declaration MUST NOT confer authority or prove security."
+    },
+    {
+      "id": "REQ-081",
+      "section": "36",
+      "zh": "首代 PAOS ONE 参考样机 MUST 给出外接电源的模块化桌面设计，包含可更换的计算模块、底板、本地存储、用户控制部件及恢复路径，并说明替换部件的连接器、供电、机械和软件约束。其他实现可自主选择模块、供应商与 AI 模型。",
+      "en": "The first PAOS ONE reference prototype MUST document a modular, externally powered desktop design with a replaceable compute module, carrier board, local storage, user controls and a recovery path. Document connector, power, mechanical and software constraints for replacements. Other implementations may choose their own modules, suppliers and AI models."
+    },
+    {
+      "id": "REQ-082",
+      "section": "37",
+      "zh": "开放硬件发布 MUST 明确开放范围，并在此范围内公开可编辑的原理图、PCB 源文件、物料清单（BOM）、外壳设计、接口规范以及构建、装配和测试说明。逐项列明修改、制造和再分发权利。列出受限依赖、获取条件和缺失影响。",
+      "en": "An open hardware release MUST identify its exact scope and publish editable schematics, PCB sources, a bill of materials (BOM), enclosure design, interface specifications and build, assembly and test instructions for that scope. State modification, fabrication and redistribution rights per artifact. Identify restricted dependencies, access conditions and the consequences of omission."
+    },
+    {
+      "id": "REQ-083",
+      "section": "37",
+      "zh": "扩展总线 MUST 记录电气、机械和驱动约束。开放接入部件的能力前，须落实兼容性、隔离和授权检查。移除时停止新调用，使该实例的授权失效，保留未完成工作的记录并标明结果不明的操作。替换部件 MUST NOT 继承原授权。",
+      "en": "Extension buses MUST have a documented electrical, mechanical and driver contract. Enforce compatibility, isolation and authorization before making an attached capability available. On removal, stop new calls, invalidate grants for the removed instance, preserve outstanding work and record uncertain effects. A replacement MUST NOT inherit grants."
+    },
+    {
+      "id": "REQ-084",
+      "section": "37",
+      "zh": "参考设计 MUST 支持由所有者授权的自定义构建，并能按所有者明确选择的个人或组织信任根重新锁定。解锁、变更信任根和重新锁定均须事先说明数据丢失风险，经可信本地确认，使不兼容的密钥与授权失效，并明确显示变更后的信任状态。衍生版本 MUST 区分构建来源、兼容性证据与品牌使用权。",
+      "en": "The reference design MUST support owner-authorized custom builds and relocking to an explicitly selected owner or organization trust root. Unlocking, changing roots and relocking require trusted local confirmation, advance notice of data loss, invalidation of incompatible keys and grants, and a visible resulting trust state. Forks MUST distinguish build origin, compatibility evidence and branding rights."
+    },
+    {
+      "id": "REQ-085",
+      "section": "38",
+      "zh": "物理批准 MUST 将可信界面当前展示的确切操作与用户主动确认绑定，拒绝过期、替换或模拟的输入。参考样机 MUST 提供独立的本地取消和停止控制，并为每个配备的麦克风或摄像头提供物理采集切断机制。不可信软件 MUST NOT 绕过切断或停止控制。",
+      "en": "Physical approval MUST bind a fresh trusted display of the exact action to a deliberate confirmation. Reject stale, substituted or synthetic input. The reference prototype MUST provide independent local cancel and stop controls, and a physical capture cutoff for each fitted microphone or camera. Untrusted software MUST NOT override a cutoff or stop."
+    },
+    {
+      "id": "REQ-086",
+      "section": "38",
+      "zh": "每种受支持设备 MUST 按运行状态声明并实测功耗预算、唤醒来源、时限与离线行为。恢复运行后须重新核验时间、权限、任务归属和待确认结果，再决定是否派发。唤醒信号 MUST NOT 授予执行权。",
+      "en": "Each supported device MUST declare and measure power budgets by operating state, wake sources, timing limits and offline behavior. On resume, revalidate time, authorization, task ownership and outstanding results before dispatch. A wake signal MUST NOT grant execution rights."
+    },
+    {
+      "id": "REQ-087",
+      "section": "38",
+      "zh": "参考 Full 安装程序 MUST 在改写安装目标前验证镜像完整性与签名、板卡及修订版、启动兼容性、存储布局、版本策略与恢复容量。破坏性变更须先确认目标。将更新写入非活动槽位，通过迁移与健康检查后方可转正。恢复仅可使用策略允许的兼容版本，不得回退撤权记录或策略纪元。",
+      "en": "Before modifying the installation target, the reference Full installer MUST verify image integrity and signature, board and revision, boot compatibility, storage layout, version policy and recovery capacity. Confirm the target before destructive changes. Stage updates in an inactive slot, validate migrations and health before promotion, and recover only to an allowed compatible version without rolling back revocations or policy epochs."
+    },
+    {
+      "id": "REQ-088",
+      "section": "39",
+      "zh": "参考镜像发布 MUST 包含可重复执行的构建步骤、固定的源码与工具链版本、目标描述、BSP 和固件标识、依赖清单及产物摘要。比较独立的全新构建，解释差异，将可复现声明限定于已验证的产物。不得发布私有签名材料或单台设备的秘密。",
+      "en": "A reference image release MUST include a repeatable build recipe, pinned source and toolchain versions, target description, BSP and firmware identities, dependency inventory and artifact digests. Compare independent clean builds, explain differences and restrict reproducibility claims to verified artifacts. Publish no private signing material or per-device secrets."
+    },
+    {
+      "id": "REQ-089",
+      "section": "39",
+      "zh": "参考设计与第三方变体 MUST 执行同一套适用的运行规格测试，并对每项声明的特性执行正向和负向测试。结果仅适用于受测的板卡修订版、固件、镜像和配置。依赖变化后须重新评估并复测受影响的项目，再更新兼容性声明。",
+      "en": "Reference and third-party variants MUST run the same applicable Profile tests and positive and negative tests for each declared feature. Scope results to the tested board revision, firmware, image and configuration. Reassess changed dependencies and rerun affected tests before renewing a compatibility claim."
+    },
+    {
+      "id": "REQ-090",
+      "section": "39",
+      "zh": "样机验收 MUST 区分静态检查、仿真、实物板卡测量与整机测试。在 G6 和 G7 下记录实际目标的可复核证据，覆盖启动、可信输入、休眠唤醒、更新中断和恢复。未执行的用例保持 `not_run`。仿真结果 MUST NOT 用作实物硬件通过验收的依据。",
+      "en": "Prototype acceptance MUST separate static checks, emulation, physical board measurements and integrated product tests. Under G6 and G7, record reproducible evidence for the actual target, including boot, trusted input, suspend and resume, update interruption and recovery. Keep unexecuted cases at `not_run`. Simulated results MUST NOT qualify physical hardware."
     }
   ],
   "extension_schema_version": "0.2",
@@ -1209,7 +1281,7 @@
     "allow_independent_implementations": true,
     "allow_multiple_stores": true,
     "allow_self_hosting": true,
-    "license_decision": "ADR-020-open",
+    "license_decision": "ADR-020 accepted for original repository materials. Review rights for hardware assets separately.",
     "brand_certification_separate": true
   },
   "compute_budget_units": {
@@ -1248,7 +1320,7 @@
     "reference_micro": "C",
     "reference_harness": "Python first, TypeScript second",
     "reference_ui": "TypeScript ordinary UI; independent reviewed trusted path for consent and emergency stop",
-    "canonical_idl": "ADR-012 remains open; no wire freeze in v0.3",
+    "canonical_idl": "ADR-012 remains open. No wire freeze in v0.4.",
     "untrusted_native_in_core": false,
     "gate_ids": [
       "G0",
@@ -1267,5 +1339,19 @@
       "V3",
       "V4"
     ]
+  },
+  "hardware_strategy": {
+    "adr": "ADR-028",
+    "status": "proposed",
+    "reference_design": "PAOS ONE",
+    "reference_only": true,
+    "work_packages": [
+      "WP-062",
+      "WP-070"
+    ],
+    "mandatory_supplier": false,
+    "manifest_grants_authority": false,
+    "physical_evidence_required": true,
+    "owner_selected_boot_keys": true
   }
 }
