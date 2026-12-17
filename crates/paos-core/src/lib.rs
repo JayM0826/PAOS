@@ -957,10 +957,22 @@ impl Core {
         );
         Self::verify_write_profile(&self.storage, &tx)?;
         let now = clock()?;
-        if let Some((id, index)) = plan {
-            plans::verify_plan_step(&tx, id, index, req, now)?;
-        }
+        let prefix = match plan {
+            Some((id, index)) => plans::verified_plan_prefix(&tx, id, index, req, now)?,
+            None => Vec::new(),
+        };
         let ctx = load_context(&tx, now)?;
+        // CLI replay and direct Core calls must agree even when an earlier
+        // grant is revoked between steps. Never charge prior steps again.
+        for step in prefix {
+            let prior = Request::demo(&step.invocation_id, &step.grant_id);
+            let Some(grant) = load_grant(&tx, &prior.grant_id)? else {
+                return deny(tx, now, req, Code::PermissionDenied);
+            };
+            if let Err(code) = authorize(&prior, &ctx, &grant) {
+                return deny(tx, now, req, code);
+            }
+        }
         let grant = load_grant(&tx, &req.grant_id)?;
         let outcome = grant
             .as_ref()

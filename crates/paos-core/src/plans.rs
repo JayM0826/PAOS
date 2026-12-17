@@ -124,13 +124,13 @@ pub(super) fn retain_plan(before: &str, after: &str) -> bool {
         && (!before.is_canceled() || after.is_canceled())
 }
 
-pub(super) fn verify_plan_step(
+pub(super) fn verified_plan_prefix(
     conn: &Connection,
     id: &str,
     index: usize,
     req: &Request,
     now: i64,
-) -> Result<()> {
+) -> Result<Vec<LocalPlanStep>> {
     let definition = saved_definition(conn, id)?.ok_or(Code::NotFound)?;
     let plan = saved_plan(&definition)?;
     let step = plan.steps().get(index).ok_or(Code::Conflict)?;
@@ -145,7 +145,9 @@ pub(super) fn verify_plan_step(
     if index > 0 && confirmed_count(conn, &plan.steps()[..index])? != index {
         return Err(Code::Conflict);
     }
-    Ok(())
+    let mut prefix = plan.into_steps();
+    prefix.truncate(index);
+    Ok(prefix)
 }
 
 impl Core {
@@ -428,6 +430,49 @@ fn confirmed_count(conn: &Connection, steps: &[LocalPlanStep]) -> Result<usize> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prior_grants_must_still_allow_replay_before_advancing_a_named_plan() {
+        for (revoke, expected) in [(false, Code::Expired), (true, Code::Revoked)] {
+            let mut core = Core::open(":memory:").unwrap();
+            core.bootstrap_demo().unwrap();
+            core.issue_demo_grant("grant:first", 100, 10, 1).unwrap();
+            core.issue_demo_grant("grant:next", 100, 60, 2).unwrap();
+            let first = Request::demo("inv:first", "grant:first");
+            let next = Request::demo("inv:next", "grant:next");
+            let last = Request::demo("inv:last", "grant:next");
+            let steps = [&first, &next, &last].map(|r| LocalPlanStep {
+                invocation_id: r.id.clone(),
+                grant_id: r.grant_id.clone(),
+            });
+            core.bind_local_plan("plan:prior", &steps, 100).unwrap();
+            let step = |i| Some(("plan:prior", i));
+            core.invoke(&first, None, step(0), || Ok(101)).unwrap();
+            core.invoke(&next, None, step(1), || Ok(102)).unwrap();
+            let now = if revoke {
+                core.revoke_demo_grant("grant:first", 103).unwrap();
+                104
+            } else {
+                110
+            };
+            let before = core.status().unwrap();
+            // A direct Core caller must not bypass the CLI's earlier replay checks.
+            for (index, request) in [(2, &last), (1, &next)] {
+                assert_eq!(
+                    core.invoke(request, None, step(index), || Ok(now)),
+                    Err(expected)
+                );
+            }
+            let after = core.status().unwrap();
+            for key in ["runs", "completed_invocations", "consumed_calls"] {
+                assert_eq!(before[key], after[key]);
+            }
+            assert_eq!(
+                after["audit_records"],
+                before["audit_records"].as_u64().unwrap() + 2
+            );
+        }
+    }
 
     #[test]
     fn timed_plan_accepts_only_at_or_after_utc_start_with_current_grants() {
