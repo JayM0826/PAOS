@@ -61,8 +61,8 @@ pub(crate) fn run() -> AnyResult<ExitCode> {
             serve_split(
                 Path::new(db),
                 Path::new(socket),
-                parse_uid(client_uid)?,
-                parse_gid(socket_gid)?,
+                parse_account_id(client_uid)?,
+                parse_account_id(socket_gid)?,
             )?;
         }
         [cmd, socket, grant, run, invocation, key] if cmd == "call" => {
@@ -77,8 +77,8 @@ pub(crate) fn run() -> AnyResult<ExitCode> {
                 run,
                 invocation,
                 key,
-                parse_uid(server_uid)?,
-                parse_gid(socket_gid)?,
+                parse_account_id(server_uid)?,
+                parse_account_id(socket_gid)?,
             );
         }
         _ => return Err(Code::InvalidArgument.into()),
@@ -86,12 +86,13 @@ pub(crate) fn run() -> AnyResult<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn parse_uid(value: &str) -> AnyResult<u32> {
-    value.parse().map_err(|_| Code::InvalidArgument.into())
-}
-
-fn parse_gid(value: &str) -> AnyResult<u32> {
-    value.parse().map_err(|_| Code::InvalidArgument.into())
+fn parse_account_id(value: &str) -> Result<u32, Code> {
+    // Rust's unsigned parser also accepts a leading '+'. Account options
+    // take decimal digits only, including zero padding from launch scripts.
+    if !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(Code::InvalidArgument);
+    }
+    value.parse().map_err(|_| Code::InvalidArgument)
 }
 
 fn unprivileged_uid() -> AnyResult<u32> {
@@ -224,7 +225,12 @@ fn serve_split(db: &Path, socket: &Path, client_uid: u32, socket_gid: u32) -> An
 }
 
 fn validate_account_pair(service_uid: u32, client_uid: u32, socket_gid: u32) -> AnyResult<()> {
-    if service_uid == 0 || client_uid == 0 || service_uid == client_uid || socket_gid == 0 {
+    // Neither root nor the all-ones UID/GID sentinel can identify a pilot account.
+    if service_uid == client_uid
+        || [service_uid, client_uid, socket_gid]
+            .into_iter()
+            .any(|id| id == 0 || id == u32::MAX)
+    {
         return Err(Code::InvalidArgument.into());
     }
     Ok(())
@@ -929,11 +935,36 @@ mod tests {
     }
 
     #[test]
-    fn separate_account_profile_rejects_root_equal_ids_and_root_group() {
+    fn account_options_accept_only_unsigned_decimal_digits() {
+        assert_eq!(parse_account_id("001002"), Ok(1002));
+        assert_eq!(parse_account_id("4294967294"), Ok(u32::MAX - 1));
+        for value in [
+            "",
+            "+1001",
+            "-1",
+            " 1001",
+            "1001 ",
+            "1_001",
+            "0x10",
+            "１２",
+            "4294967296",
+        ] {
+            assert_eq!(
+                parse_account_id(value),
+                Err(Code::InvalidArgument),
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn separate_account_profile_rejects_reserved_ids_and_equal_uids() {
         assert!(validate_account_pair(1000, 1001, 1002).is_ok());
-        assert!(validate_account_pair(0, 1001, 1002).is_err());
-        assert!(validate_account_pair(1000, 0, 1002).is_err());
         assert!(validate_account_pair(1000, 1000, 1002).is_err());
-        assert!(validate_account_pair(1000, 1001, 0).is_err());
+        for reserved in [0, u32::MAX] {
+            assert!(validate_account_pair(reserved, 1001, 1002).is_err());
+            assert!(validate_account_pair(1000, reserved, 1002).is_err());
+            assert!(validate_account_pair(1000, 1001, reserved).is_err());
+        }
     }
 }
