@@ -9,6 +9,18 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 #[test]
 fn imported_reserve_profile_cannot_fall_back_to_ordinary_writes() {
     let scratch = Scratch::new();
+    let empty = scratch.0.join("empty-reserve.db");
+    let reserved = rusqlite::Connection::open(&empty).unwrap();
+    reserved
+        .pragma_update(None, "application_id", 0x5041_4f52)
+        .unwrap();
+    drop(reserved);
+    let untouched = std::fs::read(&empty).unwrap();
+    assert!(matches!(
+        Core::initialize_demo(&empty),
+        Err(Code::Unsupported)
+    ));
+    assert_eq!(std::fs::read(&empty).unwrap(), untouched);
     let path = scratch.db();
     drop(Core::initialize_demo(&path).unwrap());
     let marker = path.with_file_name(format!(

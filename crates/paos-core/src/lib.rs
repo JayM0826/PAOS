@@ -191,6 +191,8 @@ fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> 
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     ))?;
+    #[cfg(not(target_os = "linux"))]
+    storage::reject_reserve_application(conn)?;
     if objects == 0 && allow_empty {
         return Ok(false);
     }

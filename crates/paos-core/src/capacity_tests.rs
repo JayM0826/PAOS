@@ -2119,6 +2119,25 @@ fn physical_ext4_enospc_rolls_back_invocation() {
     );
     assert_eq!(Core::storage_status(&v1_db).unwrap(), before_recovery);
     assert_eq!(std::fs::read(&v1_db).unwrap(), before_bytes);
+    // A newer database format must be rejected before touching the profile.
+    let set_version = |version: &str| {
+        Connection::open(&v1_db)
+            .unwrap()
+            .execute(
+                "UPDATE metadata SET value=?1 WHERE key='version'",
+                [version],
+            )
+            .unwrap();
+    };
+    set_version("pilot-unknown");
+    let unknown = std::fs::read(&v1_db).unwrap();
+    assert_eq!(
+        Core::upgrade_ext4_storage(&v1_db),
+        Err(Code::VersionMismatch)
+    );
+    assert_eq!(std::fs::read(&v1_db).unwrap(), unknown);
+    set_version(super::DB_VERSION);
+    assert_eq!(Core::storage_status(&v1_db).unwrap(), before_recovery);
     let upgraded = Core::upgrade_ext4_storage(&v1_db).unwrap();
     assert_eq!(upgraded["mode"], "ext4-reserve-v2");
     assert_eq!(upgraded["status"], "ready");

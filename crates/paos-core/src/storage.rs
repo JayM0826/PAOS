@@ -1221,6 +1221,7 @@ impl Store {
         let read_conn =
             Connection::open_with_flags(&self.path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
                 .map_err(map_sqlite)?;
+        super::check_pilot_version(&read_conn, false, super::DB_VERSION)?;
         let (reserve_bytes, degraded, _) =
             profile_metadata(&read_conn)?.ok_or(Code::VersionMismatch)?;
         let mode_v2 = profile_v2(&read_conn)?;
@@ -1253,6 +1254,7 @@ impl Store {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(map_sqlite)?;
+        super::check_pilot_version(&tx, false, super::DB_VERSION)?;
         let changed = tx
             .execute(
                 "UPDATE metadata SET value=?1 WHERE key='storage.mode' AND value=?2",
