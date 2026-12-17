@@ -46,13 +46,45 @@ impl Core {
         after_sequence: i64,
         limit: u16,
     ) -> Result<Value> {
+        Self::validate_event_query(run_id, after_sequence, limit)?;
+        Self::query_run_events(&mut self.conn, run_id, after_sequence, limit)
+    }
+
+    /// Inspect the journal without starting a writer or upgrading an older database.
+    pub fn read_run_events_at(
+        path: impl AsRef<Path>,
+        run_id: &str,
+        after_sequence: i64,
+        limit: u16,
+    ) -> Result<Value> {
+        Self::validate_event_query(run_id, after_sequence, limit)?;
+        let mut conn = super::open_pilot_read_only(path)?;
+        Self::query_run_events(&mut conn, run_id, after_sequence, limit)
+    }
+
+    fn validate_event_query(run_id: &str, after_sequence: i64, limit: u16) -> Result<()> {
         if !valid_pilot_run_id(run_id) || after_sequence < 0 || !(1..=100).contains(&limit) {
             return Err(Code::InvalidArgument);
         }
-        let tx = db(self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Deferred))?;
+        Ok(())
+    }
+
+    fn query_run_events(
+        conn: &mut Connection,
+        run_id: &str,
+        after_sequence: i64,
+        limit: u16,
+    ) -> Result<Value> {
+        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
         check_pilot_version(&tx, false, DB_VERSION)?;
+        let version: String = db(tx.query_row(
+            "SELECT value FROM metadata WHERE key='version'",
+            [],
+            |row| row.get(0),
+        ))?;
+        if version != DB_VERSION {
+            return Err(Code::VersionMismatch);
+        }
         let exists: bool = db(tx.query_row(
             "SELECT EXISTS(SELECT 1 FROM runs WHERE id=?1 AND domain_id=?2 AND task_id=?3)",
             params![run_id, DOMAIN, TASK],

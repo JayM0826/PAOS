@@ -34,7 +34,7 @@ fn run(args: &[String]) -> Result<Value> {
     let valid = matches!(
         (command, args.len()),
         (
-            "init" | "status" | "storage-status" | "discover" | "snapshot-info",
+            "init" | "status" | "storage-status" | "storage-upgrade" | "discover" | "snapshot-info",
             2
         ) | ("storage-init", 3)
             | ("storage-recover", 4)
@@ -70,6 +70,9 @@ fn run(args: &[String]) -> Result<Value> {
     }
     if command == "storage-status" {
         return Core::storage_status(path);
+    }
+    if command == "storage-upgrade" {
+        return Core::upgrade_ext4_storage(path);
     }
     if let [bytes] = &args[2..] {
         if command == "storage-init" {
@@ -125,12 +128,15 @@ fn run(args: &[String]) -> Result<Value> {
     if let ("run-status", [run_id]) = (command, &args[2..]) {
         return Core::read_run_status(path, run_id);
     }
-    if let ("run-history", [run_id, limit, after @ ..]) = (command, &args[2..]) {
+    if let ("run-history" | "run-events", [run_id, limit, after @ ..]) = (command, &args[2..]) {
         let limit = limit.parse::<u16>().map_err(|_| Code::InvalidArgument)?;
         let after_seq = after
             .first()
             .map_or(Ok(0), |cursor| cursor.parse::<i64>())
             .map_err(|_| Code::InvalidArgument)?;
+        if command == "run-events" {
+            return Core::read_run_events_at(path, run_id, after_seq, limit);
+        }
         return Core::read_run_history(path, run_id, after_seq, limit);
     }
     if let ("runs", [limit, after @ ..]) = (command, &args[2..]) {
@@ -162,14 +168,6 @@ fn run(args: &[String]) -> Result<Value> {
         ("revoke", [id]) => {
             core.revoke_demo_grant(id, now()?)?;
             Ok(json!({"mode":"LOCAL_SIMULATION_ONLY","grant_id":id,"status":"revoked"}))
-        }
-        ("run-events", [run_id, limit, after @ ..]) => {
-            let limit = limit.parse::<u16>().map_err(|_| Code::InvalidArgument)?;
-            let after_sequence = after
-                .first()
-                .map_or(Ok(0), |cursor| cursor.parse::<i64>())
-                .map_err(|_| Code::InvalidArgument)?;
-            core.read_run_events(run_id, after_sequence, limit)
         }
         ("cancel-run", [id]) => {
             core.cancel_local_run(id, now()?)?;

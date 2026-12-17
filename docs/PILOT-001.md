@@ -96,3 +96,9 @@ Request/Context/Grant/Reading/Receipt 是内部 pilot DTO。Request 不是 envel
 - tools/verify_pilot.py：独立执行 21 向量、共享 SQL 约束、回滚/重开，非 Rust。
 - cargo test --workspace --locked：Rust 原型的单元、策略向量、数据库、并发和 CLI 进程测试。
 - 真实跨内核/沙箱/网络/断电/89 CTS 未运行，不能用本原型勾选。
+
+## Journal inspection / 日志查询
+
+`run-events` opens a read-only connection. Older databases return `VERSION_MISMATCH` until migrated separately. The operator command `storage-upgrade` remains a separate action for a healthy Linux ext4 v1 reserve after stopping old writers.
+
+`run-events` 使用只读连接。旧库单独迁移前返回 `VERSION_MISMATCH`。停止旧写入者后，管理员可对健康的 Linux ext4 v1 预留区单独执行 `storage-upgrade`。

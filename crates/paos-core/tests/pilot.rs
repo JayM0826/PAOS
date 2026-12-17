@@ -1232,6 +1232,16 @@ fn pilot_two_migration_marks_existing_event_history_incomplete() {
         .unwrap();
     drop(legacy);
 
+    let before = std::fs::read(&path).unwrap();
+    assert_eq!(
+        Core::read_run_events_at(&path, "run:before-journal", 0, 0),
+        Err(Code::InvalidArgument)
+    );
+    assert_eq!(
+        Core::read_run_events_at(&path, "run:before-journal", 0, 10),
+        Err(Code::VersionMismatch)
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
     let legacy_snapshot = scratch.0.join("pilot-two.sqlite");
     let snapshot = Core::create_snapshot(&path, &legacy_snapshot).unwrap();
     assert_eq!(snapshot["format"], "pilot-snapshot-1");

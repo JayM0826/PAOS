@@ -451,6 +451,14 @@ fn snapshot_is_inspectable_and_cannot_activate_saved_grants() {
         serde_json::from_slice::<Value>(bytes).unwrap()
     };
     run(&db, &["init"], 0);
+    // An ordinary database reaches the upgrade handler and stays unchanged.
+    let before = fs::read(&db).unwrap();
+    assert_eq!(run(&db, &["storage-upgrade"], 1)["error"], "UNSUPPORTED");
+    assert_eq!(
+        run(&db, &["storage-upgrade", "extra"], 1)["error"],
+        "INVALID_ARGUMENT"
+    );
+    assert_eq!(fs::read(&db).unwrap(), before);
     run(&db, &["grant", "grant:before-snapshot", "120", "2"], 0);
     run(&db, &["invoke", "grant:before-snapshot", "req:recorded"], 0);
     let original = run(&db, &["status"], 0);
