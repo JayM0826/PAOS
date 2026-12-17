@@ -5,6 +5,15 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 SPEC = Path(__file__).resolve().parents[1] / "spec"
+MAX_CHARGE = 2**53 - 1  # Same integer limit as the SELECTED decision schema.
+EVIDENCE_TIERS = ("E1", "E2", "E3")
+# One fictional endpoint per configuration. Keep its approved location independent
+# of candidate data so a replacement cannot inherit consent or claim to be local.
+FIXTURE_LOCATIONS = {
+    "local-v1": "local",
+    "a-v1-high": "personal_domain",
+    "a-v1-fast": "cloud",
+}
 
 
 def read(name):
@@ -58,28 +67,35 @@ def choose(case, profiles):
     policy = fixture["policy"] | case.get("policy", {})
     allowed = policy.get("allowed_locations", [])
     ranking = policy.get("ranking")
+    floor = policy.get("evidence_floor")
+    cap = policy.get("cap")
     if (ranking not in placement["ranking"] or not isinstance(allowed, list)
             or not set(allowed) <= set(placement["locations"])
+            or floor not in EVIDENCE_TIERS or type(cap) is not int or cap < 0
             or policy.get("mode") not in ("auto", "pinned")):
         return "NO_MATCH"
     candidates = []
     for key, p in profiles.items():
-        if key not in policy["authorized"] or not p["current"]:
+        if key not in policy["authorized"] or p.get("current") is not True:
             continue
         if policy["mode"] == "pinned" and key != policy["pin"]:
             continue
         location = p.get("location")
-        if location not in allowed:
+        if location not in allowed or location != FIXTURE_LOCATIONS.get(key):
             continue
         if location != "local" and key not in policy.get("egress", []):
             continue
-        if p["standard"] != op["standard"] or p["evidence"] < policy["evidence_floor"]:
+        tier = p.get("evidence")
+        if (p["standard"] != op["standard"] or tier not in EVIDENCE_TIERS
+                or EVIDENCE_TIERS.index(tier) < EVIDENCE_TIERS.index(floor)):
             continue
-        if not 0 <= p["expected_total"] <= p["max_charge"] <= policy["cap"]:
+        total, ceiling = p.get("expected_total"), p.get("max_charge")
+        if (type(total) is not int or type(ceiling) is not int
+                or not 0 <= total <= ceiling <= min(cap, MAX_CHARGE)):
             continue
         if all(p["lower"].get(k, -1) >= v for k, v in (target or op["minimum"]).items()):
             penalty = int(ranking == "local_first" and location != "local")
-            candidates.append((penalty, p["expected_total"], p["max_charge"], key))
+            candidates.append((penalty, total, ceiling, key))
     if candidates:
         return min(candidates)[-1]
     return "NO_MODEL" if mode == "optional" else "NO_MATCH"
@@ -129,6 +145,7 @@ assert not valid_report(rating, 150, runs[:2])
 assert not valid_report(rating, 150, runs[:2] + [{"coding": 100}])
 assert not valid_report(rating | {"lower": {"coding": 101, "reasoning": 80}}, 150, runs)
 profiles = fixture["profiles"]
+assert {key: p["location"] for key, p in profiles.items()} == FIXTURE_LOCATIONS
 config = decision["configuration"]
 assert rating["configuration"] == config == choose({"op": request["operation"]}, profiles)
 assert all(rating[k] == profiles[config][k] for k in ("lower", "standard", "evidence"))
@@ -138,7 +155,19 @@ for case in fixture["cases"]:
 patch = {"op": "patch"}
 for delta in ({"current": False}, {"standard": "other"}, {"lower": {"coding": 999}}):
     assert choose(patch, {config: profiles[config] | delta}) == "NO_MATCH"
-tied = {k: profiles[config] for k in ("a-v1-high", "a-v1-fast")}
+for field in ("expected_total", "max_charge", "evidence"):
+    incomplete = {k: v for k, v in profiles[config].items() if k != field}
+    assert choose(patch, {config: incomplete}) == "NO_MATCH"
+for delta in ({"expected_total": False}, {"expected_total": 3000.5}, {"expected_total": -1},
+              {"max_charge": None}, {"max_charge": 6000.0}, {"max_charge": 2999},
+              {"evidence": "E9"}, {"evidence": None}, {"current": 1}):
+    assert choose(patch, {config: profiles[config] | delta}) == "NO_MATCH", delta
+for policy in ({"evidence_floor": "E0"}, {"cap": 9000.0}):
+    assert choose(patch | {"policy": policy}, profiles) == "NO_MATCH"
+oversized = {config: profiles[config] | {"max_charge": MAX_CHARGE + 1}}
+assert choose(patch | {"policy": {"cap": MAX_CHARGE + 1}}, oversized) == "NO_MATCH"
+tied = {k: profiles[config] | {"location": FIXTURE_LOCATIONS[k]} for k in ("a-v1-high", config)}
+assert all(choose(patch, {k: p}) == k for k, p in tied.items())
 assert choose(patch, tied) == choose(patch, dict(reversed(tied.items()))) == config
 assert choose(patch | {"target": {"coding": 100}}, profiles) == "INVALID_TARGET"
 # CTS-118 selection boundaries only. No dispatch, revocation service or money.
@@ -149,6 +178,9 @@ options = {
     config: profiles[config],
 }
 peer_only = {"egress": ["a-v1-high"]}
+for replacement in ("cloud", "local"):
+    moved = {"a-v1-high": profiles["a-v1-high"] | {"location": replacement}}
+    assert choose(patch | {"policy": peer_only}, moved) == "NO_MATCH"
 assert choose(patch | {"policy": peer_only | {"ranking": "local_first"}}, options) == "local-v1"
 assert choose(patch | {"policy": peer_only}, options) == "a-v1-high"
 offline = options | {"local-v1": options["local-v1"] | {"current": False}}
