@@ -93,16 +93,20 @@ pub(crate) fn restore_write_intent_after_rollback() {}
 pub fn set_application_id(_conn: &Connection) -> Result<()> {
     Err(Code::Unsupported)
 }
+pub fn reject_reserve_application(conn: &Connection) -> Result<()> {
+    let id: i64 = super::db(conn.pragma_query_value(None, "application_id", |row| row.get(0)))?;
+    if id == 0x5041_4f52 {
+        return Err(Code::Unsupported);
+    }
+    Ok(())
+}
 pub fn profile_metadata(conn: &Connection) -> Result<Option<(u64, bool, i64)>> {
     let configured: bool = super::db(conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM metadata WHERE key='storage.mode')",
         [],
         |row| row.get(0),
     ))?;
-    let application_id: i64 =
-        super::db(conn.pragma_query_value(None, "application_id", |row| row.get(0)))?;
-    if configured || application_id == 0x5041_4f52 {
-        // "PAOR"
+    if configured {
         return Err(Code::Unsupported);
     }
     Ok(None)
