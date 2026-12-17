@@ -1,6 +1,6 @@
 # WP-002 Linux local transport proposal | Linux 本地传输提案
 
-**Proposed for maintainer review.** This proposal covers transport, peer identity, and bounds for the first WP-011 daemon slice. The enabled operation is a grant-bound call to the built-in simulated temperature sensor. The existing PILOT-001 CLI remains an independent simulation. [English architecture §§19, 23, 33](../spec/en/PAOS-Architecture-v0.3-en.md) · [Method review](WP-002-LOCAL-METHOD-REVIEW.md) · [ADR-021](../spec/adr/ADR-021-local-pilot.md)
+**Proposed for maintainer review.** This proposal covers transport, peer identity, and bounds for the first WP-011 daemon slice. The enabled operation is a grant-bound call to the built-in simulated temperature sensor. The existing PILOT-001 CLI remains an independent simulation. [English architecture §§19, 23, 33](../spec/en/PAOS-Architecture-v0.4-en.md) · [Method review](WP-002-LOCAL-METHOD-REVIEW.md) · [ADR-021](../spec/adr/ADR-021-local-pilot.md)
 
 ## Local identity and authority
 
@@ -56,7 +56,7 @@ On shutdown, stop accepts, reject new dispatch, discard incomplete requests and 
 
 ## 中文
 
-**维护者评审提案。** 适用于 WP-011 的首个 Linux 后台切片，讨论传输、对端身份和资源上限。首个开放操作是持有效授权调用内置模拟温度传感器。PILOT-001 CLI 继续作为独立本地模拟。[英文架构第 19、23、33 章](../spec/en/PAOS-Architecture-v0.3-en.md) · [逐方法评审](WP-002-LOCAL-METHOD-REVIEW.md) · [ADR-021](../spec/adr/ADR-021-local-pilot.md)
+**维护者评审提案。** 适用于 WP-011 的首个 Linux 后台切片，讨论传输、对端身份和资源上限。首个开放操作是持有效授权调用内置模拟温度传感器。PILOT-001 CLI 继续作为独立本地模拟。[英文架构第 19、23、33 章](../spec/en/PAOS-Architecture-v0.4-en.md) · [逐方法评审](WP-002-LOCAL-METHOD-REVIEW.md) · [ADR-021](../spec/adr/ADR-021-local-pilot.md)
 
 ### 本地身份与权限
 

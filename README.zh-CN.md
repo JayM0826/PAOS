@@ -1,8 +1,10 @@
 # PAOS | Personal Agent Operating System（个人智能体操作系统）
 
-**Developer Starter Kit v0.2.0-docsync · 架构 v0.3 · Pre-alpha，仅本地模拟**
+**开发预览 · 架构草案 v0.4 · Pre-alpha，仅本地模拟**
 
-[English](README.md) · [中文架构](spec/zh/PAOS-Architecture-v0.3-zh.md) · [English Architecture](spec/en/PAOS-Architecture-v0.3-en.md) · [双语索引](BILINGUAL-INDEX.md) · [路线图](ROADMAP.md) · [证据](PROGRESS.md) · [Codex 开发](docs/CODEX-START.md)
+[English](README.md) · [中文架构](spec/zh/PAOS-Architecture-v0.4-zh.md) · [English Architecture](spec/en/PAOS-Architecture-v0.4-en.md) · [双语索引](BILINGUAL-INDEX.md) · [路线图](ROADMAP.md) · [证据](PROGRESS.md) · [Codex 开发](docs/CODEX-START.md)
+
+**做一台自己能改、别人也能复现的设备。** [v0.4 软硬件协同草案](spec/zh/PAOS-Architecture-v0.4-zh.md#s36)从模块化桌面助理机 [PAOS ONE](hardware/README.md#zh) 开始。保留核心，更换底板或计算模组，再验证同一项任务。第三方可以独立开发并发布变体。样机仍处于设计阶段，现有启动证据来自虚拟机。
 
 **让个人智能体的力量真正属于个人。** 智能体正从交谈走向行动，能力越强，人的决定权越不能旁落。PAOS 是我们公开推进的个人智能体操作系统工程：让不同设备遵循共同规范，让每次行动先核验授权、留下可查证据，也让权限在需要时能够撤销。路还很长，我们正把每一步拆成可实现、可审查、可复现的工作，邀请开发者、评审者和译者一同打好基础。
 
@@ -10,7 +12,7 @@
 
 **现在已经能做什么：** Rust/SQLite 原型和 Linux 后台支持一项经过明确授权的本地模拟能力。固定返回的虚构读数 25.3°C 是测试数据，不是实物传感器测量值。它用来核对授权流程：签发授权、调用能力、保存回执、重试时不重复扣额，以及撤权后拒绝操作。目前这条调用路径还没有接入 LLM 或真实传感器。
 
-PAOS v0.3 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。当前开发预览运行在可信本地操作者账户下，只有一个返回虚构温度的本地原型 PILOT-001。独立 Linux 后台会核验这一模拟调用的内核报告 UID；同一 UID 下的进程共享一个本地主体和文件访问边界。独立服务身份、设备认证入网、通过 PAOS 派发硬件能力及模型连接仍在路线图中。Micro 台架已能读取仿真的 BME280 传感器，但尚未接入这条 Linux 调用流程。x86_64 和 ARM64 实验镜像已在 QEMU 中启动原型并恢复磁盘状态。[独立启动实验](distribution/README.md)
+PAOS v0.4 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。当前开发预览运行在可信本地操作者账户下，只有一个返回虚构温度的本地原型 PILOT-001。独立 Linux 后台会核验这一模拟调用的内核报告 UID；同一 UID 下的进程共享一个本地主体和文件访问边界。后台与客户端可选用独立系统账户。设备认证入网、通过 PAOS 派发硬件能力及模型连接仍在路线图中。Micro 台架已能读取仿真的 BME280 传感器，但尚未接入这条 Linux 调用流程。x86_64 和 ARM64 实验镜像已在 QEMU 中启动原型并恢复磁盘状态。[独立启动实验](distribution/README.md)
 
 ## 为什么从温度读数开始？
 
@@ -18,7 +20,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 
 ## 当前里程碑：G1 本地信任边界
 
-当前预 Alpha 版本运行的是已批准的首个 Linux 后台切片：通过本地 Unix 套接字核验操作系统报告的 UID；Core 每次调用都重新检查当前授权；后台只派发固定模拟能力。启动防护会拒绝权限过宽的数据库或目录，并保留被普通文件占用的套接字路径（[PR #95](https://github.com/JayM0826/PAOS/pull/95)）。本地传输失败会返回结构化错误，并提示使用相同调用 ID 和幂等键安全重试（[PR #97](https://github.com/JayM0826/PAOS/pull/97)）；权限、参数和资源错误会保留对应的 PAOS 规范错误码及可重试属性（[PR #99](https://github.com/JayM0826/PAOS/pull/99)）。相同 UID 下的进程在默认配置中仍共享一个本地主体。可选的 Linux 模拟分账户已通过 [PR #115](https://github.com/JayM0826/PAOS/pull/115) 实现。该配置只用于本地模拟；后台账户和 root 仍在信任边界内，单账户配置仍为默认。这只是 G1 的一个步骤，不是完整操作系统。89 项系统验收和 10 项语言评估仍全部为 `not_run`；进度详见[路线图](ROADMAP.md)和[开发证据](PROGRESS.md)。
+当前预 Alpha 版本运行的是已批准的首个 Linux 后台切片：通过本地 Unix 套接字核验操作系统报告的 UID；Core 每次调用都重新检查当前授权；后台只派发固定模拟能力。启动防护会拒绝权限过宽的数据库或目录，并保留被普通文件占用的套接字路径（[PR #95](https://github.com/JayM0826/PAOS/pull/95)）。本地传输失败会返回结构化错误，并提示使用相同调用 ID 和幂等键安全重试（[PR #97](https://github.com/JayM0826/PAOS/pull/97)）；权限、参数和资源错误会保留对应的 PAOS 规范错误码及可重试属性（[PR #99](https://github.com/JayM0826/PAOS/pull/99)）。相同 UID 下的进程在默认配置中仍共享一个本地主体。可选的 Linux 模拟分账户已通过 [PR #115](https://github.com/JayM0826/PAOS/pull/115) 实现。该配置只用于本地模拟；后台账户和 root 仍在信任边界内，单账户配置仍为默认。这只是 G1 的一个步骤，不是完整操作系统。101 项系统验收和 10 项语言评估仍全部为 `not_run`；进度详见[路线图](ROADMAP.md)和[开发证据](PROGRESS.md)。
 
 ## 一起把 PAOS 做出来
 
@@ -47,10 +49,11 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 
 | 路径 | 用途 |
 |---|---|
-| `spec/en/`, `spec/zh/` | 完整 v0.3 中英文架构和指南 |
+| `spec/en/`, `spec/zh/` | 完整 v0.4 中英文架构和指南 |
+| [服务发现草案](spec/adr/ADR-027-service-discovery.md#zh) | WP-053 提议由系统提供基础能力，向第三方开放目录、地图和搜索应用开发。[只读示例](spec/proposals/wp-053-service-discovery.json)使用虚构数据。 |
 | `spec/contract.json`, `spec/schemas/`, `spec/examples/` | 唯一机器契约和虚构样例 |
 | `spec/language-matrix.json`, `spec/language-evaluation.json` | 48 个模块、10 项待执行对照实验、ADR-022 |
-| `spec/tests/acceptance.json` | 89 项系统 CTS 计划，全部 `not_run` |
+| `spec/tests/acceptance.json` | 101 项系统 CTS 计划，全部 `not_run` |
 | `spec/adr/`, `docs/` | 实施决策、原型边界、追踪、Codex 及发布指南 |
 | `crates/paos-types/`, `crates/paos-policy/` | Rust 原型类型、状态转换及确定性限域授权 |
 | `crates/paos-core/`, `crates/paos-cli/` | SQLite 模拟能力、任务/执行/调用、审计、重放及撤权 CLI |
@@ -60,7 +63,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 | `applications/task-center/` | [离线任务中心](applications/task-center/README.md)，用于查看已保存的运行、回执和审计 |
 | `platform/`, `profiles/`, `sdk/`, `components/`, `cts/` | 平台、设备配置、SDK、组件和验收 |
 | `.github/` | 只读 CI、贡献模板草案 |
-| `localization/` | 机器文件的双语阅读说明和 89 条 CTS 对照，不改变机器数据 |
+| `localization/` | 机器文件的双语阅读说明和 101 条 CTS 对照，不改变机器数据 |
 
 ## 快速开始
 
@@ -125,7 +128,7 @@ umask 077
 
 翻页时将最后一条记录的 `seq` 作为游标。每页支持 1–100 条，记录按序号升序返回。
 
-如需将演示域的完整审计记录导出为 JSON，可运行 `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`。命令可读取活动数据库，或版本标记及 SQLite 完整性检查均通过的 pilot 快照；它从单个只读 SQLite 视图逐条输出，并在导出中标明来源，不修改数据库。此本地导出仅包含原型的事件元数据和结果，不是完整的 v0.3 审计 API，也不提供防篡改摘要链。如果命令以失败状态退出，请丢弃重定向生成的文件，因为它可能只包含部分输出。
+如需将演示域的完整审计记录导出为 JSON，可运行 `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`。命令可读取活动数据库，或版本标记及 SQLite 完整性检查均通过的 pilot 快照；它从单个只读 SQLite 视图逐条输出，并在导出中标明来源，不修改数据库。此本地导出仅包含原型的事件元数据和结果，不是完整的 v0.4 审计 API，也不提供防篡改摘要链。如果命令以失败状态退出，请丢弃重定向生成的文件，因为它可能只包含部分输出。
 
 ### Linux 本地后台
 
@@ -137,10 +140,10 @@ WP-011 实验将模拟温度能力放到独立 Linux 进程里运行。用本机
 
 ## 状态和许可证
 
-v0.3 是设计草案；134 个语义 API 不等于完整 RPC IDL。89 项完整 CTS 全为 `not_run`。Rust 原型、独立 Python/SQL 检查和剩余事项见[研发证据](PROGRESS.md)。
+v0.4 是设计草案；134 个语义 API 不等于完整 RPC IDL。101 项完整 CTS 全为 `not_run`。Rust 原型、独立 Python/SQL 检查和剩余事项见[研发证据](PROGRESS.md)。
 
 PAOS 原创源码、架构及样例采用 [Apache License 2.0](LICENSE)。详见[发布决策](spec/adr/ADR-020-publication-license.md)及[第三方声明](NOTICE)。
 
-## v0.3 语言战略
+## v0.4 语言战略
 
-Rust/SQL 可信 Core、C Micro、Python 第一 Harness/Skills、TypeScript 第二 Harness/普通 UI；其他语言满足契约即可。见第 31–35 章、ADR-022。Starter Kit v0.2 为文档同步版，Rust workspace 仍为原 v0.1 pilot，未实现新 SDK 或运行时。
+Rust/SQL 可信 Core、C Micro、Python 第一 Harness/Skills、TypeScript 第二 Harness/普通 UI；其他语言满足契约即可。见第 31–35 章、ADR-022。架构和运行时分别维护版本。v0.4 草案沿用现有 Rust 原型和 SDK 接口。

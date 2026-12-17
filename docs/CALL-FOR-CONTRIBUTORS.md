@@ -17,7 +17,7 @@ The project is at the pre-alpha developer preview. Our local pilot uses fictiona
 
 To join in, open an issue and tell us which task you want to try and what environment or experience you’ll bring. For a first contribution, a concise report with reproducible evidence is enough.
 
-[Roadmap](../ROADMAP.md) · [English architecture](../spec/en/PAOS-Architecture-v0.3-en.md) · [Contribution guide](../CONTRIBUTING.md)
+[Roadmap](../ROADMAP.md) · [English architecture](../spec/en/PAOS-Architecture-v0.4-en.md) · [Contribution guide](../CONTRIBUTING.md)
 
 ## 中文
 
@@ -36,4 +36,4 @@ To join in, open an issue and tell us which task you want to try and what enviro
 
 想加入，欢迎到仓库开一个 Issue，说说你想尝试的任务，以及你可以使用的环境或带来的经验。第一份贡献可以是一份简短、可复现的报告。
 
-[路线图](../ROADMAP.md) · [英文架构](../spec/en/PAOS-Architecture-v0.3-en.md) · [贡献指南](../CONTRIBUTING.md)
+[路线图](../ROADMAP.md) · [英文架构](../spec/en/PAOS-Architecture-v0.4-en.md) · [贡献指南](../CONTRIBUTING.md)

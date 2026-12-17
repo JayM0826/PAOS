@@ -162,7 +162,7 @@ fn run(args: &[String]) -> Result<Value> {
             Ok(json!({"mode":"LOCAL_SIMULATION_ONLY","grant_id":id,"status":"active"}))
         }
         ("invoke", [grant, id]) => {
-            let receipt = core.invoke_demo(&Request::demo(id, grant), now()?)?;
+            let receipt = core.invoke_demo_now(&Request::demo(id, grant))?;
             serde_json::to_value(receipt).map_err(|_| Code::Internal)
         }
         ("revoke", [id]) => {

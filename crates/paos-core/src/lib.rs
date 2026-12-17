@@ -833,13 +833,27 @@ impl Core {
         db(tx.commit())
     }
 
-    /// Only the fixed local simulated actor can execute. Never expose this method
-    /// over IPC/RPC until actual authentication and trust boundaries are implemented.
+    /// Fixed local simulation only. Sample time after acquiring the writer lock,
+    /// including on replay. Never expose the demo actor over IPC/RPC.
+    pub fn invoke_demo_now(&mut self, req: &Request) -> Result<Receipt> {
+        self.invoke_demo_with_clock(req, current_time)
+    }
+
+    /// Inject a timestamp for deterministic simulations only. Live CLI calls
+    /// must use invoke_demo_now so lock contention cannot extend a grant.
     pub fn invoke_demo(&mut self, req: &Request, now: i64) -> Result<Receipt> {
         if now < 0 {
             return Err(Code::InvalidArgument);
         }
-        self.invoke(req, None, None, || Ok(now))
+        self.invoke_demo_with_clock(req, || Ok(now))
+    }
+
+    fn invoke_demo_with_clock(
+        &mut self,
+        req: &Request,
+        clock: impl FnOnce() -> Result<i64>,
+    ) -> Result<Receipt> {
+        self.invoke(req, None, None, clock)
     }
 
     /// Execute a named plan step only while the bound plan remains active.
@@ -1063,21 +1077,19 @@ impl Core {
         if req.capability_id != CAPABILITY || req.capability_version != VERSION {
             return deny(tx, now, req, Code::Unsupported);
         }
-        let changed = db(tx.execute(
-            "UPDATE grants SET calls=calls+1 WHERE id=?1 AND calls<max_calls AND revoked=0",
-            [&req.grant_id],
-        ))?;
-        if changed != 1 {
-            return Err(Code::Internal);
-        }
+        // Reserve the derived ID before charging. A prepared local run may
+        // already own it. Only the ID collision is an audited conflict.
         let run_id = if let Some(local) = local {
             local.run_id.to_owned()
         } else {
             let run_id = format!("run:{}", req.id);
-            db(tx.execute(
-                "INSERT INTO runs VALUES (?1,?2,?3,'queued')",
+            let inserted = db(tx.execute(
+                "INSERT INTO runs VALUES (?1,?2,?3,'queued') ON CONFLICT(id) DO NOTHING",
                 params![run_id, req.task_id, req.domain_id],
             ))?;
+            if inserted == 0 {
+                return deny(tx, now, req, Code::Conflict);
+            }
             append_lifecycle_event(
                 &tx,
                 &run_id,
@@ -1088,6 +1100,13 @@ impl Core {
             )?;
             run_id
         };
+        let changed = db(tx.execute(
+            "UPDATE grants SET calls=calls+1 WHERE id=?1 AND calls<max_calls AND revoked=0",
+            [&req.grant_id],
+        ))?;
+        if changed != 1 {
+            return Err(Code::Internal);
+        }
         advance_run(&tx, &run_id, "queued", "running", now, &req.id)?;
         db(tx.execute(
             "INSERT INTO invocations VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'pending',NULL)",
@@ -1717,6 +1736,76 @@ fn advance_invocation(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn demo_clock_checks_first_call_and_replay_under_writer_lock() {
+        let uri = "file:paos-demo-clock?mode=memory&cache=shared";
+        let mut core = Core::open(uri).unwrap();
+        core.bootstrap_demo().unwrap();
+        core.issue_demo_grant("grant:clock", 100, 30, 2).unwrap();
+        let replay = Request::demo("req:replay", "grant:clock");
+        core.invoke_demo(&replay, 101).unwrap();
+        let probe = Connection::open(uri).unwrap();
+        probe.busy_timeout(Duration::ZERO).unwrap();
+        for request in [replay, Request::demo("req:first", "grant:clock")] {
+            let result = core.invoke_demo_with_clock(&request, || {
+                assert!(matches!(
+                    probe.execute_batch("BEGIN IMMEDIATE"),
+                    Err(rusqlite::Error::SqliteFailure(err, _))
+                        if matches!(err.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+                ));
+                Ok(130)
+            });
+            assert_eq!(result, Err(Code::Expired));
+        }
+        let status = core.status().unwrap();
+        assert_eq!(status["consumed_calls"], 1);
+        assert_eq!(status["runs"], 1);
+        let denied: i64 = probe
+            .query_row(
+                "SELECT COUNT(DISTINCT request_id) FROM audit WHERE timestamp=130
+             AND action='invocation.deny' AND outcome='EXPIRED'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(denied, 2);
+    }
+
+    #[test]
+    fn demo_cannot_take_over_a_prepared_or_canceled_run() {
+        let mut core = Core::open(":memory:").unwrap();
+        core.bootstrap_demo().unwrap();
+        core.issue_demo_grant("grant:demo", 100, 30, 1).unwrap();
+        core.prepare_local_run("run:demo").unwrap();
+        let request = Request::demo("demo", "grant:demo");
+        for expected in ["queued", "canceled"] {
+            if expected == "canceled" {
+                core.cancel_local_run("run:demo", 102).unwrap();
+            }
+            assert_eq!(core.invoke_demo(&request, 103), Err(Code::Conflict));
+            let state: String = core
+                .conn
+                .query_row("SELECT status FROM runs WHERE id='run:demo'", [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(state, expected);
+        }
+        let status = core.status().unwrap();
+        assert_eq!(status["consumed_calls"], 0);
+        assert_eq!(status["completed_invocations"], 0);
+        let denied: i64 = core
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM audit WHERE request_id='demo'
+             AND action='invocation.deny' AND outcome='CONFLICT'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(denied, 2);
+    }
 
     #[test]
     fn local_clock_samples_only_after_writer_is_acquired() {

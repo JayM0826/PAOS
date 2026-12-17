@@ -306,6 +306,20 @@ The first opt-in implementation candidate adds an ext4-only reserve profile, sta
 
 首个可选实现候选加入仅限 ext4 的容量预留、稳定写入锁、降级标记与审计、显式恢复 ID，以及覆盖预留释放和恢复提交进程中止切点的真实 ext4 测试。数据库格式同时升级到 `pilot-2`，让旧版写入程序拒绝打开更新后的数据库。Windows 检查已通过：固定版 Rust 1.100.1 格式检查、整个工作区测试（51 项通过、2 项忽略）、禁止警告的 Clippy，以及规范/oracle/布局/双语检查。Linux CI [#566](https://github.com/JayM0826/PAOS/actions/runs/49117918046) 已在 x86_64 和 ARM64 通过，包含真实 ext4 loop 设备夹具；实测预留 64 KiB、恢复事务增长 24 KiB，恢复余量至少 1 MiB。QEMU [#236](https://github.com/JayM0826/PAOS/actions/runs/49117918175) 双架构通过，覆盖迁移中断/恢复、旧版拒绝访问、磁盘写满和调用中断；x86_64 还通过启动槽恢复。上述结论仅适用于已测 CI 场景，不代表覆盖所有 ext4 挂载配置或真实物理断电。89 项规范系统 CTS 仍全部为 `not_run`；CTS-049 尚未完成。详见[PR #124](https://github.com/JayM0826/PAOS/pull/124)、[双语实现说明](docs/WP-012-EXT4-RESERVE-IMPLEMENTATION.md)及已批准的 [WP-012 设计](https://github.com/JayM0826/PAOS/pull/83)。
 
+## Architecture v0.4 · 2026-12-17 / 架构草案
+
+[Decision](spec/adr/ADR-028-open-hardware.md) · [PAOS ONE](hardware/README.md) · [Plan / 验收计划](localization/acceptance.zh-CN.md)
+
+Chapters 36–39 add REQ-079–090 and CTS-090–101. The current plan has 101 system cases, all `not_run`. Older entries below retain their original dates and counts. Firmware, physical controls and a production board remain untested. On Windows with Python 3.11.7 and jsonschema 4.23.0 the seven specification and pilot checks listed in [VALIDATION.txt](VALIDATION.txt) passed. The validator now compares every English and Chinese requirement to the machine contract, including the first 41.
+
+第 36–39 章增加 REQ-079–090 与 CTS-090–101。现有 101 项系统用例均为 `not_run`，下方历史记录保留当时的数量。参考终端固件、物理控制和量产板卡尚待验证。Windows 上使用 Python 3.11.7 和 jsonschema 4.23.0 通过七项规范与原型检查。校验现在逐条比对中英文正文和机器契约，覆盖此前仅检查编号的前 41 条需求。
+
+## WP-053 · Service discovery draft / 服务发现草案 · 2026-12-17
+
+[ADR-027](spec/adr/ADR-027-service-discovery.md) separates PAOS discovery controls from third-party directories and applications. On Windows, `python tools/verify_wp053_proposal.py` checked both language tables, three fictional lookup exchanges and 22 invalid bodies. The eight SD scenarios remain `not_run`. No provider, device, location, payment or system CTS was exercised.
+
+[ADR-027 中文](spec/adr/ADR-027-service-discovery.md#zh) 区分 PAOS 的发现与授权职责，以及第三方目录和应用的职责。Windows 上运行 `python tools/verify_wp053_proposal.py`，核对双语表、三组虚构查询及响应，拒绝 22 个无效报文体。八项 SD 场景仍为 `not_run`。未调用服务商、设备、定位或支付，未运行系统验收。
+
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
 [PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.

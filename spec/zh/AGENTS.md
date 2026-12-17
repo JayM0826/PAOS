@@ -4,7 +4,7 @@
 
 ## 依据与优先级
 
-- 架构变更前完整阅读 `PAOS-Architecture-v0.3-zh.md`。与独立发行的英文版保持章节和 REQ 编号一致。
+- 架构变更前完整阅读 `PAOS-Architecture-v0.4-zh.md`。与独立发行的英文版保持章节和 REQ 编号一致。
 - `contract.json` 定义需求索引、接口名称、运行规格、状态机和错误码；`schemas/paos-core.schema.json` 定义 DTO 结构。两者均不是完整的生产 RPC 或密码协议。
 - `tests/acceptance.json` 是待实现的测试清单，不是运行成功的证据。
 - 规范冲突或缺少细节时，建立 ADR/issue，由设计所有者确认；不得擅自增加权限或默默采用更弱的策略。
@@ -47,5 +47,5 @@
 - 必读 §31–35、`language-matrix.json`、`language-evaluation.json`、ADR-022；Rust Core/SQL、C Micro、Python 第一 Harness/Skills、TypeScript 第二 Harness/普通 UI 是提案基线，不是第三方语言门槛。ADR-021 不得覆盖。
 - 先 WP-001 真实编译/测试 Rust 既有原型，再 WP-002 逐方法 IDL/授权，WP-003 设计语言评估。保持 G0–G7/V0–V4；不可为比较语言而整仓重写。新增语言/运行时按需安装和卸载，不能破坏 Core、用户资产和急停。
 - 不可信组件仅通过真实隔离 IPC/网络或受控 WASM 导入；FFI 仅审核可信边界；所有 SDK 同一契约、整数与状态不得静默转换。可信审批独立于普通 UI。
-- 执行对应工具链编译、lint、正负测试、独立 oracle、风险与依赖审核；锁版本/哈希并记录证据。不得把 AI 编程排行榜、静态校验或缺失工具当通过。89 个 CTS 与 10 个语言评估均为待运行；权限/密码/unsafe/FFI 需额外评审。
+- 执行对应工具链编译、lint、正负测试、独立 oracle、风险与依赖审核；锁版本/哈希并记录证据。不得把 AI 编程排行榜、静态校验或缺失工具当通过。101 个 CTS 与 10 个语言评估均为待运行；权限/密码/unsafe/FFI 需额外评审。
 - 文档、共享契约、语言矩阵、评估计划、CI 与 PROGRESS 同步；不得自动批准许可证、发布项目或接入真实交易。

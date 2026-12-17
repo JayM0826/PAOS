@@ -8,8 +8,8 @@ import tomllib
 root = Path(__file__).resolve().parents[1]
 contract = json.loads((root / "spec/contract.json").read_text(encoding="utf-8"))
 cts = json.loads((root / "spec/tests/acceptance.json").read_text(encoding="utf-8"))["cases"]
-assert len(contract["requirements"]) == 78
-assert len(cts) == 89 and all(case["status"] == "not_run" for case in cts)
+assert contract["version"] == "0.4.0-draft" and len(contract["requirements"]) == 90
+assert len(cts) == 101 and all(case["status"] == "not_run" for case in cts)
 manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
 for member in manifest["workspace"]["members"]:
     p = root / member / "Cargo.toml"
@@ -28,8 +28,9 @@ for path in (root / "crates").rglob("*.rs"):
         assert (path.parent / include).resolve().is_file(), (path,include)
         includes += 1
 assert includes >= 4
-for lang in ('en','zh'):
-    assert (root/f'spec/{lang}/PAOS-Architecture-v0.3-{lang}.md').is_file()
+for version in ('0.3','0.4'):
+    for lang in ('en','zh'):
+        assert (root/f'spec/{lang}/PAOS-Architecture-v{version}-{lang}.md').is_file()
 for pattern in ('*.pptx','*.db','*.sqlite','*.sqlite3'):
     assert not any(p.relative_to(root).parts[0] not in {'.git','.paos','target','.venv'} for p in root.rglob(pattern)), pattern
-print(f"PASS layout: {len(manifest['workspace']['members'])} workspace manifests, {includes} include paths, bilingual specs, 89 CTS not_run, no private BP/binaries/databases")
+print(f"PASS layout: {len(manifest['workspace']['members'])} workspace manifests, {includes} include paths, bilingual specs, {len(cts)} CTS not_run, no private BP/binaries/databases")

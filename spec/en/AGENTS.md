@@ -4,7 +4,7 @@ This file is a project guide for implementing the proposed PAOS architecture. It
 
 ## Sources of truth
 
-- Read `PAOS-Architecture-v0.3-en.md` in full before making architectural changes. Keep the same sections and REQ IDs as the separately distributed Chinese edition.
+- Read `PAOS-Architecture-v0.4-en.md` in full before making architectural changes. Keep the same sections and REQ IDs as the separately distributed Chinese edition.
 - Use `contract.json` for the requirement index, method names, profile features, state machines and error codes. Use `schemas/paos-core.schema.json` for DTO shapes. Neither is a complete production RPC/cryptographic contract.
 - Use `tests/acceptance.json` as a test-design backlog, not as evidence of successful execution.
 - If sources disagree or a required detail is absent, open an ADR/issue and ask the design owner to resolve it. Do not invent privileges or implicitly choose the weaker policy.
@@ -47,5 +47,5 @@ Use Linux Full/Edge and ESP-IDF/FreeRTOS + Zephyr Micro reference implementation
 - Read §§31–35, `language-matrix.json`, `language-evaluation.json`, ADR-022. Rust Core/SQL, C Micro, Python first harness/skills, TypeScript second harness/ordinary UI are proposed reference choices, not third-party admission restrictions. Preserve ADR-021.
 - First WP-001 real compile/tests of Rust pilot, then WP-002 per-method IDL/authority, WP-003 evaluation design. Keep G0–G7/V0–V4; do not rewrite the repo just to compare languages. Runtimes remain optional/removable without breaking Core, user assets or emergency control.
 - Untrusted components use isolated authenticated IPC/network or controlled WASM imports; FFI only reviewed trusted boundaries. All SDKs share contracts; no silent integer/state conversion. Consent independent of ordinary UI.
-- Run relevant compile, lint, positive/negative tests, independent oracles, risk/dependency review; lock versions/hashes and record evidence. AI leaderboards, static checks and unavailable tools are not passes. All 89 CTS and 10 language evaluations remain planned. Authority/crypto/unsafe/FFI changes need additional review.
+- Run relevant compile, lint, positive/negative tests, independent oracles, risk/dependency review; lock versions/hashes and record evidence. AI leaderboards, static checks and unavailable tools are not passes. All 101 CTS and 10 language evaluations remain planned. Authority/crypto/unsafe/FFI changes need additional review.
 - Synchronize docs, contracts, matrix, evaluation, CI and PROGRESS; do not adopt licenses, publish or enable real transactions automatically.
