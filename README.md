@@ -47,6 +47,7 @@ Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/iss
 | Path | Purpose |
 | --- | --- |
 | `spec/en/`, `spec/zh/` | Complete bilingual v0.3 architecture and guides |
+| [Service discovery draft](spec/adr/ADR-027-service-discovery.md) | WP-053 proposes shared system services and open third-party directories, maps and search apps. [Read-only examples](spec/proposals/wp-053-service-discovery.json) use fictional data. |
 | `spec/contract.json`, `spec/schemas/`, `spec/examples/` | One canonical machine-readable contract and fictional fixtures |
 | `spec/language-matrix.json`, `spec/language-evaluation.json` | 48 module choices, 10 unexecuted comparative tasks; ADR-022 |
 | `spec/tests/acceptance.json` | 89 planned system CTS cases, all `not_run` |

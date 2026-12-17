@@ -305,6 +305,20 @@ Marketplace distributes capabilities, harnesses, models, skills, devices and vis
 
 Component lifecycle is unified in §26: preinstalled optional packages can also be disabled/removed (protect the last required provider); user assets remain independent of publisher/deployment. Delisting, local uninstall, subscription cancellation and device unpairing are distinct actions.
 
+<a id="service-discovery"></a>
+### 8.1 Service discovery at system and application level (WP-053 draft)
+
+A request to “find a printer” may mean a device on the local network or a print shop within 2 km of a chosen place. The first uses §12 device discovery and §8 capability discovery. The second queries a service directory. A nearby shop need not be a paired device, and a visible printer need not accept a print job.
+
+| Layer | Responsibility in the proposal |
+| --- | --- |
+| PAOS system | Expose a common interface to register, publish, search, describe, verify, subscribe to and withdraw listings. Authenticate callers, filter by domain and grant, enforce location and network permissions, and preserve source, revision and expiry. |
+| Third-party applications and providers | Supply independent directories, industry-specific offers, maps, comparison, ranking, accessibility and user experiences. Publish through an authorized adapter or consume the same public interface. Users choose providers without a mandatory app, account or store. |
+
+For a geographic search, offer a manually selected area without reading the device location. Require separate authority to read location and to send any area or query to a named external provider. A result grants no access to a file, device or order. Recheck the chosen provider and current authorization before any action.
+
+[ADR-027](../adr/ADR-027-service-discovery.md) defines the proposed split, eight candidate operations and review cases. [Sample requests and results](../proposals/wp-053-service-discovery.json) cover read-only lookup. This proposal leaves the v0.3 method catalog, grants, wire formats and local pilot unchanged.
+
 <a id="s09"></a>
 ## 09. Replaceable harnesses, models, skills and runtime
 
@@ -502,6 +516,8 @@ Task center is the launch primary UI: pending, running, waiting for external eve
 
 <a id="s17"></a>
 ## 17. Marketplace, transactions and commercial ecosystem
+
+Under the [§8.1 proposal](#service-discovery), a directory may return competing offers. Apps may compare them and must label sponsored results separately. Selecting a listing does not upload a document, make a reservation or transfer funds. Use the existing capability and transaction checks for each effect. A change of provider, price or scope requires a fresh decision.
 
 Third parties need not build an app if they supply trusted capability APIs and required experiences. Participants include local algorithms, SaaS, models, harnesses, skills, hardware vendors, stores and payment providers. Markets handle discovery/presentation, signed indexes, distribution, compatibility, entitlements and reviews, not final authorization. No mandatory single store. Direct integration still undergoes grant and compatibility checks.
 

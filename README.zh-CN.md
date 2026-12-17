@@ -47,6 +47,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 | 路径 | 用途 |
 |---|---|
 | `spec/en/`, `spec/zh/` | 完整 v0.3 中英文架构和指南 |
+| [服务发现草案](spec/adr/ADR-027-service-discovery.md#zh) | WP-053 提议由系统提供基础能力，向第三方开放目录、地图和搜索应用开发。[只读示例](spec/proposals/wp-053-service-discovery.json)使用虚构数据。 |
 | `spec/contract.json`, `spec/schemas/`, `spec/examples/` | 唯一机器契约和虚构样例 |
 | `spec/language-matrix.json`, `spec/language-evaluation.json` | 48 个模块、10 项待执行对照实验、ADR-022 |
 | `spec/tests/acceptance.json` | 89 项系统 CTS 计划，全部 `not_run` |
