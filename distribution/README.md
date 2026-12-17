@@ -19,9 +19,13 @@ python3 -B distribution/qemu/verify.py "$lab/evidence" "$arch" --build-only --is
 
 `evidence/build-image.json` records the build stage with `guest_boot: not_run`. No VM or fault test runs in this mode. Use these experimental images in QEMU only. They have no physical installation or release approval.
 
-The script rejects builder overrides via `BUILDX_BUILDER` or `BUILDKIT_HOST`. It rechecks the source revision and working tree before publishing the build record and at the end of the CI lab. The [partial boot check](../cts/README.md) reads the ISO, its EFI region and the adjacent initramfs again before replaying the archive. Keep the checkout unchanged throughout the experiment.
+The script rejects builder overrides via `BUILDX_BUILDER` or `BUILDKIT_HOST`. It rechecks the source revision and working tree before publishing the build record and at the end of the CI lab. The [partial boot check](../cts/README.md) reads the ISO, its kernel, initramfs and EFI regions and the adjacent initramfs again before replaying the archive. Keep the checkout unchanged throughout the experiment.
 
 ## Boot and recovery evidence
+
+The builder uses [xorriso](https://manpages.debian.org/trixie/xorriso/xorriso.1.en.html) to extract `/boot/vmlinuz` and `/boot/initramfs.cpio.gz` by path from the finished primary ISO. It compares each file byte-for-byte with the boot input. The host uses `iso-payloads.txt` to hash those ISO regions independently. This recipe requires one contiguous extent per file. It rejects unexpected paths, lengths, overlaps and out-of-bounds reads. On x86_64 the overlap check reserves the entire BIOS boot image.
+
+The `paos-lab-build-2` and `paos-lab-image-2` records bind these locations and SHA-256 digests to the EFI image, kernel release and external UEFI code and variable template. Each guest reports its kernel release, firmware mode and target digest. The UEFI hashes describe QEMU inputs, not measurements from a physical device. Archive replay checks recorded consistency without rereading the ISO. Legacy v1 archives support log replay only and explicitly lack embedded kernel and initramfs evidence. Regenerate the build to obtain v2 evidence.
 
 The verifier compares the CLI, daemon and initramfs hashes from both builds with each other and checks the initramfs recorded at boot. Database upgrade tests also require the four ordered legacy and current payload records. Both current hashes must match the independently rebuilt files. The archived hashes document consistency only. They do not authenticate the publisher.
 
@@ -86,9 +90,13 @@ python3 -B distribution/qemu/verify.py "$lab/evidence" "$arch" --build-only --is
 
 `evidence/build-image.json` 记录构建阶段，标明 `guest_boot: not_run`。此模式不启动虚拟机或进行故障实验。镜像仅供 QEMU 实验，未经实机安装或发布批准。
 
-脚本拒绝通过 `BUILDX_BUILDER` 或 `BUILDKIT_HOST` 覆盖构建器。在生成构建记录前和 CI 实验结束时复查源码提交与工作树。[启动局部检查](../cts/README.md)回放归档前还会重新读取 ISO、其中的 EFI 区域和同目录的初始文件系统。实验期间请保持检出内容不变。
+脚本拒绝通过 `BUILDX_BUILDER` 或 `BUILDKIT_HOST` 覆盖构建器。在生成构建记录前和 CI 实验结束时复查源码提交与工作树。[启动局部检查](../cts/README.md)回放归档前还会重新读取 ISO、其中的内核、初始文件系统和 EFI 区域，以及同目录的初始文件系统。实验期间请保持检出内容不变。
 
 ## 启动与恢复证据
+
+构建器使用 [xorriso](https://manpages.debian.org/trixie/xorriso/xorriso.1.en.html) 按路径从打包完成的主 ISO 提取 `/boot/vmlinuz` 和 `/boot/initramfs.cpio.gz`，分别与启动输入逐字节比较。宿主再依据 `iso-payloads.txt` 独立读取相应的 ISO 区间并计算摘要。该构建方案要求每个文件占用一段连续空间。路径或长度异常、区间重叠或越界均会被拒绝。x86_64 的重叠检查覆盖完整 BIOS 引导镜像。
+
+`paos-lab-build-2` 和 `paos-lab-image-2` 记录将文件位置、SHA-256 摘要与 EFI 镜像、内核版本、外部 UEFI 固件代码和变量模板关联。来宾每次启动都报告内核版本、固件模式和目标摘要。UEFI 摘要描述 QEMU 输入，不能作为实机测量证据。归档回放核对记录的一致性，不重读 ISO。旧版 v1 只支持日志回放，并明确提示缺少内嵌内核和初始文件系统的证据。要获得 v2 证据需重新构建。
 
 验证器逐项比较两次构建的命令行程序、后台和初始文件系统摘要，并核对启动时记录的初始文件系统。数据库升级测试还要求按顺序记录新旧版本的四个文件。当前版本的两项摘要都必须与独立重构建结果一致。归档摘要用于核对一致性，无法认证发布者身份。
 

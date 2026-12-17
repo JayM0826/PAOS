@@ -89,18 +89,37 @@ class BindingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             iso = Path(directory) / "paos-x86_64.iso"
             iso.write_bytes(b"lab")
-            record = {"format": "paos-lab-image-1", "scope": "qemu-only",
+            fields = {"kernel", "kernel_release", "initramfs", "efi", "bios",
+                      "firmware_sha256", "firmware_vars_sha256"}
+            # Synthetic field names only. The lab tests use byte ranges and digests.
+            record = {"format": "paos-lab-image-2", "scope": "qemu-only",
+                      "boot_payloads": dict.fromkeys(fields, "synthetic"),
                       "source_commit": "a" * 40, "arch": "x86_64", "iso": iso.name,
                       "iso_bytes": 3, "iso_sha256": run.digest(iso)}
             run.verify_binding(record, "x86_64", "a" * 40, iso)
+            for field in fields:
+                with self.subTest(missing=field), self.assertRaisesRegex(RuntimeError, "boot payload"):
+                    run.verify_binding(record | {"boot_payloads": dict.fromkeys(fields - {field})},
+                                       "x86_64", "a" * 40, iso)
             for field, value in (("scope", "physical"), ("source_commit", "b" * 40),
                                  ("arch", "aarch64"), ("iso", "other.iso"), ("iso_bytes", 3.0),
-                                 ("format", "other"), ("iso_bytes", 4)):
+                                 ("format", "paos-lab-image-1"), ("iso_bytes", 4)):
                 with self.subTest(field=field), self.assertRaises(RuntimeError):
                     run.verify_binding(record | {field: value}, "x86_64", "a" * 40, iso)
             iso.write_bytes(b"bad")
             with self.assertRaises(RuntimeError):
                 run.verify_binding(record, "x86_64", "a" * 40, iso)
+
+    def test_boot_rejects_swapped_summary_between_build_and_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence = Path(directory)
+            record = {"format": "paos-lab-build-2", "guest_boot": "not_run", "image": {"arch": "aarch64"}}
+            data = json.dumps(record).encode()
+            (evidence / "build-image.json").write_bytes(data)
+            (evidence / "target-image.json").write_bytes(b'{"arch":"x86_64"}')
+            with patch.object(run.subprocess, "run", return_value=Mock(stdout=data)), \
+                    self.assertRaisesRegex(RuntimeError, "booted image differs"):
+                run.boot(evidence, "aarch64", evidence / "paos-aarch64.iso", "a" * 40)
 
     def test_partial_frames_and_bad_lengths(self):
         stream = Mock()

@@ -167,9 +167,18 @@ def pilot(binaries):
 
 
 def verify_binding(record, arch, revision, iso):
-    require(record["format"] == "paos-lab-image-1" and record["scope"] == "qemu-only"
+    require(record["format"] == "paos-lab-image-2" and record["scope"] == "qemu-only"
             and record["source_commit"] == revision and record["arch"] == arch,
             "different source, scope or target")
+    # The lab checks the actual file extents, firmware inputs and guest release.
+    # Do not issue a live partial report from a legacy archive without this evidence.
+    required = {"kernel", "kernel_release", "initramfs", "efi",
+                "firmware_sha256", "firmware_vars_sha256"}
+    if arch == "x86_64":
+        required.add("bios")
+    payloads = record.get("boot_payloads")
+    require(isinstance(payloads, dict) and payloads.keys() == required,
+            "missing boot payload evidence")
     require(record["iso"] == iso.name == f"paos-{arch}.iso" and iso.stat().st_size > 0
             and type(record["iso_bytes"]) is int
             and record["iso_bytes"] == iso.stat().st_size and record["iso_sha256"] == digest(iso),
@@ -188,6 +197,9 @@ def boot(evidence, arch, iso, revision):
     subprocess.run([*verifier, "--database-upgrade", "--migration-cut", "--invocation-cut"],
                    check=True, stdout=sys.stderr, timeout=90)
     image = json.loads((evidence / "target-image.json").read_text(encoding="utf-8"))
+    require(json.loads(standalone.stdout) == {
+        "format": "paos-lab-build-2", "guest_boot": "not_run", "image": image,
+    }, "booted image differs from the standalone build")
     verify_binding(image, arch, revision, iso)
     payload = (evidence / "target.json").read_bytes()
     require(image["target_sha256"] == hashlib.sha256(payload).hexdigest(), "lab target changed")

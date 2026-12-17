@@ -501,6 +501,7 @@ read -r boot_id < /proc/sys/kernel/random/boot_id
 printf 'PAOS_BOOT_ID %s\n' "$boot_id"
 arch=$(busybox uname -m)
 printf 'PAOS_ARCH %s\n' "$arch"
+printf 'PAOS_KERNEL %s\n' "$(busybox uname -r)"
 target_hash=$(busybox sha256sum /paos-target.json)
 printf 'PAOS_TARGET_SHA256 %s\n' "${target_hash%% *}"
 if [ -d /sys/firmware/efi ]; then

@@ -19,6 +19,9 @@ import verify
 
 
 SOURCE = "0123456789abcdef" * 2 + "01234567"
+KERNEL = b"synthetic kernel"
+INITRD = b"synthetic initramfs"
+INITRD_HASH = hashlib.sha256(INITRD).hexdigest()
 RECIPES = {
     "x86_64": ("q35", "ttyS0", ["bios", "uefi"]),
     "aarch64": ("virt", "ttyAMA0", ["uefi"]),
@@ -54,19 +57,31 @@ class LabTargetTests(unittest.TestCase):
             ])
         catalog.append(f"El Torito img path : {len(modes)} /boot/grub/efi.img")
         (evidence / "iso-boot-catalog.txt").write_text("\n".join(catalog) + "\n", encoding="utf-8")
-        # The synthetic bytes only model the reported EFI range, not a bootable disc.
+        # Model the reported byte ranges only. No bootable disc is created.
         efi = arch.encode().ljust(4 * 1024 * 1024, b"\0")
         efi_hash = hashlib.sha256(efi).hexdigest()
-        data = bytes(34 * 2048) + efi + bytes(2048)
+        data = (bytes(34 * 2048) + efi + bytes(2 * 2048)
+                + KERNEL.ljust(2048, b"\0") + INITRD.ljust(2048, b"\0"))
+        locations = (f"File data lba:  0 , 2084 , 1 , {len(KERNEL)} , '/boot/vmlinuz'\n"
+                     f"File data lba:  0 , 2085 , 1 , {len(INITRD)} , '/boot/initramfs.cpio.gz'\n")
+        if "bios" in modes:
+            locations += "File data lba:  0 , 2082 , 2 , 3100 , '/boot/grub/eltorito.img'\n"
+            release, firmware, variables = "6.12-cloud-amd64", "OVMF/OVMF_CODE_4M.fd", "OVMF/OVMF_VARS_4M.fd"
+        else:
+            release, firmware, variables = "6.12-cloud-arm64", "AAVMF/AAVMF_CODE.fd", "AAVMF/AAVMF_VARS.fd"
+        (evidence / "iso-payloads.txt").write_text(locations, encoding="ascii")
         iso.write_bytes(data)
         digest = hashlib.sha256(data).hexdigest()
         original = f"{digest}  /images/{iso.name}\n"
-        initrd = f"{'c' * 64}  /tmp/lab/first/initramfs.cpio.gz\n"
+        initrd = f"{INITRD_HASH}  /tmp/lab/first/initramfs.cpio.gz\n"
         cli = f"{'a' * 64}  /staged/bin/paos\n"
         daemon = f"{'b' * 64}  /staged/bin/paos-locald\n"
         staged = cli + daemon
         (evidence / "inputs.txt").write_text(
-            initrd + original + f"Boot ISO bytes: {len(data)}\n", encoding="utf-8"
+            f"Boot payloads: paos-lab-image-2\nGuest kernel: {release}\n"
+            f"{hashlib.sha256(KERNEL).hexdigest()}  /boot/vmlinuz-{release}\n"
+            + initrd + original + f"{'1' * 64}  /usr/share/{firmware}\n"
+            f"{'2' * 64}  /usr/share/{variables}\nBoot ISO bytes: {len(data)}\n", encoding="utf-8"
         )
         (evidence / "reproducibility.txt").write_text(
             staged + staged.replace("/staged/", "/rebuilt/") + initrd + initrd.replace("/first/", "/rebuild/")
@@ -88,8 +103,8 @@ class LabTargetTests(unittest.TestCase):
             verify_image(evidence, arch, SOURCE, database_upgrade=True)
             for invalid in (
                 "", original * 2, original.replace("a" * 64, "0" * 64),
-                original.replace("c" * 64, "0" * 64), original.replace("d" * 64, "a" * 64),
-                original.replace("e" * 64, "c" * 64), original.replace("d" * 64, "not-a-hash"),
+                original.replace(INITRD_HASH, "0" * 64), original.replace("d" * 64, "a" * 64),
+                original.replace("e" * 64, INITRD_HASH), original.replace("d" * 64, "not-a-hash"),
                 original.replace("/legacy/bin", "/other/bin"), original.replace("/lab/legacy", "/x/legacy"),
                 "\n".join(reversed(original.splitlines())),
             ):
@@ -112,8 +127,14 @@ class LabTargetTests(unittest.TestCase):
                 self.assertIs(target["network"], False)
                 self.assertEqual(target_hash, hashlib.sha256(payload).hexdigest())
                 record = verify_image(evidence, arch, SOURCE, iso)
+                payloads = record["boot_payloads"]
+                self.assertEqual(payloads["kernel"]["sha256"], hashlib.sha256(KERNEL).hexdigest())
+                self.assertEqual(payloads["initramfs"]["sha256"], INITRD_HASH)
+                self.assertEqual(payloads["firmware_sha256"], "1" * 64)
+                self.assertEqual(payloads["firmware_vars_sha256"], "2" * 64)
                 self.assertEqual(record, {
-                    "format": "paos-lab-image-1",
+                    "format": "paos-lab-image-2",
+                    "boot_payloads": payloads,
                     "scope": "qemu-only",
                     "source_commit": SOURCE,
                     "arch": arch,
@@ -183,9 +204,9 @@ class LabTargetTests(unittest.TestCase):
             original = path.read_text(encoding="utf-8")
             for line in original.splitlines(keepends=True):
                 corrupt = ("Boot ISO bytes: 0\n" if line.startswith("Boot ISO bytes:")
-                           else "0" * 64 + line[64:])
+                           else "g" * 64 + line[64:])
                 replacements = ["", line * 2, corrupt]
-                if not line.startswith("Boot ISO bytes:"):
+                if not line.startswith(("Boot ISO bytes:", "Guest kernel:", "Boot payloads:")):
                     digest, target = line.rstrip().split("  ")
                     replacements.extend([
                         line + corrupt.rstrip() + "  \n",
@@ -232,18 +253,14 @@ class LabTargetTests(unittest.TestCase):
             self.write_host(evidence, arch, SOURCE)
             (evidence / "migration-builds.txt").unlink()
             initrd = iso.with_name("initramfs.cpio.gz")
-            initrd.write_bytes(b"synthetic initramfs")
-            digest = hashlib.sha256(initrd.read_bytes()).hexdigest()
-            for name in ("inputs.txt", "reproducibility.txt"):
-                path = evidence / name
-                path.write_text(path.read_text(encoding="utf-8").replace("c" * 64, digest), encoding="utf-8")
+            initrd.write_bytes(INITRD)
             run = subprocess.run(
                 [sys.executable, "-B", verify.__file__, str(evidence), arch, "--build-only", "--iso", str(iso)],
                 capture_output=True, text=True, check=False,
             )
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(json.loads(run.stdout), {
-                "format": "paos-lab-build-1", "guest_boot": "not_run",
+                "format": "paos-lab-build-2", "guest_boot": "not_run",
                 "image": verify_image(evidence, arch, SOURCE, iso),
             })
             self.assertFalse((evidence / "target-image.json").exists())
@@ -282,6 +299,20 @@ class LabTargetTests(unittest.TestCase):
             verify.verify(evidence, "x86_64", iso=iso)
         self.assertFalse((evidence / "target-image.json").exists())
 
+    def test_v2_requires_the_build_summary_and_binds_firmware_inputs(self):
+        evidence, iso, _ = self.make_evidence()
+        self.write_host(evidence, "x86_64", SOURCE)
+        image = verify_image(evidence, "x86_64", SOURCE, iso)
+        with self.assertRaisesRegex(RuntimeError, "missing standalone v2"):
+            verify.verify(evidence, "x86_64")
+        (evidence / "build-image.json").write_bytes(verify.build_summary(evidence, image))
+        path = evidence / "inputs.txt"
+        original = path.read_text(encoding="utf-8")
+        for digit in ("1", "2"):
+            path.write_text(original.replace(digit * 64, "0" * 64), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "standalone build differs"):
+                verify.verify(evidence, "x86_64")
+
     def test_rejects_wrong_live_image_name_size_or_content(self):
         evidence, iso, _ = self.make_evidence("aarch64")
         data = iso.read_bytes()
@@ -302,7 +333,7 @@ class LabTargetTests(unittest.TestCase):
         for bad in (
             "", arm_catalog, original * 2, original.replace("BIOS y", "BIOS n"),
             original.replace("8192 34", "8192 33"), original.replace("4 2082", "4 2081"),
-            original.replace("4 2082", "4 2083"), original.replace("efi.img", "other.img"),
+            original.replace("4 2082", "4 2086"), original.replace("efi.img", "other.img"),
             original.replace("8192", "4096"), original.replace("2 UEFI", "1 UEFI"),
         ):
             with self.subTest(catalog=bad):
@@ -310,18 +341,75 @@ class LabTargetTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "El Torito"):
                     verify_image(evidence, "x86_64", SOURCE)
 
-    def test_matching_iso_hashes_do_not_excuse_a_foreign_efi_image(self):
+    def test_matching_iso_hashes_do_not_excuse_foreign_embedded_bytes(self):
+        for arch in RECIPES:
+            evidence, iso, _ = self.make_evidence(arch)
+            initrd = iso.with_name("initramfs.cpio.gz")
+            initrd.write_bytes(INITRD)
+            original = iso.read_bytes()
+            old = hashlib.sha256(original).hexdigest()
+            records = {p: p.read_text(encoding="utf-8") for p in
+                       (evidence / "inputs.txt", evidence / "reproducibility.txt")}
+            for label, lba in (("EFI", 34), ("kernel", 2084), ("initramfs", 2085)):
+                with self.subTest(arch=arch, label=label):
+                    data = bytearray(original)
+                    data[lba * 2048] ^= 1
+                    iso.write_bytes(data)
+                    new = hashlib.sha256(data).hexdigest()
+                    for path, text in records.items():
+                        path.write_text(text.replace(old, new), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, f"embedded {label}"):
+                        verify_image(evidence, arch, SOURCE, iso, initramfs=initrd)
+
+    def test_rejects_ambiguous_or_overlapping_iso_files(self):
+        evidence, _, _ = self.make_evidence()
+        path = evidence / "iso-payloads.txt"
+        report = path.read_text(encoding="ascii")
+        for bad in (
+            "", report * 2, report.replace("0 ,", "1 ,", 1), report.replace("2084", "-1"),
+            report.replace("2084", "33"), report.replace("2084", "34"),  # catalog and EFI
+            report.replace("2084", "2083"),  # beyond the BIOS load, still inside its file
+            report.replace("2084", "2085"), report.replace("2084", "2086"),
+            report.replace("2084 , 1", "2084 , 2"), report.replace("/boot/vmlinuz", "/other"),
+            report.replace("2082", "2081"), report.replace("3100", "0"), report.rstrip() + " junk",
+        ):
+            path.write_text(bad, encoding="ascii")
+            with self.subTest(report=bad), self.assertRaises(ValueError):
+                verify_image(evidence, "x86_64", SOURCE)
+
+    def test_kernel_and_firmware_inputs_are_architecture_specific(self):
         evidence, iso, _ = self.make_evidence("aarch64")
-        old = hashlib.sha256(iso.read_bytes()).hexdigest()
-        with iso.open("r+b") as image:
-            image.seek(34 * 2048)
-            image.write(b"wrong")
-        new = hashlib.sha256(iso.read_bytes()).hexdigest()
-        for name in ("inputs.txt", "reproducibility.txt"):
-            path = evidence / name
-            path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "embedded EFI"):
-            verify_image(evidence, "aarch64", SOURCE, iso)
+        path = evidence / "inputs.txt"
+        original = path.read_text(encoding="utf-8")
+        kernel = "/boot/vmlinuz-6.12-cloud-arm64"
+        for wrong in ("OVMF/OVMF_CODE_4M.fd", "AAVMF/AAVMF_VARS.fd"):
+            path.write_text(original.replace("AAVMF/AAVMF_CODE.fd", wrong), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                verify_image(evidence, "aarch64", SOURCE)
+        path.write_text(original.replace("cloud-arm64", "cloud-amd64"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "kernel release"):
+            verify_image(evidence, "aarch64", SOURCE)
+        path.write_text(original.replace(kernel, "/tmp/lab/Image"), encoding="utf-8")
+        verify_image(evidence, "aarch64", SOURCE, iso)
+
+    def test_legacy_payloads_are_replay_only_and_partial_downgrades_fail(self):
+        evidence, iso, _ = self.make_evidence()
+        report = evidence / "iso-payloads.txt"
+        original = report.read_bytes()
+        report.unlink()
+        with self.assertRaisesRegex(ValueError, "missing ISO payload"):
+            verify_image(evidence, "x86_64", SOURCE)
+        report.write_bytes(original)
+        path = evidence / "inputs.txt"
+        path.write_text(path.read_text(encoding="utf-8").split("\n", 1)[1], encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "legacy evidence"):
+            verify_image(evidence, "x86_64", SOURCE)
+        report.unlink()
+        with self.assertRaisesRegex(ValueError, "legacy evidence"):
+            verify_image(evidence, "x86_64", SOURCE, iso)
+        legacy = verify_image(evidence, "x86_64", SOURCE)
+        self.assertEqual(legacy["format"], "paos-lab-image-1")
+        self.assertNotIn("boot_payloads", legacy)
 
     def test_live_recheck_rejects_matching_but_incorrect_efi_records(self):
         evidence, iso, _ = self.make_evidence("aarch64")
@@ -331,14 +419,16 @@ class LabTargetTests(unittest.TestCase):
         efi = next(line[:64] for line in text.splitlines() if line.endswith("/efi.img"))
         self.assertEqual(text.count(efi), 2)
         path.write_text(text.replace(efi, "0" * 64), encoding="utf-8")
-        # Archive replay can check agreement. The live ISO exposes the false match.
-        self.assertEqual(verify_image(evidence, "aarch64", SOURCE), image)
+        # The recorded EFI hashes agree with each other but change the v2 summary.
+        self.assertNotEqual(verify_image(evidence, "aarch64", SOURCE), image)
         with self.assertRaisesRegex(ValueError, "embedded EFI"):
             verify_image(evidence, "aarch64", SOURCE, iso)
 
     def test_archived_summary_cannot_claim_physical_scope(self):
         evidence, iso, _ = self.make_evidence("aarch64")
         summary = evidence / "target-image.json"
+        image = verify_image(evidence, "aarch64", SOURCE, iso)
+        (evidence / "build-image.json").write_bytes(verify.build_summary(evidence, image))
         # Isolate summary creation and replay. Suppress all simulated PASS output.
         with (
             redirect_stdout(io.StringIO()),
@@ -363,9 +453,15 @@ class LabTargetTests(unittest.TestCase):
             prefix = ("PAOS_GRUB_BOOT efi\nPAOS_BOOT_ID 12345678-1234-1234-1234-123456789abc\n"
                       f"PAOS_ARCH {arch}\n")
             marker = f"PAOS_TARGET_SHA256 {target_hash}\n"
-            suffix = "PAOS_FIRMWARE efi\nPAOS_PASS first\n"
+            release = "6.12-cloud-amd64" if arch == "x86_64" else "6.12-cloud-arm64"
+            suffix = f"PAOS_KERNEL {release}\nPAOS_FIRMWARE efi\nPAOS_PASS first\n"
             log.write_text(prefix + marker + suffix, encoding="utf-8")
             verify.read_boot(log, "uefi-first", set(), arch=arch)
+            for invalid in ("", "PAOS_KERNEL foreign\n", f"PAOS_KERNEL {release}\n" * 2):
+                altered = suffix.replace(f"PAOS_KERNEL {release}\n", invalid)
+                log.write_text(prefix + marker + altered, encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "guest kernel release"):
+                    verify.read_boot(log, "uefi-first", set(), arch=arch)
             for invalid in ("", marker * 2, marker.replace(target_hash, "0" * 64)):
                 with self.subTest(arch=arch, marker=invalid):
                     log.write_text(prefix + invalid + suffix, encoding="utf-8")

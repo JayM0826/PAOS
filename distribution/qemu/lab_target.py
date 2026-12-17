@@ -127,11 +127,96 @@ def verify_boot_catalog(report, modes, size, builds, rebuild, iso):
         raise ValueError("original and rebuilt EFI records disagree")
     if iso is not None:
         start, end = ranges["uefi"]
-        with iso.open("rb") as stream:
-            stream.seek(start)
-            payload = stream.read(end - start)
-        if len(payload) != end - start or hashlib.sha256(payload).hexdigest() != first:
-            raise ValueError("embedded EFI image differs from its build records")
+        check_region(iso, start, end - start, first, "EFI")
+    return catalog, ranges, first
+
+
+def kernel_release(inputs, arch):
+    """Only pre-v2 replay lacks the payload marker and guest kernel record."""
+    versions = [line for line in inputs if line.startswith("Boot payloads")]
+    if not versions:
+        return None
+    if versions != ["Boot payloads: paos-lab-image-2"]:
+        raise ValueError("unexpected boot payload version")
+    releases = [line for line in inputs if line.startswith("Guest kernel")]
+    suffix = {"x86_64": "amd64", "aarch64": "arm64"}[arch]
+    if len(releases) != 1 or not re.fullmatch(
+            rf"Guest kernel: [0-9][A-Za-z0-9.+_-]{{0,95}}-cloud-{suffix}", releases[0]):
+        raise ValueError("missing or mismatched guest kernel release")
+    return releases[0].removeprefix("Guest kernel: ")
+
+
+def check_region(iso, start, length, expected, label):
+    digest = hashlib.sha256()
+    with iso.open("rb") as stream:
+        stream.seek(start)
+        while length:
+            chunk = stream.read(min(length, 1024 * 1024))
+            if not chunk:
+                raise ValueError(f"truncated embedded {label}")
+            digest.update(chunk)
+            length -= len(chunk)
+    if digest.hexdigest() != expected:
+        raise ValueError(f"embedded {label} differs from the boot input")
+
+
+def verify_boot_payloads(report, arch, release, inputs, scratch, size, catalog_info, iso):
+    """Check single-extent file locations reported by the pinned xorriso."""
+    catalog, ranges, efi_hash = catalog_info
+    firmware = {
+        "x86_64": ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"),
+        "aarch64": ("/usr/share/AAVMF/AAVMF_CODE.fd", "/usr/share/AAVMF/AAVMF_VARS.fd"),
+    }
+    code, variables = firmware[arch]
+    kernel = f"/boot/vmlinuz-{release}"
+    if arch == "aarch64" and any(line.endswith("  " + scratch + "/Image") for line in inputs):
+        kernel = scratch + "/Image"  # The builder decompresses a gzip ARM kernel.
+    recorded = [line for line in inputs if any(token in line for token in (
+        "/boot/vmlinuz-", "/Image", "/usr/share/OVMF/", "/usr/share/AAVMF/",
+    ))]
+    if len(recorded) != 3:
+        raise ValueError("unexpected kernel or firmware inputs")
+    hashes = {
+        "kernel": digest_line(recorded, kernel),
+        "initramfs": digest_line(inputs, f"{scratch}/first/initramfs.cpio.gz"),
+    }
+    efi_start, efi_end = ranges["uefi"]
+    payloads = {
+        "kernel_release": release,
+        "firmware_sha256": digest_line(recorded, code),
+        "firmware_vars_sha256": digest_line(recorded, variables),
+        "efi": {"lba": efi_start // 2048, "bytes": efi_end - efi_start, "sha256": efi_hash},
+    }
+    expected = [("kernel", "/boot/vmlinuz"), ("initramfs", "/boot/initramfs.cpio.gz")]
+    if "bios" in ranges:
+        expected.append(("bios", "/boot/grub/eltorito.img"))
+    rows = report.read_text(encoding="ascii").splitlines()
+    if len(rows) != len(expected):
+        raise ValueError("unexpected number of ISO file extents")
+    occupied = [(efi_start, efi_end)]
+    for line, (label, path) in zip(rows, expected):
+        # Logical block addresses and allocated lengths use 2048-byte units.
+        match = re.fullmatch(
+            r"File data lba: +0 *, *([1-9][0-9]{0,9}) *, *([1-9][0-9]{0,9}) *, *"
+            r"([1-9][0-9]{0,9}) *, *'" + re.escape(path) + "'", line,
+        )
+        if not match:
+            raise ValueError(f"invalid ISO file extent for {label}")
+        lba, blocks, length = map(int, match.groups())
+        start, end = lba * 2048, (lba + blocks) * 2048
+        if (blocks != (length + 2047) // 2048 or start <= catalog or end > size
+                or any(start < b and end > a for a, b in occupied)):
+            raise ValueError(f"invalid or overlapping ISO file range for {label}")
+        occupied.append((start, end))
+        if label == "bios":
+            if start != ranges["bios"][0] or start + length < ranges["bios"][1]:
+                raise ValueError("BIOS file differs from the catalog load range")
+            payloads["bios"] = {"lba": lba, "bytes": length}
+            continue
+        if iso is not None:
+            check_region(iso, start, length, hashes[label], label)
+        payloads[label] = {"lba": lba, "bytes": length, "sha256": hashes[label]}
+    return payloads
 
 
 def verify_payloads(inputs, builds, scratch, migration):
@@ -197,10 +282,12 @@ def verify_image(evidence, arch, source, iso=None, *, database_upgrade=False, in
         if (iso.name != name or not iso.is_file() or iso.is_symlink() or iso.stat().st_size != size
                 or image_hash(iso) != digest):
             raise ValueError("live ISO differs from its recorded build")
-    verify_boot_catalog(evidence / "iso-boot-catalog.txt", target["iso_boot"], size, builds, rebuilds[0], iso)
-
-    return {
-        "format": "paos-lab-image-1",
+    catalog = verify_boot_catalog(evidence / "iso-boot-catalog.txt", target["iso_boot"],
+                                  size, builds, rebuilds[0], iso)
+    release = kernel_release(inputs, arch)
+    report = evidence / "iso-payloads.txt"
+    image = {
+        "format": "paos-lab-image-2" if release else "paos-lab-image-1",
         "scope": "qemu-only",
         "source_commit": source,
         "arch": arch,
@@ -211,6 +298,15 @@ def verify_image(evidence, arch, source, iso=None, *, database_upgrade=False, in
         "iso_bytes": size,
         "iso_sha256": digest,
     }
+    if release:
+        if not report.is_file():
+            raise ValueError("missing ISO payload report")
+        image["boot_payloads"] = verify_boot_payloads(
+            report, arch, release, inputs, scratch, size, catalog, iso,
+        )
+    elif iso is not None or report.exists():
+        raise ValueError("missing boot payload version, legacy evidence is replay-only")
+    return image
 
 
 if __name__ == "__main__":

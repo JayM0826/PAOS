@@ -158,6 +158,7 @@ build_image() {
 initramfs=$scratch/first/initramfs.cpio.gz
 memory_mib=512
 write_inputs() {
+    printf 'Boot payloads: paos-lab-image-2\n'
     printf 'Guest kernel: %s\n' "$release"
     "$emulator" --version
     sha256sum "$kernel" "$initramfs" "$iso" "$firmware" "$firmware_vars"
@@ -183,6 +184,20 @@ if [[ $phase == --build-only ]]; then
     dpkg-query -W > "$evidence/container-packages.txt"
     cp /usr/local/share/paos/container-build-lock.txt "$evidence/container-build-lock.txt"
     xorriso -indev "$iso" -report_el_torito plain > "$evidence/iso-boot-catalog.txt"
+    # Resolve the actual GRUB paths in the finished ISO. Extract into this
+    # container's private scratch tree only. Keep only addresses in evidence.
+    locations=(-find /boot/vmlinuz -exec report_lba --
+               -find /boot/initramfs.cpio.gz -exec report_lba --)
+    if [[ $arch == amd64 ]]; then
+        # El Torito describes just the initial BIOS load, not its entire file.
+        locations+=(-find /boot/grub/eltorito.img -exec report_lba --)
+    fi
+    xorriso -osirrox on -indev "$iso" \
+        -extract_single /boot/vmlinuz "$scratch/iso-kernel" \
+        -extract_single /boot/initramfs.cpio.gz "$scratch/iso-initramfs" \
+        "${locations[@]}" | grep '^File data lba:' > "$evidence/iso-payloads.txt"
+    cmp "$kernel" "$scratch/iso-kernel"
+    cmp "$initramfs" "$scratch/iso-initramfs"
     printf 'machine=%s\nconsole=%s\nmemory_mib=%s\n' "$machine" "$console" "$memory_mib" \
         > "$evidence/target-runtime.txt"
     cp "$initramfs" /images/initramfs.cpio.gz

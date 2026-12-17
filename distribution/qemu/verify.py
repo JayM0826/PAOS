@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import uuid
 
-from lab_target import canonical, verify_image
+from lab_target import canonical, kernel_release, verify_image
 
 
 def require(condition, message):
@@ -111,6 +111,12 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
     require(
         [line for line in lines if line.startswith("PAOS_ARCH ")] == [f"PAOS_ARCH {arch}"],
         f"{phase}: Linux did not detect the expected architecture",
+    )
+    release = kernel_release((path.parent / "inputs.txt").read_text(encoding="utf-8").splitlines(), arch)
+    require(
+        [line for line in lines if line.startswith("PAOS_KERNEL")] ==
+        ([f"PAOS_KERNEL {release}"] if release else []),
+        f"{phase}: guest kernel release differs from build inputs",
     )
     manifest = path.parent / "target.json"
     require(manifest.is_file() and manifest.stat().st_size > 0, f"{phase}: missing target manifest")
@@ -862,7 +868,8 @@ def verify_database_upgrade(evidence, arch, *, migration_cut):
 
 
 def build_summary(evidence, image):
-    record = canonical({"format": "paos-lab-build-1", "guest_boot": "not_run", "image": image})
+    version = "paos-lab-build-2" if "boot_payloads" in image else "paos-lab-build-1"
+    record = canonical({"format": version, "guest_boot": "not_run", "image": image})
     # Older archives and the first standalone check have no build summary yet.
     build = evidence / "build-image.json"
     if build.exists():
@@ -883,6 +890,8 @@ def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invoc
     source = verify_build_provenance(evidence, arch)
     image = verify_image(evidence, arch, source, iso, database_upgrade=database_upgrade)
     record = canonical(image)
+    if "boot_payloads" in image:
+        require((evidence / "build-image.json").is_file(), "missing standalone v2 build summary")
     build_summary(evidence, image)
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
@@ -902,11 +911,14 @@ def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invoc
     summary = evidence / "target-image.json"
     if iso is None:
         require(summary.read_bytes() == record, "archived lab summary differs from the build records")
-        print("PASS archived QEMU target, recorded ISO digests and guest logs (ISO not supplied)")
+        if "boot_payloads" in image:
+            print("PASS archived QEMU v2 payload records and guest logs (ISO bytes not rechecked)")
+        else:
+            print("PASS legacy QEMU v1 replay only (no embedded kernel or initramfs evidence)")
     else:
         with summary.open("xb") as output:
             output.write(record)
-        print("PASS QEMU target, live ISO, independent rebuild and guest logs (emulation only)")
+        print("PASS QEMU target, live ISO kernel, initramfs, EFI, independent rebuild and guest logs (emulation only)")
 
 
 if __name__ == "__main__":
