@@ -11,7 +11,7 @@ The project is at the pre-alpha developer preview. Our local pilot uses fictiona
 | Reproduce WP-001 on Linux or WSL | OS and tool versions, the four Cargo check results, and the first error if a step fails |
 | Review or exercise PILOT-001 | One finding about authorization, quota, revocation, or recovery, with a small reproducible case |
 | Review WP-002 against the English architecture | One method or DTO, its REQ IDs, and any ambiguities about authority or failure handling |
-| Review the WP-013 component lifecycle proposal in [PR #14](https://github.com/JayM0826/PAOS/pull/14) at `0841b68` | Compare the candidate decisions with REQ-045–050; review status during clock failure, denied-ID reuse, re-enable, blocked-operation recovery, reboot expiry, permanent records, page/frame limits, effect/audit encoding, and the remaining measured-quota gate. Runtime policy remains unapproved. |
+| Review the WP-013 component lifecycle proposal in [PR #14](https://github.com/JayM0826/PAOS/pull/14) at `edb170b` | Compare the candidate decisions with REQ-045–050; review ADR-025 freshness during clock failure, denied-ID reuse, re-enable, blocked-operation recovery, reboot expiry, permanent records, page/frame limits, effect/audit encoding, and the remaining measured-quota gate. Runtime policy remains unapproved. |
 | Review the Linux ext4 reserve/recovery slice in [PR #124](https://github.com/JayM0826/PAOS/pull/124) | Review ext4/device assumptions and lock coverage; the current 1/2/4 KiB block-size matrix passed on one Ubuntu 24.04 kernel/default mount setup and reported 64 KiB reserve allocation. Help qualify per-write peak allocation, including metadata/journal activity, across additional kernels, mount options and devices. The 64 KiB reserve and 1 MiB headroom remain candidates, not proven bounds; also review ENOENT/ENOTDIR handling and disposable-VM limits. |
 | Review the transactional lifecycle journal in [PR #125](https://github.com/JayM0826/PAOS/pull/125) | Check offline pilot-2 to pilot-3 migration, atomic state/event writes, stream continuity and snapshot version labels; #125 depends on #124 |
 | Review unknown-outcome recovery design in [PR #126](https://github.com/JayM0826/PAOS/pull/126) | Identify unresolved policy choices; this is a design proposal and does not authorize outbox runtime changes |
@@ -35,7 +35,7 @@ To join in, open an issue and tell us which task you want to try and what enviro
 | 在 Linux 或 WSL 复测 WP-001 | 操作系统和工具版本、四项 Cargo 检查结果，如果失败就附上第一条错误 |
 | 审查或运行 PILOT-001 | 一项关于授权、配额、撤权或恢复的发现，附最小复现 |
 | 按英文架构审查 WP-002 | 一个方法或 DTO、对应的 REQ 编号，以及权限来源或错误处理方面的歧义 |
-| 评审 [PR #14](https://github.com/JayM0826/PAOS/pull/14) 当前头部 `0841b68` 的 WP-013 组件生命周期提案 | 对照 REQ-045–050 审查候选决议：时钟故障状态查询、拒绝 ID 重用、重新启用、受阻操作恢复、重启过期、永久记录、分页/帧边界、影响/审计编码及仍待测量的配额门槛；运行时策略尚未获批 |
+| 评审 [PR #14](https://github.com/JayM0826/PAOS/pull/14) 当前头部 `edb170b` 的 WP-013 组件生命周期提案 | 对照 REQ-045–050 审查候选决议：时钟故障时的 ADR-025 时效边界、拒绝 ID 重用、重新启用、受阻操作恢复、重启过期、永久记录、分页/帧边界、影响/审计编码及仍待测量的配额门槛；运行时策略尚未获批 |
 | 评审 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 的 Linux ext4 预留与恢复切片 | 检查文件系统/设备假设与锁范围；协助测量降级/恢复各个有界写入（包括元数据）的峰值分配。当前 64 KiB 预留和 1 MiB 余量只是候选值，尚未证明为上界；同时评审 ENOENT/ENOTDIR 处理及一次性虚拟机结果的适用边界 |
 | 评审 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 的事务化生命周期日志 | 检查 pilot-2 到 pilot-3 的离线迁移、状态/事件原子写入、日志连续性和快照版本标签；#125 依赖 #124 |
 | 评审 [PR #126](https://github.com/JayM0826/PAOS/pull/126) 的未知结果恢复设计 | 指出尚未决定的策略问题；这只是设计提案，不代表批准实现 outbox 运行时代码 |
