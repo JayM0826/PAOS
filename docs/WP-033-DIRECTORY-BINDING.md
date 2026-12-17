@@ -32,10 +32,14 @@ This check covers one fixed operation. It cannot authenticate the directory or p
 
 ## Reproduce / 复现
 
+The [directory exercise](../tools/service_directory/README.md) tests pagination and revocation separately. It keeps this single approved mapping and checks rating expiry at directory time. / [目录实验](../tools/service_directory/README.md)单独测试分页与撤权，保留本例的唯一映射，并按目录时间检查评级有效期。
+
 Run from the repository root with [spec dependencies](../spec/requirements.txt). / 安装[规范依赖](../spec/requirements.txt)后在仓库根目录运行。
 
 ```sh
 python -B tools/verify_wp033_directory.py
+python -B -m unittest discover -s tools/service_directory
+python -B cts/run.py intelligence
 ```
 
 Expected / 预期结果 · 1 synthetic match, 29 mismatches and 3 ambiguous tables rejected / 1 个虚构匹配，拒绝 29 个不匹配输入和 3 组歧义映射。
