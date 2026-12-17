@@ -1,6 +1,6 @@
 # ADR-027 · Service discovery / 服务发现
 
-[中文](#zh) · [English architecture §8.1](../en/PAOS-Architecture-v0.3-en.md#service-discovery) · [中文架构第 8.1 节](../zh/PAOS-Architecture-v0.3-zh.md#service-discovery) · [Examples / 示例](../proposals/wp-053-service-discovery.json)
+[中文](#zh) · [English architecture §8.1](../en/PAOS-Architecture-v0.4-en.md#service-discovery) · [中文架构第 8.1 节](../zh/PAOS-Architecture-v0.4-zh.md#service-discovery) · [Examples / 示例](../proposals/wp-053-service-discovery.json)
 
 **WP-053 · Draft for the next protocol revision.** The project owner requested a shared system interface open to third-party development. The names, payloads and permissions below are proposals. No location sensor, scan, remote directory, subscription or transaction is enabled by this document.
 
@@ -58,7 +58,7 @@ To check the proposal locally, install the repository's `spec/requirements.txt` 
 
 Start with a fictional, offline directory, one manual area and two independent clients. No new mandatory package, protocol method, database migration or change to existing grants in v0.3. Existing clients continue to use `device.discover` and `capability.discover`. Before runtime admission, review provider evidence, IDL and errors, field and byte limits, quotas, retention, cancellation, lost receipts and migration. Advertise future extensions by version and feature. Fail closed on missing authority or incompatible required features.
 
-The following are proposed behavioral checks, all **not_run**. References identify related baseline coverage. They do not change the 89 system CTS cases.
+The following are proposed behavioral checks, all **not_run**. References identify related baseline coverage. They do not change the system CTS catalog.
 
 | Case | Setup and expected result | Related baseline |
 | --- | --- | --- |
@@ -133,7 +133,7 @@ The following are proposed behavioral checks, all **not_run**. References identi
 
 先用虚构离线目录、一个手选区域及两个独立客户端进行验证。v0.3 无新增必装组件、正式协议方法、数据库迁移或既有授权变化。原客户端继续使用 `device.discover` 和 `capability.discover`。进入运行时开发前需评审服务商核验依据、接口与错误、字段与字节上限、配额、保留期限、取消、回执丢失和迁移。后续扩展按版本与功能声明协商。缺少授权或必要特性不兼容时拒绝操作。
 
-以下行为用例均为 **not_run（未运行）**。引用现有用例说明关联范围，原有 89 项系统验收清单保持不变。
+以下行为用例均为 **not_run（未运行）**。引用现有用例说明关联范围，原有系统验收清单保持不变。
 
 | 用例 | 设置与预期结果 | 关联基线 |
 | --- | --- | --- |

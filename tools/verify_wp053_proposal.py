@@ -39,7 +39,7 @@ def check_docs(operations):
     for language, section in zip(("en", "zh"), adr.split('<a id="zh"></a>'), strict=True):
         names = re.findall(r"^\| `(service\.\w+)` \|", section, re.M)
         check(names == operations, f"Operation table differs in {language}")
-        doc = SPEC / language / f"PAOS-Architecture-v0.3-{language}.md"
+        doc = SPEC / language / f"PAOS-Architecture-v0.4-{language}.md"
         text = doc.read_text(encoding="utf-8")
         check('id="service-discovery"' in text and "ADR-027-service-discovery.md" in text, str(doc))
 

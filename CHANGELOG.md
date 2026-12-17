@@ -1,3 +1,10 @@
+# PAOS Architecture v0.4 draft · 2026-12-17 / 架构草案
+
+- [ADR-028](spec/adr/ADR-028-open-hardware.md) introduces hardware and software co-design, open reference designs and compatibility evidence in chapters 36–39. Added REQ-079–090 and CTS-090–101. All 101 system cases remain planned.
+- Aligned the version wording of REQ-024, 028, 032 and 038 with the existing architecture. Preserved the method catalog, grants, runtime schemas and pilot data. The v0.3 language matrix and evaluation plan still apply.
+- [设计决策](spec/adr/ADR-028-open-hardware.md#zh)说明第 36–39 章的软硬件协同、开放参考设计与兼容性证据。新增 12 条需求和 12 项验收计划，共 101 项系统用例，均待执行。
+- 同步 REQ-024、028、032、038 的版本措辞。保留方法目录、授权、运行时格式、原型数据及 v0.3 语言矩阵与评估计划。
+
 # Unreleased developer preview | 开发预览
 
 - Added [WP-053](spec/adr/ADR-027-service-discovery.md) to the architecture draft with a system discovery interface, third-party directory and app roles, and fictional lookup examples.

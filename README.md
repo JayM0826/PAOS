@@ -1,8 +1,10 @@
 # PAOS | Personal Agent Operating System
 
-**Developer Starter Kit v0.2.0-docsync** · Based on [PAOS Architecture v0.3](spec/en/PAOS-Architecture-v0.3-en.md) · **Pre-alpha / local simulation only**
+**Developer preview** · Based on [PAOS Architecture v0.4](spec/en/PAOS-Architecture-v0.4-en.md) · **Pre-alpha / local simulation only**
 
-[Chinese / 中文](README.zh-CN.md) · [Architecture (EN)](spec/en/PAOS-Architecture-v0.3-en.md) · [Architecture (中文)](spec/zh/PAOS-Architecture-v0.3-zh.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Codex start](docs/CODEX-START.md)
+[Chinese / 中文](README.zh-CN.md) · [Architecture (EN)](spec/en/PAOS-Architecture-v0.4-en.md) · [Architecture (中文)](spec/zh/PAOS-Architecture-v0.4-zh.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Codex start](docs/CODEX-START.md)
+
+**Build a device you can change.** The [v0.4 co-design draft](spec/en/PAOS-Architecture-v0.4-en.md#s36) starts with [PAOS ONE](hardware/README.md), a modular desktop assistant. Keep the Core, change the carrier or compute module and test the same task again. Independent builders can publish their own variants. The hardware is a design target. Current boot evidence comes from virtual machines.
 
 Personal agents are moving from conversation to action. As their power grows, people must remain in command. PAOS is our open effort to build the operating foundation for that future: one specification across devices, explicit authorization before action, durable evidence after it, and revocation when permission ends. This is a long road. We are taking it in public, one tested boundary at a time, and inviting builders, reviewers, and translators to help lay the ground.
 
@@ -10,7 +12,7 @@ Personal agents are moving from conversation to action. As their power grows, pe
 
 **What works today:** the Rust/SQLite pilot and Linux daemon support one explicitly authorized, local mock capability. The fixed fictional reading of 25.3 °C is test data, not a real sensor measurement. It lets us check the permission path: grant, call, durable receipt, safe retry without a second quota charge, and denial after revocation. There is no LLM or physical sensor in this call path yet.
 
-PAOS v0.3 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. A separate Linux daemon checks the kernel-reported UID for this mock; processes running under that same UID share one local principal and file-access boundary. Independent service identities, authenticated device enrollment, dispatching hardware capabilities through PAOS, and model connectors remain roadmap work. The separate Micro bench already reads an emulated BME280 sensor, but it is not yet connected to this Linux workflow. Experimental x86_64 and ARM64 images boot the pilot and recover its persisted state in QEMU. [Independent boot lab](distribution/README.md)
+PAOS v0.4 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. A separate Linux daemon checks the kernel-reported UID for this mock; processes running under that same UID share one local principal and file-access boundary. The separate-account option isolates the daemon from the client. Authenticated device enrollment, dispatching hardware capabilities through PAOS, and model connectors remain roadmap work. The separate Micro bench already reads an emulated BME280 sensor, but it is not yet connected to this Linux workflow. Experimental x86_64 and ARM64 images boot the pilot and recover its persisted state in QEMU. [Independent boot lab](distribution/README.md)
 
 ## Why start with a temperature fixture?
 
@@ -18,7 +20,7 @@ The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capab
 
 ## Current milestone: G1 local trust boundary
 
-The pre-alpha build runs the approved first Linux daemon slice: a local Unix socket verifies the operating system's UID, Core checks the current grant on every invocation, and the daemon dispatches only the fixed mock capability. Startup guards reject exposed database or directory permissions and leave an occupied non-socket path untouched ([PR #95](https://github.com/JayM0826/PAOS/pull/95)). Local transport failures use structured errors and provide safe retry guidance with the same invocation ID and idempotency key ([PR #97](https://github.com/JayM0826/PAOS/pull/97)); OS permission, argument, and resource failures retain their canonical PAOS codes and retryability ([PR #99](https://github.com/JayM0826/PAOS/pull/99)). Processes under the same UID still share one local principal in the default profile. The opt-in two-account mock profile is now implemented in [PR #115](https://github.com/JayM0826/PAOS/pull/115). It is limited to the local mock: the service account and root remain trusted, and the same-account profile remains the default. This is one G1 step, not a completed operating system. All 89 canonical system acceptance tests and 10 language-evaluation tasks remain `not_run`; follow the [roadmap](ROADMAP.md) and [development evidence](PROGRESS.md).
+The pre-alpha build runs the approved first Linux daemon slice: a local Unix socket verifies the operating system's UID, Core checks the current grant on every invocation, and the daemon dispatches only the fixed mock capability. Startup guards reject exposed database or directory permissions and leave an occupied non-socket path untouched ([PR #95](https://github.com/JayM0826/PAOS/pull/95)). Local transport failures use structured errors and provide safe retry guidance with the same invocation ID and idempotency key ([PR #97](https://github.com/JayM0826/PAOS/pull/97)); OS permission, argument, and resource failures retain their canonical PAOS codes and retryability ([PR #99](https://github.com/JayM0826/PAOS/pull/99)). Processes under the same UID still share one local principal in the default profile. The opt-in two-account mock profile is now implemented in [PR #115](https://github.com/JayM0826/PAOS/pull/115). It is limited to the local mock: the service account and root remain trusted, and the same-account profile remains the default. This is one G1 step, not a completed operating system. All 101 canonical system acceptance tests and 10 language-evaluation tasks remain `not_run`; follow the [roadmap](ROADMAP.md) and [development evidence](PROGRESS.md).
 
 ## Build PAOS with us
 
@@ -46,11 +48,11 @@ Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/iss
 
 | Path | Purpose |
 | --- | --- |
-| `spec/en/`, `spec/zh/` | Complete bilingual v0.3 architecture and guides |
+| `spec/en/`, `spec/zh/` | Complete bilingual v0.4 architecture and guides |
 | [Service discovery draft](spec/adr/ADR-027-service-discovery.md) | WP-053 proposes shared system services and open third-party directories, maps and search apps. [Read-only examples](spec/proposals/wp-053-service-discovery.json) use fictional data. |
 | `spec/contract.json`, `spec/schemas/`, `spec/examples/` | One canonical machine-readable contract and fictional fixtures |
 | `spec/language-matrix.json`, `spec/language-evaluation.json` | 48 module choices, 10 unexecuted comparative tasks; ADR-022 |
-| `spec/tests/acceptance.json` | 89 planned system CTS cases, all `not_run` |
+| `spec/tests/acceptance.json` | 101 planned system CTS cases, all `not_run` |
 | `spec/adr/`, `docs/` | Implementation decisions, pilot boundary, traceability, Codex plan, publication checklist |
 | `crates/paos-types/`, `crates/paos-policy/` | Rust pilot DTOs, spec state transitions and deterministic scoped authorization |
 | `crates/paos-core/`, `crates/paos-cli/` | SQLite-backed mock capability, task/run/invocation, audit, replay and revocation CLI |
@@ -122,7 +124,7 @@ Read the committed local audit trail after the demo:
 
 To read the next page, pass the last returned `seq` as the cursor. Each page accepts a limit of 1–100 and returns events in ascending sequence order.
 
-To export the complete demo-domain audit history as JSON, run `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`. The command accepts the active database or a pilot snapshot whose version and SQLite integrity check pass, streams one read-only SQLite view, and reports the source in the export. It does not change the database. This local export contains the pilot's event metadata and outcomes; it is not the complete v0.3 audit API or tamper-evidence chain. If the command exits unsuccessfully, discard the redirected file because it may contain a partial stream.
+To export the complete demo-domain audit history as JSON, run `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`. The command accepts the active database or a pilot snapshot whose version and SQLite integrity check pass, streams one read-only SQLite view, and reports the source in the export. It does not change the database. This local export contains the pilot's event metadata and outcomes; it is not the complete v0.4 audit API or tamper-evidence chain. If the command exits unsuccessfully, discard the redirected file because it may contain a partial stream.
 
 ### Linux local daemon
 
@@ -134,16 +136,16 @@ Open the repository root in Codex, read [AGENTS.md](AGENTS.md), then use [docs/C
 
 ## Status and licensing
 
-The v0.3 documents are proposals; the 134 semantic APIs are a catalog, not finalized RPC IDL. All 89 full-system CTS cases remain `not_run`. See [current validation evidence](PROGRESS.md) for the Rust pilot, independent Python/SQL checks, and remaining work.
+The v0.4 documents are proposals; the 134 semantic APIs are a catalog, not finalized RPC IDL. All 101 full-system CTS cases remain `not_run`. See [current validation evidence](PROGRESS.md) for the Rust pilot, independent Python/SQL checks, and remaining work.
 
 Original PAOS source, architecture and fixtures are available under the [Apache License 2.0](LICENSE). See the [publication decision](spec/adr/ADR-020-publication-license.md) and [third-party notices](NOTICE).
 
-## Language strategy (v0.3 architecture)
+## Language strategy (v0.4 architecture)
 
-Rust/SQL trusted reference Core, C Micro, Python-first harness/skills, TypeScript second harness/ordinary UI; other languages may conform. Read §§31–35 and [ADR-022](spec/adr/ADR-022-language-strategy.md). The kit version identifies a documentation/contract synchronization; Rust workspace source and version remain the original v0.1 pilot. No new runtime or SDK is implemented.
+Rust/SQL trusted reference Core, C Micro, Python-first harness/skills, TypeScript second harness/ordinary UI; other languages may conform. Read §§31–35 and [ADR-022](spec/adr/ADR-022-language-strategy.md). The architecture and runtime use separate versions. The v0.4 draft leaves the Rust pilot and SDK interfaces unchanged.
 
 ---
 
 # 中文入口 / Chinese edition
 
-完整中文 README（包括目录、命令、示例、许可证及开发边界）见 [README.zh-CN.md](README.zh-CN.md)。本包是 v0.3 架构 + v0.2 Starter Kit 的双语归档，全部开发说明和社区政策提供中英文，机器契约只保留一份。请从 [BILINGUAL-INDEX.md](BILINGUAL-INDEX.md) 阅读；CTS 中文逐条对照见 [localization/acceptance.zh-CN.md](localization/acceptance.zh-CN.md)。
+完整中文 README（包括目录、命令、示例、许可证及开发边界）见 [README.zh-CN.md](README.zh-CN.md)。本仓库包含 v0.4 架构草案与开发原型，全部开发说明和社区政策提供中英文，机器契约只保留一份。请从 [BILINGUAL-INDEX.md](BILINGUAL-INDEX.md) 阅读；CTS 中文逐条对照见 [localization/acceptance.zh-CN.md](localization/acceptance.zh-CN.md)。

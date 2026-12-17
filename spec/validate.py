@@ -14,7 +14,8 @@ def digest(x): return 'sha256:'+hashlib.sha256(json.dumps(x,sort_keys=True,separ
 schema=load('schemas/paos-core.schema.json')
 contract=load('contract.json')
 fixture=load('examples/domain-fixture.json')
-tests=load('tests/acceptance.json')['cases']
+acceptance=load('tests/acceptance.json')
+tests=acceptance['cases']
 Draft202012Validator.check_schema(schema)
 v=Draft202012Validator(schema,format_checker=FormatChecker())
 rows=fixture['records']; check(fixture['fixture_only'],'fixture flag')
@@ -108,22 +109,45 @@ obj=copy.deepcopy(byid['msg:temp-01']);obj['raw_secret']='bad';negative.append(o
 for obj in negative: check(not v.is_valid(obj),'invalid structural record accepted')
 print(f'PASS {len(negative)} negative structural schema cases')
 # Packaged document requirement traceability and coverage.
-req=[x['id'] for x in contract['requirements']]; check(req==[f'REQ-{i:03}' for i in range(1,79)],'requirement sequence')
-paths=list(P.glob('PAOS-Architecture-v0.3-*.md'))
-if paths:
-    check(len(paths)==1,'one localized document in standalone package')
-else:
-    paths=[P/lang/f'PAOS-Architecture-v0.3-{lang}.md' for lang in ['en','zh']]
+check(contract['version']=='0.4.0-draft' and acceptance['version']=='0.4','architecture and acceptance versions')
+check(contract['schema_version']=='0.1' and contract['extension_schema_version']=='0.2','runtime schema versions')
+req=[x['id'] for x in contract['requirements']]
+check(req==[f'REQ-{i:03}' for i in range(1,91)],'requirement sequence')
+sections=[f'{i:02}' for i in range(1,40)]
+if (P/'en').is_dir() or (P/'zh').is_dir():
+    paths=[P/lang/f'PAOS-Architecture-v0.4-{lang}.md' for lang in ('en','zh')]
     check(all(p.is_file() for p in paths),'both localized docs required in monorepo')
+else:
+    paths=list(P.glob('PAOS-Architecture-v0.4-*.md'))
+    check(len(paths)==1,'one localized document in standalone package')
 for docpath in paths:
     lang=docpath.stem.rsplit('-',1)[1]
     text=docpath.read_text(encoding='utf-8')
-    found=re.findall(r'\*\*\[(REQ-\d+)\]\*\*',text)
-    check(found==req,f'{lang} requirement IDs mismatch')
-    for item in contract['requirements']:
-        if int(item['id'].split('-')[1])>=42: check('**['+item['id']+']** '+item[lang] in text,'new requirement text drift '+item['id'])
-    check(re.findall(r'^## (\d\d)\.',text,re.M)==[f'{i:02}' for i in range(1,36)],f'{lang} section IDs')
-check(len({t['id'] for t in tests})==len(tests),'duplicate tests')
+    header=text.split('---',2)
+    check(lang in ('en','zh') and len(header)==3 and not header[0],f'{lang} architecture header')
+    for key in ('version','schema_version','extension_schema_version'):
+        check(f'{key}: "{contract[key]}"' in header[1].splitlines(),f'{lang} {key} drift')
+    check(f'language: {lang}' in header[1].splitlines(),f'{lang} language tag')
+    chapters=re.split(r'^## (\d\d)\.',text,flags=re.M)
+    check(chapters[1::2]==sections,f'{lang} section IDs')
+    # REQ-012 follows an introductory sentence. Compare every word after the marker,
+    # including the last one, so extra qualifiers cannot pass a prefix match.
+    clauses=[(number,marker,body) for number,chapter in zip(chapters[1::2],chapters[2::2])
+             for marker,body in re.findall(r'\*\*\[(REQ-\d+)\]\*\* (.+)$',chapter,re.M)]
+    check([marker for _,marker,_ in clauses]==req,f'{lang} requirement IDs mismatch')
+    check(re.findall(r'\*\*\[(REQ-\d+)\]\*\*',text)==req,f'{lang} unexpected requirement markers')
+    for item,(number,marker,body) in zip(contract['requirements'],clauses):
+        check(item['section']==number,f'{lang} section drift for {marker}')
+        check(item[lang]==body,f'{lang} requirement text drift for {marker}')
+check([t['id'] for t in tests]==[f'CTS-{i:03}' for i in range(1,102)],'CTS sequence')
+for t in tests:
+    check(t['requirements'] and len(set(t['requirements']))==len(t['requirements']),t['id']+' requirement IDs')
+    check(all(t[k].strip() for k in ('area','setup','action','expected')),t['id']+' incomplete acceptance case')
+# v0.4 adds three requirements per chapter and a matching case for each,
+# beginning with REQ-079 in section 36 and CTS-090.
+for offset,(item,case) in enumerate(zip(contract['requirements'][78:],tests[89:])):
+    check(item['section']==str(36+offset//3),item['id']+' hardware section')
+    check(item['id'] in case['requirements'],case['id']+' missing hardware requirement')
 coverage=Counter(r for t in tests for r in t['requirements']);check(set(coverage)==set(req),'test requirement coverage')
 check(all(t['status']=='not_run' for t in tests),'misrepresented system test status')
 for k,machine in contract['state_machines'].items():
@@ -131,7 +155,7 @@ for k,machine in contract['state_machines'].items():
     check(set(machine)==allowed and all(set(v)<=allowed for v in machine.values()),f'{k} transitions inconsistent')
 for k in ['run','invocation']:
     for state in ['succeeded','failed','canceled']:check(contract['state_machines'][k][state]==[],f'{k} terminal state')
-print(f'PASS document/contract alignment: 35 section IDs and {len(req)} requirement IDs in packaged document(s)')
+print(f'PASS document/contract alignment: {len(sections)} sections and {len(req)} full requirement texts per edition')
 print(f'PASS CTS traceability: {len(tests)} planned acceptance cases cover {len(coverage)}/{len(req)} requirements; all NOT RUN')
 print('PASS state machine enum/edge consistency (run, invocation, transaction)')
 
@@ -177,12 +201,23 @@ check('removed' not in life['active'],'direct active-to-removed forbidden')
 check(contract['product_strategy']['security_floor_independent_of_tier'],'security floor')
 check(set(contract['platform_interfaces'])=={'KAL','HAL','RAL','TAL','SAL'},'platform interfaces')
 check(all(x in contract['profiles']['full']['required_features'] for x in ['component.manage','component.remove','compute.interface','storage.quota','emergency.stop','data.egress_control']),'new Full features')
-check(len({x for xs in contract['services'].values() for x in xs})==sum(len(xs) for xs in contract['services'].values()),'duplicate API name')
+methods=[name for service in contract['services'].values() for name in service]
+check(len(methods)==len(set(methods))==134,'duplicate or unexpected API catalog size')
 print(f'PASS extension schema: {len(erows)} fictional records, {len(contract["extension_record_kinds"])} supplemental kinds; references to core fixture valid')
 print(f'PASS {len(neg)} negative extension structural cases; deployment state/enum consistency; feature/API catalog checks')
-# v0.3 design metadata: validation of consistency, not runtime execution.
+# v0.4 co-design metadata describes a reference, never a grant or a physical result.
+hardware=contract['hardware_strategy']
+check(hardware['adr']=='ADR-028' and hardware['status']=='proposed'
+      and hardware['reference_design']=='PAOS ONE'
+      and hardware['work_packages']==['WP-062','WP-070'],'hardware strategy scope')
+for key in ('mandatory_supplier','manifest_grants_authority'):
+    check(hardware[key] is False,'hardware strategy drift '+key)
+for key in ('physical_evidence_required','owner_selected_boot_keys','reference_only'):
+    check(hardware[key] is True,'hardware strategy drift '+key)
+print('PASS hardware strategy and CTS-090 through CTS-101 traceability. No hardware exercised.')
+# The v0.3 language artifacts keep their independent version.
 strategy=contract['language_strategy']; matrix=load(strategy['matrix_file']); evaluation=load(strategy['evaluation_file'])
-check(contract['version']=='0.3.0-draft' and contract['schema_version']=='0.1' and contract['extension_schema_version']=='0.2','architecture vs schema versions')
+check(matrix['version']==evaluation['version']=='0.3','language artifact versions')
 check(strategy['adr']=='ADR-022' and not strategy['mandatory_language_for_third_party'] and strategy['runtime_optional'] and not strategy['untrusted_native_in_core'],'language baseline or trust drift')
 check(strategy['gate_ids']==[f'G{i}' for i in range(8)] and strategy['product_gate_ids']==[f'V{i}' for i in range(5)],'canonical Gate drift')
 mods=matrix['modules']; ids=[m['id'] for m in mods]; check(len(ids)==48 and len(set(ids))==48,'module IDs')
@@ -201,6 +236,5 @@ for t in evaluation['tasks']:
         lang=docpath.stem.rsplit('-',1)[1]
         row=f"| {t['id']} | {', '.join(t['candidates'])} | {t['task_'+lang]} |"
         check(row in docpath.read_text(encoding='utf-8'),'evaluation/doc drift')
-check(len(tests)==89 and [t['id'] for t in tests]==[f'CTS-{i:03}' for i in range(1,90)],'CTS sequence')
 print(f'PASS language strategy: {len(mods)} modules, {len(evaluation["tasks"])} planned evaluations, stable Gates and open language policy; no results claimed')
 print('RESULT: all static checks passed. No live OS, crypto, isolation, hardware, installation, communications, compute, language benchmark or CTS behavior was executed.')

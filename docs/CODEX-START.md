@@ -8,7 +8,7 @@ You are the PAOS core developer. Read `AGENTS.md`, `README.md`, `ROADMAP.md`, `P
 
 Your initial scope is WP-001 and WP-010 (G0/G1 local pilot stabilization). Do not implement the entire OS or real external capabilities.
 
-1. Inspect repository and report architecture/contract conflicts and missing requirements. Check that all 89 canonical CTS statuses remain `not_run`. Do not overwrite the original spec without an ADR.
+1. Inspect repository and report architecture/contract conflicts and missing requirements. Check that all 101 canonical CTS statuses remain `not_run`. Do not overwrite the original spec without an ADR.
 2. Check tools, OS, available disk, network and Rust versions. If Rust is unavailable, explain the blocker; do not fabricate build results. On a supported Linux/WSL environment with approved dependency access, generate and review Cargo.lock, run `cargo fmt --all`, `cargo test --workspace --locked`, `cargo build --workspace --locked`, and `cargo clippy --workspace --all-targets --locked`. Record actual toolchain/dependency versions and outputs. Fix build/test failures in small commits; no unnecessary dependencies. Do not run commands that expose user credentials or modify the host outside this workspace.
 3. Run `python spec/validate.py`, `python tools/verify_pilot.py`, `python tools/verify_layout.py`. The Python oracle is not Rust execution; keep separate evidence.
 4. Exercise the documented CLI on a fresh isolated development DB. Verify first invocation, identical replay without extra quota, wrong actor/domain/version/time, quota exhaustion, restart, revocation, and conflicting replay. Add tests for gaps and record stdout/stderr/exit status. The temperature is fictional; no network, model, script, real device or payment.
@@ -38,7 +38,7 @@ Deliver only a reviewable, tested baseline and the next implementation plan. Pre
 
 初期仅 WP-001 和 WP-010（G0/G1 本地原型稳定），不实现全 OS 或真实外部能力。
 
-1. 检查架构/契约冲突及缺失需求；89 CTS 应全部 not_run。不经 ADR 不覆盖原规范。
+1. 检查架构/契约冲突及缺失需求；101 CTS 应全部 not_run。不经 ADR 不覆盖原规范。
 2. 检查工具、OS、空间、网络和 Rust 版本。工具缺失记录阻塞，不虚构编译结果。Linux/WSL 且批准依赖访问时，生成/审查 Cargo.lock，执行 `cargo fmt --all`、`cargo test --workspace --locked`、`cargo build --workspace --locked`、`cargo clippy --workspace --all-targets --locked`。记录实际版本和输出，小批修复，不引入无关依赖，不暴露凭据、不在工作区外修改宿主。
 3. 运行 `python spec/validate.py`、`python tools/verify_pilot.py`、`python tools/verify_layout.py`、`python tools/verify_bilingual.py`。Python oracle 不等于 Rust，证据分开。
 4. 使用全新隔离 DB 验证 CLI：首次调用、相同重放不重复扣额、错误 actor/domain/version/time、耗尽、重启、撤权、冲突重放；补测试并记录 stdout/stderr/退出码。温度虚构；无网络、模型、脚本、真实设备或支付。

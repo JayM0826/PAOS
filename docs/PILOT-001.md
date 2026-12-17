@@ -4,7 +4,7 @@ Status — Local developer pilot. See [current execution evidence](../PROGRESS.m
 
 ## What is implemented in Rust source
 
-- Four workspace members: `paos-types`, `paos-policy`, `paos-core`, `paos-cli`.
+- Five workspace members include `paos-types`, `paos-policy`, `paos-core`, `paos-cli` and `paos-local`.
 - Fixed fictional domain `domain:demo`, user/operator, agent and mock sensor service; memberships and one fixed task `task:demo`. The operator's local OS account is trusted for all CLI calls. There is no actual authenticated session, separate process identity or approval UI.
 - Explicit local grant issuance, bounded to one task, actor, capability version and provider; TTL 1-3600 seconds and quota 1-100 calls; durable revoke. Time uses local wall clock for demonstration, not a trusted anti-rollback clock. Grant issuance/revocation are administrative mock operations, not signed grants.
 - A single built-in `cap:mock-temperature` pure function that returns a fixed 25.3 Celsius, marked simulated. Input must be exactly `celsius`; no arbitrary callable, script, filesystem, network or external device.
@@ -20,7 +20,7 @@ The mock invoke commits the receipt before the CLI writes its response. A stdout
 
 The local operator can read committed demo-domain events with `paos <db> audit <after-seq> <limit>`. Start at 0 and advance to the last returned sequence number. The limit is 1–100. A page contains audit metadata and outcomes. The CLI uses a read-only SQLite connection and checks the pilot version on the existing file.
 
-Use `paos <db-or-snapshot> audit-export` to stream the complete demo-domain event history as `paos-local-audit-export-1` JSON from one read-only SQLite view. An active pilot database must have the expected version; a snapshot must also pass SQLite's integrity check before export begins. The export labels `source` as `active` or `snapshot`. Redirect stdout to a file to retain it. The command does not modify the database. Discard the redirected file if it exits unsuccessfully because the stream may be partial. The export includes the current pilot event fields; it does not implement the complete v0.3 audit API, automatic retention or tamper-evident sequence digests.
+Use `paos <db-or-snapshot> audit-export` to stream the complete demo-domain event history as `paos-local-audit-export-1` JSON from one read-only SQLite view. An active pilot database must have the expected version; a snapshot must also pass SQLite's integrity check before export begins. The export labels `source` as `active` or `snapshot`. Redirect stdout to a file to retain it. The command does not modify the database. Discard the redirected file if it exits unsuccessfully because the stream may be partial. The export includes the current pilot event fields; it does not implement the complete v0.4 audit API, automatic retention or tamper-evident sequence digests.
 
 Use `paos <db-or-snapshot> run-history <run-id> <limit> [after-seq]` to see a run status, its saved simulated reading, the recorded grant revocation state and the linked audit events. Start with no cursor, then pass the returned `next_cursor` until it is null. Each page reads one SQLite transaction. The local operator can inspect a receipt after revocation. A later invocation replay still requires current authorization. History links recorded authorization, completion, replay and cancellation events to the saved run. General audit contains denied requests, which can lack a reliable run association. `source` identifies whether the grant state comes from the active database or the [exported snapshot](WP-042-LOCAL-SNAPSHOT.md).
 
@@ -48,7 +48,7 @@ The local user can inspect or modify the DB, code and clock; this design does no
 - `spec/validate.py`: canonical spec/fixture structural consistency, not behavioral CTS.
 - `tools/verify_pilot.py`: independently evaluates 21 policy vectors and exercises shared SQL constraints and rollback/reopen; actual executable Python test, **not Rust execution**.
 - `cargo test --workspace --locked`: Rust unit, policy-vector, DB lifecycle, concurrency and process CLI integration tests for the local prototype.
-- Real cross-kernel, sandbox, network, power-loss and all 89 full CTS cases: not run. Do not check them off from this pilot.
+- Real cross-kernel, sandbox, network, power-loss and all 101 full CTS cases: not run. Do not check them off from this pilot.
 
 ---
 
@@ -57,7 +57,7 @@ The local user can inspect or modify the DB, code and clock; this design does no
 当前是 G1 范围内的本地开发原型。实测见[研发证据](../PROGRESS.md)。
 
 ## Rust 源码内容
-- 四 crate：paos-types/policy/core/cli。
+- 工作区含五个 crate，分别为 paos-types、paos-policy、paos-core、paos-cli 和 paos-local。
 - 固定虚构 domain:demo、操作者/agent/模拟传感器、成员及 task:demo。信任本机 OS 账户；无真正认证会话、独立进程身份或批准界面。
 - 本地显式模拟授权，限任务、主体、能力版本、提供者；TTL 1–3600 秒，配额 1–100 次，撤权持久；本地 wall clock 非可信防回滚时钟；发放/撤权为模拟管理，非签名凭证。
 - 单一内置 cap:mock-temperature 纯函数，固定 25.3 摄氏度，标为 simulated；输入必须是 celsius；无任意可调用函数/脚本/文件/网络/外部设备。
@@ -73,7 +73,7 @@ The local user can inspect or modify the DB, code and clock; this design does no
 
 本机操作者可以用 `paos <db> audit <after-seq> <limit>` 分页读取已提交的演示域审计元数据与结果。从序号 0 开始，后续页传入上页末条序号。每页 1–100 条。CLI 以只读连接读取，并检查已有文件的原型版本。
 
-使用 `paos <db-or-snapshot> audit-export` 可将完整演示域事件历史逐条导出为 `paos-local-audit-export-1` JSON，读取自同一个只读 SQLite 视图。活动 pilot 数据库必须具有预期版本；快照还必须通过 SQLite 完整性检查，之后才开始导出。导出中的 `source` 标明来源为 `active` 或 `snapshot`。可将标准输出重定向到文件；命令不会修改数据库。如果命令失败退出，请丢弃重定向文件，因为输出可能不完整。导出包含当前原型事件字段；完整 v0.3 审计 API、自动保留和防篡改顺序摘要仍未实现。
+使用 `paos <db-or-snapshot> audit-export` 可将完整演示域事件历史逐条导出为 `paos-local-audit-export-1` JSON，读取自同一个只读 SQLite 视图。活动 pilot 数据库必须具有预期版本；快照还必须通过 SQLite 完整性检查，之后才开始导出。导出中的 `source` 标明来源为 `active` 或 `snapshot`。可将标准输出重定向到文件；命令不会修改数据库。如果命令失败退出，请丢弃重定向文件，因为输出可能不完整。导出包含当前原型事件字段；完整 v0.4 审计 API、自动保留和防篡改顺序摘要仍未实现。
 
 使用 `paos <db-or-snapshot> run-history <run-id> <limit> [after-seq]` 查看运行状态、保存的模拟读数、记录中的撤权状态及关联审计。首次查询省略游标，之后传入上一页的 `next_cursor`，直到它为 null。每页在同一个 SQLite 事务内读取。撤权后，本机操作者仍可查看历史回执。重放调用仍须通过当前授权检查。运行历史关联已记录的授权、完成、重放和取消事件。拒绝请求可能缺少可靠的运行关联，可在通用审计中查看。`source` 标明撤权状态来自活动库还是[导出的快照](WP-042-LOCAL-SNAPSHOT.md)。
 

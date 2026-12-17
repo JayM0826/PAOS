@@ -1,5 +1,5 @@
 {
-  "version": "0.3",
+  "version": "0.4",
   "note": "Planned acceptance specification; all cases not_run. Static verification is not behavioral or security evidence.",
   "cases": [
     {
@@ -1137,6 +1137,174 @@
       "setup": "Bilingual docs, matrix, evaluation plan, CI, progress and existing gate IDs.",
       "action": "Check IDs, references and not-run status; compare actual evidence and planned tests.",
       "expected": "No renumbered legacy requirements/gates, bilingual drift or fabricated passes.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-090",
+      "area": "profile_portability",
+      "requirements": [
+        "REQ-079",
+        "REQ-005",
+        "REQ-043",
+        "REQ-066"
+      ],
+      "setup": "Two Full candidates use different boards with the same Core interfaces. An Edge device shares one processor model.",
+      "action": "Verify the board support code uses the platform interfaces. Run the same local task on both Full boards, retry after restart, revoke access and retry again. Request an undeclared Full feature on Edge.",
+      "expected": "Each Full board retains one receipt and one quota charge and denies the revoked retry. Edge reports the unsupported feature. No board-specific code takes over policy decisions. Processor model and price confer no rights.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-091",
+      "area": "board_manifest",
+      "requirements": [
+        "REQ-080",
+        "REQ-006",
+        "REQ-007",
+        "REQ-044"
+      ],
+      "setup": "Two board revisions share an architecture but differ in storage and wake wiring. Each has a manifest and board support package.",
+      "action": "Compare the observed hardware and image with the versioned BSP and manifest. Swap revisions, omit a required driver and declare unverified isolation. Request a capability without a grant.",
+      "expected": "The exact match identifies supported drivers and limits. Mismatches or missing prerequisites block admission. Unverified isolation cannot be claimed. The manifest grants no execution rights.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-092",
+      "area": "reference_desktop",
+      "requirements": [
+        "REQ-081",
+        "REQ-042",
+        "REQ-044",
+        "REQ-067"
+      ],
+      "setup": "A PAOS ONE desktop prototype has a compute module, carrier, external power, local storage, display, physical controls and a documented alternative module.",
+      "action": "Check each replacement against the connector, power, mechanical and software limits. Boot both compatible options offline without a model, cancel a pending read and test the recovery path. Remove a required control and repeat.",
+      "expected": "The interaction and cancellation work across suppliers. Restart shows no execution of the cancelled read. A missing control blocks the affected operation and the matching hardware claim.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-093",
+      "area": "open_design_package",
+      "requirements": [
+        "REQ-082",
+        "REQ-058",
+        "REQ-059"
+      ],
+      "setup": "A reference revision publishes editable schematics, board layout, bill of materials, enclosure sources, build notes and a rights inventory covering third-party parts.",
+      "action": "Regenerate manufacturing outputs and follow assembly and test instructions from a clean checkout. Check modification, fabrication and redistribution rights. Repeat with a missing source, an undocumented binary and a restricted file.",
+      "expected": "Each output traces to its revision and permitted inputs. Undisclosed gaps prevent an open-design claim. Restricted material is excluded from redistribution and its dependency and limitations are visible.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-094",
+      "area": "extension_lifecycle",
+      "requirements": [
+        "REQ-083",
+        "REQ-008",
+        "REQ-022",
+        "REQ-050"
+      ],
+      "setup": "An extension slot has declared power and bus limits. A read-only sensor, simulated incompatible module and replacement sensor have distinct identities.",
+      "action": "Check electrical, mechanical, driver and isolation constraints before activation. Admit the compatible sensor with consent, simulate removal during a read, then insert the replacement and retry with the prior grant.",
+      "expected": "The incompatible module stays inactive. Removal stops new calls, invalidates instance grants and preserves pending work with any uncertain outcomes recorded. The replacement requires fresh validation and authority.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-095",
+      "area": "owner_boot_policy",
+      "requirements": [
+        "REQ-084",
+        "REQ-026",
+        "REQ-044",
+        "REQ-059"
+      ],
+      "setup": "A disposable development device has synthetic state, a vendor image, an owner-signed fork and a documented transition and recovery policy.",
+      "action": "Cancel an unlock request, then confirm it through the trusted path. Review erasure warnings, switch images and relock using the selected owner root. Try an image outside the new trust policy.",
+      "expected": "Cancellation leaves the prior state intact. Each confirmed transition displays its trust state, invalidates incompatible keys and grants and applies its declared data policy. The untrusted image is refused. The fork identifies its own origin. Relocking alone grants no official branding or certification.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-096",
+      "area": "trusted_controls",
+      "requirements": [
+        "REQ-085",
+        "REQ-008",
+        "REQ-030",
+        "REQ-069"
+      ],
+      "setup": "A physical prototype has an independent confirmation path, capture cutoffs, cancel and stop controls and a harmless simulated task.",
+      "action": "Confirm a displayed task. Repeat with an expired prompt, a changed target and an ordinary UI acknowledgement. Exercise every fitted camera and microphone cutoff, cancel and stop while the assistant is unresponsive.",
+      "expected": "Only the fresh, unchanged task proceeds on deliberate trusted confirmation. Capture stops at each declared hardware boundary. Cancel and stop work independently of the assistant and an app cannot override them.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-097",
+      "area": "power_and_wake",
+      "requirements": [
+        "REQ-086",
+        "REQ-007",
+        "REQ-017",
+        "REQ-044",
+        "REQ-062"
+      ],
+      "setup": "A metered board has a declared workload, energy and wake-latency budgets, a local timer and a separately permitted network wake source.",
+      "action": "Measure idle, suspend, timed wake and task completion over repeated cycles. Disconnect networking and disable the model. Deny a wake source, miss an event and revoke a task grant before resume.",
+      "expected": "Report energy, latency, missed events and sample count against the budgets. Local wake remains available offline. Recheck time, ownership, authority and pending results before dispatch. The revoked task stays blocked and missed work follows policy without duplication. Budget misses prevent a pass.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-098",
+      "area": "board_image_recovery",
+      "requirements": [
+        "REQ-087",
+        "REQ-035",
+        "REQ-045",
+        "REQ-048"
+      ],
+      "setup": "A disposable board has a healthy A slot, a candidate B image, a known recovery path and synthetic receipts with a revoked grant.",
+      "action": "Try a wrong board revision, incompatible boot path or layout, insufficient recovery space, invalid signature and forbidden version. Cancel target confirmation. On an approved match interrupt staging, migration and health checks separately, then perform a clean retry.",
+      "expected": "Rejected or unconfirmed targets receive no writes. Staging uses the inactive slot. Each failure returns to an allowed healthy slot or explicit recovery while preserving receipts, policy epochs and revocations. Only a healthy, migrated boot can become the default.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-099",
+      "area": "build_provenance",
+      "requirements": [
+        "REQ-088",
+        "REQ-058",
+        "REQ-073"
+      ],
+      "setup": "Two isolated builders share a pinned revision and recipe, locked tools, dependency digests, board description, BSP and firmware identities and a declared reproducibility boundary.",
+      "action": "Build both images, compare the declared common outputs and verify provenance. Repeat after changing a build input and after removing a dependency digest.",
+      "expected": "Reproducible outputs match. Signing and device-specific differences are explained without disclosing secrets. Changed or untraceable inputs invalidate prior evidence and prevent release under that identity.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-100",
+      "area": "third_party_conformance",
+      "requirements": [
+        "REQ-089",
+        "REQ-046",
+        "REQ-060",
+        "REQ-068"
+      ],
+      "setup": "A reference device and independent variant claim the same profile. Only the variant advertises an optional extension.",
+      "action": "Run identical mandatory vectors on both and positive and negative tests for each declared feature. Request the absent feature on the reference device. Repeat affected tests after a variant revision disables a required interface.",
+      "expected": "Both face identical mandatory criteria. The absent optional feature returns UNSUPPORTED. Failure of a declared extension blocks its claim. A changed revision cannot inherit a passing result with a required interface missing.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-101",
+      "area": "prototype_evidence",
+      "requirements": [
+        "REQ-090",
+        "REQ-039",
+        "REQ-061",
+        "REQ-063",
+        "REQ-078"
+      ],
+      "setup": "A review packet contains a manifest check, QEMU run, bench report and physical target with revision-specific evidence gaps.",
+      "action": "Map boot, trusted input, suspend, resume, update interruption and recovery records to WP-062, WP-070 and the applicable product milestones. Attempt to promote simulation to a physical pass or transfer a bench result to an untested revision.",
+      "expected": "Each result names its target, revision, method and limitations. Static and simulated results retain their scope. Missing physical checks remain not_run and block the corresponding claims. G0–G7 and V0–V4 retain their original meaning.",
       "status": "not_run"
     }
   ]

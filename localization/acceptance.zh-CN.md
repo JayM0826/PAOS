@@ -1,4 +1,4 @@
-# 89 项验收规范：中英逐条对照 | Bilingual acceptance cases
+# PAOS v0.4 · 101 项验收规范中英对照 | Bilingual acceptance cases
 
 唯一机器契约 / Canonical contract: `spec/tests/acceptance.json`. 全部 `not_run`；翻译不是执行证据。All cases are planned, not executed. 原测试注：CTS-001–045 需运行中的参考实现，CTS-046–073 需运行实现或审查证据；以原 JSON 为准。
 
@@ -875,3 +875,111 @@ REQ: REQ-078, REQ-063 · Status / 状态: `not_run`
 | Setup / 前提 | Bilingual docs, matrix, evaluation plan, CI, progress and existing gate IDs. | 双语规范、矩阵、评估、CI、进展及现有 Gate ID。 |
 | Action / 操作 | Check IDs, references and not-run status; compare actual evidence and planned tests. | 检查 ID、引用、not_run 状态；比较实际证据与计划。 |
 | Expected / 预期 | No renumbered legacy requirements/gates, bilingual drift or fabricated passes. | 无旧 REQ/Gate 重编号、双语漂移或伪造通过。 |
+
+## CTS-090 · profile_portability
+REQ: REQ-079, REQ-005, REQ-043, REQ-066 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | Two Full candidates use different boards with the same Core interfaces. An Edge device shares one processor model. | 两台 Full 候选机使用不同主板，实现相同的核心接口。另有一台 Edge 设备采用与其中一台相同的处理器。 |
+| Action / 操作 | Verify the board support code uses the platform interfaces. Run the same local task on both Full boards, retry after restart, revoke access and retry again. Request an undeclared Full feature on Edge. | 核对板级代码是否使用平台接口。在两台 Full 候选机上执行相同的本地任务，重启后重试，撤权后再次尝试。在 Edge 上请求未声明的 Full 特性。 |
+| Expected / 预期 | Each Full board retains one receipt and one quota charge and denies the revoked retry. Edge reports the unsupported feature. No board-specific code takes over policy decisions. Processor model and price confer no rights. | 每台 Full 候选机只保留一份回执且只扣一次额度，撤权后拒绝重试。Edge 明确报告不支持。板级代码不接管策略裁决，处理器型号和价格均不带来额外权限。 |
+
+## CTS-091 · board_manifest
+REQ: REQ-080, REQ-006, REQ-007, REQ-044 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | Two board revisions share an architecture but differ in storage and wake wiring. Each has a manifest and board support package. | 两版主板架构相同，存储和唤醒接线不同，各有清单和板级支持包。 |
+| Action / 操作 | Compare the observed hardware and image with the versioned BSP and manifest. Swap revisions, omit a required driver and declare unverified isolation. Request a capability without a grant. | 将实测硬件及镜像与版本化的板级支持包（BSP）和清单比对。再交换主板修订版、移除必需驱动、声明未经验证的隔离特性，并在没有授权时请求调用能力。 |
+| Expected / 预期 | The exact match identifies supported drivers and limits. Mismatches or missing prerequisites block admission. Unverified isolation cannot be claimed. The manifest grants no execution rights. | 正确匹配时可确定适用驱动及限制。版本不符或缺少前置条件时拒绝准入，不宣称未经验证的隔离能力。清单不授予执行权。 |
+
+## CTS-092 · reference_desktop
+REQ: REQ-081, REQ-042, REQ-044, REQ-067 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A PAOS ONE desktop prototype has a compute module, carrier, external power, local storage, display, physical controls and a documented alternative module. | PAOS ONE 桌面样机配有计算模块、底板、外接电源、本地存储、显示屏和实体控件，另有文档列明的替代模块。 |
+| Action / 操作 | Check each replacement against the connector, power, mechanical and software limits. Boot both compatible options offline without a model, cancel a pending read and test the recovery path. Remove a required control and repeat. | 按接插件、供电、机械和软件限制检查替代模块。在两种兼容配置下均不使用模型离线启动，取消待执行的读取并测试恢复路径。再移除一个必需控件并复测。 |
+| Expected / 预期 | The interaction and cancellation work across suppliers. Restart shows no execution of the cancelled read. A missing control blocks the affected operation and the matching hardware claim. | 不同供应商的配置均能完成交互和取消，重启后确认已取消的读取未执行。缺失控件时阻止相关操作，不得宣称相应硬件能力。 |
+
+## CTS-093 · open_design_package
+REQ: REQ-082, REQ-058, REQ-059 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A reference revision publishes editable schematics, board layout, bill of materials, enclosure sources, build notes and a rights inventory covering third-party parts. | 某参考修订版公布可编辑原理图、布线文件、物料清单、外壳源文件、构建说明和涵盖第三方部件的权利清单。 |
+| Action / 操作 | Regenerate manufacturing outputs and follow assembly and test instructions from a clean checkout. Check modification, fabrication and redistribution rights. Repeat with a missing source, an undocumented binary and a restricted file. | 从干净检出重新生成制造文件，按说明组装并测试。核对修改、制造和再分发权利。再分别引入缺失的源文件、未披露的二进制依赖和受限文件。 |
+| Expected / 预期 | Each output traces to its revision and permitted inputs. Undisclosed gaps prevent an open-design claim. Restricted material is excluded from redistribution and its dependency and limitations are visible. | 各产物可追溯至相应修订版与获准使用的输入。存在未披露缺口时不得声称设计开放。受限材料不随包再分发，明确披露依赖关系及限制。 |
+
+## CTS-094 · extension_lifecycle
+REQ: REQ-083, REQ-008, REQ-022, REQ-050 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | An extension slot has declared power and bus limits. A read-only sensor, simulated incompatible module and replacement sensor have distinct identities. | 扩展槽声明供电与总线限制。只读传感器、模拟的不兼容模块和替代传感器具有不同身份。 |
+| Action / 操作 | Check electrical, mechanical, driver and isolation constraints before activation. Admit the compatible sensor with consent, simulate removal during a read, then insert the replacement and retry with the prior grant. | 启用前核对电气、机械、驱动与隔离限制。经确认接入兼容传感器，模拟读取期间移除，再插入替代传感器并用旧授权重试。 |
+| Expected / 预期 | The incompatible module stays inactive. Removal stops new calls, invalidates instance grants and preserves pending work with any uncertain outcomes recorded. The replacement requires fresh validation and authority. | 不兼容模块保持停用。移除后阻止新调用，使该实例的授权失效，保留未完成的工作并记录不确定的结果。替代传感器需要重新核验与授权。 |
+
+## CTS-095 · owner_boot_policy
+REQ: REQ-084, REQ-026, REQ-044, REQ-059 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A disposable development device has synthetic state, a vendor image, an owner-signed fork and a documented transition and recovery policy. | 可重置的开发设备上有虚构状态、厂商镜像、所有者签名的分支镜像和已说明的状态转换与恢复策略。 |
+| Action / 操作 | Cancel an unlock request, then confirm it through the trusted path. Review erasure warnings, switch images and relock using the selected owner root. Try an image outside the new trust policy. | 取消一次解锁请求，再通过可信路径确认解锁。检查擦除风险提示，切换镜像并用选定的所有者信任根重锁。尝试加载新信任策略之外的镜像。 |
+| Expected / 预期 | Cancellation leaves the prior state intact. Each confirmed transition displays its trust state, invalidates incompatible keys and grants and applies its declared data policy. The untrusted image is refused. The fork identifies its own origin. Relocking alone grants no official branding or certification. | 取消后原状态保持不变。每次确认转换后明确显示信任状态，使不兼容的密钥与授权失效，并执行声明的数据策略。拒绝不受信任的镜像。分支镜像注明自身来源，重锁本身不构成官方品牌许可或认证。 |
+
+## CTS-096 · trusted_controls
+REQ: REQ-085, REQ-008, REQ-030, REQ-069 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A physical prototype has an independent confirmation path, capture cutoffs, cancel and stop controls and a harmless simulated task. | 实物样机具有独立确认路径、采集切断开关、取消与停止控件以及无害模拟任务。 |
+| Action / 操作 | Confirm a displayed task. Repeat with an expired prompt, a changed target and an ordinary UI acknowledgement. Exercise every fitted camera and microphone cutoff, cancel and stop while the assistant is unresponsive. | 确认界面所示的任务。分别测试提示过期、目标变更及普通界面代为确认。让助手失去响应，逐个测试已安装摄像头和麦克风的切断开关，以及取消与停止控件。 |
+| Expected / 预期 | Only the fresh, unchanged task proceeds on deliberate trusted confirmation. Capture stops at each declared hardware boundary. Cancel and stop work independently of the assistant and an app cannot override them. | 只有提示未过期且内容未变的任务能在用户通过可信路径主动确认后执行。各路采集在声明的硬件边界停止。取消和停止不依赖助手，应用无法覆盖。 |
+
+## CTS-097 · power_and_wake
+REQ: REQ-086, REQ-007, REQ-017, REQ-044, REQ-062 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A metered board has a declared workload, energy and wake-latency budgets, a local timer and a separately permitted network wake source. | 接入测量仪器的板卡声明工作负载、能耗和唤醒延迟预算，具有本地定时器及另行授权的网络唤醒源。 |
+| Action / 操作 | Measure idle, suspend, timed wake and task completion over repeated cycles. Disconnect networking and disable the model. Deny a wake source, miss an event and revoke a task grant before resume. | 多次测量空闲、休眠、定时唤醒及任务完成过程。断网并停用模型，拒绝一个唤醒源，模拟错过事件，在恢复前撤销任务授权。 |
+| Expected / 预期 | Report energy, latency, missed events and sample count against the budgets. Local wake remains available offline. Recheck time, ownership, authority and pending results before dispatch. The revoked task stays blocked and missed work follows policy without duplication. Budget misses prevent a pass. | 对照预算报告能量、延迟、错过的事件及样本数。离线仍能本地唤醒。派发前复核时间、归属、授权和待确认结果。已撤权任务保持阻止，错过的任务按策略处理且不重复执行。超出预算不得判定通过。 |
+
+## CTS-098 · board_image_recovery
+REQ: REQ-087, REQ-035, REQ-045, REQ-048 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A disposable board has a healthy A slot, a candidate B image, a known recovery path and synthetic receipts with a revoked grant. | 可重置板卡有健康的 A 槽、待选 B 镜像、已知恢复路径以及带撤销授权的虚构回执。 |
+| Action / 操作 | Try a wrong board revision, incompatible boot path or layout, insufficient recovery space, invalid signature and forbidden version. Cancel target confirmation. On an approved match interrupt staging, migration and health checks separately, then perform a clean retry. | 分别测试错误主板修订版、启动路径或布局不兼容、恢复空间不足、签名无效和禁用版本。取消目标确认。对匹配且获准的镜像分别在暂存、迁移和健康检查时中断，最后完整重试。 |
+| Expected / 预期 | Rejected or unconfirmed targets receive no writes. Staging uses the inactive slot. Each failure returns to an allowed healthy slot or explicit recovery while preserving receipts, policy epochs and revocations. Only a healthy, migrated boot can become the default. | 被拒绝或未确认的目标没有写入。暂存使用非活动槽。每次失败后进入允许且健康的槽位或明确的恢复流程，保留回执、策略版本与撤权状态。只有迁移成功且健康的启动才能成为默认项。 |
+
+## CTS-099 · build_provenance
+REQ: REQ-088, REQ-058, REQ-073 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | Two isolated builders share a pinned revision and recipe, locked tools, dependency digests, board description, BSP and firmware identities and a declared reproducibility boundary. | 两个隔离构建环境采用固定修订版和构建步骤、锁定工具、依赖摘要、板卡描述、板级支持包与固件标识，并明确可复现范围。 |
+| Action / 操作 | Build both images, compare the declared common outputs and verify provenance. Repeat after changing a build input and after removing a dependency digest. | 分别构建镜像，对比声明可复现的产物并核对来源记录。再分别更改一个构建输入、删除一项依赖摘要后复测。 |
+| Expected / 预期 | Reproducible outputs match. Signing and device-specific differences are explained without disclosing secrets. Changed or untraceable inputs invalidate prior evidence and prevent release under that identity. | 可复现产物一致，签名和设备特有差异单独说明且不泄露秘密。输入变化或不可追溯时原证据失效，不能沿用原标识发布。 |
+
+## CTS-100 · third_party_conformance
+REQ: REQ-089, REQ-046, REQ-060, REQ-068 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A reference device and independent variant claim the same profile. Only the variant advertises an optional extension. | 参考设备与第三方变体声明相同的运行规格，仅变体声明一项可选扩展。 |
+| Action / 操作 | Run identical mandatory vectors on both and positive and negative tests for each declared feature. Request the absent feature on the reference device. Repeat affected tests after a variant revision disables a required interface. | 两台设备执行相同的必选用例，对各自声明的特性运行正反测试。向参考设备请求缺失的特性。变体修订版停用一个必需接口后重测受影响的功能。 |
+| Expected / 预期 | Both face identical mandatory criteria. The absent optional feature returns UNSUPPORTED. Failure of a declared extension blocks its claim. A changed revision cannot inherit a passing result with a required interface missing. | 两者适用相同必选标准。缺失的可选特性返回 UNSUPPORTED。声明的扩展未通过时不得宣称支持。变体修订版缺少必需接口，不能沿用原通过结论。 |
+
+## CTS-101 · prototype_evidence
+REQ: REQ-090, REQ-039, REQ-061, REQ-063, REQ-078 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A review packet contains a manifest check, QEMU run, bench report and physical target with revision-specific evidence gaps. | 评审材料含清单检查、QEMU 运行记录、台架报告以及某修订版实物目标缺失的证据项。 |
+| Action / 操作 | Map boot, trusted input, suspend, resume, update interruption and recovery records to WP-062, WP-070 and the applicable product milestones. Attempt to promote simulation to a physical pass or transfer a bench result to an untested revision. | 将启动、可信输入、休眠、唤醒、更新中断及恢复记录映射到 WP-062、WP-070 和适用产品里程碑。尝试将模拟结果记为实物通过，或把台架结论套用到未测修订版。 |
+| Expected / 预期 | Each result names its target, revision, method and limitations. Static and simulated results retain their scope. Missing physical checks remain not_run and block the corresponding claims. G0–G7 and V0–V4 retain their original meaning. | 每项结果标明目标、修订版、方法和限制。静态与模拟结果仅在原范围内有效。缺少的实物检查保持 not_run，阻止对应声明。G0–G7 与 V0–V4 的原义不变。 |

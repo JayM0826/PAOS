@@ -1,3 +1,8 @@
+# v0.4 draft · 2026-12-17
+
+- [Chapters 36–39](PAOS-Architecture-v0.4-en.md#s36), REQ-079–090 and CTS-090–101 define the open reference terminal, modification, physical controls, recovery and evidence. [ADR-028](../adr/ADR-028-open-hardware.md) records alternatives and migration.
+- Aligned legacy version text in REQ-024/028/032/038. Existing behavior, 134 method names, runtime schemas and G0–G7/V0–V4 stay in place. The 101 system cases are planned.
+
 ## Draft addendum · 2026-12-17
 
 - Added [WP-053 / ADR-027](../adr/ADR-027-service-discovery.md) to sections 8.1 and 17 for review. The eight candidate operations and read-only examples are outside the 134-method v0.3 catalog. No runtime change.
