@@ -462,6 +462,16 @@ mod tests {
                     core.invoke(request, None, step(index), || Ok(now)),
                     Err(expected)
                 );
+                let audited: bool = core
+                    .conn
+                    .query_row(
+                        "SELECT request_id=?1 AND action='invocation.deny' AND outcome=?2
+                     FROM audit ORDER BY seq DESC LIMIT 1",
+                        params![request.id, expected.as_str()],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                assert!(audited);
             }
             let after = core.status().unwrap();
             for key in ["runs", "completed_invocations", "consumed_calls"] {
