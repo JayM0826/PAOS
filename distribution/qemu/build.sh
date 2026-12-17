@@ -37,17 +37,26 @@ for tool in git cargo rustc cc ldd setpriv docker jq python3; do
     command -v "$tool" >/dev/null || fail "missing $tool"
 done
 source_commit=$(git rev-parse HEAD)
-if "$ci"; then
-    [[ $source_commit == "$GITHUB_SHA" && $(git -C legacy-pilot rev-parse HEAD) == "$legacy" ]] ||
-        fail 'unexpected source or historical checkout'
-    historical_changes=$(git -C legacy-pilot status --porcelain --untracked-files=normal)
-    [[ -z $historical_changes ]] || fail 'modified historical checkout'
-fi
-changes=$(git status --porcelain --untracked-files=normal -- . ':(exclude)legacy-pilot')
-[[ -z $changes ]] || fail 'use a clean checkout'
+verify_checkout() {
+    local changes historical_changes
+    local -a paths=(.)
+    [[ $(git rev-parse HEAD) == "$source_commit" ]] || fail 'source commit changed during the build'
+    if "$ci"; then
+        [[ $source_commit == "$GITHUB_SHA" && $(git -C legacy-pilot rev-parse HEAD) == "$legacy" ]] ||
+            fail 'unexpected source or historical checkout'
+        historical_changes=$(git -C legacy-pilot status --porcelain --untracked-files=normal)
+        [[ -z $historical_changes ]] || fail 'modified historical checkout'
+        paths+=(':(exclude)legacy-pilot')
+    fi
+    changes=$(git status --porcelain --untracked-files=normal -- "${paths[@]}")
+    [[ -z $changes ]] || fail 'use a clean checkout'
+}
+verify_checkout
 rustc -vV | grep -Fx "host: $target" >/dev/null || fail "expected Rust host $target"
 # The packaging phase uses local bind mounts. Check the endpoint before
 # contacting the daemon or sending a build context to it.
+[[ -z ${BUILDX_BUILDER:-} && -z ${BUILDKIT_HOST:-} ]] ||
+    fail 'use the local engine without a builder override'
 if [[ -n ${DOCKER_HOST:-} && -z ${DOCKER_CONTEXT:-} ]]; then
     endpoint=$DOCKER_HOST
 else
@@ -57,7 +66,7 @@ fi
 [[ $(docker version --format '{{.Server.Os}}/{{.Server.Arch}}') == "$platform" ]] ||
     fail "expected a local Docker engine for $platform"
 export GITHUB_SHA=$source_commit
-SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
+SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$source_commit")
 export SOURCE_DATE_EPOCH
 
 if "$ci"; then
@@ -100,6 +109,7 @@ container=(docker run --rm --pull=never --platform "$platform" --user "$(id -u):
 "${container[@]}" --mount "type=bind,source=$work/rebuilt,target=/rebuilt,readonly" \
     --mount "type=bind,source=$lab/images,target=/images" "$builder" --build-only
 python3 -B "$fixture/verify.py" "$evidence" "$PAOS_ARCH" --build-only --iso "$iso" > "$work/build-image.json"
+verify_checkout
 mv "$work/build-image.json" "$evidence/build-image.json"
 cat "$evidence/build-image.json"
 printf 'Verified lab ISO: %s (build only, no guest boot yet)\n' "$iso"
@@ -118,4 +128,5 @@ if "$ci"; then
         --mount "type=bind,source=$lab/images,target=/images,readonly" "$builder" --boot-existing
     python3 -B "$fixture/verify.py" "$evidence" "$PAOS_ARCH" --database-upgrade --migration-cut \
         --invocation-cut --iso "$iso" | tee "$evidence/result.txt"
+    verify_checkout
 fi

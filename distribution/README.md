@@ -19,6 +19,8 @@ python3 -B distribution/qemu/verify.py "$lab/evidence" "$arch" --build-only --is
 
 `evidence/build-image.json` records the build stage with `guest_boot: not_run`. No VM or fault test runs in this mode. Use these experimental images in QEMU only. They have no physical installation or release approval.
 
+The script rejects builder overrides via `BUILDX_BUILDER` or `BUILDKIT_HOST`. It rechecks the source revision and working tree before publishing the build record and at the end of the CI lab. The [partial boot check](../cts/README.md) reads the ISO, its EFI region and the adjacent initramfs again before replaying the archive. Keep the checkout unchanged throughout the experiment.
+
 ## Boot and recovery evidence
 
 The verifier compares the CLI, daemon and initramfs hashes from both builds with each other and checks the initramfs recorded at boot. Database upgrade tests also require the four ordered legacy and current payload records. Both current hashes must match the independently rebuilt files. The archived hashes document consistency only. They do not authenticate the publisher.
@@ -83,6 +85,8 @@ python3 -B distribution/qemu/verify.py "$lab/evidence" "$arch" --build-only --is
 ~~~
 
 `evidence/build-image.json` 记录构建阶段，标明 `guest_boot: not_run`。此模式不启动虚拟机或进行故障实验。镜像仅供 QEMU 实验，未经实机安装或发布批准。
+
+脚本拒绝通过 `BUILDX_BUILDER` 或 `BUILDKIT_HOST` 覆盖构建器。在生成构建记录前和 CI 实验结束时复查源码提交与工作树。[启动局部检查](../cts/README.md)回放归档前还会重新读取 ISO、其中的 EFI 区域和同目录的初始文件系统。实验期间请保持检出内容不变。
 
 ## 启动与恢复证据
 

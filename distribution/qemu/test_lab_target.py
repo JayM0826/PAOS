@@ -323,6 +323,19 @@ class LabTargetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "embedded EFI"):
             verify_image(evidence, "aarch64", SOURCE, iso)
 
+    def test_live_recheck_rejects_matching_but_incorrect_efi_records(self):
+        evidence, iso, _ = self.make_evidence("aarch64")
+        image = verify_image(evidence, "aarch64", SOURCE, iso)
+        path = evidence / "reproducibility.txt"
+        text = path.read_text(encoding="utf-8")
+        efi = next(line[:64] for line in text.splitlines() if line.endswith("/efi.img"))
+        self.assertEqual(text.count(efi), 2)
+        path.write_text(text.replace(efi, "0" * 64), encoding="utf-8")
+        # Archive replay can check agreement. The live ISO exposes the false match.
+        self.assertEqual(verify_image(evidence, "aarch64", SOURCE), image)
+        with self.assertRaisesRegex(ValueError, "embedded EFI"):
+            verify_image(evidence, "aarch64", SOURCE, iso)
+
     def test_archived_summary_cannot_claim_physical_scope(self):
         evidence, iso, _ = self.make_evidence("aarch64")
         summary = evidence / "target-image.json"
