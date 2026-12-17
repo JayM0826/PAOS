@@ -30,14 +30,32 @@ class LabTargetTests(unittest.TestCase):
         self.root = Path(directory.name)
 
     def make_evidence(self, arch="x86_64"):
-        machine, console, _ = RECIPES[arch]
+        machine, console, modes = RECIPES[arch]
         evidence = self.root / arch
         target_hash = prepare(arch, evidence)
         (evidence / "target-runtime.txt").write_text(
             f"machine={machine}\nconsole={console}\nmemory_mib=512\n", encoding="utf-8"
         )
         iso = self.root / f"paos-{arch}.iso"
-        data = f"fixture-{arch}".encode()
+        catalog = [
+            "El Torito catalog  : 33  1",
+            "El Torito cat path : /boot/boot.catalog",
+            "El Torito images   : N  Pltf  B  Emul  Ld_seg  Hdpt  Ldsiz  LBA",
+        ]
+        if "bios" in modes:
+            catalog.append("El Torito boot img : 1 BIOS y none 0x0000 0x00 4 2082")
+        catalog.append(f"El Torito boot img : {len(modes)} UEFI y none 0x0000 0x00 8192 34")
+        if "bios" in modes:
+            catalog.extend([
+                "El Torito img path : 1 /boot/grub/eltorito.img",
+                "El Torito img opts : 1 boot-info-table grub2-boot-info",
+            ])
+        catalog.append(f"El Torito img path : {len(modes)} /boot/grub/efi.img")
+        (evidence / "iso-boot-catalog.txt").write_text("\n".join(catalog) + "\n", encoding="utf-8")
+        # The synthetic bytes only model the reported EFI range, not a bootable disc.
+        efi = arch.encode().ljust(4 * 1024 * 1024, b"\0")
+        efi_hash = hashlib.sha256(efi).hexdigest()
+        data = bytes(34 * 2048) + efi + bytes(2048)
         iso.write_bytes(data)
         digest = hashlib.sha256(data).hexdigest()
         original = f"{digest}  /images/{iso.name}\n"
@@ -45,7 +63,9 @@ class LabTargetTests(unittest.TestCase):
             original + f"Boot ISO bytes: {len(data)}\n", encoding="utf-8"
         )
         (evidence / "reproducibility.txt").write_text(
-            original + f"{digest}  /tmp/lab/rebuilt.iso\n", encoding="utf-8"
+            original + f"{digest}  /tmp/lab/rebuilt.iso\n"
+            f"{efi_hash}  /tmp/lab/first/media/boot/grub/efi.img\n"
+            f"{efi_hash}  /tmp/lab/rebuild/media/boot/grub/efi.img\n", encoding="utf-8"
         )
         return evidence, iso, target_hash
 
@@ -177,6 +197,37 @@ class LabTargetTests(unittest.TestCase):
                 path.write_bytes(payload)
                 with self.assertRaisesRegex(ValueError, "live ISO"):
                     verify_image(evidence, "aarch64", SOURCE, path)
+
+    def test_rejects_foreign_or_malformed_catalog_without_iso(self):
+        evidence, iso, _ = self.make_evidence()
+        arm, _, _ = self.make_evidence("aarch64")
+        iso.unlink()
+        path = evidence / "iso-boot-catalog.txt"
+        original = path.read_text(encoding="utf-8")
+        arm_catalog = (arm / path.name).read_text(encoding="utf-8")
+        for bad in (
+            "", arm_catalog, original * 2, original.replace("BIOS y", "BIOS n"),
+            original.replace("8192 34", "8192 33"), original.replace("4 2082", "4 2081"),
+            original.replace("4 2082", "4 2083"), original.replace("efi.img", "other.img"),
+            original.replace("8192", "4096"), original.replace("2 UEFI", "1 UEFI"),
+        ):
+            with self.subTest(catalog=bad):
+                path.write_text(bad, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "El Torito"):
+                    verify_image(evidence, "x86_64", SOURCE)
+
+    def test_matching_iso_hashes_do_not_excuse_a_foreign_efi_image(self):
+        evidence, iso, _ = self.make_evidence("aarch64")
+        old = hashlib.sha256(iso.read_bytes()).hexdigest()
+        with iso.open("r+b") as image:
+            image.seek(34 * 2048)
+            image.write(b"wrong")
+        new = hashlib.sha256(iso.read_bytes()).hexdigest()
+        for name in ("inputs.txt", "reproducibility.txt"):
+            path = evidence / name
+            path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "embedded EFI"):
+            verify_image(evidence, "aarch64", SOURCE, iso)
 
     def test_archived_summary_cannot_claim_physical_scope(self):
         evidence, iso, _ = self.make_evidence("aarch64")

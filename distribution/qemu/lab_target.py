@@ -82,6 +82,58 @@ def digest_line(lines, name):
     return matches[0][:64]
 
 
+def verify_boot_catalog(report, modes, size, builds, rebuild, iso):
+    """Check the pinned xorriso plain report against boot.sh and the reviewed target."""
+    # ISO logical block addresses use 2048 bytes. Load counts use 512-byte sectors.
+    recipes = {
+        "bios": ("BIOS", 4, "/boot/grub/eltorito.img"),
+        "uefi": ("UEFI", 8192, "/boot/grub/efi.img"),
+    }
+    rows = [" ".join(line.split()) for line in report.read_text(encoding="utf-8").splitlines()]
+    if not rows or not re.fullmatch(r"El Torito catalog : [1-9][0-9]* 1", rows[0]):
+        raise ValueError("missing or malformed El Torito catalog")
+    if rows[1:3] != [
+        "El Torito cat path : /boot/boot.catalog",
+        "El Torito images : N Pltf B Emul Ld_seg Hdpt Ldsiz LBA",
+    ]:
+        raise ValueError("unexpected El Torito catalog path or header")
+    catalog = int(rows[0].split()[-2]) * 2048
+    ranges = {}
+    paths = []
+    for index, mode in enumerate(modes, start=1):
+        platform, count, path = recipes[mode]
+        row = rows[index + 2] if len(rows) > index + 2 else ""
+        prefix = f"El Torito boot img : {index} {platform} y none 0x0000 0x00 {count} "
+        match = re.fullmatch(prefix + r"([1-9][0-9]*)", row)
+        if not match:
+            raise ValueError("El Torito entry differs from the target boot recipe")
+        paths.append(f"El Torito img path : {index} {path}")
+        if mode == "bios":
+            paths.append(f"El Torito img opts : {index} boot-info-table grub2-boot-info")
+        start = int(match[1]) * 2048
+        end = start + count * 512
+        if start < catalog + 2048 or end > size or any(start < b and end > a for a, b in ranges.values()):
+            raise ValueError("invalid El Torito load range")
+        ranges[mode] = start, end
+    if rows[3 + len(modes):] != paths:
+        raise ValueError("unexpected El Torito image paths or options")
+
+    # Both hashes must belong to the same scratch directory as rebuilt.iso.
+    if sum(line.rstrip().endswith("/media/boot/grub/efi.img") for line in builds) != 2:
+        raise ValueError("expected two EFI build records")
+    scratch = rebuild.removesuffix("/rebuilt.iso")
+    first = digest_line(builds, f"{scratch}/first/media/boot/grub/efi.img")
+    if digest_line(builds, f"{scratch}/rebuild/media/boot/grub/efi.img") != first:
+        raise ValueError("original and rebuilt EFI records disagree")
+    if iso is not None:
+        start, end = ranges["uefi"]
+        with iso.open("rb") as stream:
+            stream.seek(start)
+            payload = stream.read(end - start)
+        if len(payload) != end - start or hashlib.sha256(payload).hexdigest() != first:
+            raise ValueError("embedded EFI image differs from its build records")
+
+
 def verify_image(evidence, arch, source, iso=None):
     """Cross-check both build records. The optional live image is never needed for log replay."""
     target = load_target(arch)
@@ -113,6 +165,7 @@ def verify_image(evidence, arch, source, iso=None):
         if (iso.name != name or not iso.is_file() or iso.stat().st_size != size
                 or image_hash(iso) != digest):
             raise ValueError("live ISO differs from its recorded build")
+    verify_boot_catalog(evidence / "iso-boot-catalog.txt", target["iso_boot"], size, builds, rebuilds[0], iso)
 
     return {
         "format": "paos-lab-image-1",

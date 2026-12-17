@@ -16,6 +16,10 @@ The [QEMU workflow](../.github/workflows/qemu-boot.yml) has the exact build and 
 
 The workflow compiles the locked PAOS binaries in two fresh Cargo target directories. It also rebuilds the initramfs, EFI FAT boot image and ISO in separate work directories, using the source commit time for both builds. It compares each pair byte-for-byte before booting and records both sets of checksums. The comparison uses the same resolved host and container packages for both builds.
 
+The verifier checks the pinned xorriso report `iso-boot-catalog.txt` against the target. The x86_64 recipe requires BIOS followed by UEFI. ARM64 requires UEFI alone. It checks the boot flags, paths, load sizes and nonoverlapping ranges within the recorded ISO size. Both EFI checksums must come from the same workspace as the rebuilt ISO and agree. With `--iso` the verifier also hashes the embedded 4 MiB EFI image at the reported block address. The guest logs separately identify the firmware and target used at boot.
+
+Replay the extracted CI evidence with `python -B distribution/qemu/verify.py EVIDENCE ARCH --database-upgrade --migration-cut --invocation-cut`, replacing `ARCH` with `x86_64` or `aarch64`. Replay checks the archived report, checksums, summary and logs without reading ISO bytes. Run synthetic rejection tests with `python -B -m unittest discover -s distribution/qemu`. These checks do not authenticate the archive or qualify physical hardware.
+
 The [Linux pilot CI](../.github/workflows/ci.yml) builds the archived CLI at `5afe9c6` and creates a disposable `pilot-1` database on each architecture. The current daemon migrates it to `pilot-3`. The verifier compares historical rows and checks that the old CLI returns `VERSION_MISMATCH` for status, active replay, revoked invocation and revocation of a new grant without changing stored state. The current CLI revokes the new grant. The daemon verifies that the denial persists without a second charge.
 
 With the historical staging directory, QEMU alternates historical and current initramfs images over one ext4 disk in four direct Linux boots. The first boot seeds a receipt and a revoked grant. The second migrates the database, replays the old receipt and creates a new one. The third checks that all four legacy operations are rejected. The current build on the final boot replays the new receipt, revokes the legacy grant and confirms denial. The verifier compares boot IDs, binary hashes, quota and audit continuity.
@@ -53,6 +57,10 @@ WP-061 使用单独的 x86_64 BIOS 镜像测试启动回滚。A 槽启动后保�
 [QEMU 工作流](../.github/workflows/qemu-boot.yml) 提供完整的构建和执行命令。在 x86_64 或 ARM64 Linux 上，从仓库根目录运行这些命令，使用仓库锁定的 Rust 工具链、C 编译器、util-linux（`setpriv`）、Docker、Git、jq 和 Python 3。将 `PAOS_ARCH` 设为 `uname -m` 的结果，`RUNNER_TEMP` 设为新建的临时目录，`GITHUB_SHA` 设为当前提交。在 GitHub Actions 之外运行时，按工作流导出 `SOURCE_DATE_EPOCH`，跳过写入 `GITHUB_ENV` 的一行，并在验证前运行 distribution/qemu/record-host.sh，为证据目录记录本机环境；托管镜像标识会标为 not-reported。构建生成 `$RUNNER_TEMP/paos-qemu/images/paos-$PAOS_ARCH.iso`。实验使用新建的临时数据盘，首次启动写入测试状态，第二次启动撤销测试授权。公开 CI 上传启动和迁移实验的串口日志，以及引导目录、软件包版本、校验和和宿主环境来源记录。QEMU 构建器按多架构索引 SHA-256 摘要固定 Debian Trixie 基础镜像，并从 Debian 快照 `20261123T000000Z` 解析软件包。CI 会保存锁定输入和全部已安装容器软件包版本。由于固定构建器中的 TLS 证书校验失败，快照元数据和软件包使用 HTTP 传输；APT 仍会验证已签名的 Debian Release 元数据和软件包哈希。仅对这些历史快照关闭 APT 元数据过期检查。更新时须在同一评审变更中同时修改镜像摘要和软件包快照。宿主环境记录会保存托管 runner 的操作系统/镜像标识，以及 Bash、Rust、C、libc、Git、Docker、Python、jq 和 setpriv 版本。此锁定及记录均不会冻结托管 runner 镜像。
 
 工作流在两个新建的 Cargo 目标目录分别编译锁定依赖的 PAOS 程序，再用两个独立工作目录生成 initramfs、EFI FAT 引导镜像和完整 ISO，均使用源码提交时间。启动前逐字节比对每一对文件，并保存两组校验和。两次构建使用同一组已解析的宿主机和容器软件包。
+
+校验器将固定版本 xorriso 生成的 `iso-boot-catalog.txt` 与目标声明核对。x86_64 须依次包含 BIOS 和 UEFI，ARM64 只包含 UEFI。校验内容包括可启动标记、路径、加载大小，以及加载区间是否重叠或超出记录的 ISO 大小。两次 EFI 构建摘要须一致，且与重建 ISO 位于同一构建工作目录。提供 `--iso` 时还会按报告的块地址读取并核对镜像中 4 MiB EFI 数据的摘要。来宾日志另行核对实际启动使用的固件和目标。
+
+解压 CI 证据后运行 `python -B distribution/qemu/verify.py EVIDENCE ARCH --database-upgrade --migration-cut --invocation-cut`，将 `EVIDENCE` 替换为证据目录，`ARCH` 替换为 `x86_64` 或 `aarch64`。回放仅核对归档的报告、校验和、摘要与日志，不读取 ISO 字节。运行 `python -B -m unittest discover -s distribution/qemu` 可复测合成反例。这些检查无法认证归档来源，也不构成实机验收。
 
 [Linux 试点 CI](../.github/workflows/ci.yml) 在两个架构上从 `5afe9c6` 编译旧版 CLI，创建临时 `pilot-1` 数据库。当前后台将其迁移至 `pilot-3`。校验程序比较历史记录，并确认旧版查询状态、重放有效调用、执行已撤权调用和撤销新授权时均返回 `VERSION_MISMATCH`，库中状态不变。当前 CLI 撤销新授权，后台确认拒绝有效且不重复扣减配额。
 
