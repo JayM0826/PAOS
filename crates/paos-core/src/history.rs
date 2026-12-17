@@ -10,7 +10,9 @@ use std::path::Path;
 // transition starts its incomplete stream. Check the entire stream even when
 // the requested page skips the first event or ends before a duplicate.
 pub(super) const INVALID_STREAM: &str = "
-    s.history_complete NOT IN (0,1)
+    typeof(s.last_sequence)<>'integer'
+    OR typeof(s.history_complete)<>'integer'
+    OR s.history_complete NOT IN (0,1)
     OR count(e.sequence) <> s.last_sequence
     OR count(e.sequence) FILTER (WHERE typeof(e.sequence)<>'integer') > 0
     OR coalesce(min(e.sequence),1) <> 1
@@ -18,6 +20,23 @@ pub(super) const INVALID_STREAM: &str = "
     OR count(*) FILTER (WHERE e.event_type='run.created') <> s.history_complete
     OR (s.last_sequence>0 AND max(e.event_type) FILTER (WHERE e.sequence=1) <>
         CASE WHEN s.history_complete=1 THEN 'run.created' ELSE 'run.state_changed' END)";
+
+/// Look up an existing stream in the caller's read or write transaction.
+/// A missing or inconsistent head must never be interpreted as sequence zero.
+pub(super) fn checked_stream_head(conn: &Connection, source_id: &str) -> Result<(i64, bool)> {
+    db(conn.query_row(
+        &format!(
+            "SELECT s.last_sequence,s.history_complete FROM event_streams s
+             LEFT JOIN lifecycle_events e
+               ON e.domain_id=s.domain_id AND e.source_id=s.source_id
+             WHERE s.domain_id=?1 AND s.source_id=?2
+             GROUP BY s.domain_id,s.source_id,s.last_sequence,s.history_complete
+             HAVING NOT ({INVALID_STREAM})"
+        ),
+        params![DOMAIN, source_id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    ))
+}
 
 struct Invocation {
     id: String,
@@ -115,21 +134,7 @@ impl Core {
             return Err(Code::Internal);
         }
         let source_id = super::lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"));
-        let stream: Option<(i64, bool)> = db(tx
-            .query_row(
-                &format!(
-                    "SELECT s.last_sequence,s.history_complete FROM event_streams s
-                     LEFT JOIN lifecycle_events e
-                       ON e.domain_id=s.domain_id AND e.source_id=s.source_id
-                     WHERE s.domain_id=?1 AND s.source_id=?2
-                     GROUP BY s.domain_id,s.source_id,s.last_sequence,s.history_complete
-                     HAVING NOT ({INVALID_STREAM})"
-                ),
-                params![DOMAIN, source_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional())?;
-        let (high_water, history_complete) = stream.ok_or(Code::Internal)?;
+        let (high_water, history_complete) = checked_stream_head(&tx, &source_id)?;
         if after_sequence > high_water {
             return Err(Code::InvalidArgument);
         }

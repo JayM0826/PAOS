@@ -84,6 +84,15 @@ fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
     })
 }
 
+// A successful statement can still insert zero rows (for example, RAISE(IGNORE)).
+// Do not commit a state change without the required journal or audit row.
+fn require_log_insert(result: rusqlite::Result<usize>) -> Result<()> {
+    if db(result)? != 1 {
+        return Err(Code::Internal);
+    }
+    Ok(())
+}
+
 /// Keeps the SQLite transaction alive long enough to observe and explicitly
 /// roll back a still-active transaction after SQLITE_FULL, before the storage
 /// admission guard releases the reserve or persists degraded state. A durable
@@ -309,6 +318,14 @@ fn prepare_store(
     if version == PREVIOUS_DB_VERSION {
         // Do not fabricate prior events from the security audit projection.
         // Existing runs begin a new, explicitly incomplete lifecycle stream.
+        let has_history: bool = db(tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM event_streams) OR EXISTS(SELECT 1 FROM lifecycle_events)",
+            [],
+            |row| row.get(0),
+        ))?;
+        if has_history {
+            return Err(Code::Internal);
+        }
         let prior_runs = {
             let mut statement = db(tx.prepare("SELECT domain_id,id FROM runs ORDER BY id"))?;
             let rows = db(statement.query_map([], |row| {
@@ -318,8 +335,8 @@ fn prepare_store(
         };
         for (domain_id, run_id) in prior_runs {
             let source_id = lifecycle_event_reference("run", &format!("{domain_id}\0{run_id}"));
-            db(tx.execute(
-                "INSERT OR IGNORE INTO event_streams(domain_id,source_id,last_sequence,history_complete)
+            require_log_insert(tx.execute(
+                "INSERT INTO event_streams(domain_id,source_id,last_sequence,history_complete)
                  VALUES (?1,?2,0,0)",
                 params![domain_id, source_id],
             ))?;
@@ -673,11 +690,15 @@ impl Core {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate))?);
         Self::verify_write_profile(&self.storage, &tx)?;
-        db(tx.execute(
-            "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
-             VALUES (?1,?2,?3,?4,'transport.request.reject',?5)",
-            params![timestamp, ACTOR, DOMAIN, message_id, rejection.outcome()],
-        ))?;
+        audit(
+            &tx,
+            timestamp,
+            ACTOR,
+            DOMAIN,
+            message_id,
+            "transport.request.reject",
+            rejection.outcome(),
+        )?;
         db(tx.commit())
     }
 
@@ -1594,27 +1615,20 @@ fn append_lifecycle_event(
     }
     let source_id = lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"));
     let correlation_id = lifecycle_correlation_reference(correlation_id);
-    if event_type == "run.created" {
-        db(tx.execute(
+    let previous = if event_type == "run.created" {
+        // The primary key excludes an existing head. Also reject orphaned
+        // events, even if none of them would collide with sequence one.
+        require_log_insert(tx.execute(
             "INSERT INTO event_streams(domain_id,source_id,last_sequence,history_complete)
-             VALUES (?1,?2,0,1)",
+             SELECT ?1,?2,0,1 WHERE NOT EXISTS(
+                 SELECT 1 FROM lifecycle_events WHERE domain_id=?1 AND source_id=?2
+             )",
             params![DOMAIN, source_id],
         ))?;
+        0
     } else {
-        let stream_exists: bool = db(tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM event_streams WHERE domain_id=?1 AND source_id=?2)",
-            params![DOMAIN, source_id],
-            |row| row.get(0),
-        ))?;
-        if !stream_exists {
-            return Err(Code::Internal);
-        }
-    }
-    let previous: i64 = db(tx.query_row(
-        "SELECT last_sequence FROM event_streams WHERE domain_id=?1 AND source_id=?2",
-        params![DOMAIN, source_id],
-        |row| row.get(0),
-    ))?;
+        history::checked_stream_head(tx, &source_id)?.0
+    };
     let sequence = previous.checked_add(1).ok_or(Code::ResourceExhausted)?;
     let changed = db(tx.execute(
         "UPDATE event_streams SET last_sequence=?1
@@ -1631,7 +1645,7 @@ fn append_lifecycle_event(
         |row| row.get(0),
     ))?;
     let occurred_at = occurred_at.ok_or(Code::InvalidArgument)?;
-    db(tx.execute(
+    require_log_insert(tx.execute(
         "INSERT INTO lifecycle_events
          (id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
@@ -1658,9 +1672,11 @@ fn audit(
     action: &str,
     outcome: &str,
 ) -> Result<()> {
-    db(tx.execute("INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome) VALUES (?1,?2,?3,?4,?5,?6)",
-        params![now,actor,domain,request,action,outcome]))?;
-    Ok(())
+    require_log_insert(tx.execute(
+        "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
+         VALUES (?1,?2,?3,?4,?5,?6)",
+        params![now, actor, domain, request, action, outcome],
+    ))
 }
 
 fn deny(tx: TrackedTransaction<'_>, now: i64, req: &Request, code: Code) -> Result<Receipt> {
