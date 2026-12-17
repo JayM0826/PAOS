@@ -1275,6 +1275,95 @@ fn new_run_and_legacy_migration_do_not_adopt_an_orphaned_event() {
 }
 
 #[test]
+fn skipped_plan_mutations_cannot_publish_success_audits() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    let id = "plan:record";
+    let steps = [paos_core::LocalPlanStep {
+        invocation_id: "inv:record".into(),
+        grant_id: "grant:record".into(),
+    }];
+    for (index, operation) in ["INSERT", "UPDATE"].into_iter().enumerate() {
+        let change = |core: &mut Core| {
+            if index == 0 {
+                core.bind_local_plan(id, &steps, 100)
+            } else {
+                core.cancel_local_plan(id, 101)
+            }
+        };
+        let before = Core::read_audit_page(&path, 0, 10).unwrap();
+        sql.execute_batch(&format!(
+            "CREATE TRIGGER skip_plan BEFORE {operation} ON local_plans
+             BEGIN SELECT RAISE(IGNORE); END;"
+        ))
+        .unwrap();
+        assert_eq!(change(&mut core), Err(Code::Internal), "{operation}");
+        assert_eq!(Core::read_audit_page(&path, 0, 10).unwrap(), before);
+        drop(core);
+        core = Core::open_existing(&path).unwrap();
+        if index == 0 {
+            assert!(matches!(core.load_local_plan(id), Err(Code::NotFound)));
+        } else {
+            assert!(core.load_local_plan(id).unwrap() == steps);
+        }
+        sql.execute_batch("DROP TRIGGER skip_plan").unwrap();
+        change(&mut core).unwrap();
+        change(&mut core).unwrap();
+    }
+    let page = Core::read_audit_page(&path, 0, 10).unwrap();
+    let events = page["events"].as_array().unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["action"], "plan.bind");
+    assert_eq!(events[1]["action"], "plan.cancel");
+}
+
+#[test]
+fn skipped_version_update_rolls_back_the_entire_migration() {
+    for (version, stop_at) in [
+        ("pilot-1", "pilot-2"),
+        ("pilot-1", "pilot-3"),
+        ("pilot-2", "pilot-3"),
+    ] {
+        let scratch = Scratch::new();
+        let path = scratch.db();
+        let mut core = Core::initialize_demo(&path).unwrap();
+        core.prepare_local_run("run:migration").unwrap();
+        drop(core);
+        let sql = rusqlite::Connection::open(&path).unwrap();
+        sql.execute_batch(&format!(
+            "DROP TABLE lifecycle_events;
+             DROP TABLE event_streams;
+             UPDATE metadata SET value='{version}' WHERE key='version';
+             CREATE TRIGGER skip_version BEFORE UPDATE ON metadata
+             WHEN NEW.key='version' AND NEW.value='{stop_at}'
+             BEGIN SELECT RAISE(IGNORE); END;"
+        ))
+        .unwrap();
+        assert!(
+            matches!(Core::open_existing(&path), Err(Code::Internal)),
+            "{version} at {stop_at}"
+        );
+        let unchanged: bool = sql
+            .query_row(
+                "SELECT value=?1 AND NOT EXISTS(SELECT 1 FROM sqlite_schema
+             WHERE name IN ('event_streams','lifecycle_events'))
+             FROM metadata WHERE key='version'",
+                [version],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(unchanged);
+        sql.execute_batch("DROP TRIGGER skip_version").unwrap();
+        let mut reopened = Core::open_existing(&path).unwrap();
+        let page = reopened.read_run_events("run:migration", 0, 10).unwrap();
+        assert_eq!(page["history_complete"], false);
+        assert_eq!(page["high_water"], 0);
+    }
+}
+
+#[test]
 fn skipped_final_event_or_audit_rolls_back_the_local_operation() {
     use paos_core::LocalTransportRejection;
     use rusqlite::Connection;
@@ -1296,6 +1385,8 @@ fn skipped_final_event_or_audit_rolls_back_the_local_operation() {
     // Skip the final event of each operation, where no subsequent append
     // would catch a missing row. Also skip the final audit after dispatch.
     for (target, cancel) in [
+        ("local_invocation_bindings", false),
+        ("invocations", false),
         ("lifecycle_events WHEN NEW.sequence=2", true),
         ("lifecycle_events WHEN NEW.sequence=7", false),
         ("audit WHEN NEW.action='invocation.complete'", false),

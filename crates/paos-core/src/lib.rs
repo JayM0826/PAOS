@@ -84,9 +84,9 @@ fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
     })
 }
 
-// A successful statement can still insert zero rows (for example, RAISE(IGNORE)).
-// Do not commit a state change without the required journal or audit row.
-fn require_log_insert(result: rusqlite::Result<usize>) -> Result<()> {
+// SQLite can report success for a skipped write (e.g. RAISE(IGNORE)).
+// Mandatory rows must exist before the transaction may publish success.
+fn require_one(result: rusqlite::Result<usize>) -> Result<()> {
     if db(result)? != 1 {
         return Err(Code::Internal);
     }
@@ -294,7 +294,7 @@ fn prepare_store(
     let initialized = check_pilot_version(&tx, allow_empty, DB_VERSION)?;
     db(tx.execute_batch(SCHEMA))?;
     if !initialized {
-        db(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
+        require_one(tx.execute("INSERT INTO metadata VALUES ('version',?1)", [DB_VERSION]))?;
     }
     if seed_demo {
         db(tx.execute_batch(SEED))?;
@@ -305,7 +305,7 @@ fn prepare_store(
         |row| row.get(0),
     ))?;
     if version == LEGACY_DB_VERSION {
-        db(tx.execute(
+        require_one(tx.execute(
             "UPDATE metadata SET value=?1 WHERE key='version'",
             [PREVIOUS_DB_VERSION],
         ))?;
@@ -335,13 +335,13 @@ fn prepare_store(
         };
         for (domain_id, run_id) in prior_runs {
             let source_id = lifecycle_event_reference("run", &format!("{domain_id}\0{run_id}"));
-            require_log_insert(tx.execute(
+            require_one(tx.execute(
                 "INSERT INTO event_streams(domain_id,source_id,last_sequence,history_complete)
                  VALUES (?1,?2,0,0)",
                 params![domain_id, source_id],
             ))?;
         }
-        db(tx.execute(
+        require_one(tx.execute(
             "UPDATE metadata SET value=?1 WHERE key='version'",
             [DB_VERSION],
         ))?;
@@ -581,7 +581,7 @@ impl Core {
             ("storage.generation", "0".to_owned()),
             ("storage.write_intent", "clean".to_owned()),
         ] {
-            db(tx.execute(
+            require_one(tx.execute(
                 "INSERT INTO metadata(key,value) VALUES (?1,?2)
                  ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 params![key, value],
@@ -1143,7 +1143,7 @@ impl Core {
             return Err(Code::Internal);
         }
         advance_run(&tx, &run_id, "queued", "running", now, &req.id)?;
-        db(tx.execute(
+        require_one(tx.execute(
             "INSERT INTO invocations VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'pending',NULL)",
             params![
                 req.id,
@@ -1166,7 +1166,7 @@ impl Core {
             json!({"invocation_id":req.id,"status":"pending"}),
         )?;
         if let Some((local, arguments_digest)) = local.zip(arguments_digest.as_deref()) {
-            db(tx.execute(
+            require_one(tx.execute(
                 "INSERT INTO local_invocation_bindings
                  (domain_id,actor_id,idempotency_key,invocation_id,instance_id,arguments_digest)
                  VALUES (?1,?2,?3,?4,?5,?6)",
@@ -1618,7 +1618,7 @@ fn append_lifecycle_event(
     let previous = if event_type == "run.created" {
         // The primary key excludes an existing head. Also reject orphaned
         // events, even if none of them would collide with sequence one.
-        require_log_insert(tx.execute(
+        require_one(tx.execute(
             "INSERT INTO event_streams(domain_id,source_id,last_sequence,history_complete)
              SELECT ?1,?2,0,1 WHERE NOT EXISTS(
                  SELECT 1 FROM lifecycle_events WHERE domain_id=?1 AND source_id=?2
@@ -1645,7 +1645,7 @@ fn append_lifecycle_event(
         |row| row.get(0),
     ))?;
     let occurred_at = occurred_at.ok_or(Code::InvalidArgument)?;
-    require_log_insert(tx.execute(
+    require_one(tx.execute(
         "INSERT INTO lifecycle_events
          (id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
@@ -1672,7 +1672,7 @@ fn audit(
     action: &str,
     outcome: &str,
 ) -> Result<()> {
-    require_log_insert(tx.execute(
+    require_one(tx.execute(
         "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
          VALUES (?1,?2,?3,?4,?5,?6)",
         params![now, actor, domain, request, action, outcome],

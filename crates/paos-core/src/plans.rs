@@ -1,4 +1,4 @@
-use super::{audit, db, history, require_demo_operator, Core, TrackedTransaction};
+use super::{audit, db, history, require_demo_operator, require_one, Core, TrackedTransaction};
 use paos_types::{valid_id, Code, Request, Result, DOMAIN, ISSUER};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -193,7 +193,7 @@ impl Core {
                     None => serde_json::to_string(steps),
                 }
                 .map_err(|_| Code::Internal)?;
-                db(tx.execute(
+                require_one(tx.execute(
                     "INSERT INTO local_plans VALUES (?1,?2)",
                     params![id, definition],
                 ))?;
@@ -238,7 +238,7 @@ impl Core {
                 SavedPlan::Canceled { .. } => return Err(Code::Internal),
             };
             let canceled = serde_json::to_string(&canceled).map_err(|_| Code::Internal)?;
-            db(tx.execute(
+            require_one(tx.execute(
                 "UPDATE local_plans SET definition=?1 WHERE id=?2",
                 params![canceled, id],
             ))?;
