@@ -1,5 +1,8 @@
 # Unreleased developer preview | 开发预览
 
+- Added [WP-053](spec/adr/ADR-027-service-discovery.md) to the architecture draft with a system discovery interface, third-party directory and app roles, and fictional lookup examples.
+- 在架构草案中增加[服务发现提案](spec/adr/ADR-027-service-discovery.md#zh)，明确系统接口、第三方目录与应用职责，并补充虚构查询示例。
+
 - Established a locked Rust baseline, fixed Windows verification, and tested transaction rollback after a simulated receipt write error.
 - Upgraded the bundled SQLite dependency, added the bilingual contributor call and adopted Apache-2.0 for original project materials.
 - Prepared the first local methods for WP-002 review.

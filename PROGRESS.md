@@ -1,5 +1,11 @@
 # PAOS development evidence and remaining work
 
+## WP-053 · Service discovery draft / 服务发现草案 · 2026-12-17
+
+[ADR-027](spec/adr/ADR-027-service-discovery.md) separates PAOS discovery controls from third-party directories and applications. On Windows, `python tools/verify_wp053_proposal.py` checked both language tables, three fictional lookup exchanges and 22 invalid bodies. The eight SD scenarios remain `not_run`. No provider, device, location, payment or system CTS was exercised.
+
+[ADR-027 中文](spec/adr/ADR-027-service-discovery.md#zh) 区分 PAOS 的发现与授权职责，以及第三方目录和应用的职责。Windows 上运行 `python tools/verify_wp053_proposal.py`，核对双语表、三组虚构查询及响应，拒绝 22 个无效报文体。八项 SD 场景仍为 `not_run`。未调用服务商、设备、定位或支付，未运行系统验收。
+
 ## WP-012 physical ext4 ENOSPC baseline, 2026-12-13
 
 [PR #118](https://github.com/JayM0826/PAOS/pull/118) adds an opt-in Linux integration probe on a disposable ext4 loop image. In [Linux pilot CI run 49096615129](https://github.com/JayM0826/PAOS/actions/runs/49096615129), the probe started the invocation with 4 MiB available, attempted a 32 MiB transactional audit write, observed `SQLITE_FULL` mapped to `RESOURCE_EXHAUSTED` with zero available bytes, and then verified rollback, unchanged status/audit, queued and unbound work, prior receipt replay, and one successful retry after releasing the filler file. This is evidence for the current SQLite rollback path only: no storage reserve, degraded mode, or power-loss policy was implemented. CTS-049 remains `not_run`.

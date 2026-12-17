@@ -1,0 +1,69 @@
+{
+  "work_package": "WP-053",
+  "status": "proposed",
+  "fixture_only": true,
+  "operations": [
+    "service.register", "service.publish", "service.search", "service.nearby",
+    "service.describe", "service.verify", "service.subscribe", "service.withdraw"
+  ],
+  "examples": [
+    {
+      "name": "local-category",
+      "request": {
+        "method": "service.search",
+        "params": { "directory_ref": "dir:offline", "category": "document.convert", "limit": 8 }
+      },
+      "response": {
+        "method": "service.search",
+        "result": {
+          "directory_ref": "dir:offline",
+          "items": [
+            {
+              "listing_ref": "listing:conversion", "revision": 1, "provider_ref": "provider:demo",
+              "category": "document.convert", "label": "Demo PDF tool",
+              "expires_at": "2030-01-01T00:00:00Z", "provider_identity": "unverified", "sponsored": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "manual-area",
+      "request": {
+        "method": "service.nearby",
+        "params": {
+          "directory_ref": "dir:offline", "category": "document.print",
+          "area_ref": "area:demo", "radius_m": 2000, "limit": 1
+        }
+      },
+      "response": {
+        "method": "service.nearby",
+        "result": {
+          "directory_ref": "dir:offline",
+          "items": [
+            {
+              "listing_ref": "listing:shop", "revision": 3, "provider_ref": "provider:press",
+              "category": "document.print", "label": "Example Print / 示例打印店",
+              "expires_at": "2030-01-01T00:00:00Z", "provider_identity": "unverified", "sponsored": true
+            }
+          ],
+          "next_cursor": "page:second"
+        }
+      }
+    },
+    {
+      "name": "last-page",
+      "request": {
+        "method": "service.nearby",
+        "params": {
+          "directory_ref": "dir:offline", "category": "document.print",
+          "area_ref": "area:demo", "radius_m": 2000, "limit": 1, "cursor": "page:second"
+        }
+      },
+      "response": {
+        "method": "service.nearby",
+        "result": { "directory_ref": "dir:offline", "items": [] }
+      }
+    }
+  ]
+}

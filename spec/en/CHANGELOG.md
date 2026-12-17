@@ -1,3 +1,7 @@
+## Draft addendum · 2026-12-17
+
+- Added [WP-053 / ADR-027](../adr/ADR-027-service-discovery.md) to sections 8.1 and 17 for review. The eight candidate operations and read-only examples are outside the 134-method v0.3 catalog. No runtime change.
+
 # v0.3 (2026-12-08)
 
 - Retain all 30 v0.2 chapters, REQ-001–063, CTS-001–073; add §§31–35, REQ-064–078 and CTS-074–089.
