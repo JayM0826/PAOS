@@ -140,6 +140,11 @@ pub(super) fn verify_plan_step(
     if plan.not_before_utc().is_some_and(|due| now < due) {
         return Err(Code::Unavailable);
     }
+    // Reuse the durable prefix used by plan-status. The CLI is not the only
+    // caller, and the writer lock must cover both this check and dispatch.
+    if index > 0 && confirmed_count(conn, &plan.steps()[..index])? != index {
+        return Err(Code::Conflict);
+    }
     Ok(())
 }
 

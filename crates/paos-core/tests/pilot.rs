@@ -5,6 +5,76 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
+#[test]
+fn named_plan_requires_a_contiguous_prefix_even_after_reopen() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let plan = "plan:ordered";
+    let requests = [
+        Request::demo("inv:first", "grant:first"),
+        Request::demo("inv:second", "grant:second"),
+        Request::demo("inv:third", "grant:third"),
+    ];
+    let steps = requests.each_ref().map(|r| paos_core::LocalPlanStep {
+        invocation_id: r.id.clone(),
+        grant_id: r.grant_id.clone(),
+    });
+    core.bind_local_plan(plan, &steps, now).unwrap();
+    for request in &requests[1..] {
+        core.issue_demo_grant(&request.grant_id, now, 300, 1)
+            .unwrap();
+    }
+    let reject_gap = |core: &mut Core, index: usize| {
+        let before = core.status().unwrap();
+        assert_eq!(
+            core.invoke_local_plan_step_now(plan, index, &requests[index]),
+            Err(Code::Conflict)
+        );
+        assert_eq!(core.status().unwrap(), before);
+        assert_eq!(
+            core.read_run_events(&format!("run:{}", requests[index].id), 0, 10),
+            Err(Code::NotFound)
+        );
+    };
+    reject_gap(&mut core, 1);
+    assert_eq!(
+        core.invoke_local_plan_step_now(plan, 0, &requests[0]),
+        Err(Code::PermissionDenied)
+    );
+    reject_gap(&mut core, 1);
+    core.issue_demo_grant("grant:first", now, 300, 1).unwrap();
+    core.invoke_local_plan_step_now(plan, 0, &requests[0])
+        .unwrap();
+    drop(core);
+    let mut core = Core::open_existing(&path).unwrap();
+    reject_gap(&mut core, 2);
+    assert_eq!(
+        Core::read_local_plan_status(&path, plan).unwrap()["next_step"],
+        2
+    );
+    for (index, request) in requests.iter().enumerate() {
+        let result = core
+            .invoke_local_plan_step_now(plan, index, request)
+            .unwrap();
+        assert_eq!(result.replayed, index == 0);
+    }
+    assert!(
+        core.invoke_local_plan_step_now(plan, 2, &requests[2])
+            .unwrap()
+            .replayed
+    );
+    assert_eq!(core.status().unwrap()["consumed_calls"], 3);
+    assert_eq!(
+        Core::read_local_plan_status(&path, plan).unwrap()["confirmed_steps"],
+        3
+    );
+}
+
 #[cfg(not(target_os = "linux"))]
 #[test]
 fn imported_reserve_profile_cannot_fall_back_to_ordinary_writes() {

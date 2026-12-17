@@ -1,5 +1,7 @@
 # Run a deterministic local pilot plan
 
+For a named plan, Core checks the ordered prefix in the same SQLite write transaction as the requested step. Each preceding step must have a matching successful local invocation and run. A gap returns `CONFLICT` before charging quota or adding a run, including after restart. The CLI still checks current authorization on replay. This ordering rule applies to the named plan path only.
+
 The local operator can explicitly submit a JSON file with a sequence of existing grant IDs and stable invocation IDs. Each step uses the existing simulated Celsius reading. Save this example as `temperature-plan.json` in UTF-8.
 
 ```json
@@ -51,6 +53,8 @@ Use `paos pilot.db cancel-plan plan:office` to stop an unfinished named plan. Ca
 ---
 
 # 执行本地确定性试点计划
+
+执行命名计划时，核心在当前步骤的 SQLite 写事务内检查前序步骤。每一步都须有匹配且成功的本地调用与运行记录。即使重启后，前序有缺口也会在扣减配额或新增运行前返回 `CONFLICT`。CLI 重放时仍检查当前授权。此顺序约束只适用于命名计划路径。
 
 本机操作者可以显式提交 JSON 文件。计划按顺序列出现有授权 ID 和固定的调用 ID，每一步都读取同一个已有的摄氏温度模拟能力。把以下示例以 UTF-8 保存为 `temperature-plan.json`。
 
