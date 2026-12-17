@@ -145,7 +145,7 @@ umask 077
 
 如果只想核对已知执行是否提交，可运行 `./target/debug/paos .paos/demo.db run-status run:req:one`。本机操作者可查看执行和调用状态。查询不会返回回执、扣除配额或写入审计记录。
 
-如需读取只追加的本地生命周期日志，可运行 `./target/debug/paos .paos/demo.db run-events run:req:one 20`。日志与运行、调用状态在同一 SQLite 事务中提交；旧数据库会明确标出历史不完整，不会凭空补造事件。
+运行 `./target/debug/paos .paos/demo.db run-events run:req:one 20` 可读取本地生命周期日志。运行和调用状态与事件一同提交。旧库单独迁移前，查询返回 `VERSION_MISMATCH`。迁移后，已有运行显示 `history_complete: false`。
 
 演示结束后，可以读出已提交的本地审计记录：
 

@@ -144,7 +144,7 @@ If stdout fails during a simulated invocation, the CLI reports `UNAVAILABLE` on 
 
 To check whether a known run committed without replaying it, run `./target/debug/paos .paos/demo.db run-status run:req:one`. This local operator command returns the run and invocation state without returning the receipt or changing quota or audit.
 
-The append-only local lifecycle journal can be read with `./target/debug/paos .paos/demo.db run-events run:req:one 20`. It records run and invocation state transitions in the same SQLite transaction; older databases expose migrated history as incomplete rather than inventing events.
+Read the local lifecycle journal with `./target/debug/paos .paos/demo.db run-events run:req:one 20`. Run and invocation transitions commit alongside their events. The query returns `VERSION_MISMATCH` on a legacy database until it is migrated separately. Existing runs then report `history_complete: false`.
 
 Read the committed local audit trail after the demo:
 
