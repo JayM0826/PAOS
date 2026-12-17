@@ -1044,11 +1044,12 @@ impl Store {
             finish_process_recovery(&self.path, &self.process_poison);
             return Ok(value);
         }
+        // A healthy v1 store must use the explicit upgrade path. Recovery
+        // must not manufacture a storage failure to change its profile.
         if !degraded
             && self.reserve_complete(configured_bytes)?
             && !recovery_pending
             && !intent_active
-            && profile_v2(conn)?
         {
             if path_exists(&suffix(&self.path, ".paos-degraded"))? {
                 self.clear_degraded_marker()?;

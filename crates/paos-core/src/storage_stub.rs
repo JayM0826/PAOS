@@ -16,6 +16,24 @@ pub struct Admission;
 
 impl Store {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        if path.as_ref() == Path::new(":memory:") {
+            return Ok(Self {
+                path: path.as_ref().to_path_buf(),
+            });
+        }
+        for suffix in [
+            ".paos-storage",
+            ".paos-reserve",
+            ".paos-lock",
+            ".paos-degraded",
+        ] {
+            let mut sidecar = path.as_ref().as_os_str().to_owned();
+            sidecar.push(suffix);
+            match std::fs::symlink_metadata(sidecar) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                _ => return Err(Code::Unsupported),
+            }
+        }
         Ok(Self {
             path: path.as_ref().to_path_buf(),
         })
@@ -39,16 +57,7 @@ impl Store {
     pub fn finish_enable(&self, _reserve_bytes: u64) -> Result<()> {
         Err(Code::Unsupported)
     }
-    pub fn files_healthy(&self, _expected_bytes: Option<u64>) -> Result<bool> {
-        Ok(false)
-    }
-    pub fn reserve_complete(&self, _expected_bytes: u64) -> Result<bool> {
-        Ok(false)
-    }
-    pub fn ensure_degraded_marker(&self) -> Result<()> {
-        Err(Code::Unsupported)
-    }
-    pub fn clear_degraded_marker(&self) -> Result<()> {
+    pub fn available_bytes(&self) -> Result<u64> {
         Err(Code::Unsupported)
     }
     pub fn prepare_recovery_files(&self, _recovery_id: &str, _reserve_bytes: u64) -> Result<bool> {
@@ -69,15 +78,11 @@ impl Store {
     pub fn upgrade_profile_v1(&self) -> Result<()> {
         Err(Code::Unsupported)
     }
-    pub fn mark_degraded_in_database(
-        _conn: &Connection,
-        _reserve_bytes: Option<u64>,
-    ) -> Result<()> {
-        Err(Code::Unsupported)
-    }
 }
 
 pub fn note_disk_full() {}
+// No ext4 process-local recovery state exists on this platform.
+pub fn note_rollback_uncertain() {}
 pub fn disk_full_seen() -> bool {
     false
 }
@@ -88,11 +93,19 @@ pub(crate) fn restore_write_intent_after_rollback() {}
 pub fn set_application_id(_conn: &Connection) -> Result<()> {
     Err(Code::Unsupported)
 }
-pub fn profile_metadata(_conn: &Connection) -> Result<Option<(u64, bool, i64)>> {
+pub fn profile_metadata(conn: &Connection) -> Result<Option<(u64, bool, i64)>> {
+    let configured: bool = super::db(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM metadata WHERE key='storage.mode')",
+        [],
+        |row| row.get(0),
+    ))?;
+    let application_id: i64 =
+        super::db(conn.pragma_query_value(None, "application_id", |row| row.get(0)))?;
+    if configured || application_id == 0x5041_4f52 {
+        // "PAOR"
+        return Err(Code::Unsupported);
+    }
     Ok(None)
-}
-pub fn profile_v2(_conn: &Connection) -> Result<bool> {
-    Ok(true)
 }
 pub fn write_intent_active(_conn: &Connection) -> Result<bool> {
     Ok(false)
