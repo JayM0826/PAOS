@@ -1,6 +1,5 @@
 use super::{
-    audit_event, check_pilot_version, db, snapshot::SNAPSHOT_VERSION, valid_pilot_run_id, Core,
-    DB_BUSY_TIMEOUT, DB_VERSION,
+    audit_event, check_pilot_version, db, valid_pilot_run_id, Core, DB_BUSY_TIMEOUT, DB_VERSION,
 };
 use paos_types::{valid_id, Code, Reading, Result, ACTOR, DOMAIN, ISSUER, TASK};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
@@ -40,6 +39,183 @@ impl Invocation {
 }
 
 impl Core {
+    /// Read the append-only lifecycle stream for one locally stored run.
+    pub fn read_run_events(
+        &mut self,
+        run_id: &str,
+        after_sequence: i64,
+        limit: u16,
+    ) -> Result<Value> {
+        Self::validate_event_query(run_id, after_sequence, limit)?;
+        Self::query_run_events(&mut self.conn, run_id, after_sequence, limit)
+    }
+
+    /// Inspect the journal without starting a writer or upgrading an older database.
+    pub fn read_run_events_at(
+        path: impl AsRef<Path>,
+        run_id: &str,
+        after_sequence: i64,
+        limit: u16,
+    ) -> Result<Value> {
+        Self::validate_event_query(run_id, after_sequence, limit)?;
+        let mut conn = super::open_pilot_read_only(path)?;
+        Self::query_run_events(&mut conn, run_id, after_sequence, limit)
+    }
+
+    fn validate_event_query(run_id: &str, after_sequence: i64, limit: u16) -> Result<()> {
+        if !valid_pilot_run_id(run_id) || after_sequence < 0 || !(1..=100).contains(&limit) {
+            return Err(Code::InvalidArgument);
+        }
+        Ok(())
+    }
+
+    fn query_run_events(
+        conn: &mut Connection,
+        run_id: &str,
+        after_sequence: i64,
+        limit: u16,
+    ) -> Result<Value> {
+        let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
+        check_pilot_version(&tx, false, DB_VERSION)?;
+        let version: String = db(tx.query_row(
+            "SELECT value FROM metadata WHERE key='version'",
+            [],
+            |row| row.get(0),
+        ))?;
+        if version != DB_VERSION {
+            return Err(Code::VersionMismatch);
+        }
+        let exists: bool = db(tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM runs WHERE id=?1 AND domain_id=?2 AND task_id=?3)",
+            params![run_id, DOMAIN, TASK],
+            |row| row.get(0),
+        ))?;
+        if !exists {
+            return Err(Code::NotFound);
+        }
+        let has_journal: bool = db(tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='lifecycle_events')",
+            [],
+            |row| row.get(0),
+        ))?;
+        if !has_journal {
+            return Err(Code::Internal);
+        }
+        let source_id = super::lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"));
+        let stream: Option<(i64, bool)> = db(tx
+            .query_row(
+                "SELECT last_sequence,history_complete FROM event_streams
+                 WHERE domain_id=?1 AND source_id=?2",
+                params![DOMAIN, source_id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional())?;
+        let (high_water, history_complete) = stream.ok_or(Code::Internal)?;
+        let (event_count, first_sequence, last_sequence): (i64, Option<i64>, Option<i64>) = db(tx
+            .query_row(
+                "SELECT count(*),min(sequence),max(sequence) FROM lifecycle_events
+                 WHERE domain_id=?1 AND source_id=?2",
+                params![DOMAIN, source_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            ))?;
+        if last_sequence.unwrap_or(0) != high_water
+            || event_count != high_water
+            || (event_count > 0 && first_sequence != Some(1))
+            || (history_complete && high_water == 0)
+        {
+            return Err(Code::Internal);
+        }
+        if after_sequence > high_water {
+            return Err(Code::InvalidArgument);
+        }
+        let mut rows = {
+            let mut statement = db(tx.prepare(
+                "SELECT id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json
+                 FROM lifecycle_events WHERE domain_id=?1 AND source_id=?2 AND sequence>?3
+                 ORDER BY sequence LIMIT ?4",
+            ))?;
+            let rows = db(statement.query_map(
+                params![DOMAIN, source_id, after_sequence, i64::from(limit) + 1],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, i64>(3)?,
+                        row.get::<_, String>(4)?,
+                        row.get::<_, String>(5)?,
+                        row.get::<_, String>(6)?,
+                        row.get::<_, String>(7)?,
+                    ))
+                },
+            ))?;
+            db(rows.collect::<rusqlite::Result<Vec<_>>>())?
+        };
+        let page_len = usize::from(limit);
+        let has_more = rows.len() > page_len;
+        rows.truncate(page_len);
+        let mut expected = after_sequence.checked_add(1).ok_or(Code::InvalidArgument)?;
+        let mut events = Vec::with_capacity(rows.len());
+        for (
+            id,
+            domain_id,
+            source_id,
+            sequence,
+            event_type,
+            occurred_at,
+            correlation_id,
+            payload_json,
+        ) in rows
+        {
+            if sequence != expected
+                || domain_id != DOMAIN
+                || source_id
+                    != super::lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"))
+                || id != super::lifecycle_event_id(&domain_id, &source_id, sequence)
+            {
+                return Err(Code::Internal);
+            }
+            expected = expected.checked_add(1).ok_or(Code::Internal)?;
+            let payload = super::validate_lifecycle_event_fields(
+                &event_type,
+                &occurred_at,
+                &correlation_id,
+                &payload_json,
+            )?;
+            events.push(json!({
+                "kind":"event",
+                "schema_version":"0.1",
+                "id":id,
+                "domain_id":domain_id,
+                "source_id":source_id,
+                "event_type":event_type,
+                "sequence":sequence,
+                "occurred_at":occurred_at,
+                "correlation_id":correlation_id,
+                "payload":payload,
+            }));
+        }
+        if after_sequence < high_water && events.is_empty() {
+            return Err(Code::Internal);
+        }
+        let next_cursor = if has_more {
+            events.last().map(|event| event["sequence"].clone())
+        } else {
+            None
+        };
+        db(tx.commit())?;
+        Ok(json!({
+            "mode":"LOCAL_SIMULATION_ONLY",
+            "source":"active",
+            "run_id":run_id,
+            "source_id":source_id,
+            "history_complete":history_complete,
+            "high_water":high_water,
+            "events":events,
+            "next_cursor":next_cursor,
+        }))
+    }
+
     /// Read saved run history as the trusted local operator, without invoking anything.
     pub fn read_run_history(
         path: impl AsRef<Path>,
@@ -118,11 +294,22 @@ impl Core {
 }
 
 pub(super) fn history_reader(path: impl AsRef<Path>) -> Result<Connection> {
+    let requested_path = path.as_ref();
+    let store = super::storage::Store::open(requested_path)?;
+    store.validate_environment()?;
+    let database_path = if store.is_protected() {
+        store.path()
+    } else {
+        requested_path
+    };
     let conn = db(Connection::open_with_flags(
-        path,
+        database_path,
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    if store.is_protected() {
+        db(conn.pragma_update(None, "temp_store", "FILE"))?;
+    }
     Ok(conn)
 }
 
@@ -130,7 +317,7 @@ pub(super) fn history_source(conn: &Connection) -> Result<&'static str> {
     match check_pilot_version(conn, false, DB_VERSION) {
         Ok(_) => Ok("active"),
         Err(Code::VersionMismatch) => {
-            check_pilot_version(conn, false, SNAPSHOT_VERSION)?;
+            super::snapshot::snapshot_format(conn)?;
             Ok("snapshot")
         }
         Err(code) => Err(code),

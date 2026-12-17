@@ -1,4 +1,4 @@
-use super::{audit, db, history, require_demo_operator, Core};
+use super::{audit, db, history, require_demo_operator, Core, TrackedTransaction};
 use paos_types::{valid_id, Code, Request, Result, DOMAIN, ISSUER};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -164,9 +164,11 @@ impl Core {
             return Err(Code::InvalidArgument);
         }
         validate_local_plan(steps)?;
-        let tx = db(self
+        let _admission = self.write_admission()?;
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
+        Core::verify_write_profile(&self.storage, &tx)?;
         require_demo_operator(&tx)?;
         let existing = saved_definition(&tx, id)?;
         match existing {
@@ -199,9 +201,11 @@ impl Core {
         if !valid_id(id) || now < 0 {
             return Err(Code::InvalidArgument);
         }
-        let tx = db(self
+        let _admission = self.write_admission()?;
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
+        Core::verify_write_profile(&self.storage, &tx)?;
         require_demo_operator(&tx)?;
         let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
         let plan = saved_plan(&definition)?;

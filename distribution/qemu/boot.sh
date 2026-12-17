@@ -167,7 +167,14 @@ printf 'PASS: independent builds produced byte-identical initramfs, EFI image an
 uefi_disk=$scratch/uefi-state.ext4
 cut_disk=$scratch/power-cut.ext4
 full_disk=$scratch/full-storage.ext4
-state_disks=("$uefi_disk" "$cut_disk" "$full_disk")
+reserve_disk=$scratch/ext4-reserve-storage.ext4
+state_disks=("$uefi_disk" "$cut_disk" "$full_disk" "$reserve_disk")
+if [[ -n $probe_stage ]]; then
+    reserve_transaction_disk=$scratch/ext4-reserve-transaction.ext4
+    reserve_commit_disk=$scratch/ext4-reserve-commit.ext4
+    reserve_precommit_disk=$scratch/ext4-reserve-precommit.ext4
+    state_disks+=("$reserve_transaction_disk" "$reserve_commit_disk" "$reserve_precommit_disk")
+fi
 if [[ $arch == amd64 ]]; then
     bios_disk=$scratch/bios-state.ext4
     state_disks+=("$bios_disk")
@@ -194,6 +201,20 @@ printf 'machine=%s\nconsole=%s\nmemory_mib=%s\n' "$machine" "$console" "$memory_
     > "$evidence/target-runtime.txt"
 direct=(-kernel "$kernel" -initrd "$initramfs")
 cmdline="console=$console quiet loglevel=3 rdinit=/init panic=-1"
+reserve_direct=("${direct[@]}")
+if [[ -n $probe_stage ]]; then
+    mkdir -p "$scratch/probe-fixture/bin"
+    cp "$probe_stage/paos-migration-probe" "$scratch/probe-fixture/bin/"
+    probe_initramfs=$scratch/probe.cpio.gz
+    cp "$initramfs" "$probe_initramfs"
+    (
+        cd "$scratch/probe-fixture"
+        printf 'bin/paos-migration-probe\0' |
+            cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
+    ) | gzip -n >> "$probe_initramfs"
+    probe_direct=(-kernel "$kernel" -initrd "$probe_initramfs")
+    reserve_direct=("${probe_direct[@]}")
+fi
 
 record_disk() {
     printf '%s ' "$1" >> "$evidence/disk-sha256.txt"
@@ -320,20 +341,25 @@ clean_boot recover-after-cut "$cut_disk" "${direct[@]}" -append "$cmdline paos.p
 hard_stop full-disk-cut "$full_disk" PAOS_FULL_DISK_CUT_READY "${direct[@]}" \
     -append "$cmdline paos.phase=full-disk-cut"
 clean_boot full-disk-recovery "$full_disk" "${direct[@]}" -append "$cmdline paos.phase=full-disk-recovery"
+hard_stop reserve-full-disk-cut "$reserve_disk" PAOS_EXT4_RESERVE_CUT_READY "${reserve_direct[@]}" -append "$cmdline paos.phase=reserve-full-disk-cut"
+clean_boot reserve-full-disk-recovery "$reserve_disk" "${reserve_direct[@]}" -append "$cmdline paos.phase=reserve-full-disk-recovery"
 if [[ $arch == amd64 ]]; then
     exercise_slots
 fi
 if [[ -n $probe_stage ]]; then
-    mkdir -p "$scratch/probe-fixture/bin"
-    cp "$probe_stage/paos-migration-probe" "$scratch/probe-fixture/bin/"
-    probe_initramfs=$scratch/probe.cpio.gz
-    cp "$initramfs" "$probe_initramfs"
-    (
-        cd "$scratch/probe-fixture"
-        printf 'bin/paos-migration-probe\0' |
-            cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
-    ) | gzip -n >> "$probe_initramfs"
-    probe_direct=(-kernel "$kernel" -initrd "$probe_initramfs")
+    hard_stop reserve-transaction-cut "$reserve_transaction_disk" \
+        "PAOS_STORAGE_CRASH_CUT_READY after-reserve-release" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-transaction-cut"
+    clean_boot reserve-transaction-recovery "$reserve_transaction_disk" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-transaction-recovery"
+    hard_stop reserve-commit-cut "$reserve_commit_disk" PAOS_INVOCATION_COMMIT_DURABLE_BEFORE_REPLY \
+        "${probe_direct[@]}" -append "$cmdline paos.phase=reserve-commit-cut"
+    clean_boot reserve-commit-recovery "$reserve_commit_disk" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-commit-recovery"
+    hard_stop reserve-precommit-cut "$reserve_precommit_disk" PAOS_EXT4_PRECOMMIT_CUT_READY \
+        "${probe_direct[@]}" -append "$cmdline paos.phase=reserve-precommit-cut"
+    clean_boot reserve-precommit-recovery "$reserve_precommit_disk" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-precommit-recovery"
     invocation_disk=$scratch/invocation-cut.ext4
     truncate -s 64M "$invocation_disk"
     mkfs.ext4 -q -F "$invocation_disk"

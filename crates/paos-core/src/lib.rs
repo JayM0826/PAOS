@@ -6,6 +6,11 @@
 mod history;
 mod plans;
 mod snapshot;
+#[cfg(target_os = "linux")]
+mod storage;
+#[cfg(not(target_os = "linux"))]
+#[path = "storage_stub.rs"]
+mod storage;
 
 use paos_policy::{authorize, require_new_call};
 use paos_types::{
@@ -16,20 +21,26 @@ pub use plans::{
     validate_local_plan, DuePlanCursor, DuePlanPage, LocalPlanStep, LOCAL_PLAN_FORMAT,
 };
 use rusqlite::{
-    params, Connection, ErrorCode, OpenFlags, OptionalExtension, Transaction, TransactionBehavior,
+    params, Connection, DropBehavior, ErrorCode, OpenFlags, OptionalExtension, Transaction,
+    TransactionBehavior,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::Write;
+use std::ops::Deref;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const SCHEMA: &str = include_str!("../../../pilot/schema.sql");
 const SEED: &str = include_str!("../../../pilot/seed.sql");
-const DB_VERSION: &str = "pilot-1";
+const DB_VERSION: &str = "pilot-3";
+const PREVIOUS_DB_VERSION: &str = "pilot-2";
+const LEGACY_DB_VERSION: &str = "pilot-1";
 const DB_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCAL_DAEMON_BUSY_TIMEOUT: Duration = Duration::from_secs(3);
+const MAX_LIFECYCLE_EVENT_PAYLOAD_BYTES: usize = 2048;
 
 /// Identifier of the only capability instance implemented by the local mock.
 pub const DEMO_INSTANCE: &str = "instance:mock-temperature";
@@ -58,13 +69,112 @@ struct LocalInvocation<'a> {
 
 pub struct Core {
     conn: Connection,
+    storage: storage::Store,
+    storage_read_only: bool,
 }
 
 fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
-    value.map_err(|error| match error.sqlite_error_code() {
-        Some(ErrorCode::DiskFull) => Code::ResourceExhausted,
-        _ => Code::Internal,
+    value.map_err(|error| {
+        if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+            storage::note_disk_full();
+            Code::ResourceExhausted
+        } else {
+            Code::Internal
+        }
     })
+}
+
+/// Keeps the SQLite transaction alive long enough to observe and explicitly
+/// roll back a still-active transaction after SQLITE_FULL, before the storage
+/// admission guard releases the reserve or persists degraded state. A durable
+/// write intent is cleared only after SQLite reports the application commit as
+/// successful, in a separate FULL-synchronous autocommit update.
+struct TrackedTransaction<'conn> {
+    inner: Option<Transaction<'conn>>,
+    clears_write_intent: bool,
+    commit_attempted: bool,
+}
+
+impl<'conn> TrackedTransaction<'conn> {
+    fn new(inner: Transaction<'conn>) -> Self {
+        Self {
+            inner: Some(inner),
+            clears_write_intent: storage::take_write_intent_for_transaction(),
+            commit_attempted: false,
+        }
+    }
+
+    fn commit(mut self) -> rusqlite::Result<()> {
+        self.commit_attempted = true;
+        let result = self
+            .inner
+            .as_ref()
+            .expect("transaction is present")
+            .execute_batch("COMMIT");
+        if let Err(error) = &result {
+            if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+                storage::note_disk_full();
+            }
+        } else {
+            let inner = self.inner.as_mut().expect("transaction is present");
+            inner.set_drop_behavior(DropBehavior::Ignore);
+            if self.clears_write_intent {
+                // The application transaction is known committed. Clear its
+                // durable intent in a second autocommit transaction so an
+                // ambiguous application COMMIT can never expose a healthy
+                // profile to another process.
+                let cleared = inner.execute(
+                    "UPDATE metadata SET value='clean' WHERE key='storage.write_intent' AND value='active'",
+                    [],
+                );
+                match cleared {
+                    Ok(1) => {}
+                    Ok(_) => return Err(rusqlite::Error::QueryReturnedNoRows),
+                    Err(error) => {
+                        if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+                            storage::note_disk_full();
+                        }
+                        return Err(error);
+                    }
+                }
+            }
+            self.clears_write_intent = false;
+            self.inner.take();
+        }
+        result
+    }
+}
+
+impl<'conn> Deref for TrackedTransaction<'conn> {
+    type Target = Transaction<'conn>;
+
+    fn deref(&self) -> &Self::Target {
+        self.inner.as_ref().expect("transaction is present")
+    }
+}
+
+impl<'conn> Drop for TrackedTransaction<'conn> {
+    fn drop(&mut self) {
+        let full = storage::disk_full_seen();
+        let Some(transaction) = self.inner.as_mut() else {
+            return;
+        };
+        if !transaction.is_autocommit() {
+            let _ = transaction.execute_batch("ROLLBACK");
+        }
+        if transaction.is_autocommit() {
+            if full {
+                transaction.set_drop_behavior(DropBehavior::Ignore);
+            } else if self.clears_write_intent && !self.commit_attempted {
+                // A normal early return is known to have rolled back. A
+                // failed COMMIT is not: retain the durable active intent and
+                // let explicit recovery decide whether the transaction landed.
+                storage::restore_write_intent_after_rollback();
+            }
+        } else {
+            storage::note_rollback_uncertain();
+        }
+    }
 }
 
 fn current_time() -> Result<i64> {
@@ -81,12 +191,18 @@ fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> 
         [],
         |row| Ok((row.get(0)?, row.get(1)?)),
     ))?;
+    #[cfg(not(target_os = "linux"))]
+    storage::reject_reserve_application(conn)?;
     if objects == 0 && allow_empty {
         return Ok(false);
     }
     if metadata == 0 {
         return Err(Code::VersionMismatch);
     }
+    // A copied ext4 database must not silently revert to ordinary writes
+    // on a host that cannot enforce its reserve and recovery protocol.
+    #[cfg(not(target_os = "linux"))]
+    storage::profile_metadata(conn)?;
     let version: Option<String> = db(conn
         .query_row(
             "SELECT value FROM metadata WHERE key='version'",
@@ -94,18 +210,34 @@ fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> 
             |row| row.get(0),
         )
         .optional())?;
-    if version.as_deref() != Some(expected) {
+    let upgradeable = expected == DB_VERSION
+        && matches!(
+            version.as_deref(),
+            Some(LEGACY_DB_VERSION) | Some(PREVIOUS_DB_VERSION)
+        );
+    if version.as_deref() != Some(expected) && !upgradeable {
         return Err(Code::VersionMismatch);
     }
     Ok(true)
 }
 
 fn open_pilot_read_only(path: impl AsRef<Path>) -> Result<Connection> {
+    let requested_path = path.as_ref();
+    let store = storage::Store::open(requested_path)?;
+    store.validate_environment()?;
+    let database_path = if store.is_protected() {
+        store.path()
+    } else {
+        requested_path
+    };
     let conn = db(Connection::open_with_flags(
-        path,
+        database_path,
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     ))?;
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+    if store.is_protected() {
+        db(conn.pragma_update(None, "temp_store", "FILE"))?;
+    }
     check_pilot_version(&conn, false, DB_VERSION)?;
     Ok(conn)
 }
@@ -139,14 +271,16 @@ fn prepare_store(
     conn: &mut Connection,
     allow_empty: bool,
     seed_demo: bool,
-) -> Result<Transaction<'_>> {
+) -> Result<TrackedTransaction<'_>> {
     db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
     db(conn.pragma_update(None, "foreign_keys", "ON"))?;
     // Check the format before persisting WAL mode in the file.
     check_pilot_version(conn, allow_empty, DB_VERSION)?;
     enable_wal(conn)?;
     db(conn.pragma_update(None, "synchronous", "FULL"))?;
-    let tx = db(conn.transaction_with_behavior(TransactionBehavior::Immediate))?;
+    let tx = TrackedTransaction::new(db(
+        conn.transaction_with_behavior(TransactionBehavior::Immediate)
+    )?);
     // Another pilot process could have initialized the database in the meantime.
     let initialized = check_pilot_version(&tx, allow_empty, DB_VERSION)?;
     db(tx.execute_batch(SCHEMA))?;
@@ -155,6 +289,45 @@ fn prepare_store(
     }
     if seed_demo {
         db(tx.execute_batch(SEED))?;
+    }
+    let version: String = db(tx.query_row(
+        "SELECT value FROM metadata WHERE key='version'",
+        [],
+        |row| row.get(0),
+    ))?;
+    if version == LEGACY_DB_VERSION {
+        db(tx.execute(
+            "UPDATE metadata SET value=?1 WHERE key='version'",
+            [PREVIOUS_DB_VERSION],
+        ))?;
+    }
+    let version: String = db(tx.query_row(
+        "SELECT value FROM metadata WHERE key='version'",
+        [],
+        |row| row.get(0),
+    ))?;
+    if version == PREVIOUS_DB_VERSION {
+        // Do not fabricate prior events from the security audit projection.
+        // Existing runs begin a new, explicitly incomplete lifecycle stream.
+        let prior_runs = {
+            let mut statement = db(tx.prepare("SELECT domain_id,id FROM runs ORDER BY id"))?;
+            let rows = db(statement.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            }))?;
+            db(rows.collect::<rusqlite::Result<Vec<_>>>())?
+        };
+        for (domain_id, run_id) in prior_runs {
+            let source_id = lifecycle_event_reference("run", &format!("{domain_id}\0{run_id}"));
+            db(tx.execute(
+                "INSERT OR IGNORE INTO event_streams(domain_id,source_id,last_sequence,history_complete)
+                 VALUES (?1,?2,0,0)",
+                params![domain_id, source_id],
+            ))?;
+        }
+        db(tx.execute(
+            "UPDATE metadata SET value=?1 WHERE key='version'",
+            [DB_VERSION],
+        ))?;
     }
     Ok(tx)
 }
@@ -180,18 +353,308 @@ impl Core {
     }
 
     fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags, seed_demo: bool) -> Result<Self> {
+        let requested_path = path.as_ref();
+        let store = storage::Store::open(requested_path)?;
+        #[cfg(target_os = "linux")]
+        if store.is_protected() {
+            // Open the same canonical database path that Store validated and
+            // whose sidecars it locks. Re-resolving a caller path through a
+            // replaceable parent symlink could otherwise split the lock from DB.
+            let path = store.path().to_path_buf();
+            return Self::open_protected(&path, flags, seed_demo, store);
+        }
         let allow_empty = flags.contains(OpenFlags::SQLITE_OPEN_CREATE);
-        let mut conn = db(Connection::open_with_flags(path, flags))?;
+        let mut conn = db(Connection::open_with_flags(requested_path, flags))?;
         db(prepare_store(&mut conn, allow_empty, seed_demo)?.commit())?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            storage: store,
+            storage_read_only: false,
+        })
     }
 
-    /// Bound dispatch lock contention below the mock client's five-second
-    /// response wait and leave time for the server to send an error.
+    #[cfg(target_os = "linux")]
+    fn open_protected(
+        path: &Path,
+        _flags: OpenFlags,
+        _seed_demo: bool,
+        mut store: storage::Store,
+    ) -> Result<Self> {
+        store.validate_environment()?;
+        let _lock = store.acquire_recovery_lock()?;
+        let mut read_conn = db(Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ))?;
+        db(read_conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+        db(read_conn.pragma_update(None, "temp_store", "FILE"))?;
+        check_pilot_version(&read_conn, false, DB_VERSION)?;
+        let (reserve_bytes, degraded, generation) =
+            storage::profile_metadata(&read_conn)?.ok_or(Code::Unavailable)?;
+        store.observe_profile_generation(generation);
+        if !storage::profile_v2(&read_conn)? {
+            // v1 has no durable pre-write intent. Keep it readable for an
+            // explicit offline upgrade, but never admit writes through it.
+            return Ok(Self {
+                conn: read_conn,
+                storage: store,
+                storage_read_only: true,
+            });
+        }
+        let write_intent_active = storage::write_intent_active(&read_conn)?;
+        let mut files_healthy = store.files_healthy(Some(reserve_bytes))?;
+        let mut recovery_repaired = false;
+        if !degraded
+            && !files_healthy
+            && matches!(store.storage_marker_safe_to_rewrite(), Ok(true))
+            && matches!(store.degraded_marker_safe_to_clear(), Ok(true))
+        {
+            match store.repair_committed_recovery(&read_conn, reserve_bytes, generation) {
+                Ok(true) => {
+                    // The DB receipt, profile generation and correctly sized reserve
+                    // prove recovery committed before the process stopped in cleanup.
+                    // If a follow-up health check fails, keep this open read-only.
+                    recovery_repaired = true;
+                    files_healthy =
+                        matches!(store.files_healthy_on_disk(Some(reserve_bytes)), Ok(true))
+                            && (!store.is_process_poisoned()
+                                || matches!(
+                                    store.committed_recovery_proves_poison_refresh(&read_conn),
+                                    Ok(true)
+                                ));
+                }
+                Ok(false) | Err(_) => {
+                    // A missing receipt or failed sidecar cleanup is not proof that
+                    // recovery is ready for writes. Preserve the failed health state;
+                    // the branch below returns a read-only Core for diagnosis.
+                }
+            }
+        }
+        if write_intent_active {
+            // A durable intent left by a process that did not commit its
+            // operation is itself the fail-closed latch. Do not rewrite it or
+            // infer readiness from the otherwise healthy reserve/database.
+            return Ok(Self {
+                conn: read_conn,
+                storage: store,
+                storage_read_only: true,
+            });
+        }
+        if degraded || !files_healthy {
+            // Sidecar metadata is untrusted input. Its presence already
+            // closes writer admission; failure to validate/create the latch
+            // must not prevent read-only status and recovery diagnosis.
+            let _ = store.ensure_degraded_marker();
+            if !degraded {
+                drop(read_conn);
+                if let Ok(writable) =
+                    Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+                {
+                    let _ = writable.pragma_update(None, "temp_store", "FILE");
+                    let _ = storage::Store::mark_degraded_in_database(&writable, None);
+                }
+                read_conn = db(Connection::open_with_flags(
+                    path,
+                    OpenFlags::SQLITE_OPEN_READ_ONLY,
+                ))?;
+                db(read_conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+                db(read_conn.pragma_update(None, "temp_store", "FILE"))?;
+            }
+            return Ok(Self {
+                conn: read_conn,
+                storage: store,
+                storage_read_only: true,
+            });
+        }
+        drop(read_conn);
+        // Startup's idempotent schema preparation can still write. Fence it
+        // with the same durable intent as an ordinary admitted mutation.
+        store.arm_write_intent()?;
+        let mut conn = db(Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE,
+        ))?;
+        db(conn.pragma_update(None, "temp_store", "FILE"))?;
+        db(prepare_store(&mut conn, false, false)?.commit())?;
+        // Keep the normal clean-start layout after the FULL-synced startup
+        // intent transaction; QEMU and ext4 probes begin from a checkpointed
+        // database, and a busy reader may safely leave the WAL in place.
+        db(conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
+        let Some((configured, false, _)) = storage::profile_metadata(&conn)? else {
+            return Err(Code::VersionMismatch);
+        };
+        if configured != reserve_bytes || !store.files_healthy_on_disk(Some(configured))? {
+            return Err(Code::ResourceExhausted);
+        }
+        if recovery_repaired
+            && store.is_process_poisoned()
+            && !store.accept_committed_recovery(&conn)?
+        {
+            return Err(Code::ResourceExhausted);
+        }
+        Ok(Self {
+            conn,
+            storage: store,
+            storage_read_only: false,
+        })
+    }
+
+    fn write_admission(&self) -> Result<storage::Admission> {
+        if self.storage_read_only {
+            return Err(Code::ResourceExhausted);
+        }
+        let profile = storage::profile_metadata(&self.conn)?;
+        if self.storage.is_protected() {
+            let Some((bytes, _, _)) = profile else {
+                return Err(Code::ResourceExhausted);
+            };
+            // The cached connection may report an old degraded value while
+            // recovery is committing. Let acquire re-read the current profile
+            // under the sidecar lock before it creates any degraded marker.
+            return self.storage.acquire(Some(bytes));
+        }
+        if profile.is_some() {
+            return Err(Code::ResourceExhausted);
+        }
+        self.storage.acquire(None)
+    }
+
+    fn verify_write_profile(storage: &storage::Store, tx: &Transaction<'_>) -> Result<()> {
+        let profile = storage::profile_metadata(tx)?;
+        if storage.is_protected() {
+            match profile {
+                Some((_, false, _)) => Ok(()),
+                _ => Err(Code::ResourceExhausted),
+            }
+        } else if profile.is_some() {
+            // A Core opened before reserve activation must not write through
+            // its stale unprotected connection after the activation commits.
+            Err(Code::ResourceExhausted)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Storage-lock acquisition retries nonblocking for at most one second,
+    /// leaving room inside the mock client's five-second response deadline.
     pub fn open_for_local_daemon(path: impl AsRef<Path>) -> Result<Self> {
         let core = Self::open_existing(path)?;
         db(core.conn.busy_timeout(LOCAL_DAEMON_BUSY_TIMEOUT))?;
         Ok(core)
+    }
+
+    /// Opt an initialized Linux pilot database into the explicit ext4 reserve profile.
+    pub fn enable_ext4_reserve(path: impl AsRef<Path>, reserve_bytes: u64) -> Result<Value> {
+        let path = path.as_ref();
+        let (store, _admission) = storage::Store::begin_enable(path, reserve_bytes)?;
+        let mut conn = db(Connection::open_with_flags(
+            store.path(),
+            OpenFlags::SQLITE_OPEN_READ_WRITE,
+        ))?;
+        db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+        db(conn.pragma_update(None, "temp_store", "FILE"))?;
+        db(prepare_store(&mut conn, false, false)?.commit())?;
+        let tx = TrackedTransaction::new(db(
+            conn.transaction_with_behavior(TransactionBehavior::Immediate)
+        )?);
+        for (key, value) in [
+            ("storage.mode", "ext4-reserve-v2".to_owned()),
+            ("storage.reserve_bytes", reserve_bytes.to_string()),
+            ("storage.degraded", "0".to_owned()),
+            ("storage.generation", "0".to_owned()),
+            ("storage.write_intent", "clean".to_owned()),
+        ] {
+            db(tx.execute(
+                "INSERT INTO metadata(key,value) VALUES (?1,?2)
+                 ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                params![key, value],
+            ))?;
+        }
+        audit(
+            &tx,
+            current_time()?,
+            ACTOR,
+            DOMAIN,
+            "storage:enable",
+            "storage.reserve.enable",
+            "ALLOW",
+        )?;
+        // Commit the protected-profile identity with the profile metadata so
+        // an interruption after this transaction cannot leave a ready/recoverable
+        // pilot database that is misclassified as an unprotected legacy file.
+        storage::set_application_id(&tx)?;
+        db(tx.commit())?;
+        #[cfg(all(test, target_os = "linux"))]
+        storage::crash_at("after-storage-profile-commit");
+        db(conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
+        drop(conn);
+        store.finish_enable(reserve_bytes)?;
+        Ok(json!({
+            "mode": "LOCAL_SIMULATION_ONLY",
+            "storage": "ext4-reserve-v2",
+            "status": "ready",
+            "reserve_bytes": reserve_bytes,
+            "minimum_reserve_bytes": storage::MIN_RESERVE_BYTES,
+            "recovery_headroom_bytes": storage::RECOVERY_HEADROOM_BYTES,
+        }))
+    }
+
+    /// Inspect the storage-reserve state without enabling or mutating it.
+    pub fn storage_status(path: impl AsRef<Path>) -> Result<Value> {
+        let store = storage::Store::open(path.as_ref())?;
+        let conn = open_pilot_read_only(path)?;
+        storage::storage_status(&conn, &store)
+    }
+
+    /// Upgrade a healthy ext4-reserve-v1 database to the durable-intent
+    /// profile. Stop every older writer before invoking this operation.
+    pub fn upgrade_ext4_storage(path: impl AsRef<Path>) -> Result<Value> {
+        let store = storage::Store::open(path.as_ref())?;
+        if !store.is_protected() {
+            return Err(Code::Unsupported);
+        }
+        store.upgrade_profile_v1()?;
+        Self::storage_status(path)
+    }
+
+    /// Restore a degraded ext4 reserve using an idempotent operator recovery ID.
+    pub fn recover_ext4_storage(
+        path: impl AsRef<Path>,
+        recovery_id: &str,
+        reserve_bytes: u64,
+    ) -> Result<Value> {
+        let store = storage::Store::open(path.as_ref())?;
+        if !store.is_protected() {
+            return Err(Code::Unsupported);
+        }
+        let _lock = store.acquire_recovery_lock()?;
+        let recovery_pending = store.prepare_recovery_files(recovery_id, reserve_bytes)?;
+        #[cfg(all(test, target_os = "linux"))]
+        storage::measure_ext4_phase(store.path(), "recovery-file-preflight-complete");
+        #[cfg(all(test, target_os = "linux"))]
+        storage::crash_at("after-recovery-file-preflight");
+        let mut conn = db(Connection::open_with_flags(
+            store.path(),
+            OpenFlags::SQLITE_OPEN_READ_WRITE,
+        ))?;
+        db(conn.busy_timeout(DB_BUSY_TIMEOUT))?;
+        if store.available_bytes()? < storage::RECOVERY_HEADROOM_BYTES {
+            return Err(Code::ResourceExhausted);
+        }
+        db(conn.pragma_update(None, "temp_store", "FILE"))?;
+        check_pilot_version(&conn, false, DB_VERSION)?;
+        if storage::profile_metadata(&conn)?.is_none() {
+            return Err(Code::VersionMismatch);
+        }
+        let write_intent_active = storage::write_intent_active(&conn)?;
+        #[cfg(all(test, target_os = "linux"))]
+        storage::measure_ext4_phase(store.path(), "recovery-sqlite-opened");
+        store.recover(
+            &mut conn,
+            recovery_id,
+            reserve_bytes,
+            recovery_pending || write_intent_active,
+        )
     }
 
     /// Record a validated, authenticated local transport rejection without
@@ -204,24 +667,26 @@ impl Core {
         if !valid_transport_message_id(message_id) {
             return Err(Code::InvalidArgument);
         }
+        let _admission = self.write_admission()?;
         let timestamp = current_time().map_err(|_| Code::Unavailable)?;
-        let tx = self
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|_| Code::Unavailable)?;
-        tx.execute(
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
+        Self::verify_write_profile(&self.storage, &tx)?;
+        db(tx.execute(
             "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
              VALUES (?1,?2,?3,?4,'transport.request.reject',?5)",
             params![timestamp, ACTOR, DOMAIN, message_id, rejection.outcome()],
-        )
-        .map_err(|_| Code::Unavailable)?;
-        tx.commit().map_err(|_| Code::Unavailable)
+        ))?;
+        db(tx.commit())
     }
 
     pub fn bootstrap_demo(&mut self) -> Result<()> {
-        let tx = db(self
+        let _admission = self.write_admission()?;
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
+        Self::verify_write_profile(&self.storage, &tx)?;
         // INSERT OR IGNORE never reactivates revoked fixtures on restart.
         db(tx.execute_batch(SEED))?;
         db(tx.commit())
@@ -234,9 +699,11 @@ impl Core {
             return Err(Code::InvalidArgument);
         }
         let expires = now.checked_add(ttl).ok_or(Code::InvalidArgument)?;
-        let tx = db(self
+        let _admission = self.write_admission()?;
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
+        Self::verify_write_profile(&self.storage, &tx)?;
         let context = match load_context(&tx, now) {
             Ok(context) => context,
             Err(Code::PermissionDenied) => {
@@ -269,9 +736,11 @@ impl Core {
         if !valid_id(id) || now < 0 {
             return Err(Code::InvalidArgument);
         }
-        let tx = db(self
+        let _admission = self.write_admission()?;
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
+        Self::verify_write_profile(&self.storage, &tx)?;
         if let Err(code) = require_demo_operator(&tx) {
             if code == Code::PermissionDenied {
                 return deny_admin(tx, now, id, "grant.revoke", code);
@@ -301,12 +770,14 @@ impl Core {
 
     /// Provision one queued mock run through the trusted operator path.
     pub fn prepare_local_run(&mut self, run_id: &str) -> Result<()> {
-        if !valid_id(run_id) {
+        if !valid_pilot_run_id(run_id) {
             return Err(Code::InvalidArgument);
         }
-        let tx = db(self
+        let _admission = self.write_admission()?;
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
+        Self::verify_write_profile(&self.storage, &tx)?;
         let context = load_context(&tx, 0)?;
         if !context.all_active
             || context.issuer_id != ISSUER
@@ -322,6 +793,14 @@ impl Core {
         if changed != 1 {
             return Err(Code::Conflict);
         }
+        append_lifecycle_event(
+            &tx,
+            run_id,
+            "run.created",
+            current_time()?,
+            run_id,
+            json!({"status":"queued"}),
+        )?;
         db(tx.commit())
     }
 
@@ -330,9 +809,11 @@ impl Core {
         if !valid_pilot_run_id(run_id) || now < 0 {
             return Err(Code::InvalidArgument);
         }
-        let tx = db(self
+        let _admission = self.write_admission()?;
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
+        Self::verify_write_profile(&self.storage, &tx)?;
         require_demo_operator(&tx)?;
         let (status, has_invocation): (String, bool) = db(tx
             .query_row(
@@ -345,7 +826,7 @@ impl Core {
         .ok_or(Code::NotFound)?;
         match (status.as_str(), has_invocation) {
             ("queued", false) => {
-                advance_run(&tx, run_id, "queued", "canceled")?;
+                advance_run(&tx, run_id, "queued", "canceled", now, run_id)?;
                 audit(&tx, now, ISSUER, DOMAIN, run_id, "run.cancel", "ALLOW")?;
             }
             ("canceled", false) => {}
@@ -457,17 +938,24 @@ impl Core {
     ) -> Result<Receipt> {
         // Validate first: arbitrary request strings never become stored audit IDs.
         req.validate()?;
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|error| match error {
-                rusqlite::Error::SqliteFailure(error, _)
-                    if local.is_some() && error.code == ErrorCode::DatabaseBusy =>
-                {
-                    Code::Unavailable
-                }
-                _ => Code::Internal,
-            })?;
+        let _admission = self.write_admission()?;
+        let tx = TrackedTransaction::new(
+            self.conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(|error| {
+                    if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+                        storage::note_disk_full();
+                        Code::ResourceExhausted
+                    } else if local.is_some()
+                        && error.sqlite_error_code() == Some(ErrorCode::DatabaseBusy)
+                    {
+                        Code::Unavailable
+                    } else {
+                        Code::Internal
+                    }
+                })?,
+        );
+        Self::verify_write_profile(&self.storage, &tx)?;
         let now = clock()?;
         if let Some((id, index)) = plan {
             plans::verify_plan_step(&tx, id, index, req, now)?;
@@ -604,6 +1092,14 @@ impl Core {
             if inserted == 0 {
                 return deny(tx, now, req, Code::Conflict);
             }
+            append_lifecycle_event(
+                &tx,
+                &run_id,
+                "run.created",
+                now,
+                &req.id,
+                json!({"status":"queued"}),
+            )?;
             run_id
         };
         let changed = db(tx.execute(
@@ -613,7 +1109,7 @@ impl Core {
         if changed != 1 {
             return Err(Code::Internal);
         }
-        advance_run(&tx, &run_id, "queued", "running")?;
+        advance_run(&tx, &run_id, "queued", "running", now, &req.id)?;
         db(tx.execute(
             "INSERT INTO invocations VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'pending',NULL)",
             params![
@@ -628,6 +1124,14 @@ impl Core {
                 req.unit
             ],
         ))?;
+        append_lifecycle_event(
+            &tx,
+            &run_id,
+            "invocation.created",
+            now,
+            &req.id,
+            json!({"invocation_id":req.id,"status":"pending"}),
+        )?;
         if let Some((local, arguments_digest)) = local.zip(arguments_digest.as_deref()) {
             db(tx.execute(
                 "INSERT INTO local_invocation_bindings
@@ -643,7 +1147,7 @@ impl Core {
                 ],
             ))?;
         }
-        advance_invocation(&tx, &req.id, "pending", "authorized", None)?;
+        advance_invocation(&tx, &run_id, &req.id, "pending", "authorized", None, now)?;
         audit(
             &tx,
             now,
@@ -653,7 +1157,15 @@ impl Core {
             "invocation.authorize",
             "ALLOW",
         )?;
-        advance_invocation(&tx, &req.id, "authorized", "dispatching", None)?;
+        advance_invocation(
+            &tx,
+            &run_id,
+            &req.id,
+            "authorized",
+            "dispatching",
+            None,
+            now,
+        )?;
         // A deterministic pure mock result; no GPIO, network, real order or script.
         let result = Reading {
             temperature: 25.3,
@@ -661,9 +1173,17 @@ impl Core {
             simulated: true,
         };
         let payload = serde_json::to_string(&result).map_err(|_| Code::Internal)?;
-        advance_invocation(&tx, &req.id, "dispatching", "succeeded", Some(&payload))?;
-        advance_run(&tx, &run_id, "running", "succeeded")?;
-        audit(
+        advance_invocation(
+            &tx,
+            &run_id,
+            &req.id,
+            "dispatching",
+            "succeeded",
+            Some(&payload),
+            now,
+        )?;
+        advance_run(&tx, &run_id, "running", "succeeded", now, &req.id)?;
+        let completion_audit = audit(
             &tx,
             now,
             ACTOR,
@@ -671,8 +1191,19 @@ impl Core {
             &req.id,
             "invocation.complete",
             "SIMULATED",
-        )?;
+        );
+        completion_audit.inspect_err(|_code| {
+            // Observe SQLite's state while the transaction object is still
+            // alive. Its Drop rolls back an active transaction, which would
+            // otherwise hide whether SQLITE_FULL already rolled it back.
+            #[cfg(test)]
+            if *_code == Code::ResourceExhausted {
+                capacity_tests::record_sqlite_full_autocommit(tx.is_autocommit());
+            }
+        })?;
         db(tx.commit())?;
+        #[cfg(all(test, target_os = "linux"))]
+        capacity_tests::after_invocation_commit_before_receipt(self.storage.path());
         Ok(Receipt {
             invocation_id: req.id.clone(),
             run_id,
@@ -756,7 +1287,11 @@ impl Core {
 
     /// Read one snapshot from an existing pilot database as the local operator.
     pub fn read_status(path: impl AsRef<Path>) -> Result<Value> {
-        summarize_status(&open_pilot_read_only(path)?)
+        let store = storage::Store::open(path.as_ref())?;
+        let conn = open_pilot_read_only(path)?;
+        let mut status = summarize_status(&conn)?;
+        attach_storage_status(&mut status, &conn, &store)?;
+        Ok(status)
     }
 
     /// List committed runs of the fixed demo task in run ID order.
@@ -818,7 +1353,10 @@ impl Core {
 
     /// Local operator inspection of the currently open pilot database.
     pub fn status(&self) -> Result<Value> {
-        summarize_status(&self.conn)
+        let mut status = summarize_status(&self.conn)?;
+        let store = storage::Store::open(self.storage.path())?;
+        attach_storage_status(&mut status, &self.conn, &store)?;
+        Ok(status)
     }
 }
 
@@ -873,6 +1411,18 @@ fn summarize_status(conn: &Connection) -> Result<Value> {
     let status = status_counts(&tx)?;
     db(tx.commit())?;
     Ok(status)
+}
+
+fn attach_storage_status(
+    status: &mut Value,
+    conn: &Connection,
+    store: &storage::Store,
+) -> Result<()> {
+    let storage_status = storage::storage_status(conn, store)?;
+    if storage_status["mode"] != "disabled" {
+        status["storage"] = storage_status;
+    }
+    Ok(())
 }
 
 fn status_counts(conn: &Connection) -> Result<Value> {
@@ -931,6 +1481,162 @@ fn load_grant(tx: &Transaction<'_>, id: &str) -> Result<Option<Grant>> {
     ).optional())
 }
 
+fn lifecycle_event_reference(kind: &str, value: &str) -> String {
+    format!("{kind}:{:x}", Sha256::digest(value.as_bytes()))
+}
+
+fn lifecycle_event_id(domain_id: &str, source_id: &str, sequence: i64) -> String {
+    let mut digest = Sha256::new();
+    digest.update(b"PAOS-local-lifecycle-event-v1\0");
+    for value in [domain_id.as_bytes(), source_id.as_bytes()] {
+        digest.update((value.len() as u64).to_be_bytes());
+        digest.update(value);
+    }
+    digest.update(sequence.to_be_bytes());
+    format!("event:{:x}", digest.finalize())
+}
+
+fn lifecycle_correlation_reference(value: &str) -> String {
+    let canonical = value.split_once(':').is_some_and(|(kind, id)| {
+        !kind.is_empty()
+            && !id.is_empty()
+            && kind.bytes().enumerate().all(|(index, byte)| {
+                if index == 0 {
+                    byte.is_ascii_lowercase()
+                } else {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_-".contains(&byte)
+                }
+            })
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+    });
+    if canonical {
+        value.to_owned()
+    } else {
+        lifecycle_event_reference("correlation", value)
+    }
+}
+
+fn validate_lifecycle_event_fields(
+    event_type: &str,
+    occurred_at: &str,
+    correlation_id: &str,
+    payload_json: &str,
+) -> Result<Value> {
+    if payload_json.len() > MAX_LIFECYCLE_EVENT_PAYLOAD_BYTES {
+        return Err(Code::Internal);
+    }
+    let valid_correlation = correlation_id
+        .split_once(':')
+        .is_some_and(|(kind, reference)| {
+            let mut bytes = kind.bytes();
+            bytes.next().is_some_and(|byte| byte.is_ascii_lowercase())
+                && bytes.all(|byte| {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_-".contains(&byte)
+                })
+                && !reference.is_empty()
+                && reference
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+        });
+    if !matches!(
+        event_type,
+        "run.created" | "run.state_changed" | "invocation.created" | "invocation.state_changed"
+    ) || !valid_correlation
+        || !(3..=128).contains(&correlation_id.len())
+        || !occurred_at.ends_with('Z')
+        || OffsetDateTime::parse(occurred_at, &Rfc3339).is_err()
+    {
+        return Err(Code::Internal);
+    }
+    let payload: Value = serde_json::from_str(payload_json).map_err(|_| Code::Internal)?;
+    if !payload.is_object() {
+        return Err(Code::Internal);
+    }
+    Ok(payload)
+}
+
+fn append_lifecycle_event(
+    tx: &Transaction<'_>,
+    run_id: &str,
+    event_type: &str,
+    occurred_at: i64,
+    correlation_id: &str,
+    payload: Value,
+) -> Result<i64> {
+    if !valid_pilot_run_id(run_id)
+        || !valid_id(correlation_id)
+        || occurred_at < 0
+        || !matches!(
+            event_type,
+            "run.created" | "run.state_changed" | "invocation.created" | "invocation.state_changed"
+        )
+        || !payload.is_object()
+    {
+        return Err(Code::InvalidArgument);
+    }
+    let payload_json = serde_json::to_string(&payload).map_err(|_| Code::Internal)?;
+    if payload_json.len() > MAX_LIFECYCLE_EVENT_PAYLOAD_BYTES {
+        return Err(Code::ResourceExhausted);
+    }
+    let source_id = lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"));
+    let correlation_id = lifecycle_correlation_reference(correlation_id);
+    if event_type == "run.created" {
+        db(tx.execute(
+            "INSERT INTO event_streams(domain_id,source_id,last_sequence,history_complete)
+             VALUES (?1,?2,0,1)",
+            params![DOMAIN, source_id],
+        ))?;
+    } else {
+        let stream_exists: bool = db(tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM event_streams WHERE domain_id=?1 AND source_id=?2)",
+            params![DOMAIN, source_id],
+            |row| row.get(0),
+        ))?;
+        if !stream_exists {
+            return Err(Code::Internal);
+        }
+    }
+    let previous: i64 = db(tx.query_row(
+        "SELECT last_sequence FROM event_streams WHERE domain_id=?1 AND source_id=?2",
+        params![DOMAIN, source_id],
+        |row| row.get(0),
+    ))?;
+    let sequence = previous.checked_add(1).ok_or(Code::ResourceExhausted)?;
+    let changed = db(tx.execute(
+        "UPDATE event_streams SET last_sequence=?1
+         WHERE domain_id=?2 AND source_id=?3 AND last_sequence=?4",
+        params![sequence, DOMAIN, source_id, previous],
+    ))?;
+    if changed != 1 {
+        return Err(Code::Conflict);
+    }
+    let event_id = lifecycle_event_id(DOMAIN, &source_id, sequence);
+    let occurred_at: Option<String> = db(tx.query_row(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%SZ',?1,'unixepoch')",
+        [occurred_at],
+        |row| row.get(0),
+    ))?;
+    let occurred_at = occurred_at.ok_or(Code::InvalidArgument)?;
+    db(tx.execute(
+        "INSERT INTO lifecycle_events
+         (id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+        params![
+            event_id,
+            DOMAIN,
+            source_id,
+            sequence,
+            event_type,
+            occurred_at,
+            correlation_id,
+            payload_json
+        ],
+    ))?;
+    Ok(sequence)
+}
+
 fn audit(
     tx: &Transaction<'_>,
     now: i64,
@@ -945,7 +1651,7 @@ fn audit(
     Ok(())
 }
 
-fn deny(tx: Transaction<'_>, now: i64, req: &Request, code: Code) -> Result<Receipt> {
+fn deny(tx: TrackedTransaction<'_>, now: i64, req: &Request, code: Code) -> Result<Receipt> {
     // Log authenticated local actor, not the claimed actor or another domain.
     audit(
         &tx,
@@ -961,7 +1667,7 @@ fn deny(tx: Transaction<'_>, now: i64, req: &Request, code: Code) -> Result<Rece
 }
 
 fn deny_admin<T>(
-    tx: Transaction<'_>,
+    tx: TrackedTransaction<'_>,
     now: i64,
     request_id: &str,
     action: &str,
@@ -972,13 +1678,28 @@ fn deny_admin<T>(
     Err(code)
 }
 
-fn advance_run(tx: &Transaction<'_>, id: &str, from: &str, to: &str) -> Result<()> {
+fn advance_run(
+    tx: &Transaction<'_>,
+    id: &str,
+    from: &str,
+    to: &str,
+    occurred_at: i64,
+    correlation_id: &str,
+) -> Result<()> {
     transition("run", from, to)?;
     let n = db(tx.execute(
         "UPDATE runs SET status=?1 WHERE id=?2 AND status=?3",
         params![to, id, from],
     ))?;
     if n == 1 {
+        append_lifecycle_event(
+            tx,
+            id,
+            "run.state_changed",
+            occurred_at,
+            correlation_id,
+            json!({"from":from,"to":to}),
+        )?;
         Ok(())
     } else {
         Err(Code::Conflict)
@@ -987,10 +1708,12 @@ fn advance_run(tx: &Transaction<'_>, id: &str, from: &str, to: &str) -> Result<(
 
 fn advance_invocation(
     tx: &Transaction<'_>,
+    run_id: &str,
     id: &str,
     from: &str,
     to: &str,
     result: Option<&str>,
+    occurred_at: i64,
 ) -> Result<()> {
     transition("invocation", from, to)?;
     let n = db(tx.execute(
@@ -998,6 +1721,14 @@ fn advance_invocation(
         params![to, result, id, from],
     ))?;
     if n == 1 {
+        append_lifecycle_event(
+            tx,
+            run_id,
+            "invocation.state_changed",
+            occurred_at,
+            id,
+            json!({"invocation_id":id,"from":from,"to":to}),
+        )?;
         Ok(())
     } else {
         Err(Code::Conflict)
@@ -1054,7 +1785,9 @@ mod tests {
             if expected == "canceled" {
                 core.cancel_local_run("run:demo", 102).unwrap();
             }
+            let journal = core.read_run_events("run:demo", 0, 100).unwrap();
             assert_eq!(core.invoke_demo(&request, 103), Err(Code::Conflict));
+            assert_eq!(core.read_run_events("run:demo", 0, 100).unwrap(), journal);
             let state: String = core
                 .conn
                 .query_row("SELECT status FROM runs WHERE id='run:demo'", [], |row| {

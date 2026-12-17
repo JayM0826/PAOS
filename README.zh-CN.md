@@ -57,7 +57,8 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 - **Linux 分账户隔离** — 欢迎复测[默认关闭的后台/客户端配置](https://github.com/JayM0826/PAOS/pull/115)并审查一次性跨账户检查；单账户仍是默认方式。
 - **协议与安全评审** — 从英文架构梳理逐方法契约。当前 WP-002 评审覆盖 capability.invoke（[PR #112](https://github.com/JayM0826/PAOS/pull/112)）、grant.issue（[PR #113](https://github.com/JayM0826/PAOS/pull/113)）和 grant.revoke（[PR #114](https://github.com/JayM0826/PAOS/pull/114)）；欢迎到[评审任务](https://github.com/JayM0826/PAOS/issues/2)分享具体决策和证据。
 - **语言评估** — 帮忙审阅 [WP-003 实验方案](https://github.com/JayM0826/PAOS/issues/89)，核对比较是否公平、可复现；基准测试须经批准后才能运行。
-- **存储与恢复** — 欢迎结合 [ext4 ENOSPC 基线实测](https://github.com/JayM0826/PAOS/pull/118)评审 [WP-012 容量预留方案](https://github.com/JayM0826/PAOS/pull/83)。容量大小、降级状态顺序和恢复策略仍需评审。
+- **存储与恢复** — 首个 Linux ext4 容量预留实现已提交到[开放评审的 PR #124](https://github.com/JayM0826/PAOS/pull/124)，建立在[已批准设计](https://github.com/JayM0826/PAOS/pull/83)和[真实 ENOSPC 基线](https://github.com/JayM0826/PAOS/pull/118)之上。v2 持久写入意图已通过 x86_64/ARM64 Rust、ext4 与 QEMU 检查，覆盖断电后的新进程拒写，以及显式恢复后再重试（[Rust/ext4 CI](https://github.com/JayM0826/PAOS/actions/runs/49708647472)、[双架构 QEMU](https://github.com/JayM0826/PAOS/actions/runs/49708647466)）。首份[阶段标记追踪工件](https://github.com/JayM0826/PAOS/actions/runs/49588660060)记录了 63 个阶段且缓冲区无丢失；5 次预留各分配 16 个 4 KiB 块，3 个成功恢复事务窗口共观测到 20 块累计分配，单窗口最多 7 块。这只是一次性夹具观测，不构成实物断电资格、文件系统总峰值或生产预留保证。欢迎一起评审追踪数据、升级路径、预留容量与恢复流程。
+- **生命周期日志** — 依赖的 [PR #125](https://github.com/JayM0826/PAOS/pull/125) 增加本地逐运行事件日志。欢迎重点检查迁移安全、历史不完整标记、事件游标与快照连续性。pilot-2 升级到 pilot-3 前，必须停止所有旧版写入程序，并保持数据库离线，直到新版启动迁移完成；新日志机制无法隔离已经打开的 pilot-2 进程。订阅派发与外部副作用仍属后续工作。
 - **嵌入式系统** — 欢迎评审 [Micro 数值契约](https://github.com/JayM0826/PAOS/issues/105)，或贡献[第一份实物传感器台架报告](https://github.com/JayM0826/PAOS/issues/26)，再一起为 FreeRTOS 或 Zephyr Micro 设计可复现测试。
 - **文档与本地化** — 按需求 ID 对照中英文，指出会改变实际行为的译文或术语歧义。
 
@@ -143,6 +144,8 @@ umask 077
 如果模拟调用的标准输出写入失败，CLI 会在标准错误可用时返回 `UNAVAILABLE`。调用可能已提交。原授权仍有效时，使用同一请求 ID 可取回已保存的回执。
 
 如果只想核对已知执行是否提交，可运行 `./target/debug/paos .paos/demo.db run-status run:req:one`。本机操作者可查看执行和调用状态。查询不会返回回执、扣除配额或写入审计记录。
+
+如需读取只追加的本地生命周期日志，可运行 `./target/debug/paos .paos/demo.db run-events run:req:one 20`。日志与运行、调用状态在同一 SQLite 事务中提交；旧数据库会明确标出历史不完整，不会凭空补造事件。
 
 演示结束后，可以读出已提交的本地审计记录：
 

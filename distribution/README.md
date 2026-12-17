@@ -24,9 +24,15 @@ The migration power-cut case adds two boots after the historical seed. A test-on
 
 The full-storage case fills a disposable ext4 disk as the PAOS operator until the guest reports no space left. With its prior receipt already committed, a second queued request must be rejected without a receipt or quota charge. The host cuts power after the failed reply. On reboot the guest deletes only the test filler, checks the original audit and receipt, then submits and replays the second request with one charge.
 
+A separate reserve-enabled case initializes `ext4-reserve-v2` with a 64 KiB reserve, exhausts the guest ext4 volume during a queued invocation, and verifies that the request is rejected without changing its queue or quota state. QEMU is hard-stopped after PAOS has written the degraded marker and audit; the next guest boot confirms the degraded profile, recovers with a stable ID, and verifies that the prior receipt survives and the queued invocation completes once. The v2 profile also persists a write intent before each protected mutation and clears it in the same commit as that mutation. The disposable physical-ext4 regression injects failure of all other durable degradation signals and uses a fresh process to verify the surviving active intent blocks writes. Physical power-loss qualification remains open.
+
+A second ext4 reserve case uses a test-only SQLite trigger to force a real 32 MiB write to hit ENOSPC after the invocation transaction has already written earlier rows. SQLite must roll the transaction back. PAOS releases its reserve, then the probe pauses at the exact point before writing the degraded marker or audit. The host kills the VM there. On reboot, the guest removes only its test pressure file, diagnoses the missing reserve, records degradation, recovers, and retries the same queued request once. This is an abrupt virtual-machine power cut at the reserve-release boundary; physical power-loss qualification remains separate.
+
+A third pre-commit case fills ext4 during an invocation and cuts power before SQLite commits. The durable write intent remains active across the reboot, so a fresh process reports degraded and refuses writes even though the uncommitted invocation rows were rolled back. After removing only the fixture-owned filler, the operator recovery uses a fresh stable ID; it records degradation and recovery, clears the intent, and lets the queued call complete exactly once.
+
 The invocation commit case uses the test-only probe on a separate disk. The ordinary Core invocation writes uncommitted WAL frames and waits in the SQLite commit callback. A read-only process checks that the run is still queued before the host cuts power. After reboot the verifier checks that the speculative rows vanished and existing audit records, receipt and quota survived. The authenticated local client then retries and replays the same invocation, with one new quota charge.
 
-These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The image write cut is before candidate publication. Signed admission, forbidden-version rejection, and interruption at later publication points still need evidence. Physical power-loss tests and an interruption inside an invocation commit while space is exhausted remain open. The container base image and package snapshot are now pinned. A distributable image, host-runner image pinning, physical power-loss evidence and security review remain open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
+These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The image write cut is before candidate publication. Signed admission, forbidden-version rejection, and interruption at later publication points still need evidence. Physical power-loss qualification remains open; QEMU does not establish hardware power-failure behavior. The container base image and package snapshot are now pinned. A distributable image, host-runner image pinning, physical power-loss evidence and security review remain open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
 
 ---
 
@@ -56,6 +62,12 @@ WP-061 使用单独的 x86_64 BIOS 镜像测试启动回滚。A 槽启动后保�
 
 满盘实验用试点操作者账号写满一块独立的 ext4 测试磁盘，直到虚拟机明确报告空间耗尽。首笔回执已提交。第二笔排队请求须在没有回执或扣额的情况下被拒绝，随后宿主切断虚拟电源。重启后只删除实验生成的填充文件，先核对历史审计与回执，再用同一标识重试并重放第二笔请求，确认只扣一次配额。
 
+另一个启用预留的测试以 64 KiB 容量初始化 `ext4-reserve-v2`，在排队调用期间写满虚拟磁盘，并确认请求被拒绝且队列/配额不变。PAOS 写入降级标记和审计后，QEMU 被强制终止；重启后确认降级状态，使用稳定 ID 恢复，并核对原回执保留、排队调用只完成一次。v2 配置还会在每次受保护写入前持久化写入意图，并在同一提交中清除。一次性物理 ext4 回归会注入其他持久降级信号全部失败，并启动新进程确认剩余的 active 意图仍会拒绝写入。实物断电资格验证仍待完成。
+
+第二个 ext4 预留测试通过仅用于测试的 SQLite 触发器，在一次调用事务已经写入前序数据后，再强制执行真实的 32 MiB 写入并遭遇 ENOSPC。SQLite 必须回滚整笔事务。PAOS 释放预留文件后，测试探针会精确停在写入降级标记和审计之前，宿主随即强制关闭虚拟机。下次启动只删除实验填充文件，诊断预留缺失、记录降级、完成恢复，再用同一请求重试一次。这是虚拟机在释放预留这一边界的突然断电测试；实物断电验证仍需单独完成。
+
+第三个提交前测试在调用期间写满 ext4，并在 SQLite 提交之前切断电源。持久写入意图在重启后仍保持 active，因此新进程会报告降级并拒绝写入，即使未提交的调用记录已回滚。仅清除夹具生成的填充文件后，操作者使用新的稳定 ID 恢复；恢复流程记录降级和恢复、清除意图，并让排队调用只完成一次。
+
 调用提交实验使用另一块磁盘和仅供测试的探针。Core 沿用原调用逻辑写入未提交的预写日志，并在 SQLite 提交回调暂停。宿主断电前通过只读进程确认任务仍在排队。重启后核对未提交记录已回滚、既有审计及回执和配额仍在。随后本机认证客户端以同一标识重试和重放，只新增一次配额扣减。
 
-这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。镜像写入断电点设在候选镜像发布之前。签名准入、拒绝禁用版本及候选发布后续阶段中断仍需验证。实物断电和存储耗尽时在任务提交过程中断电仍待验证。容器基础镜像与软件包快照现已固定。可分发镜像、宿主 runner 镜像固定、实物断电证据及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)
+这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。镜像写入断电点设在候选镜像发布之前。签名准入、拒绝禁用版本及候选发布后续阶段中断仍需验证。QEMU 无法证明硬件实物断电时的行为，实物断电资格验证仍待完成。容器基础镜像与软件包快照现已固定。可分发镜像、宿主 runner 镜像固定、实物断电证据及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)

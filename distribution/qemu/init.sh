@@ -43,6 +43,7 @@ call() {
 
 start_daemon() {
     /bin/setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+        /bin/busybox env SQLITE_TMPDIR=/state/paos \
         /bin/paos-locald serve "$db" "$socket" &
     daemon=$!
     tries=0
@@ -73,6 +74,10 @@ emit_command() (
 
 call_capacity() {
     as_user paos-locald call "$socket" grant:capacity run:capacity inv:capacity key:capacity
+}
+
+storage_cli() {
+    as_user busybox env SQLITE_TMPDIR=/state/paos /bin/paos "$@"
 }
 
 exercise_full_storage() {
@@ -134,6 +139,272 @@ exercise_full_storage() {
     emit_command after as_user paos "$db" status
     emit_command final_audit as_user paos "$db" audit 0 20
     stop_daemon
+}
+
+exercise_reserved_full_storage() {
+    filler=/state/paos/lab-owned-filler
+    if [ "$phase" = reserve-full-disk-cut ]; then
+        busybox mkdir /state/paos
+        busybox chown 65534:65534 /state/paos
+        busybox chmod 0700 /state/paos
+        storage_cli "$db" init
+        as_user paos-locald prepare "$db" run:capacity
+        storage_cli "$db" grant grant:boot 600 1
+        storage_cli "$db" grant grant:capacity 600 1
+        emit_command prior_receipt storage_cli "$db" invoke grant:boot inv:boot
+        # Make the normal daemon call hit deterministic ENOSPC after admission
+        # intent is durable, while keeping enough space for that intent itself.
+        ext4_transaction_probe install-trigger
+        emit_command enabled_storage storage_cli "$db" storage-init 65536
+        emit_command initial_storage storage_cli "$db" storage-status
+        start_daemon
+        if [ -s "$db-wal" ]; then
+            printf 'Reserve fixture expected an empty WAL before the fill\n'
+            busybox ls -l "$db-wal"
+            exit 1
+        fi
+        emit_command before storage_cli "$db" status
+        emit_command audit storage_cli "$db" audit 0 20
+        test ! -e "$filler"
+        # Leave enough free ext4 blocks for the FULL-synced admission intent.
+        # The protected application transaction must then reach real ENOSPC,
+        # release the reserve, and persist the degraded state.
+        available=$(free_state_kib)
+        fill_kib=$((available - 128))
+        test "$fill_kib" -gt 0
+        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib" 2>&1); then
+            :
+        else
+            printf '%s\n' "$fill"
+            exit 1
+        fi
+        busybox sync
+        available=$(free_state_kib)
+        emit available_kib "$available"
+        test "$available" -ge 64
+        test "$available" -le 160
+        result=0
+        denial=$(call_capacity 2>&1) || result=$?
+        test "$result" -eq 1
+        emit denial "$denial"
+        emit_command after storage_cli "$db" status
+        emit_command degraded_storage storage_cli "$db" storage-status
+        emit_command degraded_audit storage_cli "$db" audit 0 20
+        emit_command queued storage_cli "$db" run-status run:capacity
+        busybox sync
+        printf 'PAOS_EXT4_RESERVE_CUT_READY\n'
+        busybox sleep 130
+        exit 1
+    fi
+
+    test -s "$filler"
+    emit_command reboot_kib free_state_kib
+    as_user busybox rm "$filler"
+    emit_command available_kib free_state_kib
+    emit_command before storage_cli "$db" status
+    emit_command storage_before storage_cli "$db" storage-status
+    emit_command audit storage_cli "$db" audit 0 20
+    emit_command queued storage_cli "$db" run-status run:capacity
+    emit_command recovery_receipt storage_cli "$db" storage-recover recovery:qemu-ext4-full 65536
+    emit_command after_recovery storage_cli "$db" status
+    emit_command storage_ready storage_cli "$db" storage-status
+    emit_command recovered_audit storage_cli "$db" audit 0 20
+    ext4_transaction_probe remove-trigger
+    socket=/state/paos/paos-ext4-reserve-recovery.sock
+    start_daemon
+    emit_command prior_receipt storage_cli "$db" invoke grant:boot inv:boot
+    emit_command receipt call_capacity
+    emit_command replay call_capacity
+    emit_command after storage_cli "$db" status
+    emit_command final_audit storage_cli "$db" audit 0 20
+    stop_daemon
+}
+
+ext4_transaction_probe() {
+    mode=$1
+    shift
+    as_user busybox env SQLITE_TMPDIR=/state/paos PAOS_QEMU_EXT4_TRANSACTION_DB="$db" \
+        PAOS_QEMU_EXT4_TRANSACTION_MODE="$mode" "$@" \
+        /bin/paos-migration-probe --ignored --exact \
+        capacity_tests::qemu_ext4_reserve_transaction_cut --nocapture
+}
+
+exercise_ext4_transaction_cut() {
+    filler=/state/paos/lab-owned-filler
+    if [ "$phase" = reserve-transaction-cut ]; then
+        busybox mkdir /state/paos
+        busybox chown 65534:65534 /state/paos
+        busybox chmod 0700 /state/paos
+        ext4_transaction_probe seed
+        emit_command initial_storage storage_cli "$db" storage-status
+        emit_command before storage_cli "$db" status
+        emit_command audit storage_cli "$db" audit 0 20
+        emit_command queued storage_cli "$db" run-status run:capacity
+
+        available=$(free_state_kib)
+        fill_kib=$((available - 4096))
+        test "$fill_kib" -gt 0
+        if fill=$(as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib" 2>&1); then
+            printf '%s\n' "$fill"
+        else
+            printf '%s\n' "$fill"
+            exit 1
+        fi
+        busybox sync
+        available=$(free_state_kib)
+        emit available_kib "$available"
+        test "$available" -gt 1024
+        test "$available" -le 8192
+
+        as_user busybox env SQLITE_TMPDIR=/state/paos PAOS_QEMU_EXT4_TRANSACTION_DB="$db" \
+            PAOS_QEMU_EXT4_TRANSACTION_MODE=invoke \
+            PAOS_STORAGE_CRASH_AT=after-reserve-release PAOS_STORAGE_CRASH_HOLD=1 \
+            /bin/paos-migration-probe --ignored --exact \
+            capacity_tests::qemu_ext4_reserve_transaction_cut --nocapture
+        printf 'reserve-transaction probe returned without the requested power cut\n'
+        exit 1
+    fi
+
+    test -s "$filler"
+    emit_command reboot_kib free_state_kib
+    as_user busybox rm "$filler"
+    busybox sync
+    emit_command available_kib free_state_kib
+    ext4_transaction_probe recover
+}
+
+ext4_commit_probe() {
+    mode=$1
+    if [ "$mode" = invoke ]; then
+        as_user busybox env SQLITE_TMPDIR=/state/paos PAOS_QEMU_EXT4_COMMIT_DB="$db" \
+            PAOS_QEMU_EXT4_COMMIT_MODE="$mode" PAOS_QEMU_EXT4_COMMIT_CUT=1 \
+            /bin/paos-migration-probe --ignored --exact \
+            capacity_tests::qemu_ext4_reserve_commit_cut --nocapture
+    else
+        as_user busybox env SQLITE_TMPDIR=/state/paos PAOS_QEMU_EXT4_COMMIT_DB="$db" \
+            PAOS_QEMU_EXT4_COMMIT_MODE="$mode" /bin/paos-migration-probe --ignored --exact \
+            capacity_tests::qemu_ext4_reserve_commit_cut --nocapture
+    fi
+}
+
+exercise_ext4_commit_cut() {
+    filler=/state/paos/lab-owned-filler
+    protected=/state/paos/lab-protected-sentinel
+    if [ "$phase" = reserve-commit-cut ]; then
+        busybox mkdir /state/paos
+        busybox chown 65534:65534 /state/paos
+        busybox chmod 0700 /state/paos
+        ext4_commit_probe seed
+
+        printf 'paos-fixture-protected-v1\n' > "$protected"
+        busybox chown 65534:65534 "$protected"
+        busybox chmod 0600 "$protected"
+        busybox sync
+
+        available=$(free_state_kib)
+        fill_kib=$((available - 4096))
+        test "$fill_kib" -gt 0
+        as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib"
+        busybox sync
+        available=$(free_state_kib)
+        emit available_kib "$available"
+        test "$available" -gt 1024
+        test "$available" -le 8192
+
+        ext4_commit_probe invoke
+        printf 'near-full ext4 invocation returned without the requested power cut\n'
+        exit 1
+    fi
+
+    test -s "$filler"
+    test -f "$protected"
+    test "$(busybox cat "$protected")" = paos-fixture-protected-v1
+    test "$(busybox stat -c %a "$protected")" = 600
+    reboot=$(free_state_kib)
+    emit reboot_kib "$reboot"
+    # ext4 journal replay may free a small amount of pending metadata after boot.
+    test "$reboot" -le 256
+    as_user busybox rm "$filler"
+    busybox sync
+    reclaimed=$(free_state_kib)
+    emit reclaimed_kib "$reclaimed"
+    test "$reclaimed" -gt 8192
+    fill_kib=$((reclaimed - 4096))
+    test "$fill_kib" -gt 0
+    as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib"
+    busybox sync
+    available=$(free_state_kib)
+    emit available_kib "$available"
+    test "$available" -gt 1024
+    test "$available" -le 8192
+    ext4_commit_probe recover
+    test -f "$protected"
+    test "$(busybox cat "$protected")" = paos-fixture-protected-v1
+    test "$(busybox stat -c %a "$protected")" = 600
+    printf 'PAOS_PROTECTED_FIXTURE_FILE_PRESERVED\n'
+}
+
+ext4_precommit_probe() {
+    mode=$1
+    as_user busybox env SQLITE_TMPDIR=/state/paos PAOS_QEMU_EXT4_PRECOMMIT_DB="$db" \
+        PAOS_QEMU_EXT4_PRECOMMIT_MODE="$mode" /bin/paos-migration-probe --ignored --exact \
+        capacity_tests::qemu_ext4_reserve_precommit_cut --nocapture
+}
+
+exercise_ext4_precommit_cut() {
+    filler=/state/paos/lab-owned-filler
+    protected=/state/paos/lab-protected-sentinel
+    if [ "$phase" = reserve-precommit-cut ]; then
+        busybox mkdir /state/paos
+        busybox chown 65534:65534 /state/paos
+        busybox chmod 0700 /state/paos
+        ext4_precommit_probe seed
+
+        printf 'paos-fixture-protected-v1\n' > "$protected"
+        busybox chown 65534:65534 "$protected"
+        busybox chmod 0600 "$protected"
+        busybox sync
+
+        available=$(free_state_kib)
+        fill_kib=$((available - 4096))
+        test "$fill_kib" -gt 0
+        as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib"
+        busybox sync
+        available=$(free_state_kib)
+        emit available_kib "$available"
+        test "$available" -gt 1024
+        test "$available" -le 8192
+
+        ext4_precommit_probe invoke
+        printf 'near-full ext4 pre-commit invocation returned without the requested power cut\n'
+        exit 1
+    fi
+
+    test -s "$filler"
+    test -f "$protected"
+    test "$(busybox cat "$protected")" = paos-fixture-protected-v1
+    test "$(busybox stat -c %a "$protected")" = 600
+    reboot=$(free_state_kib)
+    emit reboot_kib "$reboot"
+    test "$reboot" -le 256
+    as_user busybox rm "$filler"
+    busybox sync
+    reclaimed=$(free_state_kib)
+    emit reclaimed_kib "$reclaimed"
+    test "$reclaimed" -gt 8192
+    fill_kib=$((reclaimed - 4096))
+    test "$fill_kib" -gt 0
+    as_user busybox dd if=/dev/zero of="$filler" bs=1024 count="$fill_kib"
+    busybox sync
+    available=$(free_state_kib)
+    emit available_kib "$available"
+    test "$available" -gt 1024
+    test "$available" -le 8192
+    ext4_precommit_probe recover
+    test -f "$protected"
+    test "$(busybox cat "$protected")" = paos-fixture-protected-v1
+    test "$(busybox stat -c %a "$protected")" = 600
+    printf 'PAOS_PROTECTED_FIXTURE_FILE_PRESERVED\n'
 }
 
 invocation_probe() {
@@ -270,6 +541,34 @@ socket=/state/paos/paos.sock
 case $phase in
     full-disk-cut|full-disk-recovery)
         exercise_full_storage
+        busybox sync
+        busybox umount /state
+        printf 'PAOS_PASS %s\n' "$phase"
+        exit 0
+        ;;
+    reserve-full-disk-cut|reserve-full-disk-recovery)
+        exercise_reserved_full_storage
+        busybox sync
+        busybox umount /state
+        printf 'PAOS_PASS %s\n' "$phase"
+        exit 0
+        ;;
+    reserve-transaction-cut|reserve-transaction-recovery)
+        exercise_ext4_transaction_cut
+        busybox sync
+        busybox umount /state
+        printf 'PAOS_PASS %s\n' "$phase"
+        exit 0
+        ;;
+    reserve-commit-cut|reserve-commit-recovery)
+        exercise_ext4_commit_cut
+        busybox sync
+        busybox umount /state
+        printf 'PAOS_PASS %s\n' "$phase"
+        exit 0
+        ;;
+    reserve-precommit-cut|reserve-precommit-recovery)
+        exercise_ext4_precommit_cut
         busybox sync
         busybox umount /state
         printf 'PAOS_PASS %s\n' "$phase"

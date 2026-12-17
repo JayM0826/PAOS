@@ -10,6 +10,7 @@ The project is at the pre-alpha developer preview. Our local pilot uses fictiona
 | --- | --- |
 | Reproduce WP-001 on Linux or WSL | OS and tool versions, the four Cargo check results, and the first error if a step fails |
 | Review or exercise PILOT-001 | One finding about authorization, quota, revocation, or recovery, with a small reproducible case |
+| Review the Linux ext4 reserve in [PR #124](https://github.com/JayM0826/PAOS/pull/124) | Linux/kernel/ext4 details and evidence for reserve sizing, degraded read-only behavior, recovery replay, and unsafe-sidecar handling |
 | Review WP-002 against the English architecture | One method or DTO, its REQ IDs, and any ambiguities about authority or failure handling |
 | Review bilingual documentation | One English/Chinese requirement ID and the difference in meaning, plus suggested wording |
 | Plan a future Micro verification run | Target board, memory limits, and a way to measure one capability without external effects |
@@ -28,6 +29,7 @@ To join in, open an issue and tell us which task you want to try and what enviro
 | --- | --- |
 | 在 Linux 或 WSL 复测 WP-001 | 操作系统和工具版本、四项 Cargo 检查结果，如果失败就附上第一条错误 |
 | 审查或运行 PILOT-001 | 一项关于授权、配额、撤权或恢复的发现，附最小复现 |
+| 评审 [PR #124](https://github.com/JayM0826/PAOS/pull/124) 的 Linux ext4 预留 | Linux/内核/ext4 环境信息，以及预留容量、降级只读、恢复重放和不安全 sidecar 处理的证据 |
 | 按英文架构审查 WP-002 | 一个方法或 DTO、对应的 REQ 编号，以及权限来源或错误处理方面的歧义 |
 | 核对中英文文档 | 一条需求 ID、两种表述的语义差异和建议措辞 |
 | 为后续 Micro 试验设计验证方案 | 目标开发板、内存限制、一项无外部副作用的能力及其测量方法 |
