@@ -1,5 +1,18 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-17 · G0/G1 batch [#131](https://github.com/JayM0826/PAOS/issues/131) / 首批研发验证
+
+Only the [#123 account documentation](https://github.com/JayM0826/PAOS/pull/123) landed on main at [6c895e7](https://github.com/JayM0826/PAOS/actions/runs/50114386530). The branches below have different bases. Counts are per revision and must not be added. / 仅分账户说明已进入主线。以下分支基线各异，各版本测试数不可累加。
+
+| Review / 评审 | Reproducible evidence / 可复核证据 |
+|---|---|
+| [#132](https://github.com/JayM0826/PAOS/pull/132) · `a529e8e` | [82f0301 failed discovery](https://github.com/JayM0826/PAOS/actions/runs/50109514065/job/154502400022) with zero tests. Windows Python 3.11.7 passed 10 checks, 7 board tests and 10 synthetic QEMU evidence tests. [Linux CI](https://github.com/JayM0826/PAOS/actions/runs/50114344194) and [both QEMU boots](https://github.com/JayM0826/PAOS/actions/runs/50114342206) passed. / 修复空测试集、畸形重复摘要与离线调度样例的目的地、报价、评分及授权列表检查。通过本地 10 项校验、7 项硬件设计和 10 项离线测试，以及 Linux CI 与双架构模拟启动。 |
+| [#133](https://github.com/JayM0826/PAOS/pull/133) · `3311a7e` | Windows 53 passed, 2 ignored. [Linux CI](https://github.com/JayM0826/PAOS/actions/runs/50113779437) and [QEMU](https://github.com/JayM0826/PAOS/actions/runs/50113779453) passed. Reproduced INTERNAL on a reserved run ID, then verified audited CONFLICT with unchanged state and quota. The lock probe checks expiry for a new request and replay. / Windows 通过 53 项，忽略 2 项。复现运行 ID 冲突后验证拒绝审计、状态及额度。锁内探针覆盖首调和重放到期。Linux 与模拟启动通过。 |
+| [#134](https://github.com/JayM0826/PAOS/pull/134) · `69f21dc` | Windows 53 passed, 2 ignored. Fixed non-Linux compilation, Linux-only fixture guards and the in-memory path exception. [CI](https://github.com/JayM0826/PAOS/actions/runs/50115776308) passed including healthy v1 recovery rejection before explicit upgrade on disposable ext4. [QEMU run](https://github.com/JayM0826/PAOS/actions/runs/50115776498). / Windows 通过 53 项，忽略 2 项。修正跨平台编译、测试条件和内存路径处理。临时 ext4 上验证健康 v1 拒绝恢复，仍可显式升级。 |
+| [#135](https://github.com/JayM0826/PAOS/pull/135) · `8fd4c9f` | Windows 63 passed, 2 ignored, including CLI dispatch and byte-identical pilot-2 after journal queries. [Linux CI](https://github.com/JayM0826/PAOS/actions/runs/50116100623) · [QEMU](https://github.com/JayM0826/PAOS/actions/runs/50116100645). / Windows 通过 63 项，忽略 2 项。覆盖 CLI 升级命令分派和日志查询后旧库字节不变。 |
+
+Rust 1.100.1 Windows GNU, locked dependencies. See [commands / 复现命令](management/HANDOVER.md). The WP-012 boot runs were pending at checkpoint. Offline ratings use fictional endpoints. No live model, physical qualification or system CTS run. / Rust 使用锁定依赖。记录时 WP-012 启动实验待完成。离线评级使用虚构端点，未运行真实模型、实机验收或系统 CTS。
+
 ## 2026-12-17 · Engineering handover / 研发交接
 
 [Resume guide / 恢复指南](management/README.md) · [Snapshot / 快照](management/HANDOVER.md)
