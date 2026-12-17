@@ -1,4 +1,21 @@
+# PAOS v0.5 draft / 架构草案
+
+## v0.5 · Native intelligence · 2026-12-17
+
+[ADR-029](spec/adr/ADR-029-intelligence.md) connects configuration ratings, budget-aware scheduling and per-operation service declarations. §§40–44 add REQ-091–105 and CTS-102–118, including target builds and decision privacy. All 118 system cases remain `not_run`. Runtime APIs and grants are unchanged. Existing listings need reviewed declarations before automatic selection.
+
+The platform vision covers user control and continuity across devices. Android/iOS replacement is a mobile product goal. CTS-071 separates product and port reviews. CTS-117 covers equal discovery rights. CTS-118 checks model placement across local devices, personal-domain peers and cloud providers under one policy.
+
+## v0.5 · 原生智能 · 2026-12-17
+
+[ADR-029](spec/adr/ADR-029-intelligence.md#zh) 串联配置评级、预算内自动调度和服务发布时的逐操作声明。第 40–44 章新增 REQ-091–105、CTS-102–118，覆盖目标构建和决策隐私。118 项系统验收均为 `not_run`。运行时 API 和授权保持不变。旧条目须经审核补充声明后方可参与自动调度。
+
+明确跨设备延续个人计算环境、由用户掌握控制权的愿景。替代 Android/iOS 限于移动产品目标。CTS-071 区分产品与移植验收，CTS-117 验证服务发现同权，CTS-118 验证本机、个人域内其他设备与云端模型适用统一策略。
+
 # PAOS Architecture v0.4 draft · 2026-12-17 / 架构草案
+
+- Prioritize ports to existing x86_64 PCs and ARM64 boards. Keep PAOS ONE as the long-term open, integrated device. Track hosted execution, physical boot and product acceptance separately.
+- 优先适配现有 x86_64 电脑和 ARM64 板卡，长期目标是自主设计开放整机 PAOS ONE。宿主运行、实机启动和整机验收分开记录。
 
 - [ADR-028](spec/adr/ADR-028-open-hardware.md) introduces hardware and software co-design, open reference designs and compatibility evidence in chapters 36–39. Added REQ-079–090 and CTS-090–101. All 101 system cases remain planned.
 - Aligned the version wording of REQ-024, 028, 032 and 038 with the existing architecture. Preserved the method catalog, grants, runtime schemas and pilot data. The v0.3 language matrix and evaluation plan still apply.

@@ -61,7 +61,7 @@ Normative vocabulary: MUST = required; MUST NOT = prohibited; SHOULD = recommend
 
 > **v0.3 language strategy: Rust/SQL trusted reference Core, Python-first intelligence and transaction automation, TypeScript ordinary UI/second harness, C Micro; C++/Go as needed. Language choices are reference implementation decisions; open protocols do not constrain languages. Sections 31–35 and ADR-022 define 48 module choices, cross-language contracts, AI quality gates and evaluation. Earlier constraints and Gate IDs remain; historical v0.2 references do not loosen authority. v0.3 does not change runtime schemas or wire/API.**
 
-> **v0.4 · Design the hardware and software together.** Start with an open, modular desktop assistant. Reuse the existing Core and publish enough detail for an independent team to adapt the design and test its own board. [Start at §36](#s36).
+> **v0.4 · Start with hardware people already own.** Port PAOS to existing computers and boards. Use the measured limits of those ports to design our own open, integrated PAOS ONE terminal. [Hardware strategy](#s36).
 
 <a id="s01"></a>
 ## 01. Vision, scope and non-goals
@@ -95,7 +95,7 @@ Non-goals: v0.2 does not build a new CPU or kernel, claim compatibility with all
 
 ### Product strategy and openness
 
-The first product is a personal assistant device coexisting with existing phones. Value is actual task output, total cost, reliability and experience. Premium tiers may improve CPU, memory, storage and interaction. Long-term goal is an independent general-purpose mobile platform replacing Android/iOS; launch scope must not permanently exclude software. Public specifications, reference implementation, SDK and CTS are architectural prerequisites. See §25, §29 and §30.
+The first product turns an existing compatible device into a personal assistant alongside the user’s phone. Our long-term hardware goal is an open device designed together with PAOS. Value is actual task output, total cost, reliability and experience. Premium tiers may improve CPU, memory, storage and interaction. Long-term goal is an independent general-purpose mobile platform replacing Android/iOS; launch scope must not permanently exclude software. Public specifications, reference implementation, SDK and CTS are architectural prerequisites. See §25, §29 and §30.
 
 <a id="s02"></a>
 ## 02. Architecture and trust boundaries
@@ -222,7 +222,7 @@ Illustrative IDL: `clock.monotonic_ms() -> u64`, `clock.utc_now() -> timestamp+u
 
 ### Independent distribution and boot
 
-Prototype first as a Linux userspace daemon. Then create a bootable QEMU image: firmware/bootloader -> Linux kernel -> initramfs/rootfs -> PID 1/init -> Core -> authority/state recovery -> brokers -> interaction and harness. Candidate build tools: Buildroot or Yocto; BusyBox/systemd selection is pending an ADR. ARM64 is the mobile target and x86_64 a lab target. The independent distribution does not depend on Android Framework/iOS. Production still needs BSP, modem, GPU/NPU, ISP, audio, display, power management, secure boot and A/B OTA; KAL does not supply those drivers. A Micro node boots linked firmware and RTOS through boot ROM/bootloader, with PAOS Micro SDK inside the firmware.
+Prototype first as a Linux userspace daemon. Then create a bootable QEMU image: firmware/bootloader -> Linux kernel -> initramfs/rootfs -> PID 1/init -> Core -> authority/state recovery -> brokers -> interaction and harness. Candidate build tools: Buildroot or Yocto; BusyBox/systemd selection is pending an ADR. Both physical x86_64 PCs and ARM64 boards are porting targets. ARM64 remains the mobile candidate. The independent distribution does not depend on Android Framework/iOS. Production still needs BSP, modem, GPU/NPU, ISP, audio, display, power management, secure boot and A/B OTA; KAL does not supply those drivers. A Micro node boots linked firmware and RTOS through boot ROM/bootloader, with PAOS Micro SDK inside the firmware.
 
 Cross-kernel acceptance is more than connecting two boards. The same Micro profile must pass common CTS cases on FreeRTOS and Zephyr (supported board or simulator), distinguishing protocol connectivity from backend semantic compatibility.
 
@@ -713,7 +713,7 @@ Suggested lab: Linux PC/WSL or VM for Core (verify isolation support; ARM64 is m
 | G3 intelligence | Two harnesses, model routing, skill/WASM or isolated process | State survives harness/model replacement; malicious outputs cannot escalate |
 | G4 multi-device | Second Full, sync, leases, replacement/backup | No duplicate controlled effects; partitions/recovery/expiry; new device keys |
 | G5 family and market | Domains, family sharing, mock transactions, store/direct install | Domain isolation, exit revocation, two-person approval, reconcile unknown outcomes |
-| G6 independent distribution | QEMU boot, update/rollback, ARM board | Independent of Ubuntu/Android framework; power-loss recovery; security review |
+| G6 independent distribution | QEMU boot, update/rollback, existing x86_64 PC and ARM64 board | Independent of Ubuntu/Android framework; power-loss recovery; security review |
 | G7 later productization | Mobile BSP, UI, power, device tests, vendors | Compliance/hardware safety review, operations/support, UX; not promised in v0.2 |
 
 Proposed prototype targets (not measured/SLAs): Full local capability dispatch (excluding model and actual hardware/remote execution) p95 < 50 ms; LAN Micro low-risk read end-to-end p95 < 500 ms; additional Micro runtime RAM <= 128 KiB target (excluding platform network stack, measure allocation and peak); at least two Micro implementations against one fixture; 100 duplicate requests with one idempotency key cause one controlled effect; 100 fault injections produce no unauthorized action; synchronized digests converge; replacement retains all synchronized user resources; fixed low-risk local tasks continue during a 60-second disconnect. Record environment, sample count, network, hardware and P50/P95/P99. Adjust goals/design if unmet; never fabricate results.
@@ -802,11 +802,11 @@ v0.4 retains the v0.3 language matrix (48 modules) and evaluation plan (10 unexe
 
 ### 25.1 Not a low-end phone: entry point and destination
 
-**First objective: a value-for-money Personal Assistant Device (PAD). Long-term objective: an independent general-purpose mobile computing platform capable of replacing Android and iOS.** These are sequential objectives, not contradictions. Early devices can coexist with users' existing phones. Universal legacy-app compatibility, gaming, high-end video capture and large local models are not launch prerequisites. Gradually cover daily communication, mobile payments, mobility, office work, social interaction and richer visual experiences. Claim readiness to replace a primary phone only after actual use and ecosystem maturity have been validated. PAOS is the platform; PAD is the initial product category, not a mandatory phone form factor.
+**First objective: a value-for-money Personal Assistant Device (PAD). Long-term objective: an independent general-purpose mobile computing platform capable of replacing Android and iOS.** Start on supported equipment that people already own. A PAD can be an existing computer. Users need no PAOS-branded hardware. The tiers below guide future designs and measurements. Universal legacy-app compatibility, gaming, high-end video capture and large local models are not launch prerequisites. Gradually cover daily communication, mobile payments, mobility, office work, social interaction and richer visual experiences. Claim readiness to replace a primary phone only after actual use and ecosystem maturity have been validated. PAOS is the platform; PAD is the initial product category, not a mandatory phone form factor.
 
 **[REQ-042]** The product MUST enter as a value-for-money personal assistant device, with an independent general-purpose mobile platform capable of replacing Android/iOS as the long-term goal. Neither low price nor entertainment performance defines the product. Claims at each stage require actual task, cost and maturity evidence.
 
-| Stage | Why a user buys it | No promise at this stage |
+| Stage | Value to the user | No promise at this stage |
 |---|---|---|
 | A Assistant device | Proactive tasks, reliable scripts, cross-device cooperation, value relative to price | Primary-phone replacement, every social platform |
 | B Primary transaction terminal | Reliable everyday messaging, documents, calendar, mobility and payments, with manual controls | All legacy apps or entertainment demands |
@@ -1191,7 +1191,7 @@ Preferred languages and alternatives are ADR-022 proposals. A module may be repl
 
 Full must manage components, deterministic tasks, controlled execution and authorization, but need not preinstall Python, Node.js, WASM, a browser, React or local models. PAD Standard may ship CPython and the reference harness as recommended defaults; Essential can use on-demand installs, bounded concurrency and authorized delegation to deliver value; Pro can offer additional runtimes, faster CPUs and larger RAM. Product tiers must not reduce the security baseline. Before removal check last required provider, dependencies, active runs, unresolved effects and data ownership; deny new invocations, revoke deployment grants and release unreferenced dependencies. Retain user reports, task history, source memories and receipts (§26). Reinstallation requires fresh deployment identity and grants. Optional runtimes cannot become irreplaceable dependencies of emergency control, Core recovery or consent.
 
-Reuse CPython/Node.js and other mature runtimes; do not invent interpreters. Mature ARM64 Linux/glibc is the reference Full/Linux Edge candidate, with x86_64 as development baseline; exact ABI and versions remain open. Python wheels must match interpreter, ABI and platform tags; native extensions can contain C/C++/Rust. For missing packages, use a trusted runtime repository/cache and verified platform-compatible artifacts; build source packages in a separate restricted environment, never let an LLM install as root. WASM/WASI may support portable capabilities; review host imports and do not claim it covers all Python packages, kernels or system calls. Micro runs trusted fixed firmware and declared capabilities. A bounded interpreter may be optional, but arbitrary untrusted code is not enabled by default. Hard-real-time ISR/control loops, watchdogs and interlocks do not depend on LLMs/harnesses.
+Reuse CPython/Node.js and other mature runtimes; do not invent interpreters. Full/Linux Edge targets include x86_64 and ARM64 Linux/glibc, with x86_64 also serving as the development baseline. Exact ABI and versions remain open. Python wheels must match interpreter, ABI and platform tags; native extensions can contain C/C++/Rust. For missing packages, use a trusted runtime repository/cache and verified platform-compatible artifacts; build source packages in a separate restricted environment, never let an LLM install as root. WASM/WASI may support portable capabilities; review host imports and do not claim it covers all Python packages, kernels or system calls. Micro runs trusted fixed firmware and declared capabilities. A bounded interpreter may be optional, but arbitrary untrusted code is not enabled by default. Hard-real-time ISR/control loops, watchdogs and interlocks do not depend on LLMs/harnesses.
 
 ### 32.4 UI and native software
 
@@ -1354,7 +1354,7 @@ Gate one: functionality, security, recovery, open protocol and target-device bud
 | G3 | Python reference harness, TypeScript second harness; removable Python/JS/WASM on demand | Real restricted execution, model egress/budget, multilingual SDK, trusted consent and ordinary UI example |
 | G4 | Rust distributed state, optional other-language remote executors | Auth, leases, delegation, backup/recovery and denial/fault paths |
 | G5 | TypeScript/Python native communication and services, Rust state layer; optional cloud languages | Send/receipt, component lifecycle, community SDK and safe interoperability |
-| G6 | Rust/C/C++, build config and shell; independent QEMU/ARM image | Boot, updates, drivers, lightweight UI and target measurements |
+| G6 | Rust/C/C++, build config and shell; independent images for QEMU, x86_64 PCs and ARM64 boards | Boot, updates, drivers, lightweight UI and target measurements |
 | G7 | Hardware/power/performance, production safety and open ecosystem | Preproduction review, long-term maintenance, product PTB and real user value |
 
 Language rollout follows G0–G7. Product validation follows V0–V4. Optional runtimes remain removable. ADR-021 covers the local pilot and ADR-022 proposes the language strategy, pending review and comparative evaluation. ADR-007/009/012/017 remain open or proposed. The v0.3 baseline added REQ-064–078 and CTS-074–089. The v0.4 additions follow below.
@@ -1373,13 +1373,15 @@ Pin dynamic upstream materials during implementation. No external AI coding lead
 
 **[REQ-079]** The reference platform MUST reuse Core policy, task state and recovery semantics across supported boards. Isolate board drivers and firmware behind the platform interfaces in §5. Assign Profile, Role, Domain and Capability independently of board model, price tier and supplier.
 
-PAOS ONE is the working name for the [first reference terminal](../../hardware/README.md). Begin with a task the owner can inspect, interrupt and repeat. For example, retrieve a simulated reading, save a receipt, restart, revoke permission and retry. The core decision and receipt must agree across boards. Which controller wakes the device and which driver reads the input can vary.
+Begin with existing x86_64 PCs and commercially available ARM64 boards. Prefer documented drivers, reliable recovery and a maintainer who can repeat the tests. Exercise the same task on each candidate. Retrieve a simulated reading, save a receipt, restart, replay, revoke permission and retry. Check for a single charge and denial after revocation. Each additional port reuses this test and records its own hardware limits.
+
+[PAOS ONE](../../hardware/README.md) is the long-term open reference terminal. Shift the main engineering effort to it after independent builders reproduce the task and recovery on both target families, and measurements identify a recurring limitation that justifies a custom design. Record the alternatives, expected benefit, cost and test for improvement. Continue maintaining existing ports. REQ-081 describes that future terminal. An existing PC need not use its module, carrier or storage capacity.
 
 **[REQ-080]** Each board port MUST version its hardware description and board support package (BSP). Identify the board and revision, processor architecture, boot path, drivers, storage layout, resources, required features and evidence. Check the target against the image and observed hardware before activation. A declaration MUST NOT confer authority or prove security.
 
 **[REQ-081]** The first PAOS ONE reference prototype MUST document a modular, externally powered desktop design with a replaceable compute module, carrier board, local storage, user controls and a recovery path. Document connector, power, mechanical and software constraints for replacements. Other implementations may choose their own modules, suppliers and AI models.
 
-| Design choice | Initial experiment | Evidence needed to keep it |
+| PAOS ONE design choice | Future experiment | Evidence needed to keep it |
 | --- | --- | --- |
 | Compute and storage | Try an ARM64 module with 8 GB RAM and 256 GB local storage, the §25 validation point | Cold boot, driver support period, recovery access, storage endurance and temperature under a repeatable load |
 | Carrier and enclosure | Use an evaluation carrier and external power before designing a custom PCB | Connector drawings, power envelope, accessible recovery and stop controls, fit and cooling |
@@ -1423,14 +1425,14 @@ For a Full A/B installation, keep a recovery route independent of the candidate 
 
 **[REQ-088]** A reference image release MUST include a repeatable build recipe, pinned source and toolchain versions, target description, BSP and firmware identities, dependency inventory and artifact digests. Compare independent clean builds, explain differences and restrict reproducibility claims to verified artifacts. Publish no private signing material or per-device secrets.
 
-**[REQ-089]** Reference and third-party variants MUST run the same applicable Profile tests and positive and negative tests for each declared feature. Scope results to the tested board revision, firmware, image and configuration. Reassess changed dependencies and rerun affected tests before renewing a compatibility claim.
+**[REQ-089]** Existing devices, reference designs and third-party variants MUST run the same applicable Profile tests and positive and negative tests for each declared feature. Scope results to the tested board revision, firmware, image and configuration. Reassess changed dependencies and rerun affected tests before renewing a compatibility claim.
 
-**[REQ-090]** Prototype acceptance MUST separate static checks, emulation, physical board measurements and integrated product tests. Under G6 and G7, record reproducible evidence for the actual target, including boot, trusted input, suspend and resume, update interruption and recovery. Keep unexecuted cases at `not_run`. Simulated results MUST NOT qualify physical hardware.
+**[REQ-090]** Hardware acceptance MUST separate static checks, hosted software runs, emulation, independent physical boot, board measurements and integrated product tests. Hosted runs MUST NOT qualify independent boot. Boot alone MUST NOT qualify a Profile or product. Under G6 and G7, record reproducible evidence for the actual target, including boot, trusted input, suspend and resume, update interruption and recovery. Keep unexecuted cases at `not_run`. Simulated results MUST NOT qualify physical hardware.
 
 | Stage in the existing roadmap | Deliverable | Acceptance boundary |
 | --- | --- | --- |
 | G6 · WP-060/061 | Rebuild the virtual image, boot twice and compare receipts across interrupted updates | Report the emulated machine and firmware separately for each run |
-| G6 · WP-062 | Check one physical compute module and carrier revision against the image, then record cold boot, I/O and recovery | Reject a mismatched revision before writing to a device |
-| G7 · WP-070 | Measure the assembled prototype with user controls, thermal load and power interruptions | Repeat after changing a module or carrier and publish the affected test results |
+| G6 · WP-062 | Test an existing x86_64 PC and an off-the-shelf ARM64 board separately. Record cold boot, I/O, receipt replay, revocation and recovery | Reject a mismatched revision before writing. Publish feature gaps per device |
+| G7 · WP-070 | Measure controls, thermal load and power interruptions on existing devices, then compare PAOS ONE under the same workload | Repeat after changing a module or carrier and publish the affected test results |
 
 Trace REQ-079–090 to CTS-090–101 in order. These cases are test plans. Publish the exact command or procedure, inputs, tool versions, environment, logs, measured values, failure conditions and unresolved limits before reporting a pass. A second builder should be able to reproduce a result without an official account or access to production keys.

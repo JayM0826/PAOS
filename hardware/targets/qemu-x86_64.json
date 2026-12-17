@@ -1,0 +1,25 @@
+{
+  "format": "paos-lab-target-1",
+  "kind": "qemu-lab",
+  "id": "qemu-q35",
+  "revision": "lab-1",
+  "arch": "x86_64",
+  "machine": "q35",
+  "console": "ttyS0",
+  "memory_mib": 512,
+  "iso_boot": [
+    "bios",
+    "uefi"
+  ],
+  "network": false,
+  "state_disk": {
+    "bus": "virtio",
+    "filesystem": "ext4",
+    "size_mib": 64
+  },
+  "required_modules": [
+    "virtio_pci",
+    "virtio_blk",
+    "ext4"
+  ]
+}

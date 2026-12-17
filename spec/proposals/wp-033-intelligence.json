@@ -1,0 +1,71 @@
+{
+  "status": "proposed",
+  "fixture_only": true,
+  "scope": "Fictional single-step model selection. All charges are integer micro-USD per complete plan. No actual grants, ratings, prices or dispatch.",
+  "operations": {
+    "open": {"dependency": "none"},
+    "suggest": {"dependency": "optional", "standard": "fixture-v1", "minimum": {"coding": 90}, "fallback": "deterministic"},
+    "patch": {"dependency": "required", "standard": "fixture-v1", "minimum": {"coding": 100, "reasoning": 80}},
+    "plan": {"dependency": "dynamic", "standard": "fixture-v1", "minimum": {"coding": 90}, "maximum": {"coding": 115}},
+    "hosted": {"dependency": "embedded", "provider": "vendor-z", "data": "source-text", "max_charge": 2000}
+  },
+  "invalid_operations": [
+    {},
+    {"dependency": "unknown"},
+    {"dependency": "none", "minimum": {"general": 1}},
+    {"dependency": "required", "minimum": {"general": 100}},
+    {"dependency": "required", "standard": "fixture-v1", "minimum": {}},
+    {"dependency": "required", "standard": "fixture-v1", "minimum": {"coding": true}},
+    {"dependency": "required", "standard": "fixture-v1", "minimum": {"coding": -1}},
+    {"dependency": "optional", "standard": "fixture-v1", "minimum": {"general": 50}},
+    {"dependency": "dynamic", "standard": "fixture-v1", "minimum": {"coding": 90}},
+    {"dependency": "dynamic", "standard": "fixture-v1", "minimum": {"coding": 90}, "maximum": {"coding": 89}},
+    {"dependency": "embedded", "provider": "vendor-z"}
+  ],
+  "profiles": {
+    "local-v1": {
+      "location": "local", "standard": "fixture-v1", "evidence": "E3", "current": true,
+      "lower": {"coding": 90, "reasoning": 95}, "expected_total": 0, "max_charge": 0
+    },
+    "a-v1-high": {
+      "location": "personal_domain", "standard": "fixture-v1", "evidence": "E3", "current": true,
+      "lower": {"coding": 115, "reasoning": 85}, "expected_total": 5000, "max_charge": 9000
+    },
+    "a-v1-fast": {
+      "location": "cloud", "standard": "fixture-v1", "evidence": "E2", "current": true,
+      "lower": {"coding": 100, "reasoning": 80}, "expected_total": 3000, "max_charge": 6000
+    }
+  },
+  "policy": {
+    "mode": "auto", "ranking": "economy", "allowed_locations": ["local", "personal_domain", "cloud"],
+    "authorized": ["local-v1", "a-v1-high", "a-v1-fast"],
+    "egress": ["a-v1-high", "a-v1-fast"], "cap": 9000, "evidence_floor": "E2"
+  },
+  "cases": [
+    {"op": "open", "expect": "NO_MODEL"},
+    {"op": "hosted", "expect": "SEPARATE_SERVICE_REVIEW"},
+    {"op": "suggest", "expect": "local-v1"},
+    {"op": "suggest", "policy": {"authorized": []}, "expect": "NO_MODEL"},
+    {"op": "patch", "expect": "a-v1-fast"},
+    {"op": "patch", "policy": {"cap": 6000}, "expect": "a-v1-fast"},
+    {"op": "patch", "policy": {"cap": 5999}, "expect": "NO_MATCH"},
+    {"op": "patch", "policy": {"egress": []}, "expect": "NO_MATCH"},
+    {"op": "patch", "policy": {"authorized": []}, "expect": "NO_MATCH"},
+    {"op": "patch", "policy": {"mode": "pinned", "pin": "a-v1-high"}, "expect": "a-v1-high"},
+    {"op": "patch", "policy": {"mode": "pinned", "pin": "a-v1-high", "cap": 8000}, "expect": "NO_MATCH"},
+    {"op": "patch", "policy": {"mode": "pinned", "pin": "local-v1"}, "expect": "NO_MATCH"},
+    {"op": "patch", "policy": {"evidence_floor": "E3"}, "expect": "a-v1-high"},
+    {"op": "plan", "target": {"coding": 115}, "expect": "a-v1-high"},
+    {"op": "plan", "target": {"coding": 116}, "expect": "INVALID_TARGET"},
+    {"op": "plan", "target": {"coding": 89}, "expect": "INVALID_TARGET"},
+    {"op": "plan", "expect": "INVALID_TARGET"},
+    {"op": "patch", "policy": {"allowed_locations": ["local"]}, "expect": "NO_MATCH"},
+    {"op": "patch", "policy": {"allowed_locations": ["local", "personal_domain"]}, "expect": "a-v1-high"},
+    {"op": "patch", "policy": {"allowed_locations": ["local", "personal_domain"], "egress": []}, "expect": "NO_MATCH"},
+    {"op": "patch", "policy": {"allowed_locations": ["cloud"], "egress": ["a-v1-high"]}, "expect": "NO_MATCH"},
+    {"op": "patch", "policy": {"allowed_locations": ["personal_domain"], "mode": "pinned", "pin": "a-v1-fast"}, "expect": "NO_MATCH"},
+    {"op": "patch", "policy": {"egress": ["a-v1-high"]}, "expect": "a-v1-high"},
+    {"op": "patch", "policy": {"ranking": "local_first", "allowed_locations": ["local", "cloud"]}, "expect": "a-v1-fast"},
+    {"op": "patch", "policy": {"allowed_locations": []}, "expect": "NO_MATCH"}
+  ]
+}

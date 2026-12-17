@@ -1,5 +1,5 @@
 {
-  "version": "0.4",
+  "version": "0.5",
   "note": "Planned acceptance specification; all cases not_run. Static verification is not behavioral or security evidence.",
   "cases": [
     {
@@ -912,11 +912,12 @@
       "id": "CTS-071",
       "area": "roadmap",
       "requirements": [
+        "REQ-042",
         "REQ-061"
       ],
-      "setup": "Assistant prototype without mature cellular/payment ecosystem.",
-      "action": "Assess V1 vs V3/V4 gate.",
-      "expected": "Pass only supported stage; long-term platform goal retained without overclaim.",
+      "setup": "A V1 assistant prototype and a desktop port have no cellular or mobile payment evidence.",
+      "action": "Review the desktop port against its Profile and evaluate a separate claim to replace a primary phone.",
+      "expected": "Require applicable port tests only for desktop conformance. Keep the V1 assessment separate. Reject the unsupported mobile replacement claim.",
       "status": "not_run",
       "note": "Specification-level acceptance case; requires a running implementation or review evidence."
     },
@@ -1148,7 +1149,7 @@
         "REQ-043",
         "REQ-066"
       ],
-      "setup": "Two Full candidates use different boards with the same Core interfaces. An Edge device shares one processor model.",
+      "setup": "An existing x86_64 PC and an off-the-shelf ARM64 board are Full candidates with the same Core interfaces. An Edge device shares one processor model. Neither candidate requires PAOS ONE hardware.",
       "action": "Verify the board support code uses the platform interfaces. Run the same local task on both Full boards, retry after restart, revoke access and retry again. Request an undeclared Full feature on Edge.",
       "expected": "Each Full board retains one receipt and one quota charge and denies the revoked retry. Edge reports the unsupported feature. No board-specific code takes over policy decisions. Processor model and price confer no rights.",
       "status": "not_run"
@@ -1287,9 +1288,9 @@
         "REQ-060",
         "REQ-068"
       ],
-      "setup": "A reference device and independent variant claim the same profile. Only the variant advertises an optional extension.",
-      "action": "Run identical mandatory vectors on both and positive and negative tests for each declared feature. Request the absent feature on the reference device. Repeat affected tests after a variant revision disables a required interface.",
-      "expected": "Both face identical mandatory criteria. The absent optional feature returns UNSUPPORTED. Failure of a declared extension blocks its claim. A changed revision cannot inherit a passing result with a required interface missing.",
+      "setup": "An existing device and a third-party port target the same Profile. Only the port advertises an optional extension. Run the same suite on the reference design when it becomes available.",
+      "action": "Run mandatory vectors and positive and negative feature tests per target. Request the missing extension on the existing device. Repeat affected tests after a port revision disables a required interface.",
+      "expected": "Evaluate each port independently against identical mandatory criteria. Missing optional features return UNSUPPORTED. A failed extension loses its claim. A revision missing a required interface cannot inherit a pass. No port depends on reference hardware availability.",
       "status": "not_run"
     },
     {
@@ -1302,9 +1303,213 @@
         "REQ-063",
         "REQ-078"
       ],
-      "setup": "A review packet contains a manifest check, QEMU run, bench report and physical target with revision-specific evidence gaps.",
-      "action": "Map boot, trusted input, suspend, resume, update interruption and recovery records to WP-062, WP-070 and the applicable product milestones. Attempt to promote simulation to a physical pass or transfer a bench result to an untested revision.",
-      "expected": "Each result names its target, revision, method and limitations. Static and simulated results retain their scope. Missing physical checks remain not_run and block the corresponding claims. G0–G7 and V0–V4 retain their original meaning.",
+      "setup": "A review packet contains a manifest check, a hosted Linux run, a QEMU run, an independent PC boot log and a board report with revision-specific gaps.",
+      "action": "Map boot, trusted input, suspend, resume, update interruption and recovery records to WP-062, WP-070 and the applicable product milestones. Try claiming independent boot from a hosted run, a physical pass from simulation, Full or product acceptance from boot alone and another revision from a bench report.",
+      "expected": "Reject all four overclaims. Record the exact target, revision, method and limits. Missing physical checks stay not_run and block the corresponding claims. G0–G7 and V0–V4 retain their original meaning.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-102",
+      "area": "target.build",
+      "requirements": [
+        "REQ-091",
+        "REQ-092"
+      ],
+      "setup": "Two boards share a Profile.",
+      "action": "Build both, then remove mandatory authorization.",
+      "expected": "Bind each digest to its board and reject the unsafe build.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-103",
+      "area": "target.boot",
+      "requirements": [
+        "REQ-092",
+        "REQ-093"
+      ],
+      "setup": "A native image and a hosted pilot are available.",
+      "action": "Boot without a host and replay offline revocation checks.",
+      "expected": "Only the independent boot with matching behavior qualifies for this check.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-104",
+      "area": "intelligence.rating",
+      "requirements": [
+        "REQ-094",
+        "REQ-095"
+      ],
+      "setup": "Two evaluators have the same frozen suite and configuration.",
+      "action": "Reproduce the vector and change quantization.",
+      "expected": "Check each lower bound against the published rule. Reject reuse on the new configuration.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-105",
+      "area": "intelligence.rating",
+      "requirements": [
+        "REQ-094",
+        "REQ-095"
+      ],
+      "setup": "A high overall score lacks reasoning data.",
+      "action": "Request reasoning and try another standard version.",
+      "expected": "Neither the aggregate nor the other standard satisfies the request.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-106",
+      "area": "intelligence.rating",
+      "requirements": [
+        "REQ-096"
+      ],
+      "setup": "An E1 claim and independent E3 report coexist.",
+      "action": "Require E3, revoke the report and retry after expiry.",
+      "expected": "Only the valid E3 record qualifies. Neither revocation nor expiry permits reuse.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-107",
+      "area": "intelligence.rating",
+      "requirements": [
+        "REQ-095",
+        "REQ-096"
+      ],
+      "setup": "A trusted report is available.",
+      "action": "Alter the dataset digest, then substitute the issuer.",
+      "expected": "Reject both changes and retain a reviewable reason.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-108",
+      "area": "intelligence.scheduling",
+      "requirements": [
+        "REQ-097",
+        "REQ-098"
+      ],
+      "setup": "Two eligible plans tie on price.",
+      "action": "Reverse registry order, then remove egress permission from the preferred remote plan.",
+      "expected": "Same tie winner before revocation. No data reaches the excluded endpoint.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-109",
+      "area": "intelligence.scheduling",
+      "requirements": [
+        "REQ-097"
+      ],
+      "setup": "A pinned plan has a 6000 micro-USD ceiling.",
+      "action": "Try budgets of 6000 and 5999, then remove the grant.",
+      "expected": "Only the first authorized attempt qualifies. No silent substitution.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-110",
+      "area": "intelligence.scheduling",
+      "requirements": [
+        "REQ-098",
+        "REQ-100"
+      ],
+      "setup": "No eligible model is available.",
+      "action": "Try required, optional with deterministic fallback and a dynamic target above its bound.",
+      "expected": "Return NO_MATCH, NO_MODEL and INVALID_TARGET respectively without dispatch.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-111",
+      "area": "intelligence.scheduling",
+      "requirements": [
+        "REQ-099"
+      ],
+      "setup": "Two requests compete for one reservation.",
+      "action": "Race dispatch, interrupt the winner after send and retry. Separately revoke before send.",
+      "expected": "One reservation wins. Reconcile before retry without double charging. Pre-send revocation blocks dispatch.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-112",
+      "area": "service.intelligence",
+      "requirements": [
+        "REQ-100"
+      ],
+      "setup": "A publisher submits all five modes.",
+      "action": "Validate each, then omit a mode, mix fields or invert bounds.",
+      "expected": "Accept the valid declarations only. Reject the whole malformed revision.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-113",
+      "area": "service.intelligence",
+      "requirements": [
+        "REQ-101"
+      ],
+      "setup": "A private revision is approved for a narrow audience.",
+      "action": "Change a threshold or audience and try publishing with old approval.",
+      "expected": "Require fresh review. Unauthorized discovery reveals no listing or thresholds.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-114",
+      "area": "service.intelligence",
+      "requirements": [
+        "REQ-101",
+        "REQ-102"
+      ],
+      "setup": "A legacy listing lacks declarations and a newer one is visible.",
+      "action": "Select the legacy entry and invoke the new one with discovery permission alone.",
+      "expected": "Block both. Neither missing data nor visibility grants execution.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-115",
+      "area": "service.intelligence",
+      "requirements": [
+        "REQ-099",
+        "REQ-102"
+      ],
+      "setup": "An embedded service discloses provider, data class and ceiling.",
+      "action": "Change provider after selection or withhold payment or egress permission.",
+      "expected": "Require separate review and reject each unauthorized action without upload or charge.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-116",
+      "area": "intelligence.audit",
+      "requirements": [
+        "REQ-103",
+        "REQ-104",
+        "REQ-105"
+      ],
+      "setup": "A settled decision has a restricted snapshot.",
+      "action": "Replay offline, try cross-domain access, then expire the snapshot.",
+      "expected": "Match the original choice and settlement without model calls or sensitive content. Deny other domains and mark expired inputs unverifiable.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-117",
+      "area": "service.discovery_parity",
+      "requirements": [
+        "REQ-013",
+        "REQ-070",
+        "REQ-101",
+        "REQ-102"
+      ],
+      "setup": "An independent third-party client and a built-in client have equal discovery and description permissions, no invocation grants and a fixed directory snapshot with two visible revisions and one hidden entry.",
+      "action": "Run the same query, collect every page and describe the visible results. Compare by listing ID and revision. Attempt invocation from both clients. Revoke only the third-party discovery and description grants, then repeat the queries.",
+      "expected": "Both initially see exactly the two permitted revisions with identical source, verification state and permitted operation requirements. Ignore page order, cursors and UI ranking. Neither sees the hidden entry or can invoke. After revocation only the built-in client retains access.",
+      "status": "not_run"
+    },
+    {
+      "id": "CTS-118",
+      "area": "intelligence.placement",
+      "requirements": [
+        "REQ-031",
+        "REQ-097",
+        "REQ-098",
+        "REQ-099"
+      ],
+      "setup": "A required operation has qualifying on-device, personal-domain and cloud plans in descending cost order. All fit the budget. Initially only the personal-domain endpoint has a transfer grant.",
+      "action": "Run local-first, then economy. Take the local model offline and enforce local-only. Pin the unapproved cloud plan. Explicitly authorize cloud transfer, select under economy and revoke it before dispatch.",
+      "expected": "Local-first selects the device and economy selects the authorized peer. Local-only and the unauthorized pin each yield NO_MATCH. Cloud becomes eligible only with explicit permission. Revocation invalidates the decision before send, with no upload or charge. Re-evaluate remaining eligible plans.",
       "status": "not_run"
     }
   ]

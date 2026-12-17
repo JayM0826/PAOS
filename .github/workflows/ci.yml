@@ -23,6 +23,10 @@ jobs:
       - run: python tools/verify_wp002_proposal.py
       - run: python tools/verify_wp002_envelopes.py
       - run: python tools/verify_wp053_proposal.py
+      - run: python tools/verify_wp033_proposal.py
+      - run: python hardware/paos-one/check_design.py
+      - run: python -m unittest discover -s hardware/paos-one
+      - run: python -m unittest discover -s distribution/qemu
   rust-local-pilot:
     name: rust-local-pilot (${{ matrix.arch }})
     strategy:

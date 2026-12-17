@@ -1,9 +1,12 @@
 """Verify QEMU startup, state recovery and trial boot outcomes."""
 
+import argparse
+import hashlib
 import json
 from pathlib import Path
-import sys
 import uuid
+
+from lab_target import canonical, verify_image
 
 
 def require(condition, message):
@@ -72,6 +75,7 @@ def verify_build_provenance(evidence, arch):
         "apt_suites": "trixie,trixie-updates,trixie-security",
     }
     require(lock == expected_lock, "container build lock does not match the reviewed builder inputs")
+    return source
 
 
 def read_boot(path, phase, expected_records, *, arch, interrupted=False):
@@ -103,6 +107,14 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
     require(
         [line for line in lines if line.startswith("PAOS_ARCH ")] == [f"PAOS_ARCH {arch}"],
         f"{phase}: Linux did not detect the expected architecture",
+    )
+    manifest = path.parent / "target.json"
+    require(manifest.is_file() and manifest.stat().st_size > 0, f"{phase}: missing target manifest")
+    target_hash = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    require(
+        [line for line in lines if line.startswith("PAOS_TARGET_SHA256")]
+        == [f"PAOS_TARGET_SHA256 {target_hash}"],
+        f"{phase}: expected exactly one matching guest target digest",
     )
     require(
         [line for line in lines if line.startswith("PAOS_FIRMWARE ")]
@@ -469,9 +481,10 @@ def verify_database_upgrade(evidence, arch, *, migration_cut):
     return tuple(boots)
 
 
-def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invocation_cut=False):
+def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invocation_cut=False, iso=None):
     require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
-    verify_build_provenance(evidence, arch)
+    source = verify_build_provenance(evidence, arch)
+    record = canonical(verify_image(evidence, arch, source, iso))
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
     boots = uefi + cut + verify_full_storage(evidence, arch)
@@ -483,13 +496,26 @@ def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invoc
     if invocation_cut:
         boots += verify_invocation_cut(evidence, arch)
     require(len(set(boots)) == len(boots), "expected distinct Linux boots")
+    summary = evidence / "target-image.json"
+    if iso is None:
+        require(summary.read_bytes() == record, "archived lab summary differs from the build records")
+        print("PASS archived QEMU target, recorded ISO digests and guest logs (ISO not supplied)")
+    else:
+        with summary.open("xb") as output:
+            output.write(record)
+        print("PASS QEMU target, live ISO, independent rebuild and guest logs (emulation only)")
 
 
 if __name__ == "__main__":
-    options = sys.argv[3:]
-    require(len(sys.argv) >= 3 and len(options) == len(set(options))
-            and set(options) <= {"--database-upgrade", "--migration-cut", "--invocation-cut"}
-            and ("--migration-cut" not in options or "--database-upgrade" in options),
-            "usage: verify.py EVIDENCE ARCH [--database-upgrade [--migration-cut]] [--invocation-cut]")
-    verify(Path(sys.argv[1]), sys.argv[2], database_upgrade="--database-upgrade" in options,
-           migration_cut="--migration-cut" in options, invocation_cut="--invocation-cut" in options)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("evidence", type=Path)
+    parser.add_argument("arch", choices=("x86_64", "aarch64"))
+    parser.add_argument("--iso", type=Path, help="verify live ISO and write target-image.json once")
+    for flag in ("--database-upgrade", "--migration-cut", "--invocation-cut"):
+        parser.add_argument(flag, action="count", default=0)
+    args = parser.parse_args()
+    if max(args.database_upgrade, args.migration_cut, args.invocation_cut) > 1:
+        parser.error("duplicate verification option")
+    if args.migration_cut and not args.database_upgrade:
+        parser.error("--migration-cut requires --database-upgrade")
+    verify(**vars(args))

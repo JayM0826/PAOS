@@ -5,7 +5,7 @@ Scope: the entire repository. These are contributor instructions, not authentica
 ## Read first
 
 1. `README.md`, `ROADMAP.md`, `PROGRESS.md`, `docs/PILOT-001.md`, `docs/TRACEABILITY.md`.
-2. Complete `spec/en/PAOS-Architecture-v0.4-en.md` or `spec/zh/PAOS-Architecture-v0.4-zh.md`, especially sections 21-23 and 25-39. Original localized `spec/*/AGENTS.md` guides apply to their documents; root file defines the current work sequence.
+2. Complete `spec/en/PAOS-Architecture-v0.5-en.md` or `spec/zh/PAOS-Architecture-v0.5-zh.md`, especially sections 21-23 and 25-39. Original localized `spec/*/AGENTS.md` guides apply to their documents; root file defines the current work sequence.
 3. `spec/contract.json`, `spec/schemas/`, `spec/examples/`, `spec/tests/acceptance.json` (canonical; every system CTS is planned, not run).
 4. `spec/adr/ADR-021-local-pilot.md` and `docs/CODEX-START.md`.
 
@@ -31,7 +31,7 @@ Scope: the entire repository. These are contributor instructions, not authentica
 - Read `spec/language-matrix.json`, `spec/language-evaluation.json` and `spec/adr/ADR-022-language-strategy.md` in addition to §§31–35. Rust/SQL Core, C Micro, Python-first and TypeScript-second harnesses, TypeScript ordinary UI are proposed reference choices, not compulsory third-party languages. Do not overwrite ADR-021.
 - Keep WP-001 first (build and verify existing pilot), WP-002 per-method IDL/security review, WP-003 benchmark design/owner approval. Do not rewrite the pilot or install all runtimes for language selection. Introduce new tools only when the work package requires them.
 - Authenticated IPC/transport or reviewed WASM hosts for untrusted modules; no arbitrary native plug-ins in Core. Strict cross-language types, bounds and negative vectors. Trusted consent and emergency stop independent of ordinary UI.
-- Apply language-specific compile/lint/test/review gates, dependency locks, independent oracles and actual evidence; no silent numeric/state conversion or security downgrade. All 101 CTS and 10 evaluation tasks remain not_run. Do not interpret static checks or AI coding rankings as successful system tests.
+- Apply language-specific compile/lint/test/review gates, dependency locks, independent oracles and actual evidence; no silent numeric/state conversion or security downgrade. All 118 CTS and 10 evaluation tasks remain not_run. Do not interpret static checks or AI coding rankings as successful system tests.
 
 ---
 
@@ -41,7 +41,7 @@ Scope: the entire repository. These are contributor instructions, not authentica
 
 ## 先阅读
 1. `README.md` / `README.zh-CN.md`、`ROADMAP.md`、`PROGRESS.md`、`docs/PILOT-001.md`、`docs/TRACEABILITY.md`。
-2. `spec/en/` 或 `spec/zh/` 完整 v0.4 架构，尤其 21–23、25–39 章。各语言 `AGENTS.md` 指导规范；根文件确定工作顺序。
+2. `spec/en/` 或 `spec/zh/` 完整 v0.5 架构，尤其 21–23、25–44 章。各语言 `AGENTS.md` 指导规范；根文件确定工作顺序。
 3. `spec/contract.json`、`spec/schemas/`、`spec/examples/`、`spec/tests/acceptance.json` 为唯一机器契约；CTS 全部为计划、未运行。
 4. ADR-021 与 `docs/CODEX-START.md`。
 
@@ -64,4 +64,4 @@ Scope: the entire repository. These are contributor instructions, not authentica
 - 阅读语言矩阵、评估 JSON、ADR-022 与 §31–35；Rust/SQL Core、C Micro、Python 第一 Harness、TypeScript 第二 Harness 与普通 UI 是参考选型，不强制第三方语言；勿覆盖 ADR-021。
 - WP-001 实际编译现有原型，WP-002 逐方法 IDL/安全审查，WP-003 评估设计/批准。不要重写 pilot 或预装所有运行时，仅引入任务所需工具。
 - 不可信模块走认证 IPC/传输或经审查的 WASM host；Core 不加载任意原生插件。严格跨语言类型/边界/负向向量，可信确认和急停独立于普通 UI。
-- 按语言执行编译/lint/test/review、依赖锁定、独立 oracle 和实测；不默默转换数字/状态或降低安全。101 项 CTS、10 项评估均未运行；静态检查及 AI 编码排名不是系统测试。
+- 按语言执行编译/lint/test/review、依赖锁定、独立 oracle 和实测；不默默转换数字/状态或降低安全。118 项 CTS、10 项评估均未运行；静态检查及 AI 编码排名不是系统测试。

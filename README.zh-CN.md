@@ -1,30 +1,55 @@
-# PAOS | Personal Agent Operating System（个人智能体操作系统）
+![PAOS](assets/brand/paos.png)
 
-**开发预览 · 架构草案 v0.4 · Pre-alpha，仅本地模拟**
+# PAOS · 个人智能体操作系统
 
-[English](README.md) · [中文架构](spec/zh/PAOS-Architecture-v0.4-zh.md) · [English Architecture](spec/en/PAOS-Architecture-v0.4-en.md) · [双语索引](BILINGUAL-INDEX.md) · [路线图](ROADMAP.md) · [证据](PROGRESS.md) · [Codex 开发](docs/CODEX-START.md)
+**面向多种硬件、可独立启动的 AI 原生操作系统**
 
-**做一台自己能改、别人也能复现的设备。** [v0.4 软硬件协同草案](spec/zh/PAOS-Architecture-v0.4-zh.md#s36)从模块化桌面助理机 [PAOS ONE](hardware/README.md#zh) 开始。保留核心，更换底板或计算模组，再验证同一项任务。第三方可以独立开发并发布变体。样机仍处于设计阶段，现有启动证据来自虚拟机。
+[English](README.md) · [架构规范 v0.5](spec/zh/PAOS-Architecture-v0.5-zh.md) · [硬件适配](hardware/README.md#zh) · [开发路线](ROADMAP.md) · [验证记录](PROGRESS.md) · [开发指南](docs/CODEX-START.md)
 
-**让个人智能体的力量真正属于个人。** 智能体正从交谈走向行动，能力越强，人的决定权越不能旁落。PAOS 是我们公开推进的个人智能体操作系统工程：让不同设备遵循共同规范，让每次行动先核验授权、留下可查证据，也让权限在需要时能够撤销。路还很长，我们正把每一步拆成可实现、可审查、可复现的工作，邀请开发者、评审者和译者一同打好基础。
+## 项目愿景
 
-**PAOS 要服务什么：** PAOS 正在建设为个人智能体与电脑、设备能力之间的可信控制层。执行操作之前，它应该能回答：是谁发起请求、这项操作能做什么、属于哪项任务、授权何时到期，以及用户是否已经撤权。我们的目标是让助手有用，同时不把所有权限一股脑交给它；PAOS 不是温度计或天气服务。
+PAOS 的愿景是让每个人都能自主掌控自己的计算环境，让它随着设备和技术的更替持续演进。用户更换电脑、智能助手或服务商时，可以保留个人身份、数据、记忆、数字资产和任务记录。新设备和新助手需要分别获得授权。
 
-**现在已经能做什么：** Rust/SQLite 原型和 Linux 后台支持一项经过明确授权的本地模拟能力。固定返回的虚构读数 25.3°C 是测试数据，不是实物传感器测量值。它用来核对授权流程：签发授权、调用能力、保存回执、重试时不重复扣额，以及撤权后拒绝操作。目前这条调用路径还没有接入 LLM 或真实传感器。
+我们正在构建一个开放式、分布式 AI 原生操作系统。电脑、服务器、边缘设备和微控制器直接启动各自的系统镜像或固件，通过统一协议协作。系统将智能作为基础资源管理。哪些数据可以离开设备、智能体可以执行哪些操作、何时停止，都由用户决定。
 
-PAOS v0.4 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。当前开发预览运行在可信本地操作者账户下，只有一个返回虚构温度的本地原型 PILOT-001。独立 Linux 后台会核验这一模拟调用的内核报告 UID；同一 UID 下的进程共享一个本地主体和文件访问边界。后台与客户端可选用独立系统账户。设备认证入网、通过 PAOS 派发硬件能力及模型连接仍在路线图中。Micro 台架已能读取仿真的 BME280 传感器，但尚未接入这条 Linux 调用流程。x86_64 和 ARM64 实验镜像已在 QEMU 中启动原型并恢复磁盘状态。[独立启动实验](distribution/README.md)
+通过公开的系统规范、SDK、参考实现和兼容性测试，独立团队可以将 PAOS 移植到新硬件，开发应用、提供服务并构建自己的发行版。同一查询条件下，内置和第三方客户端应按相同的授权规则获取服务信息。
 
-## 为什么从温度读数开始？
+我们计划先让现有兼容硬件成为个人助理机（PAD）。实机移植经验将指导开放参考整机 PAOS ONE 的设计。移动产品线的长期目标是提供可替代 Android 和 iOS 的独立平台。[查看产品路线](spec/zh/PAOS-Architecture-v0.5-zh.md#s25)。
+
+**开发状态 · Pre-alpha**　x86_64 和 ARM64 实验镜像已在 [QEMU](distribution/README.md) 中独立启动并恢复持久化状态。实机移植仍待验收。Linux 宿主用于开发和测试，目标设备无需预装其他操作系统。
+
+## 系统架构
+
+| 层级 | 设计职责 |
+|---|---|
+| 内核与硬件适配 | 按目标选择 Linux、Zephyr 或 FreeRTOS，集成启动链、板级支持包和驱动。 |
+| 统一核心 | 管理身份、授权、撤权和调用记录。资源受限的设备可采用精简实现，遵守相同的适用协议和安全要求。 |
+| 系统服务 | 管理任务、存储、设备发现和跨设备通信，协调故障恢复。 |
+| 智能资源与应用 | 为智能体和第三方应用提供统一接口，根据任务需求、数据权限和资源限制选择模型与执行设备。 |
+
+[Full、Edge、Micro](spec/zh/PAOS-Architecture-v0.5-zh.md#s04) 定义设备必须具备的能力。[构建目标](spec/zh/PAOS-Architecture-v0.5-zh.md#s40)决定内核、驱动和可选组件。首批实机适配目标为现有 x86_64 电脑和市售 ARM64 板卡，移植结果将指导开放参考硬件 [PAOS ONE](hardware/paos-one/README.md) 的设计。
+
+## v0.5 规划中的原生智能服务
+
+服务发布者按操作声明智能需求。PAOS 以统一策略评估本机、个人域内其他设备和云端的模型，先按授权、数据目的地、经验证的能力和预算筛选，再排序。任务复杂程度不能作为上传数据的依据。发现服务或选中方案均不授予执行权。
+
+[智能等级评价](spec/zh/PAOS-Architecture-v0.5-zh.md#s41) · [自动调度](spec/zh/PAOS-Architecture-v0.5-zh.md#s42) · [服务声明](spec/zh/PAOS-Architecture-v0.5-zh.md#s43) · [接口协议](spec/adr/ADR-029-intelligence.md#zh) · [消息示例](spec/proposals/wp-033-exchange.json)
+
+当前提供协议草案和[离线测试向量](spec/proposals/wp-033-intelligence.json)。安装[规范检查依赖](spec/requirements.txt)后，可运行 `python tools/verify_wp033_proposal.py` 核对示例。真实模型评价、自动调度和服务发布仍待实现。
+
+## 本地原型与设备验证
+
+Rust/SQLite 原型运行在可信本地操作者账户下。设备认证入网和硬件能力派发仍在开发计划中。
 
 Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。C SDK 数值取整契约正在 [WP-020 issue #105](https://github.com/JayM0826/PAOS/issues/105) 评审。这套台架目前还没有接入 Linux 智能体流程。
 
 ## 当前里程碑：G1 本地信任边界
 
-当前预 Alpha 版本运行的是已批准的首个 Linux 后台切片：通过本地 Unix 套接字核验操作系统报告的 UID；Core 每次调用都重新检查当前授权；后台只派发固定模拟能力。启动防护会拒绝权限过宽的数据库或目录，并保留被普通文件占用的套接字路径（[PR #95](https://github.com/JayM0826/PAOS/pull/95)）。本地传输失败会返回结构化错误，并提示使用相同调用 ID 和幂等键安全重试（[PR #97](https://github.com/JayM0826/PAOS/pull/97)）；权限、参数和资源错误会保留对应的 PAOS 规范错误码及可重试属性（[PR #99](https://github.com/JayM0826/PAOS/pull/99)）。相同 UID 下的进程在默认配置中仍共享一个本地主体。可选的 Linux 模拟分账户已通过 [PR #115](https://github.com/JayM0826/PAOS/pull/115) 实现。该配置只用于本地模拟；后台账户和 root 仍在信任边界内，单账户配置仍为默认。这只是 G1 的一个步骤，不是完整操作系统。101 项系统验收和 10 项语言评估仍全部为 `not_run`；进度详见[路线图](ROADMAP.md)和[开发证据](PROGRESS.md)。
+当前预 Alpha 版本运行的是已批准的首个 Linux 后台切片：通过本地 Unix 套接字核验操作系统报告的 UID；Core 每次调用都重新检查当前授权；后台只派发固定模拟能力。启动防护会拒绝权限过宽的数据库或目录，并保留被普通文件占用的套接字路径（[PR #95](https://github.com/JayM0826/PAOS/pull/95)）。本地传输失败会返回结构化错误，并提示使用相同调用 ID 和幂等键安全重试（[PR #97](https://github.com/JayM0826/PAOS/pull/97)）；权限、参数和资源错误会保留对应的 PAOS 规范错误码及可重试属性（[PR #99](https://github.com/JayM0826/PAOS/pull/99)）。相同 UID 下的进程在默认配置中仍共享一个本地主体。可选的 Linux 模拟分账户已通过 [PR #115](https://github.com/JayM0826/PAOS/pull/115) 实现。该配置只用于本地模拟；后台账户和 root 仍在信任边界内，单账户配置仍为默认。这只是 G1 的一个步骤，不是完整操作系统。118 项系统验收和 10 项语言评估仍全部为 `not_run`；进度详见[路线图](ROADMAP.md)和[开发证据](PROGRESS.md)。
 
-## 一起把 PAOS 做出来
+## 参与开发
 
-我们在找愿意一起打地基的小伙伴。一份可复现的测试报告、对一条权限规则的认真审查、一次消除歧义的翻译，都可以成为你的第一份贡献。
+当前开放的贡献方向包括复现实验、审查授权规则和校对双语规范。
 
 - **Rust 与 SQLite** — 从 [Linux/WSL 入门复测任务](https://github.com/JayM0826/PAOS/issues/6) 开始，也可审查依赖锁定，或验证重放、配额与撤权。
 - **Linux 分账户隔离** — 欢迎复测[默认关闭的后台/客户端配置](https://github.com/JayM0826/PAOS/pull/115)并审查一次性跨账户检查；单账户仍是默认方式。
@@ -40,7 +65,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 
 - 一份规范、Full/Edge/Micro 三规格、多内核与多硬件厂商。
 - Profile、Role、Domain、Capability 正交；用户及家庭掌握数据和授权。
-- 最小可信核心；可选组件支持安装和卸载；智能可替换；在线模型配合本地与分布式执行。
+- 保持可信核心精简，允许卸载可选组件、更换模型。本机、个人域内其他设备与云端的推理遵循统一策略。
 - 明确授权、内核强制隔离；不可信 Agent 无权自行授予权限。开放标准、实现、SDK、测试与社区治理。
 - 性价比及可测事务成果优先，不追求游戏和峰值 AI TOPS。
 
@@ -48,11 +73,11 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 
 | 路径 | 用途 |
 |---|---|
-| `spec/en/`, `spec/zh/` | 完整 v0.4 中英文架构和指南 |
+| `spec/en/`, `spec/zh/` | 完整 v0.5 中英文架构和指南 |
 | [服务发现草案](spec/adr/ADR-027-service-discovery.md#zh) | WP-053 提议由系统提供基础能力，向第三方开放目录、地图和搜索应用开发。[只读示例](spec/proposals/wp-053-service-discovery.json)使用虚构数据。 |
 | `spec/contract.json`, `spec/schemas/`, `spec/examples/` | 唯一机器契约和虚构样例 |
 | `spec/language-matrix.json`, `spec/language-evaluation.json` | 48 个模块、10 项待执行对照实验、ADR-022 |
-| `spec/tests/acceptance.json` | 101 项系统 CTS 计划，全部 `not_run` |
+| `spec/tests/acceptance.json` | 118 项系统 CTS 计划，全部 `not_run` |
 | `spec/adr/`, `docs/` | 实施决策、原型边界、追踪、Codex 及发布指南 |
 | `crates/paos-types/`, `crates/paos-policy/` | Rust 原型类型、状态转换及确定性限域授权 |
 | `crates/paos-core/`, `crates/paos-cli/` | SQLite 模拟能力、任务/执行/调用、审计、重放及撤权 CLI |
@@ -62,7 +87,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 | `applications/task-center/` | [离线任务中心](applications/task-center/README.md)，用于查看已保存的运行、回执和审计 |
 | `platform/`, `profiles/`, `sdk/`, `components/`, `cts/` | 平台、设备配置、SDK、组件和验收 |
 | `.github/` | 只读 CI、贡献模板草案 |
-| `localization/` | 机器文件的双语阅读说明和 101 条 CTS 对照，不改变机器数据 |
+| `localization/` | 机器文件的双语阅读说明和 118 条 CTS 对照，不改变机器数据 |
 
 ## 快速开始
 
@@ -125,7 +150,7 @@ umask 077
 
 翻页时将最后一条记录的 `seq` 作为游标。每页支持 1–100 条，记录按序号升序返回。
 
-如需将演示域的完整审计记录导出为 JSON，可运行 `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`。命令可读取活动数据库，或版本标记及 SQLite 完整性检查均通过的 pilot 快照；它从单个只读 SQLite 视图逐条输出，并在导出中标明来源，不修改数据库。此本地导出仅包含原型的事件元数据和结果，不是完整的 v0.4 审计 API，也不提供防篡改摘要链。如果命令以失败状态退出，请丢弃重定向生成的文件，因为它可能只包含部分输出。
+如需将演示域的完整审计记录导出为 JSON，可运行 `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`。命令可读取活动数据库，或版本标记及 SQLite 完整性检查均通过的 pilot 快照；它从单个只读 SQLite 视图逐条输出，并在导出中标明来源，不修改数据库。此本地导出仅包含原型的事件元数据和结果，不是完整的 v0.5 审计 API，也不提供防篡改摘要链。如果命令以失败状态退出，请丢弃重定向生成的文件，因为它可能只包含部分输出。
 
 ### Linux 本地后台
 
@@ -137,10 +162,10 @@ WP-011 实验将模拟温度能力放到独立 Linux 进程里运行。用本机
 
 ## 状态和许可证
 
-v0.4 是设计草案；134 个语义 API 不等于完整 RPC IDL。101 项完整 CTS 全为 `not_run`。Rust 原型、独立 Python/SQL 检查和剩余事项见[研发证据](PROGRESS.md)。
+v0.5 是设计草案；134 个语义 API 不等于完整 RPC IDL。118 项完整 CTS 全为 `not_run`。Rust 原型、独立 Python/SQL 检查和剩余事项见[研发证据](PROGRESS.md)。
 
 PAOS 原创源码、架构及样例采用 [Apache License 2.0](LICENSE)。详见[发布决策](spec/adr/ADR-020-publication-license.md)及[第三方声明](NOTICE)。
 
-## v0.4 语言战略
+## v0.5 语言战略
 
-Rust/SQL 可信 Core、C Micro、Python 第一 Harness/Skills、TypeScript 第二 Harness/普通 UI；其他语言满足契约即可。见第 31–35 章、ADR-022。架构和运行时分别维护版本。v0.4 草案沿用现有 Rust 原型和 SDK 接口。
+Rust/SQL 可信 Core、C Micro、Python 第一 Harness/Skills、TypeScript 第二 Harness/普通 UI；其他语言满足契约即可。见第 31–35 章、ADR-022。架构和运行时分别维护版本。v0.5 草案沿用现有 Rust 原型和 SDK 接口。

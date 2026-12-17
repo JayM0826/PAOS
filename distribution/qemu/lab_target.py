@@ -1,0 +1,134 @@
+"""Resolve a reviewed QEMU target and bind lab evidence to a specific ISO.
+
+No physical installation, provider discovery or arbitrary QEMU arguments.
+"""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+
+TARGETS = Path(__file__).resolve().parents[2] / "hardware" / "targets"
+# The compatibility table is deliberately closed. Extending the lab also requires
+# reviewing the boot recipe, input drivers and expectations for guest verification.
+PLATFORMS = {
+    "x86_64": ("q35", "ttyS0", ["bios", "uefi"]),
+    "aarch64": ("virt", "ttyAMA0", ["uefi"]),
+}
+
+
+def canonical(value):
+    return (json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n").encode("utf-8")
+
+
+def unique_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate target key: {key}")
+        obj[key] = value
+    return obj
+
+
+def load_target(arch, path=None):
+    if arch not in PLATFORMS:
+        raise ValueError(f"unknown lab architecture: {arch}")
+    machine, console, boot = PLATFORMS[arch]
+    expected = {
+        "format": "paos-lab-target-1",
+        "kind": "qemu-lab",
+        "id": f"qemu-{machine}",
+        "revision": "lab-1",
+        "arch": arch,
+        "machine": machine,
+        "console": console,
+        "memory_mib": 512,
+        "iso_boot": boot,
+        "network": False,
+        "state_disk": {"bus": "virtio", "filesystem": "ext4", "size_mib": 64},
+        "required_modules": ["virtio_pci", "virtio_blk", "ext4"],
+    }
+    source = path or TARGETS / f"qemu-{arch}.json"
+    data = json.loads(source.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    # Serialized comparison distinguishes false from 0 and 512 from 512.0.
+    if canonical(data) != canonical(expected):
+        raise ValueError(f"target incompatible with reviewed {arch} lab recipe")
+    return data
+
+
+def prepare(arch, evidence):
+    payload = canonical(load_target(arch))
+    evidence.mkdir(parents=True, exist_ok=True)
+    with (evidence / "target.json").open("xb") as output:
+        output.write(payload)
+    return hashlib.sha256(payload).hexdigest()
+
+
+def image_hash(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def digest_line(lines, name):
+    matches = [line for line in lines if line.endswith("  " + name)]
+    if len(matches) != 1 or not re.fullmatch(r"[a-f0-9]{64}  " + re.escape(name), matches[0]):
+        raise ValueError(f"expected one SHA-256 record for {name}")
+    return matches[0][:64]
+
+
+def verify_image(evidence, arch, source, iso=None):
+    """Cross-check both build records. The optional live image is never needed for log replay."""
+    target = load_target(arch)
+    payload = (evidence / "target.json").read_bytes()
+    if payload != canonical(target):
+        raise ValueError("guest target file differs from the reviewed target")
+    runtime = (evidence / "target-runtime.txt").read_text(encoding="utf-8").splitlines()
+    if runtime != [f"{k}={target[k]}" for k in ("machine", "console", "memory_mib")]:
+        raise ValueError("emulator parameters differ from the target")
+    if not re.fullmatch("[a-f0-9]{40}", source):
+        raise ValueError("invalid source revision")
+
+    name = f"paos-{arch}.iso"
+    lab_path = "/images/" + name
+    inputs = (evidence / "inputs.txt").read_text(encoding="utf-8").splitlines()
+    builds = (evidence / "reproducibility.txt").read_text(encoding="utf-8").splitlines()
+    digest = digest_line(inputs, lab_path)
+    rebuilds = [line.split("  ", 1)[1] for line in builds if re.fullmatch(
+        r"[a-f0-9]{64}  /[^ ]+/rebuilt\.iso", line
+    )]
+    if (len(rebuilds) != 1 or digest_line(builds, rebuilds[0]) != digest
+            or digest_line(builds, lab_path) != digest):
+        raise ValueError("original and rebuilt ISO records disagree")
+    sizes = [line.removeprefix("Boot ISO bytes: ") for line in inputs if line.startswith("Boot ISO bytes: ")]
+    if len(sizes) != 1 or not re.fullmatch("[1-9][0-9]*", sizes[0]):
+        raise ValueError("missing or invalid ISO size")
+    size = int(sizes[0])
+    if iso is not None:
+        if (iso.name != name or not iso.is_file() or iso.stat().st_size != size
+                or image_hash(iso) != digest):
+            raise ValueError("live ISO differs from its recorded build")
+
+    return {
+        "format": "paos-lab-image-1",
+        "scope": "qemu-only",
+        "source_commit": source,
+        "arch": arch,
+        "target_id": target["id"],
+        "target_revision": target["revision"],
+        "target_sha256": hashlib.sha256(payload).hexdigest(),
+        "iso": name,
+        "iso_bytes": size,
+        "iso_sha256": digest,
+    }
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Prepare target.json for a clean PAOS QEMU lab.")
+    parser.add_argument("arch", choices=PLATFORMS)
+    parser.add_argument("evidence", type=Path)
+    args = parser.parse_args()
+    print(f"Prepared {args.arch} target SHA-256 {prepare(args.arch, args.evidence)}")

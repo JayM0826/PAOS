@@ -1,12 +1,34 @@
 # PAOS development evidence and remaining work
 
+## v0.5 · Native intelligence · 2026-12-17
+
+[ADR-029](spec/adr/ADR-029-intelligence.md) connects configuration ratings, budget-aware scheduling and per-operation service declarations. §§40–44 add REQ-091–105 and CTS-102–118, including target builds and decision privacy. All 118 system cases remain `not_run`. Runtime APIs and grants are unchanged. Existing listings need reviewed declarations before automatic selection.
+
+The platform vision covers user control and continuity across devices. Android/iOS replacement is a mobile product goal. CTS-071 separates product and port reviews. CTS-117 covers equal discovery rights. CTS-118 checks model placement across local devices, personal-domain peers and cloud providers under one policy.
+
+## v0.5 · 原生智能 · 2026-12-17
+
+[ADR-029](spec/adr/ADR-029-intelligence.md#zh) 串联配置评级、预算内自动调度和服务发布时的逐操作声明。第 40–44 章新增 REQ-091–105、CTS-102–118，覆盖目标构建和决策隐私。118 项系统验收均为 `not_run`。运行时 API 和授权保持不变。旧条目须经审核补充声明后方可参与自动调度。
+
+明确跨设备延续个人计算环境、由用户掌握控制权的愿景。替代 Android/iOS 限于移动产品目标。CTS-071 区分产品与移植验收，CTS-117 验证服务发现同权，CTS-118 验证本机、个人域内其他设备与云端模型适用统一策略。
+
+`python tools/verify_wp033_proposal.py` · 4 message bodies, 25 simulated selections and 11 invalid declarations checked offline. No real models, payments or runtime CTS. / 离线检查 4 种消息体、25 个模拟选择、11 个非法声明。未运行真实模型、支付或系统 CTS。
+
+## v0.4 · Existing hardware first / 现有硬件优先
+
+[Porting and evidence plan](hardware/README.md) · [适配与验收计划](hardware/README.md#zh)
+
+WP-062 now prioritizes an existing x86_64 PC and an off-the-shelf ARM64 board. REQ-089/090 and CTS-090/100/101 separate hosted runs, independent boot and product claims. No physical device has been qualified. Next, bind both QEMU images to their targets, then record a reproducible task and recovery procedure on each physical family.
+
+WP-062 先适配现有 x86_64 电脑与市售 ARM64 板卡。REQ-089/090 和 CTS-090/100/101 分开记录宿主运行、独立启动与整机结论。暂无通过验收的实物机型。下一步先核验两种 QEMU 镜像与目标的对应关系，再逐类记录可复现的真机任务与恢复流程。
+
 ## Architecture v0.4 · 2026-12-17 / 架构草案
 
 [Decision](spec/adr/ADR-028-open-hardware.md) · [PAOS ONE](hardware/README.md) · [Plan / 验收计划](localization/acceptance.zh-CN.md)
 
-Chapters 36–39 add REQ-079–090 and CTS-090–101. The current plan has 101 system cases, all `not_run`. Older entries below retain their original dates and counts. Firmware, physical controls and a production board remain untested. On Windows with Python 3.11.7 and jsonschema 4.23.0 the seven specification and pilot checks listed in [VALIDATION.txt](VALIDATION.txt) passed. The validator now compares every English and Chinese requirement to the machine contract, including the first 41.
+Chapters 36–39 add REQ-079–090 and CTS-090–101. The v0.4 plan had 101 system cases, all `not_run`. Older entries below retain their original dates and counts. Firmware, physical controls and a production board remain untested. On Windows with Python 3.11.7 and jsonschema 4.23.0 the seven specification and pilot checks listed in [VALIDATION.txt](VALIDATION.txt) passed. The validator now compares every English and Chinese requirement to the machine contract, including the first 41.
 
-第 36–39 章增加 REQ-079–090 与 CTS-090–101。现有 101 项系统用例均为 `not_run`，下方历史记录保留当时的数量。参考终端固件、物理控制和量产板卡尚待验证。Windows 上使用 Python 3.11.7 和 jsonschema 4.23.0 通过七项规范与原型检查。校验现在逐条比对中英文正文和机器契约，覆盖此前仅检查编号的前 41 条需求。
+第 36–39 章增加 REQ-079–090 与 CTS-090–101。v0.4 的 101 项系统用例均为 `not_run`，下方历史记录保留当时的数量。参考终端固件、物理控制和量产板卡尚待验证。Windows 上使用 Python 3.11.7 和 jsonschema 4.23.0 通过七项规范与原型检查。校验现在逐条比对中英文正文和机器契约，覆盖此前仅检查编号的前 41 条需求。
 
 ## WP-053 · Service discovery draft / 服务发现草案 · 2026-12-17
 

@@ -21,7 +21,7 @@ Canonical requirements and tests live in `spec/contract.json` and `spec/tests/ac
 | Linux daemon startup guards | `crates/paos-local/tests/local_daemon.rs` | REQ-071 | Preserve an occupied non-socket path byte-for-byte; reject exposed database or parent-directory permissions before socket creation; supports ADR-023 boundary only, CTS-079–082 remain `not_run` | Both Linux process tests passed in Ubuntu x86_64 and ARM64 CI ([PR #95](https://github.com/JayM0826/PAOS/pull/95)) |
 | Interrupted writer admission | `crates/paos-local/tests/local_daemon.rs` | REQ-014, REQ-034, REQ-038 | Kill the admitted daemon before SQLite grants the writer. Reopen the same store and retry with one completion and quota charge. | Linux process integration |
 | 100 mock invocations replayed | `crates/paos-local/tests/local_daemon.rs` | REQ-014, REQ-018, REQ-034 | Verify 100 identical retries over multiple sessions and a daemon restart, one charge, ordered audit and rejection after rebinding the run. The only supported argument is Celsius, so a different unit is rejected before dispatch. CTS-014 partial. | Linux process integration |
-| Contract and layout | `spec/validate.py`, `tools/verify_layout.py` | REQ-039, REQ-040, REQ-041, REQ-063, REQ-078 | both localized doc IDs, 65 fixtures, 101 planned CTS, manifest/include consistency | static only |
+| Contract and layout | `spec/validate.py`, `tools/verify_layout.py` | REQ-039, REQ-040, REQ-041, REQ-063, REQ-078 | both localized doc IDs, 65 fixtures, 118 planned CTS, manifest/include consistency | static only |
 
 The pilot does not implement identity enrollment, full grant delegation, secure sandbox, device/network, durable distributed journal, component lifecycle, storage governance or production security. A successful mock does not prove full requirements. Before expanding work, extract exact per-method IDL, full DTO conversion rules, authorization matrix and failure/recovery tests; link new cases to canonical CTS without changing statuses prematurely.
 
@@ -38,7 +38,7 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 
 # 原型需求追踪（中文）
 
-规范需求及用例位于 contract 和 acceptance。pilot 局部 ID 仅表示部分关联，不等于 REQ/CTS 完成；101 CTS 全 not_run，真实结果须有环境、目标、版本、输出及审查者。
+规范需求及用例位于 contract 和 acceptance。pilot 局部 ID 仅表示部分关联，不等于 REQ/CTS 完成；118 CTS 全 not_run，真实结果须有环境、目标、版本、输出及审查者。
 
 | 原型工作 | 来源 | REQ | 证据目标 | 当前 |
 |---|---|---|---|---|
@@ -61,7 +61,7 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 | 套接字回执丢失 | crates/paos-local/tests/local_daemon.rs | 014、034、038 | 客户端停收后调用仍提交，重启后台再重试可重放回执，配额只扣一次，审计有序 | Linux 子进程集成测试 |
 | 模拟调用重放 100 次 | crates/paos-local/tests/local_daemon.rs | 014、018、034 | 跨多个会话及后台重启重放 100 次，验证只扣一次配额、审计有序、改绑执行被拒绝。当前唯一支持的参数是摄氏度，其他单位在派发前被拒绝。CTS-014 部分 | Linux 子进程集成测试 |
 | SQLite 容量耗尽 | crates/paos-core/src/capacity_tests.rs | 014、034、045 | 数据库页数上限触发 SQLITE_FULL。旧回执保留，新调用回滚，恢复容量后重试一次成功。覆盖 CTS-049 的本地写入失败部分 | 本地文件数据库测试 |
-| 契约/布局 | validate.py/verify_layout.py | 039–041,063,078 | 双语 ID、65 样例、101 CTS、manifest/include | 静态 |
+| 契约/布局 | validate.py/verify_layout.py | 039–041,063,078 | 双语 ID、65 样例、118 CTS、manifest/include | 静态 |
 
 原型没有真实身份、完整授权委托、沙箱、设备/网络、分布式日志、组件生命周期、存储治理或生产安全。扩大范围前提取逐方法 IDL、DTO 转换、权限矩阵、失败恢复测试并关联 CTS，不提前改状态。
 
@@ -77,3 +77,16 @@ v0.3 语言任务：ADR-022 与矩阵 REQ-064–069/CTS-074–078（设计）；
 | Editable design, extensions, owner control / 可编辑设计、扩展、所有者控制 | REQ-082–084 | CTS-093–095 | not_run |
 | Physical controls, power and rollback / 物理控制、功耗与回退 | REQ-085–087 | CTS-096–098 | not_run |
 | Reproducibility and independent ports / 复现与独立移植 | REQ-088–090 | CTS-099–101 | not_run |
+
+## v0.5 · Independent builds and native intelligence / 独立构建与原生智能
+
+| Work / 任务 | Requirements / 需求 | Acceptance / 验收 | Status / 状态 |
+|---|---|---|---|
+| G2/G6 · Target builds / 目标构建 | REQ-091–093 | CTS-102–103 | not_run |
+| Platform and mobile scope / 平台与移动产品范围 | REQ-042, REQ-061 | CTS-071 | not_run |
+| WP-033A · Rating / 智能评价 | REQ-094–096 | CTS-104–107 | not_run |
+| WP-033B · Scheduling / 自动调度 | REQ-031, REQ-097–099 | CTS-108–111, CTS-118 | not_run |
+| WP-053A · Publication / 服务发布 | REQ-013, REQ-070, REQ-100–102 | CTS-112–115, CTS-117 (SD-01) | not_run |
+| G3/G5 · Decision audit / 决策审计 | REQ-103–105 | CTS-116 | not_run |
+
+[ADR-029](../spec/adr/ADR-029-intelligence.md) · [Offline selection checks / 离线调度检查](../tools/verify_wp033_proposal.py) · [Discovery comparison / 发现结果比对](../tools/verify_wp053_proposal.py)

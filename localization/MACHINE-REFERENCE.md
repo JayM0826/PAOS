@@ -6,17 +6,18 @@
 
 | Canonical file | English meaning | 中文说明 |
 |---|---|---|
-| `spec/contract.json` | Semantic API catalog, normative requirement index, profiles, state machines and guards; not finalized RPC IDL, crypto or executable policy | 语义 API 目录、需求索引、规格、状态机及转换守卫；不是完整 RPC IDL、密码协议或可执行策略。核心 Schema 0.1、扩展 Schema 0.2 不变，v0.4 增加软硬件协同和开放硬件要求。 |
+| `spec/contract.json` | Semantic API catalog, normative requirement index, profiles, state machines and guards; not finalized RPC IDL, crypto or executable policy | 语义 API 目录、需求索引、规格、状态机及转换守卫；不是完整 RPC IDL、密码协议或可执行策略。核心 Schema 0.1、扩展 Schema 0.2 不变，v0.5 增加软硬件协同和开放硬件要求。 |
 | `spec/schemas/paos-core.schema.json` | v0.1 draft canonical record shapes; structural DTO only, not signature/authority/risk/live-state or interoperability validation; reserved .invalid namespace | v0.1 草案核心记录形状，仅结构 DTO，不验证签名、权限、风险、实时状态或互操作；保留 .invalid 命名空间。 |
 | `spec/schemas/paos-components.schema.json` | v0.2 draft component/workload records; supplemental DTO examples, not cryptography or full runtime enforcement; deployments/jobs/removals/communication are fixture-only | v0.2 草案组件及负载记录；补充 DTO 示例，非密码机制或完整运行时执行约束；部署/作业/卸载/通信记录仅样例。 |
 | `spec/examples/domain-fixture.json` | 60 fictional unsigned records, not deployable credentials or real transactions; digest convention is local JSON, not wire signing; profile/compute claims are declarations, not evidence | 60 条虚构未签名记录，非可部署凭据、隔离证明或真实交易；摘要约定仅本地 JSON，非 wire 签名；候选特性和计算任务为声明，非安全或运行证据。 |
 | `spec/examples/component-fixture.json` | 5 fictional declarations/planned operations; no signed packages, real credentials/jobs, or completed removal; disabled runtime, approval-required job, planned removal, no grant issued | 5 条虚构声明/计划操作；无签名包、真实凭据/作业、已完成卸载；停用运行时、待审批作业、计划卸载，未签发 Grant。 |
-| `spec/tests/acceptance.json` | 101 planned cases, all not_run; structural validation is not behavioral/security evidence | 101 项计划测试全 not_run；见逐条双语对照 [acceptance.zh-CN.md](acceptance.zh-CN.md)，结构检查不证明行为或安全。 |
+| `spec/proposals/wp-033-intelligence.schema.json` | Draft rating, listing, request and decision bodies. See ADR-029 for semantic checks. | 评价、条目、请求与决策消息体草案。语义检查见 ADR-029。 |
+| `spec/tests/acceptance.json` | 118 planned cases, all not_run; structural validation is not behavioral/security evidence | 118 项计划测试全 not_run；见逐条双语对照 [acceptance.zh-CN.md](acceptance.zh-CN.md)，结构检查不证明行为或安全。 |
 | `spec/language-matrix.json` | 48 proposed module choices, bilingual name/rationale; trust labels are requirements, not evidence; gates are first introduction, not completion | 48 个参考语言选型，名称及理由本身已双语；信任标签是角色/要求，不证明隔离；Gate 为首次引入，不代表完成。 |
 | `spec/language-evaluation.json` | 10 planned comparison tasks with bilingual task descriptions and no results | 10 项未执行对照实验，任务描述已双语，无结果。 |
 | `pilot/policy-vectors.json` | 21 local mock policy vectors, not a wire protocol or signed grants; replay eligibility still needs exact durable request match | 21 条本地模拟权限向量，非 wire/签名授权；可重放仍需持久请求完全匹配。 |
 
-Architecture chapters 03–06, 07–19 and 25–39 contain the complete paired definitions of objects, interfaces, profiles, permissions, protocol and language choices. 两套完整架构第 03–06、07–19、25–39 章包含对象、接口、规格、权限、协议、语言选择的双语定义。`requirements` in the contract already includes both `zh` and `en` for all 90 IDs. `requirements` 的 90 项原始字段已含 zh/en。
+Architecture chapters 03–06, 07–19 and 25–44 contain the complete paired definitions of objects, interfaces, profiles, permissions, protocol and language choices. 两套完整架构第 03–06、07–19、25–44 章包含对象、接口、规格、权限、协议、语言选择的双语定义。`requirements` in the contract already includes both `zh` and `en` for all 105 IDs. `requirements` 的 105 项原始字段已含 zh/en。
 
 ## Requirement levels / 规范等级
 

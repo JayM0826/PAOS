@@ -1,14 +1,16 @@
 # ADR-028 · Co-designing PAOS and its reference hardware / 软硬件协同与开放参考硬件
 
-[中文](#zh) · [Architecture v0.4](../en/PAOS-Architecture-v0.4-en.md#s36) · [Reference terminal](../../hardware/README.md)
+[中文](#zh) · [Architecture v0.5](../en/PAOS-Architecture-v0.5-en.md#s36) · [Porting plan and reference terminal](../../hardware/README.md)
 
 **2026-12-17 · Direction approved for the architecture draft.** REQ-079–090, CTS-090–101, WP-062 and WP-070. Component selection, trust roots, fabrication files and production releases remain open.
 
 ## Decision
 
-Keep the Rust/SQLite Core, Linux pilot, portable SDKs and QEMU lab. Use PAOS ONE as a working name for a modular, externally powered desktop prototype. Start with a replaceable compute module and an evaluation carrier. Test a second carrier or independent port against the same contract before treating any particular connector, boot chain or processor as generally portable.
+**Revised development order.** Keep the Rust/SQLite Core, Linux pilot, portable SDKs and QEMU lab. Port to existing x86_64 PCs and off-the-shelf ARM64 boards first. Isolate hardware differences behind platform interfaces and reuse authorization and recovery tests. Ship independently bootable PAOS images or firmware. A Linux kernel or RTOS can be part of that build. The host pilot and QEMU remain development tools only. Device-specific builds trim optional modules and supply drivers while preserving mandatory Profile semantics. Ports can proceed without PAOS ONE.
 
-A generic PC alone would leave wake, privacy controls and physical confirmation untested. Starting with a custom mobile board would commit to power, radio and driver choices before we have measurements. A reference carrier lets us test one complete job and revise individual components.
+Once independent builders reproduce the same task and recovery on both physical families and measurements reveal a recurring limitation, compare software fixes, available accessories and custom hardware on benefit and cost. When justified, focus on our own open, integrated PAOS ONE. Then try a replaceable compute module with an externally powered evaluation carrier. Check portability on another carrier or independent port.
+
+For example, a PC may lack a physical privacy switch. Document the gap and disable actions that require the switch. Repeat the same task on the later integrated device to verify the improvement.
 
 | User task | Hardware responsibility | Core responsibility | Evidence required |
 | --- | --- | --- | --- |
@@ -27,7 +29,7 @@ Support modified systems without assuming they inherit the official trust state.
 
 - The [v0.3 baseline](../en/PAOS-Architecture-v0.3-en.md) stays readable. Consumers of the specification index must accept the new draft version and additive sections or keep using the [previous snapshot](https://github.com/JayM0826/PAOS/tree/f608327addbd7ab7393bd403ffe98423f14a7647/spec).
 - Preserve the 134 semantic methods, 0.1 and 0.2 runtime data formats, existing grants, stored records and profile identities. No database migration or hardware access is introduced by this draft. ADR-027 remains a proposal.
-- Keep historical test evidence separate from this revision. The 12 added cases are planned. Require physical measurements and an independent review of the actual hardware, boot and authority paths before product claims.
+- Keep historical test evidence separate from this revision. The 12 hardware cases added in v0.4 remain planned. The revision updates the hardware strategy metadata, REQ-089/090 and CTS-090/100/101. Refresh cached indexes and test plans. Require physical measurements and an independent review of the actual hardware, boot and authority paths before product claims.
 - For each change, review the source-to-image mapping, unexpected peripherals, loss of power, stale consent and rollback across storage versions. Test the safe refusal path as well as the nominal path.
 
 ---
@@ -37,9 +39,11 @@ Support modified systems without assuming they inherit the official trust state.
 
 **2026-12-17 · 已确定架构草案方向。** 关联 REQ-079–090、CTS-090–101、WP-062 和 WP-070。器件选型、信任根、生产文件及量产发布仍待评审。
 
-沿用 Rust/SQLite 核心、Linux 原型、跨平台 SDK 与 QEMU 实验。桌面样机暂称 PAOS ONE，使用外接供电、可换计算模组和评估底板。通过第二块底板或第三方独立移植验证相同契约，再判断哪些接口、启动方式和处理器可以通用。
+**本次修订调整研发顺序。** 沿用 Rust/SQLite 核心、Linux 原型、跨平台 SDK 与 QEMU 实验。先适配用户已有的 x86_64 电脑和市售 ARM64 板卡。硬件差异由平台接口处理，跨设备复用授权与恢复测试。交付独立启动的 PAOS 镜像或固件，可内含 Linux 内核或实时内核。宿主原型和 QEMU 仅用于开发验证。根据设备裁剪可选模块并补充驱动，保留运行规格必需语义。任何移植都无需等 PAOS ONE 制成。
 
-只靠通用电脑难以验证唤醒、物理隐私开关和独立确认。一开始就做手机主板，又会在取得实测数据前锁定功耗、无线和驱动方案。先做参考底板可让团队围绕一项完整任务分别改进软硬件。
+当独立团队能在两类实机上复现同一任务和恢复流程，且实测发现反复出现的瓶颈时，比较软件改进、现成配件和专用设计的收益及成本。若专用设计有充分依据，再把主要研发力量转向开放整机 PAOS ONE。届时先试外接供电、可换计算模组与评估底板，并在另一底板或独立移植上复核通用性。
+
+例如，普通电脑若缺少物理隐私开关，就明确记录这一限制并停用依赖该开关的操作。未来在同一任务下验证自有硬件能否补足这一能力。
 
 | 用户任务 | 硬件职责 | 核心职责 | 所需证据 |
 | --- | --- | --- | --- |
@@ -58,5 +62,5 @@ Support modified systems without assuming they inherit the official trust state.
 
 - 保留 [v0.3 原文](../zh/PAOS-Architecture-v0.3-zh.md)。读取规范索引的工具需要识别新版本及新增章节，或继续使用[旧版快照](https://github.com/JayM0826/PAOS/tree/f608327addbd7ab7393bd403ffe98423f14a7647/spec)。
 - 保留 134 个语义方法、0.1 和 0.2 运行时格式、原授权、已有记录和设备规格身份。此次草案不迁移数据库，也不启用硬件访问。ADR-027 仍是提案。
-- 历史证据按版本保留，新增 12 项用例均为计划。作出产品承诺前，需要实测并独立评审实际硬件、启动和授权路径。
+- 历史证据按版本保留，v0.4 新增的 12 项硬件用例均为计划。本次调整硬件策略元数据、REQ-089/090 和 CTS-090/100/101，需刷新缓存的索引与测试计划。作出产品承诺前，需要实测并独立评审实际硬件、启动和授权路径。
 - 每次变更复核源码到镜像的对应关系、意外外设、掉电、过期确认和跨存储版本回退。正常执行与安全拒绝均须测试。

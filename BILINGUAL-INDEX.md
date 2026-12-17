@@ -1,11 +1,12 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
-PAOS v0.4 · Open hardware and software co-design draft / 软硬件协同与开放硬件草案。Runtime schemas stay at 0.1 and 0.2. 运行时数据格式版本不变。
+PAOS v0.5 · Native intelligence and independent builds / 原生智能与独立构建草案。Runtime schemas stay at 0.1 and 0.2. 运行时数据格式版本不变。
 
 | 内容 / Content | 中文 / Chinese | English |
 |---|---|---|
-| 完整架构 / Architecture (39 chapters) | [中文](spec/zh/PAOS-Architecture-v0.4-zh.md) | [EN](spec/en/PAOS-Architecture-v0.4-en.md) |
-| 软硬件协同 / Co-design | [参考终端](hardware/README.md#zh) · [决策](spec/adr/ADR-028-open-hardware.md#zh) | [Reference terminal](hardware/README.md) · [Decision](spec/adr/ADR-028-open-hardware.md) |
+| 完整架构 / Architecture (44 chapters) | [中文](spec/zh/PAOS-Architecture-v0.5-zh.md) | [EN](spec/en/PAOS-Architecture-v0.5-en.md) |
+| 原生智能 / Native intelligence | [协议](spec/adr/ADR-029-intelligence.md#zh) · [验收](localization/acceptance.zh-CN.md) | [Protocol](spec/adr/ADR-029-intelligence.md) · [Messages](spec/proposals/wp-033-exchange.json) |
+| 软硬件协同 / Co-design | [现有设备与参考终端](hardware/README.md#zh) · [决策](spec/adr/ADR-028-open-hardware.md#zh) | [Existing devices and reference terminal](hardware/README.md) · [Decision](spec/adr/ADR-028-open-hardware.md) |
 | 入口 / README | [中文](README.zh-CN.md) | [EN](README.md) |
 | 规范说明 / Spec guide | [中文](spec/zh/README.md) | [EN](spec/en/README.md) |
 | AI 规则 / AI instructions | [同文件双语 / bilingual](AGENTS.md) | [spec EN](spec/en/AGENTS.md) / [规范中文](spec/zh/AGENTS.md) |
@@ -14,7 +15,7 @@ PAOS v0.4 · Open hardware and software co-design draft / 软硬件协同与开�
 | Codex | [中英文指令 / bilingual](docs/CODEX-START.md) | [Pilot / 原型](docs/PILOT-001.md) |
 | 追踪 / Traceability | [中英文](docs/TRACEABILITY.md) | [ADR-021](spec/adr/ADR-021-local-pilot.md) / [ADR-022](spec/adr/ADR-022-language-strategy.md) |
 | GitHub & community | [发布 / Publish](docs/GITHUB-PUBLISH.md) · [招募 / Call for contributors](docs/CALL-FOR-CONTRIBUTORS.md) | [贡献 / Contributing](CONTRIBUTING.md) / [治理 / Governance](GOVERNANCE.md) / [安全 / Security](SECURITY.md) / [准则 / Conduct](CODE_OF_CONDUCT.md) |
-| 验收 / Acceptance | [101 项中文逐条对照](localization/acceptance.zh-CN.md) | [Canonical test JSON](spec/tests/acceptance.json) |
+| 验收 / Acceptance | [118 项中文逐条对照](localization/acceptance.zh-CN.md) | [Canonical test JSON](spec/tests/acceptance.json) |
 | 机器契约 / Machine-readable contracts | [双语阅读参考 / bilingual reference](localization/MACHINE-REFERENCE.md) | [contract](spec/contract.json) / [matrix](spec/language-matrix.json) / [evaluation](spec/language-evaluation.json) |
 | 代码 / Code | [双语源码及构建说明 / code guide](localization/CODE-GUIDE.md) | [Rust workspace](Cargo.toml) |
 | 许可 / Licensing | [中文说明 / bilingual guide](licenses/README.md) | [Apache License 2.0](LICENSE) |

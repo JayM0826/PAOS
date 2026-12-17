@@ -13,7 +13,8 @@ case $arch in
         firmware_vars=/usr/share/OVMF/OVMF_VARS_4M.fd
         console=ttyS0
         emulator=qemu-system-x86_64
-        machine=(-machine q35)
+        machine=q35
+        cpu=()
         ;;
     arm64)
         efi_target=arm64-efi
@@ -22,7 +23,8 @@ case $arch in
         firmware_vars=/usr/share/AAVMF/AAVMF_VARS.fd
         console=ttyAMA0
         emulator=qemu-system-aarch64
-        machine=(-machine virt -cpu cortex-a57)
+        machine=virt
+        cpu=(-cpu cortex-a57)
         ;;
     *) printf 'Unsupported lab architecture: %s\n' "$arch" >&2; exit 1 ;;
 esac
@@ -44,6 +46,10 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$evidence"
+if [[ ! -f $evidence/target.json || ! -s $evidence/target.json ]]; then
+    printf 'Expected a nonempty host-prepared target.json in the evidence directory\n' >&2
+    exit 1
+fi
 
 # The container installs one guest kernel. Resolve modules against that kernel,
 # never the container host's uname, and preserve dependency order for init.
@@ -77,6 +83,8 @@ build_image() {
         } | awk '$1 == "insmod" && !seen[$2]++ {print $2}' > "$module_paths"
     fi
     cp -a "$input/." "$root/"
+    # Bind the host-validated manifest to both rebuilds, the slots and the legacy lab.
+    install -m 0644 "$evidence/target.json" "$root/paos-target.json"
     install -d "$root/"{dev,etc,modules,proc,state,sys}
     install -m 0755 /bin/busybox "$root/bin/busybox"
     printf 'nobody:x:65534:65534:PAOS lab user:/:/bin/sh\n' > "$root/etc/passwd"
@@ -178,9 +186,12 @@ dpkg-query -W > "$evidence/container-packages.txt"
 cp /usr/local/share/paos/container-build-lock.txt "$evidence/container-build-lock.txt"
 xorriso -indev "$iso" -report_el_torito plain > "$evidence/iso-boot-catalog.txt"
 
-qemu=("$emulator" "${machine[@]}"
-    -accel tcg -m 512 -display none -serial stdio -monitor none
+memory_mib=512
+qemu=("$emulator" -machine "$machine" "${cpu[@]}"
+    -accel tcg -m "$memory_mib" -display none -serial stdio -monitor none
     -nic none -no-reboot)
+printf 'machine=%s\nconsole=%s\nmemory_mib=%s\n' "$machine" "$console" "$memory_mib" \
+    > "$evidence/target-runtime.txt"
 direct=(-kernel "$kernel" -initrd "$initramfs")
 cmdline="console=$console quiet loglevel=3 rdinit=/init panic=-1"
 

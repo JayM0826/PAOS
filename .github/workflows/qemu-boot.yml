@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/qemu-boot.yml'
       - 'distribution/qemu/**'
+      - 'hardware/targets/**'
       - 'crates/**'
       - 'pilot/**'
       - 'Cargo.*'
@@ -12,6 +13,7 @@ on:
     paths:
       - '.github/workflows/qemu-boot.yml'
       - 'distribution/qemu/**'
+      - 'hardware/targets/**'
       - 'crates/**'
       - 'pilot/**'
       - 'Cargo.*'
@@ -53,6 +55,7 @@ jobs:
           export SOURCE_DATE_EPOCH
           printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
           mkdir -p "$lab/root" "$lab/rebuilt-root" "$lab/evidence" "$lab/images"
+          python3 distribution/qemu/lab_target.py "$PAOS_ARCH" "$lab/evidence"
           cargo build --workspace --release --locked --target "$target"
           bash distribution/qemu/stage.sh "target/$target/release" "$lab/root"
           CARGO_TARGET_DIR="$lab/rebuilt-target" cargo build --workspace --release --locked --target "$target"
@@ -93,8 +96,9 @@ jobs:
             --mount "type=bind,source=$lab/images,target=/images" \
             paos-qemu-lab /staged /evidence "/images/paos-$PAOS_ARCH.iso" /rebuilt /legacy /probe
           test -s "$lab/images/paos-$PAOS_ARCH.iso"
-          python3 distribution/qemu/verify.py "$lab/evidence" "$PAOS_ARCH" --database-upgrade --migration-cut --invocation-cut |
+          python3 distribution/qemu/verify.py "$lab/evidence" "$PAOS_ARCH" --database-upgrade --migration-cut --invocation-cut --iso "$lab/images/paos-$PAOS_ARCH.iso" |
             tee "$lab/evidence/result.txt"
+          python3 distribution/qemu/verify.py "$lab/evidence" "$PAOS_ARCH" --database-upgrade --migration-cut --invocation-cut
       - name: Upload serial logs and build evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

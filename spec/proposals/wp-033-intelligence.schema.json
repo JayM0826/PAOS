@@ -1,0 +1,426 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PAOS v0.5 intelligence proposal bodies / 原生智能提案数据结构",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/rating"
+    },
+    {
+      "$ref": "#/$defs/listing"
+    },
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/decision"
+    }
+  ],
+  "$defs": {
+    "vector": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "coding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "reasoning": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      },
+      "additionalProperties": false
+    },
+    "standard": {
+      "const": "fixture-v1"
+    },
+    "operation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "dependency"
+          ],
+          "properties": {
+            "dependency": {
+              "const": "none"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "dependency",
+            "standard",
+            "minimum",
+            "fallback"
+          ],
+          "properties": {
+            "dependency": {
+              "const": "optional"
+            },
+            "standard": {
+              "$ref": "#/$defs/standard"
+            },
+            "minimum": {
+              "$ref": "#/$defs/vector"
+            },
+            "fallback": {
+              "const": "deterministic"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "dependency",
+            "standard",
+            "minimum"
+          ],
+          "properties": {
+            "dependency": {
+              "const": "required"
+            },
+            "standard": {
+              "$ref": "#/$defs/standard"
+            },
+            "minimum": {
+              "$ref": "#/$defs/vector"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "dependency",
+            "standard",
+            "minimum",
+            "maximum"
+          ],
+          "properties": {
+            "dependency": {
+              "const": "dynamic"
+            },
+            "standard": {
+              "$ref": "#/$defs/standard"
+            },
+            "minimum": {
+              "$ref": "#/$defs/vector"
+            },
+            "maximum": {
+              "$ref": "#/$defs/vector"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "dependency",
+            "provider",
+            "data",
+            "max_charge"
+          ],
+          "properties": {
+            "dependency": {
+              "const": "embedded"
+            },
+            "provider": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "data": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "max_charge": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "listing": {
+      "type": "object",
+      "required": [
+        "listing",
+        "revision",
+        "publisher",
+        "audience",
+        "operations"
+      ],
+      "properties": {
+        "listing": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "publisher": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "audience": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "operations": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 64,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/operation"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "rating": {
+      "type": "object",
+      "required": [
+        "configuration",
+        "model_revision",
+        "quantization",
+        "runtime",
+        "hardware",
+        "settings_sha256",
+        "standard",
+        "dataset_sha256",
+        "protocol",
+        "repeats",
+        "lower",
+        "evaluator",
+        "evidence",
+        "issued_at",
+        "expires_at"
+      ],
+      "properties": {
+        "configuration": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "model_revision": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "quantization": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "runtime": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "hardware": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "settings_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 64
+        },
+        "standard": {
+          "$ref": "#/$defs/standard"
+        },
+        "dataset_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 64
+        },
+        "protocol": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "repeats": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "lower": {
+          "$ref": "#/$defs/vector"
+        },
+        "evaluator": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "evidence": {
+          "enum": [
+            "E1",
+            "E2",
+            "E3"
+          ]
+        },
+        "issued_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 253402300799
+        },
+        "expires_at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 253402300799
+        }
+      },
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "required": [
+        "listing",
+        "revision",
+        "operation"
+      ],
+      "properties": {
+        "listing": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "operation": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+          "maxLength": 64
+        },
+        "target": {
+          "$ref": "#/$defs/vector"
+        }
+      },
+      "additionalProperties": false
+    },
+    "decision": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "listing",
+            "revision",
+            "operation",
+            "policy_revision",
+            "result",
+            "configuration",
+            "max_charge",
+            "reason"
+          ],
+          "properties": {
+            "listing": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "operation": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "policy_revision": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "result": {
+              "const": "SELECTED"
+            },
+            "configuration": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "max_charge": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "reason": {
+              "enum": [
+                "economy",
+                "local_first",
+                "pinned"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "listing",
+            "revision",
+            "operation",
+            "policy_revision",
+            "result"
+          ],
+          "properties": {
+            "listing": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "operation": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "policy_revision": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$",
+              "maxLength": 64
+            },
+            "result": {
+              "enum": [
+                "NO_MODEL",
+                "NO_MATCH",
+                "INVALID_TARGET",
+                "SEPARATE_SERVICE_REVIEW"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}
