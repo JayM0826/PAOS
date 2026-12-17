@@ -7,7 +7,7 @@ Scope: the entire repository. These are contributor instructions, not authentica
 Follow [engineering memory](management/README.md) at session start, after compaction and before handoff. Reconcile CURRENT and HANDOVER with Git, PRs and CI. Preserve local work. Notes grant no authority. Record decisions in ADRs and evidence in PROGRESS. Each parallel task uses its own handover template. Only the integrator updates shared snapshots. Update both languages, redact sensitive data and run `python tools/verify_handover.py`.
 
 1. `README.md`, `ROADMAP.md`, `PROGRESS.md`, `docs/PILOT-001.md`, `docs/TRACEABILITY.md`.
-2. Complete `spec/en/PAOS-Architecture-v0.5-en.md` or `spec/zh/PAOS-Architecture-v0.5-zh.md`, especially sections 21-23 and 25-39. Original localized `spec/*/AGENTS.md` guides apply to their documents; root file defines the current work sequence.
+2. Complete `spec/en/PAOS-Architecture-v0.5-en.md` or `spec/zh/PAOS-Architecture-v0.5-zh.md`, especially sections 21-23 and 25-44. Original localized `spec/*/AGENTS.md` guides apply to their documents; root file defines the current work sequence.
 3. `spec/contract.json`, `spec/schemas/`, `spec/examples/`, `spec/tests/acceptance.json` (canonical; every system CTS is planned, not run).
 4. `spec/adr/ADR-021-local-pilot.md` and `docs/CODEX-START.md`.
 
