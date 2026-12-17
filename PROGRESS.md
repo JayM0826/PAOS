@@ -2,6 +2,10 @@
 
 ## 2026-12-17 · [Batch 3 / 第三批 #138](https://github.com/JayM0826/PAOS/issues/138)
 
+**Follow-up in [#139](https://github.com/JayM0826/PAOS/pull/139)** · The [first QEMU run](https://github.com/JayM0826/PAOS/actions/runs/50175919660) passed on both architectures. Its original migration digests matched the independent builds. A copy with an all-zero current CLI digest still passed the old check. `31d23e2` now checks both rebuilt executables, the boot initramfs, four ordered migration records and their current digests. All 13 QEMU unit tests passed. Both downloaded archives passed replay, and both rejected separate current CLI and initramfs digest changes. No ISO is stored in these archives.
+
+**[评审补充](https://github.com/JayM0826/PAOS/pull/139)** · 首轮双架构 QEMU 通过。原始迁移摘要与独立构建记录一致，但在副本中将当前程序摘要替换为全零，旧检查仍通过。`31d23e2` 增加对两个重构建程序、启动初始文件系统、四条有序迁移记录及当前版本摘要的核对。13 项 QEMU 单测均通过。两份下载归档回放通过，分别修改当前程序或初始文件系统摘要时均被拒绝。归档不包含 ISO。
+
 Base [#137](https://github.com/JayM0826/PAOS/pull/137) at `3c294a3`. [Traceability / 需求追踪](docs/TRACEABILITY.md) · [Reproduction / 复现](management/HANDOVER.md). The first [Linux and ext4 run](https://github.com/JayM0826/PAOS/actions/runs/50175919516) at `ebee424` passed all six jobs. Each Linux architecture reported 96 Rust tests passed and 6 ignored. The three ext4 block sizes ran with default and noatime mounts. / 首轮双架构 Linux 与 ext4 的 6 个作业通过。两种架构分别通过 96 项 Rust 测试、忽略 6 项。三种块大小均覆盖默认及 noatime 挂载。
 
 | Change / 改动 | Evidence and limits / 证据与边界 |
@@ -12,7 +16,7 @@ Base [#137](https://github.com/JayM0826/PAOS/pull/137) at `3c294a3`. [Traceabili
 | WP-062 | Both [previous archives](https://github.com/JayM0826/PAOS/actions/runs/50124554189) replayed. Altering either UEFI boot flag failed verification. Only a [new live run](https://github.com/JayM0826/PAOS/actions/runs/50175919660) can check the EFI bytes in the ISO. / 第二批两份归档回放通过，篡改任一架构的 UEFI 启动标志均被拒绝。镜像内 EFI 字节须由现场作业核对。 |
 | QA | [Partial checks](cts/README.md) cover CTS-014/038/049. Each Linux report at `ebee424` records 100 replays across restart, one charge and denial after revocation. `cbd0ca3` additionally rejects changed case definitions and rechecks the target digest. / 三项局部检查。首轮两份 Linux 报告各记录跨重启重放 100 次、扣额一次与撤权拒绝。后续提交增加用例定义变化保护和目标摘要复核。 |
 
-Python 3.11.7 on Windows passed 11 validation scripts, 7 board design, 5 port, 12 QEMU evidence, 11 placement and 5 report tests plus CLI pagination. See #138 for final head workflows and review status. No physical device, provider dispatch or migration approval. All 118 system CTS remain `not_run`. / Windows 通过 11 个校验脚本、7 项板卡设计、5 项移植、12 项 QEMU 证据、11 项调度、5 项报告测试及 CLI 翻页检查。最终提交的工作流与评审见 #138。未开展实机或真实供应商调用，未批准生产迁移，118 项系统 CTS 仍未运行。
+Python 3.11.7 on Windows passed 11 validation scripts, 7 board design, 5 port, 13 QEMU evidence, 11 placement and 5 report tests plus CLI pagination. See #138 for final head workflows and review status. No physical device, provider dispatch or migration approval. All 118 system CTS remain `not_run`. / Windows 通过 11 个校验脚本、7 项板卡设计、5 项移植、13 项 QEMU 证据、11 项调度、5 项报告测试及 CLI 翻页检查。最终提交的工作流与评审见 #138。未开展实机或真实供应商调用，未批准生产迁移，118 项系统 CTS 仍未运行。
 
 ## 2026-12-17 · [Batch 2 / 第二批 #136](https://github.com/JayM0826/PAOS/issues/136)
 

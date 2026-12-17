@@ -2,7 +2,7 @@
 
 2026-12-17 · [Batch 3 / 第三批 #138](https://github.com/JayM0826/PAOS/issues/138) · [Handover / 交接](HANDOVER.md) · [Evidence / 证据](../PROGRESS.md)
 
-Review order is [#132](https://github.com/JayM0826/PAOS/pull/132) → [#137](https://github.com/JayM0826/PAOS/pull/137) → `codex/batch3-g1-conformance`. The last branch starts at `3c294a3`. Main was `6c895e7` at intake. All 118 system CTS remain `not_run`. / 按此顺序评审。第三批从第二批候选独立分支开始。接手时主线为上述提交。全部 118 项系统验收均未运行。
+Review order is [#132](https://github.com/JayM0826/PAOS/pull/132) → [#137](https://github.com/JayM0826/PAOS/pull/137) → [#139](https://github.com/JayM0826/PAOS/pull/139). The last branch starts at `3c294a3`. Main was `6c895e7` at intake. All 118 system CTS remain `not_run`. / 按此顺序评审。第三批从第二批候选独立分支开始。接手时主线为上述提交。全部 118 项系统验收均未运行。
 
 | Priority / 优先级 | Next action / 下一步 |
 |---|---|

@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-17
 Branch / 分支 · `codex/batch3-g1-conformance`
-Baseline / 基线 · `36fd02a0917d42a90371735005be7b6992aec485`
+Baseline / 基线 · `31d23e2d8d0529b338de9f522b9b061c741855de`
 
 ## Scope / 范围
 
@@ -10,7 +10,7 @@ Integration lead · [#138](https://github.com/JayM0826/PAOS/issues/138) on [#137
 
 - WP-011 · `28cfaf8` validates split-account options and tests inherited descriptors. / 校验分账户参数并测试连接继承。
 - WP-012/042 · `c74a95a` validates journal origins and integer sequences during reads and snapshot checks. / 检查日志起点、整数序号与快照一致性。
-- WP-062 · `abc6037` checks the boot catalog, EFI region and independent rebuild. / 核对启动目录、EFI 区域及独立重构建。
+- WP-062 · `abc6037`, `31d23e2` check the boot catalog, EFI region and migration payloads against the independent rebuild. / 核对启动目录、EFI 区域、迁移文件及独立重构建。
 - WP-033 · `c6c75ee` compares offline selection with 25 fixtures. / 离线调度与 25 个样例逐项对照。
 - QA · `ebee424`, `cbd0ca3` link partial Linux and QEMU reports to reviewed case definitions. / 局部报告关联已复核的用例定义。
 
@@ -44,4 +44,4 @@ Review [priorities / 优先级](CURRENT.md). Same-account clients share identity
 
 ## Resume / 恢复
 
-Follow the [resume protocol / 恢复流程](README.md). Compare `git diff --stat 36fd02a..HEAD`, then `git diff 3c294a3..HEAD -- crates cts distribution/qemu tools/placement`. Check #138 for the actual head and run IDs. The first diff should initially contain management records only. Preserve unrelated older worktrees. / 先核对交接后的差异，初始仅应包含管理记录，再复核与第二批的代码差异及当前提交对应的远端证据。保留其他工作树的独立改动。
+Follow the [resume protocol / 恢复流程](README.md). Compare `git diff --stat 31d23e2..HEAD`, then `git diff 3c294a3..HEAD -- crates cts distribution/qemu tools/placement`. Check [#139](https://github.com/JayM0826/PAOS/pull/139) and #138 for the actual head and run IDs. The first diff should initially contain management records only. Preserve unrelated older worktrees. / 先核对交接后的差异，初始仅应包含管理记录，再复核与第二批的代码差异及当前提交对应的远端证据。保留其他工作树的独立改动。
