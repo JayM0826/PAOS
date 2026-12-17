@@ -16,6 +16,8 @@ Start with [current priorities](CURRENT.md), [handover](HANDOVER.md) and the [mo
 
 ## Resume protocol / 恢复流程
 
+For the current stack, use the [integration review](INTEGRATION-REVIEW.md) to separate changes that share history from independent proposals. / 当前多批变更请参照[集成评审](INTEGRATION-REVIEW.md)，识别共享历史的变更和独立提案。
+
 Run from the repository root. Preserve local changes. Compare the handover baseline to HEAD, then review the actual branch, worktree, open PRs and checks on their current commits. A remote lookup failure means unknown. If the base diverged, compare both histories and reconcile the affected scope before editing. Never reset to the recorded baseline.
 
 在仓库根目录运行以下命令，保留本地改动。比对交接基线与 HEAD，再核实实际分支、工作树、未合并 PR 及其最新提交的检查结果。远端查询失败时标为未知。基线分叉时先比较双方历史，在动手前核清影响范围。不得按旧记录重置工作树。

@@ -12,7 +12,7 @@ def require(ok, message):
 
 def verify(root):
     files = ["VISION.md"] + [f"management/{stem}.md" for stem in
-                             ("README", "CURRENT", "HANDOVER", "MODULES", "TEMPLATE")]
+                             ("README", "CURRENT", "HANDOVER", "MODULES", "TEMPLATE", "INTEGRATION-REVIEW")]
     for name in files:
         path = root / name
         text = path.read_text(encoding="utf-8")
