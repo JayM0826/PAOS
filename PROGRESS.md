@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-17 · Engineering handover / 研发交接
+
+[Resume guide / 恢复指南](management/README.md) · [Snapshot / 快照](management/HANDOVER.md)
+
+Windows local checks passed for handover structure, spec, bilingual alignment, layout, pilot oracle and WP-033/053 fixtures. In-memory omission of each of the four handover headings, branch and baseline was rejected. No live system CTS or remote CI result is claimed.
+
+Windows 本地交接结构、规范、双语对照、布局、原型参考测试与 WP-033/053 示例检查通过。内存中分别移除交接的四个章节标题、分支及基线，六项均被拒绝。未据此认定系统验收或远端 CI 通过。
+
 ## v0.5 · Native intelligence · 2026-12-17
 
 [ADR-029](spec/adr/ADR-029-intelligence.md) connects configuration ratings, budget-aware scheduling and per-operation service declarations. §§40–44 add REQ-091–105 and CTS-102–118, including target builds and decision privacy. All 118 system cases remain `not_run`. Runtime APIs and grants are unchanged. Existing listings need reviewed declarations before automatic selection.

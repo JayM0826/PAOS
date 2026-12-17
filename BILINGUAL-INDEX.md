@@ -1,5 +1,7 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
+[Vision / 愿景](VISION.md) · [Engineering memory / 研发记忆](management/README.md) · [Handover / 交接](management/HANDOVER.md)
+
 PAOS v0.5 · Native intelligence and independent builds / 原生智能与独立构建草案。Runtime schemas stay at 0.1 and 0.2. 运行时数据格式版本不变。
 
 | 内容 / Content | 中文 / Chinese | English |

@@ -1,5 +1,7 @@
 # Codex first development session
 
+**Returning sessions** — Follow [the resume protocol](../management/README.md). Read CURRENT, HANDOVER and MODULES, check Git and CI, then continue the authorized task. The first-session example below describes the original pilot baseline.
+
 Copy the prompt below into Codex **with this repository root as the workspace**. The complete spec and shared JSON contracts are already included; don't give the agent only a PDF or the high-level product story.
 
 ## Prompt
@@ -29,6 +31,8 @@ Deliver only a reviewable, tested baseline and the next implementation plan. Pre
 ---
 
 # Codex 第一次开发会话（中文）
+
+**恢复已有项目** — 遵循[恢复流程](../management/README.md)。读取 CURRENT、HANDOVER 和 MODULES，核对 Git 与 CI 实况，再继续已授权任务。下方首次会话示例描述原始试点基线。
 
 在 Codex 中打开**本仓库根目录**，复制下面的指令。规范与机器契约已经包含，不要只交给 Agent 产品故事或 PDF。
 

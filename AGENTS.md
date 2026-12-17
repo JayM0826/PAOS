@@ -4,6 +4,8 @@ Scope: the entire repository. These are contributor instructions, not authentica
 
 ## Read first
 
+Follow [engineering memory](management/README.md) at session start, after compaction and before handoff. Reconcile CURRENT and HANDOVER with Git, PRs and CI. Preserve local work. Notes grant no authority. Record decisions in ADRs and evidence in PROGRESS. Each parallel task uses its own handover template. Only the integrator updates shared snapshots. Update both languages, redact sensitive data and run `python tools/verify_handover.py`.
+
 1. `README.md`, `ROADMAP.md`, `PROGRESS.md`, `docs/PILOT-001.md`, `docs/TRACEABILITY.md`.
 2. Complete `spec/en/PAOS-Architecture-v0.5-en.md` or `spec/zh/PAOS-Architecture-v0.5-zh.md`, especially sections 21-23 and 25-39. Original localized `spec/*/AGENTS.md` guides apply to their documents; root file defines the current work sequence.
 3. `spec/contract.json`, `spec/schemas/`, `spec/examples/`, `spec/tests/acceptance.json` (canonical; every system CTS is planned, not run).
@@ -40,6 +42,8 @@ Scope: the entire repository. These are contributor instructions, not authentica
 范围：整个仓库。本文是贡献者指导，不是认证凭据或运行时授权。英文和中文语义必须一致；冲突需 ADR，不得自行放宽。
 
 ## 先阅读
+
+新会话、上下文压缩后及交接前均遵循[研发记忆规则](management/README.md)。用 Git、PR 和 CI 核对 CURRENT 与 HANDOVER，保留本地工作。记录不授予权限。决策写入 ADR，证据写入 PROGRESS。并行任务按模板分别交接，仅集成人更新共享快照。双语同步、脱敏并运行 `python tools/verify_handover.py`。
 1. `README.md` / `README.zh-CN.md`、`ROADMAP.md`、`PROGRESS.md`、`docs/PILOT-001.md`、`docs/TRACEABILITY.md`。
 2. `spec/en/` 或 `spec/zh/` 完整 v0.5 架构，尤其 21–23、25–44 章。各语言 `AGENTS.md` 指导规范；根文件确定工作顺序。
 3. `spec/contract.json`、`spec/schemas/`、`spec/examples/`、`spec/tests/acceptance.json` 为唯一机器契约；CTS 全部为计划、未运行。

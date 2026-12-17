@@ -8,6 +8,8 @@
 
 ## Project vision
 
+[Vision](VISION.md) · [Engineering memory and handover](management/README.md)
+
 PAOS aims to give people a computing environment they can keep as their devices, models and service providers change. Users should be able to change computers, assistants or service providers while retaining their identity, data, memory, digital assets and task history. Each new device and assistant needs its own authorization.
 
 We are building an open, distributed operating system that boots directly on supported hardware. PCs, servers, edge devices and microcontrollers run their own images or firmware and cooperate through shared protocols. PAOS treats intelligence as a system resource. People decide which data may leave a device, which actions an agent may take and when it must stop.
