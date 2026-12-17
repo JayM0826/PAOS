@@ -158,7 +158,7 @@ def verify_payloads(inputs, builds, scratch, migration):
         raise ValueError("migration payload differs from the current build")
 
 
-def verify_image(evidence, arch, source, iso=None, *, database_upgrade=False):
+def verify_image(evidence, arch, source, iso=None, *, database_upgrade=False, initramfs=None):
     """Cross-check both build records. The optional live image is never needed for log replay."""
     target = load_target(arch)
     payload = (evidence / "target.json").read_bytes()
@@ -183,13 +183,18 @@ def verify_image(evidence, arch, source, iso=None, *, database_upgrade=False):
         raise ValueError("original and rebuilt ISO records disagree")
     migration = ((evidence / "migration-builds.txt").read_text(encoding="utf-8").splitlines()
                  if database_upgrade else None)
-    verify_payloads(inputs, builds, rebuilds[0].removesuffix("/rebuilt.iso"), migration)
+    scratch = rebuilds[0].removesuffix("/rebuilt.iso")
+    verify_payloads(inputs, builds, scratch, migration)
+    if initramfs is not None:
+        if (not initramfs.is_file() or initramfs.is_symlink()
+                or image_hash(initramfs) != digest_line(inputs, f"{scratch}/first/initramfs.cpio.gz")):
+            raise ValueError("exported initramfs differs from the build records")
     sizes = [line.removeprefix("Boot ISO bytes: ") for line in inputs if line.startswith("Boot ISO bytes: ")]
     if len(sizes) != 1 or not re.fullmatch("[1-9][0-9]*", sizes[0]):
         raise ValueError("missing or invalid ISO size")
     size = int(sizes[0])
     if iso is not None:
-        if (iso.name != name or not iso.is_file() or iso.stat().st_size != size
+        if (iso.name != name or not iso.is_file() or iso.is_symlink() or iso.stat().st_size != size
                 or image_hash(iso) != digest):
             raise ValueError("live ISO differs from its recorded build")
     verify_boot_catalog(evidence / "iso-boot-catalog.txt", target["iso_boot"], size, builds, rebuilds[0], iso)

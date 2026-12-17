@@ -8,6 +8,8 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -198,22 +200,87 @@ class LabTargetTests(unittest.TestCase):
                             verify_image(evidence, "x86_64", SOURCE)
             path.write_text(original, encoding="utf-8")
 
-    def test_uppercase_source_is_not_canonical_even_if_build_agrees(self):
-        evidence, _, _ = self.make_evidence()
-        source = SOURCE.upper()
+    def write_host(self, evidence, arch, source):
         (evidence / "build.txt").write_text(f"Source={source}\n", encoding="utf-8")
         host = dict.fromkeys("host_os kernel bash rustc cargo cc libc git docker_client "
                              "docker_server python3 jq setpriv".split(), "fixture")
-        host.update(source_commit=source, target_arch="x86_64", machine_arch="x86_64",
-                    runner_os="Linux", runner_arch="x64", github_actions="false",
+        host.update(source_commit=source, target_arch=arch, machine_arch=arch,
+                    runner_os="Linux", runner_arch=arch, github_actions="false",
                     runner_image_os="not-reported", runner_image_version="not-reported")
         (evidence / "host-provenance.txt").write_text(
             "".join(f"{key}={value}\n" for key, value in host.items()), encoding="utf-8"
         )
+        (evidence / "container-build-lock.txt").write_text(
+            "base_image=debian:trixie-20261123-slim@sha256:"
+            "8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0\n"
+            "apt_snapshot=20261123T000000Z\napt_suites=trixie,trixie-updates,trixie-security\n",
+            encoding="utf-8",
+        )
+
+    def test_uppercase_source_is_not_canonical_even_if_build_agrees(self):
+        evidence, _, _ = self.make_evidence()
+        source = SOURCE.upper()
+        self.write_host(evidence, "x86_64", source)
         with self.assertRaisesRegex(RuntimeError, "invalid source commit"):
             verify.verify_build_provenance(evidence, "x86_64")
         with self.assertRaisesRegex(ValueError, "source revision"):
             verify_image(evidence, "x86_64", source)
+
+    def test_build_only_cli_checks_live_files_without_issuing_boot_evidence(self):
+        for arch in RECIPES:
+            evidence, iso, _ = self.make_evidence(arch)
+            self.write_host(evidence, arch, SOURCE)
+            (evidence / "migration-builds.txt").unlink()
+            initrd = iso.with_name("initramfs.cpio.gz")
+            initrd.write_bytes(b"synthetic initramfs")
+            digest = hashlib.sha256(initrd.read_bytes()).hexdigest()
+            for name in ("inputs.txt", "reproducibility.txt"):
+                path = evidence / name
+                path.write_text(path.read_text(encoding="utf-8").replace("c" * 64, digest), encoding="utf-8")
+            run = subprocess.run(
+                [sys.executable, "-B", verify.__file__, str(evidence), arch, "--build-only", "--iso", str(iso)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(json.loads(run.stdout), {
+                "format": "paos-lab-build-1", "guest_boot": "not_run",
+                "image": verify_image(evidence, arch, SOURCE, iso),
+            })
+            self.assertFalse((evidence / "target-image.json").exists())
+            summary = evidence / "build-image.json"
+            summary.write_bytes(run.stdout.encode("utf-8"))
+            self.assertEqual(verify.verify_build_only(evidence, arch, iso), summary.read_bytes())
+            summary.write_bytes(summary.read_bytes().replace(b"not_run", b"passed"))
+            with self.assertRaisesRegex(RuntimeError, "standalone build differs"):
+                verify.verify_build_only(evidence, arch, iso)
+            summary.unlink()
+            initrd.write_bytes(b"foreign initramfs")
+            with self.assertRaisesRegex(ValueError, "exported initramfs"):
+                verify.verify_build_only(evidence, arch, iso)
+            initrd.unlink()
+            with self.assertRaisesRegex(ValueError, "exported initramfs"):
+                verify.verify_build_only(evidence, arch, iso)
+
+    def test_build_only_rejects_missing_iso_or_boot_options(self):
+        for extra in ([], ["--iso", "paos-x86_64.iso", "--invocation-cut"],
+                      ["--iso", "paos-x86_64.iso", "--database-upgrade"]):
+            run = subprocess.run(
+                [sys.executable, "-B", verify.__file__, str(self.root), "x86_64", "--build-only", *extra],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(run.returncode, 2)
+            self.assertEqual(run.stdout, "")
+            self.assertIn("--build-only requires", run.stderr)
+
+    def test_full_lab_rejects_a_different_standalone_build(self):
+        evidence, iso, _ = self.make_evidence()
+        self.write_host(evidence, "x86_64", SOURCE)
+        image = verify_image(evidence, "x86_64", SOURCE, iso)
+        image["source_commit"] = "0" * 40
+        (evidence / "build-image.json").write_bytes(verify.build_summary(evidence, image))
+        with self.assertRaisesRegex(RuntimeError, "standalone build differs"):
+            verify.verify(evidence, "x86_64", iso=iso)
+        self.assertFalse((evidence / "target-image.json").exists())
 
     def test_rejects_wrong_live_image_name_size_or_content(self):
         evidence, iso, _ = self.make_evidence("aarch64")

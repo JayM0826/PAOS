@@ -4,6 +4,11 @@ umask 022
 export LC_ALL=C TZ=UTC
 : "${SOURCE_DATE_EPOCH:?Set SOURCE_DATE_EPOCH to the source commit timestamp}"
 
+if [[ $# != 1 || ( $1 != --build-only && $1 != --boot-existing ) ]]; then
+    printf 'Expected --build-only or --boot-existing inside the disposable builder\n' >&2
+    exit 2
+fi
+phase=$1
 arch=$(dpkg --print-architecture)
 case $arch in
     amd64)
@@ -29,13 +34,16 @@ case $arch in
     *) printf 'Unsupported lab architecture: %s\n' "$arch" >&2; exit 1 ;;
 esac
 
-staged=$1
-evidence=$2
-iso=$3
-rebuilt_stage=$4
-legacy_stage=${5:-}
-probe_stage=${6:-}
-scratch=$(mktemp -d)
+staged=/staged
+evidence=/evidence
+iso=/images/paos-${emulator#qemu-system-}.iso
+rebuilt_stage=/rebuilt
+legacy_stage=/legacy
+probe_stage=/probe
+# A new container owns each phase. Keep the paths in the two sets of
+# SHA-256 records identical without sharing the writable scratch trees.
+scratch=/tmp/paos-qemu
+mkdir -m 0700 "$scratch"
 guest_pid=
 cleanup() {
     if [[ -n $guest_pid ]]; then
@@ -45,7 +53,6 @@ cleanup() {
     rm -rf -- "$scratch"
 }
 trap cleanup EXIT
-mkdir -p "$evidence"
 if [[ ! -f $evidence/target.json || ! -s $evidence/target.json ]]; then
     printf 'Expected a nonempty host-prepared target.json in the evidence directory\n' >&2
     exit 1
@@ -148,21 +155,49 @@ build_image() {
         -e boot/grub/efi.img -no-emul-boot -o "$output" "$media"
 }
 
-rebuilt_iso=$scratch/rebuilt.iso
-build_image "$staged" "$scratch/first" "$iso"
-build_image "$rebuilt_stage" "$scratch/rebuild" "$rebuilt_iso"
 initramfs=$scratch/first/initramfs.cpio.gz
-{
-    printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
-    sha256sum "$staged/bin/"{paos,paos-locald} "$rebuilt_stage/bin/"{paos,paos-locald}
-    sha256sum "$initramfs" "$scratch/rebuild/initramfs.cpio.gz" "$iso" "$rebuilt_iso"
-    sha256sum "$scratch/"{first,rebuild}/media/boot/grub/efi.img
-} > "$evidence/reproducibility.txt"
-cmp "$initramfs" "$scratch/rebuild/initramfs.cpio.gz"
-cmp "$scratch/"{first,rebuild}/media/boot/grub/efi.img
-cmp "$iso" "$rebuilt_iso"
-printf 'PASS: independent builds produced byte-identical initramfs, EFI image and ISO\n' |
-    tee -a "$evidence/reproducibility.txt"
+memory_mib=512
+write_inputs() {
+    printf 'Guest kernel: %s\n' "$release"
+    "$emulator" --version
+    sha256sum "$kernel" "$initramfs" "$iso" "$firmware" "$firmware_vars"
+    printf 'Boot ISO bytes: %s\n' "$(stat -c '%s' "$iso")"
+}
+
+if [[ $phase == --build-only ]]; then
+    rebuilt_iso=$scratch/rebuilt.iso
+    build_image "$staged" "$scratch/first" "$iso"
+    build_image "$rebuilt_stage" "$scratch/rebuild" "$rebuilt_iso"
+    {
+        printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
+        sha256sum "$staged/bin/"{paos,paos-locald} "$rebuilt_stage/bin/"{paos,paos-locald}
+        sha256sum "$initramfs" "$scratch/rebuild/initramfs.cpio.gz" "$iso" "$rebuilt_iso"
+        sha256sum "$scratch/"{first,rebuild}/media/boot/grub/efi.img
+    } > "$evidence/reproducibility.txt"
+    cmp "$initramfs" "$scratch/rebuild/initramfs.cpio.gz"
+    cmp "$scratch/"{first,rebuild}/media/boot/grub/efi.img
+    cmp "$iso" "$rebuilt_iso"
+    printf 'PASS: independent builds produced byte-identical initramfs, EFI image and ISO\n' |
+        tee -a "$evidence/reproducibility.txt"
+    write_inputs > "$evidence/inputs.txt"
+    dpkg-query -W > "$evidence/container-packages.txt"
+    cp /usr/local/share/paos/container-build-lock.txt "$evidence/container-build-lock.txt"
+    xorriso -indev "$iso" -report_el_torito plain > "$evidence/iso-boot-catalog.txt"
+    printf 'machine=%s\nconsole=%s\nmemory_mib=%s\n' "$machine" "$console" "$memory_mib" \
+        > "$evidence/target-runtime.txt"
+    cp "$initramfs" /images/initramfs.cpio.gz
+    exit 0
+fi
+
+# The second container receives the verified primary ISO and initramfs read-only.
+if [[ ! -s $evidence/build-image.json || ! -x $probe_stage/paos-migration-probe || ! -x $legacy_stage/bin/paos ]]; then
+    printf 'Expected the standalone build summary, probe and historical CLI\n' >&2
+    exit 1
+fi
+mkdir "$scratch/first"
+cp /images/initramfs.cpio.gz "$initramfs"
+write_inputs > "$scratch/boot-inputs.txt"
+cmp "$evidence/inputs.txt" "$scratch/boot-inputs.txt"
 
 uefi_disk=$scratch/uefi-state.ext4
 cut_disk=$scratch/power-cut.ext4
@@ -183,22 +218,11 @@ for image in "${state_disks[@]}"; do
     truncate -s 64M "$image"
     mkfs.ext4 -q -F "$image"
 done
-{
-    printf 'Guest kernel: %s\n' "$release"
-    "$emulator" --version
-    sha256sum "$kernel" "$initramfs" "$iso" "$firmware" "$firmware_vars" "${state_disks[@]}"
-    printf 'Boot ISO bytes: %s\n' "$(stat -c '%s' "$iso")"
-} > "$evidence/inputs.txt"
-dpkg-query -W > "$evidence/container-packages.txt"
-cp /usr/local/share/paos/container-build-lock.txt "$evidence/container-build-lock.txt"
-xorriso -indev "$iso" -report_el_torito plain > "$evidence/iso-boot-catalog.txt"
+sha256sum "${state_disks[@]}" >> "$evidence/inputs.txt"
 
-memory_mib=512
 qemu=("$emulator" -machine "$machine" "${cpu[@]}"
     -accel tcg -m "$memory_mib" -display none -serial stdio -monitor none
     -nic none -no-reboot)
-printf 'machine=%s\nconsole=%s\nmemory_mib=%s\n' "$machine" "$console" "$memory_mib" \
-    > "$evidence/target-runtime.txt"
 direct=(-kernel "$kernel" -initrd "$initramfs")
 cmdline="console=$console quiet loglevel=3 rdinit=/init panic=-1"
 reserve_direct=("${direct[@]}")

@@ -861,10 +861,29 @@ def verify_database_upgrade(evidence, arch, *, migration_cut):
     return tuple(boots)
 
 
+def build_summary(evidence, image):
+    record = canonical({"format": "paos-lab-build-1", "guest_boot": "not_run", "image": image})
+    # Older archives and the first standalone check have no build summary yet.
+    build = evidence / "build-image.json"
+    if build.exists():
+        require(build.read_bytes() == record, "standalone build differs from the verified image")
+    return record
+
+
+def verify_build_only(evidence, arch, iso):
+    """Check the files handed to the boot phase without creating any boot evidence."""
+    require(iso is not None, "build-only verification requires a live ISO")
+    source = verify_build_provenance(evidence, arch)
+    image = verify_image(evidence, arch, source, iso, initramfs=iso.with_name("initramfs.cpio.gz"))
+    return build_summary(evidence, image)
+
+
 def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invocation_cut=False, iso=None):
     require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
     source = verify_build_provenance(evidence, arch)
-    record = canonical(verify_image(evidence, arch, source, iso, database_upgrade=database_upgrade))
+    image = verify_image(evidence, arch, source, iso, database_upgrade=database_upgrade)
+    record = canonical(image)
+    build_summary(evidence, image)
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
     boots = uefi + cut + verify_full_storage(evidence, arch)
@@ -895,6 +914,7 @@ if __name__ == "__main__":
     parser.add_argument("evidence", type=Path)
     parser.add_argument("arch", choices=("x86_64", "aarch64"))
     parser.add_argument("--iso", type=Path, help="verify live ISO and write target-image.json once")
+    parser.add_argument("--build-only", action="store_true", help="check live build files without guest logs")
     for flag in ("--database-upgrade", "--migration-cut", "--invocation-cut"):
         parser.add_argument(flag, action="count", default=0)
     args = parser.parse_args()
@@ -902,4 +922,10 @@ if __name__ == "__main__":
         parser.error("duplicate verification option")
     if args.migration_cut and not args.database_upgrade:
         parser.error("--migration-cut requires --database-upgrade")
-    verify(**vars(args))
+    if args.build_only:
+        if args.iso is None or args.database_upgrade or args.migration_cut or args.invocation_cut:
+            parser.error("--build-only requires --iso and excludes boot checks")
+        print(verify_build_only(args.evidence, args.arch, args.iso).decode("utf-8"), end="")
+    else:
+        del args.build_only
+        verify(**vars(args))
