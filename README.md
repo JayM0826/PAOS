@@ -37,7 +37,9 @@ Services declare the intelligence each operation needs. PAOS evaluates on-device
 
 [Configuration ratings](spec/en/PAOS-Architecture-v0.5-en.md#s41) · [Automatic scheduling](spec/en/PAOS-Architecture-v0.5-en.md#s42) · [Service declarations](spec/en/PAOS-Architecture-v0.5-en.md#s43) · [Protocol](spec/adr/ADR-029-intelligence.md) · [Messages](spec/proposals/wp-033-exchange.json)
 
-The [offline prototype](tools/placement/README.md) reads an editor's operation declarations, recalculates one fictional rating and compares eligible plans across 25 [scenarios](spec/proposals/wp-033-intelligence.json). After installing the [spec dependencies](spec/requirements.txt), run `python -B -m tools.placement --case 10` to see a user-pinned configuration. Case 11 reduces the budget below its maximum charge. The planner returns `NO_MATCH` and preserves the user's choice. Live evaluation, model dispatch, budget reservations and service publication remain planned.
+The [offline planner](tools/placement/README.md) recalculates three fictional configuration ratings from nine trials and compares eligible plans across [25 scenarios](spec/proposals/wp-033-intelligence.json). The [service directory exercise](tools/service_directory/README.md) checks five kinds of intelligence requirements and compares what built-in and third-party clients can discover under equal permissions.
+
+With the [spec dependencies](spec/requirements.txt) installed, run `python -B cts/run.py intelligence`. The transfer scenario selects a personal-domain device, switches to a cloud model only with permission and selects the personal device again after revocation. All inputs are fictional. Live evaluation, publication, model execution and budget reservations remain planned.
 
 ## Local pilot and device testing
 
@@ -47,7 +49,9 @@ The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capab
 
 ## Current milestone: G1 local trust boundary
 
-[Partial compatibility checks](cts/README.md) collect Linux replay and QEMU boot and storage evidence on both architectures. The [third batch](https://github.com/JayM0826/PAOS/issues/138) also tests grant revocation on inherited connections and checks lifecycle journal integrity across pages and snapshots.
+The [fourth batch](https://github.com/JayM0826/PAOS/issues/140) checks lifecycle history before appending events, protects named plan ordering and separates [image building](distribution/README.md) from boot and recovery tests. Linux still identifies the connecting account. [Application identity](spec/adr/ADR-030-application-identity.md) is an offline proposal awaiting review.
+
+[Partial checks](cts/README.md) now cover parts of 12 acceptance definitions. All 118 system cases remain `not_run`. The [first hardware review](hardware/ports/WP-062-first-board-review.md) lists outstanding boot and recovery requirements for physical targets.
 
 The pre-alpha build runs the approved first Linux daemon slice: a local Unix socket verifies the operating system's UID, Core checks the current grant on every invocation, and the daemon dispatches only the fixed mock capability. Startup guards reject exposed database or directory permissions and leave an occupied non-socket path untouched ([PR #95](https://github.com/JayM0826/PAOS/pull/95)). Local transport failures use structured errors and provide safe retry guidance with the same invocation ID and idempotency key ([PR #97](https://github.com/JayM0826/PAOS/pull/97)); OS permission, argument, and resource failures retain their canonical PAOS codes and retryability ([PR #99](https://github.com/JayM0826/PAOS/pull/99)). Processes under the same UID still share one local principal in the default profile. The opt-in two-account mock profile is now implemented in [PR #115](https://github.com/JayM0826/PAOS/pull/115). It is limited to the local mock: the service account and root remain trusted, and the same-account profile remains the default. This is one G1 step, not a completed operating system. All 118 canonical system acceptance tests and 10 language-evaluation tasks remain `not_run`; follow the [roadmap](ROADMAP.md) and [development evidence](PROGRESS.md).
 
@@ -91,7 +95,7 @@ Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/iss
 | `adapters/`, `distribution/` | [Offline assistant lab](adapters/README.md) and [independent boot lab](distribution/README.md) |
 | `applications/task-center/` | [Offline Task Center](applications/task-center/README.md) for saved runs, receipts and audit history |
 | `platform/`, `profiles/`, `sdk/`, `components/` | Platform, device profiles, SDK and components |
-| [`cts/`](cts/README.md) | Partial checks and evidence for CTS-014, CTS-038 and CTS-049 |
+| [`cts/`](cts/README.md) | Partial evidence for Linux replay, QEMU boot and recovery, and offline intelligence |
 | `.github/` | Read-only CI and proposed contribution templates |
 
 ## Quick start

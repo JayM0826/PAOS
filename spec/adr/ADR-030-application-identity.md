@@ -1,6 +1,6 @@
 # ADR-030 | Application identity for local calls / 本地调用的应用身份
 
-**Proposed · Owner review required / 提案 · 待负责人评审** · 2026-12-18 · G1 · WP-002/011
+**Proposed · Owner review required / 提案 · 待负责人评审** · 2026-12-18 · G0/G1 · WP-002/011
 
 [Architecture EN](../en/PAOS-Architecture-v0.5-en.md) · [架构中文](../zh/PAOS-Architecture-v0.5-zh.md) · [Contract / 契约](../contract.json) · [CTS candidates / 验收候选](../tests/acceptance.json)
 

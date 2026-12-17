@@ -37,7 +37,9 @@ PAOS 的愿景是让每个人都能自主掌控自己的计算环境，让它随
 
 [智能等级评价](spec/zh/PAOS-Architecture-v0.5-zh.md#s41) · [自动调度](spec/zh/PAOS-Architecture-v0.5-zh.md#s42) · [服务声明](spec/zh/PAOS-Architecture-v0.5-zh.md#s43) · [接口协议](spec/adr/ADR-029-intelligence.md#zh) · [消息示例](spec/proposals/wp-033-exchange.json)
 
-[离线调度原型](tools/placement/README.md#zh)读取编辑器各项操作的智能需求声明，复算一份模拟评级，并在 [25 个场景](spec/proposals/wp-033-intelligence.json)中比较合格方案。安装[规范检查依赖](spec/requirements.txt)后，运行 `python -B -m tools.placement --case 10` 可查看用户指定的配置。场景 11 将预算调低至该配置的最高费用以下，调度器返回 `NO_MATCH`，保留用户选择。真实模型评价、执行调度、预算预留和服务发布仍待实现。
+[离线调度原型](tools/placement/README.md#zh)用九轮模拟观测复算三项配置的评级，并在 [25 个场景](spec/proposals/wp-033-intelligence.json)中比较合格方案。[服务目录实验](tools/service_directory/README.md)检查五种智能需求声明，并对比内置与第三方客户端在同等权限下能发现的服务。
+
+安装[规范检查依赖](spec/requirements.txt)后，运行 `python -B cts/run.py intelligence`。在传输权限实验中，调度器先选择个人域设备，获得外发许可后才选用云端模型，撤权后重新选择个人域设备。所有输入均为模拟数据。真实评价、发布、模型执行和预算预留仍待实现。
 
 ## 本地原型与设备验证
 
@@ -47,7 +49,9 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 
 ## 当前里程碑：G1 本地信任边界
 
-[局部兼容性检查](cts/README.md)在两种架构上收集 Linux 重放、QEMU 启动及存储恢复证据。[第三批研发](https://github.com/JayM0826/PAOS/issues/138)还验证继承连接后的撤权行为，检查跨页读取和快照中的生命周期日志完整性。
+[第四批研发](https://github.com/JayM0826/PAOS/issues/140)在追加事件前检查已有的生命周期日志，保护命名计划的执行顺序，并将[镜像构建](distribution/README.md)与启动恢复实验分开。Linux 后台仍按连接账户识别调用方，[应用身份方案](spec/adr/ADR-030-application-identity.md)处于离线提案评审阶段。
+
+[局部检查](cts/README.md)现已覆盖 12 个验收条目的部分行为。全部 118 项系统验收仍为 `not_run`。[首批硬件评审](hardware/ports/WP-062-first-board-review.md)列出了实机启动与恢复仍需满足的条件。
 
 当前预 Alpha 版本运行的是已批准的首个 Linux 后台切片：通过本地 Unix 套接字核验操作系统报告的 UID；Core 每次调用都重新检查当前授权；后台只派发固定模拟能力。启动防护会拒绝权限过宽的数据库或目录，并保留被普通文件占用的套接字路径（[PR #95](https://github.com/JayM0826/PAOS/pull/95)）。本地传输失败会返回结构化错误，并提示使用相同调用 ID 和幂等键安全重试（[PR #97](https://github.com/JayM0826/PAOS/pull/97)）；权限、参数和资源错误会保留对应的 PAOS 规范错误码及可重试属性（[PR #99](https://github.com/JayM0826/PAOS/pull/99)）。相同 UID 下的进程在默认配置中仍共享一个本地主体。可选的 Linux 模拟分账户已通过 [PR #115](https://github.com/JayM0826/PAOS/pull/115) 实现。该配置只用于本地模拟；后台账户和 root 仍在信任边界内，单账户配置仍为默认。这只是 G1 的一个步骤，不是完整操作系统。118 项系统验收和 10 项语言评估仍全部为 `not_run`；进度详见[路线图](ROADMAP.md)和[开发证据](PROGRESS.md)。
 
@@ -91,7 +95,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 | `adapters/`, `distribution/` | [离线助手实验](adapters/README.md)和[独立启动实验](distribution/README.md) |
 | `applications/task-center/` | [离线任务中心](applications/task-center/README.md)，用于查看已保存的运行、回执和审计 |
 | `platform/`, `profiles/`, `sdk/`, `components/` | 平台、设备配置、SDK 和组件 |
-| [`cts/`](cts/README.md) | CTS-014、CTS-038、CTS-049 的局部检查与证据 |
+| [`cts/`](cts/README.md) | Linux 重放、QEMU 启动与恢复及离线智能检查的局部证据 |
 | `.github/` | 只读 CI、贡献模板草案 |
 | `localization/` | 机器文件的双语阅读说明和 118 条 CTS 对照，不改变机器数据 |
 

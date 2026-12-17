@@ -106,3 +106,18 @@ v0.3 语言任务：ADR-022 与矩阵 REQ-064–069/CTS-074–078（设计）；
 | [WP-062 lab / 启动实验](../distribution/README.md) · [Evidence / 证据](../cts/README.md) | REQ-038/039/045 | CTS-038/049 partial. Bind the boot catalog and EFI region to the live ISO. Recheck recovery under capacity and commit interruptions. QEMU only. / 局部检查，核对现场镜像启动目录和 EFI 区域，验证空间耗尽及提交中断下的恢复。仅限 QEMU。 |
 
 Reports are linked from [#138](https://github.com/JayM0826/PAOS/issues/138). The catalog remains unchanged. / 报告入口见任务记录，验收目录保持不变。
+
+## Batch 4 evidence boundaries / 第四批证据边界
+
+[Issue #140 / 任务](https://github.com/JayM0826/PAOS/issues/140) · [Reproduction / 复现](../cts/README.md) · [Progress / 进度](../PROGRESS.md)
+
+| Work / 工作 | Requirements / 需求 | Evidence and limits / 证据与限制 |
+|---|---|---|
+| G0/G1 · WP-002/011 · [ADR-030](../spec/adr/ADR-030-application-identity.md) | REQ-009/012/014/023/034 | [Offline model](../tools/app_identity/model.py) compares the admitted and sending processes. The Linux mock still relies on the connecting account. No new runtime identity. / 离线比对准入进程与发送进程。Linux 模拟后台仍按连接账户识别，未新增运行时身份。 |
+| G3 · WP-030 · [Plan receipts / 计划回执](WP-030-LOCAL-PLANS.md) | REQ-010/012/014/017/034 | The next step rejects a matching receipt bound to the daemon. The direct plan still works. / 后续步骤拒绝把标识相同的后台回执视为前序完成。直接计划仍能执行。 |
+| G1/G4 · WP-012/042 · [Journal / 日志](../crates/paos-core/src/history.rs) · ADR-021 | REQ-018/034/045 | Validate the affected stream inside the writer transaction. A skipped mandatory insert aborts local writes or migration. This cannot authenticate an arbitrary database. / 写事务内检查受影响的流，必需记录未插入时中止本地写入或迁移。无法认证任意数据库。 |
+| G3 · WP-033A/B · [Planner / 调度](../tools/placement/README.md) · ADR-029 | REQ-031/094–100 | CTS-104–107/110/118 partial. Recompute all three ratings, compare the 25 cases and re-evaluate transfer eligibility. No real model or spending. / 局部检查复算三份评级、比对 25 个场景并重评外发资格。未接入真实模型或费用。 |
+| G5 · WP-053A · [Directory / 目录](../tools/service_directory/README.md) · ADR-027/029 | REQ-013/070/100–102 | CTS-112/113/117 partial. Five declarations, stale approval, equal pages, redacted details and client-specific revocation. The directory time cannot refresh expired ratings. / 局部检查五种声明、失效的批准、同权分页、受限详情与分客户端撤权。目录时间不能刷新过期评级。 |
+| G6 · WP-060/062 · [Build / 构建](../distribution/README.md) · [Candidates / 候选](../hardware/ports/WP-062-first-board-review.md) · ADR-028 | REQ-038/039/045/089/090 | CTS-038/049 partial. Recheck the live ISO, EFI region, initramfs and archive. No physical CTS-100/101 evidence or board approval. / 局部核验现场 ISO、EFI 区域、初始文件系统与归档。没有 CTS-100/101 实机证据或板卡批准。 |
+
+The [runner](../cts/run.py) now covers parts of 12 definitions including CTS-014. All 118 catalog entries remain `not_run`. / [运行器](../cts/run.py)现已覆盖包括 CTS-014 在内的 12 个条目的部分行为。全部 118 项系统验收仍未运行。
