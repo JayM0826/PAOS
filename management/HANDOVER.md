@@ -1,21 +1,22 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-17
-Branch / 分支 · `codex/batch2-g1-platform`
-Baseline / 基线 · `1698071ab7d41166ea0d2df64a973190d5521bac`
+Branch / 分支 · `codex/batch3-g1-conformance`
+Baseline / 基线 · `36fd02a0917d42a90371735005be7b6992aec485`
 
 ## Scope / 范围
 
-Integration lead · [#136](https://github.com/JayM0826/PAOS/issues/136), following [#131](https://github.com/JayM0826/PAOS/issues/131). Base `8c01eed`. The Rust tree at `179143b` matched `504ddc0` after resolving the run creation conflict. Core checks identity collision before the creation event and quota. The original v0.5 spec is intact. See [traceability / 追溯](../docs/TRACEABILITY.md). / 集成人按依赖整合。解决运行创建冲突后，Rust 与首批实验一致。先核对标识冲突，再记事件和扣配额，保留 v0.5 规范。
+Integration lead · [#138](https://github.com/JayM0826/PAOS/issues/138) on [#137](https://github.com/JayM0826/PAOS/pull/137) at `3c294a3`. The baseline includes code and both language guides, immediately before the management checkpoint. [REQ, CTS and ADR links / 需求、验收及决策映射](../docs/TRACEABILITY.md). / 集成人从第二批草稿开始，基线含代码与双语指南，位于管理记录提交之前。
 
-- WP-011 · `0ff6f5e` checks Linux UID before session allocation. / 创建会话前核验账户。
-- WP-012/030 · `fb67a86`, `7c3cf0a` check prior completion and replay eligibility under the writer lock. / 锁内检查前序完成与重放资格。
-- WP-033/053 · `9fa2d9e` checks offline references. WP-062 · `9b1bf10` checks external descriptions and local files. / 离线核对目录映射、移植描述及镜像。
-- WP-062 · `936f3f0` separates summary fixtures from actual boot logs. `5400749` adapts the #127 pagination test without replacing v0.5 documentation. / 区分归档单测与启动实验，选择性复用翻页测试。
+- WP-011 · `28cfaf8` validates split-account options and tests inherited descriptors. / 校验分账户参数并测试连接继承。
+- WP-012/042 · `c74a95a` validates journal origins and integer sequences during reads and snapshot checks. / 检查日志起点、整数序号与快照一致性。
+- WP-062 · `abc6037` checks the boot catalog, EFI region and independent rebuild. / 核对启动目录、EFI 区域及独立重构建。
+- WP-033 · `c6c75ee` compares offline selection with 25 fixtures. / 离线调度与 25 个样例逐项对照。
+- QA · `ebee424`, `cbd0ca3` link partial Linux and QEMU reports to reviewed case definitions. / 局部报告关联已复核的用例定义。
 
 ## Evidence / 证据
 
-[Progress / 进度](../PROGRESS.md) · Windows GNU Rust 1.100.1, Python 3.11.7 with [dependencies / 依赖](../spec/requirements.txt). Run the full [.github/workflows/ci.yml](../.github/workflows/ci.yml) suite on Linux. / Linux 还需按工作流复核。Use the built executable for the final command, adding `.exe` on Windows. / Windows 下末条命令的可执行文件加扩展名。
+See [progress / 进度](../PROGRESS.md) and #138 for commit-specific CI. Windows GNU Rust 1.100.1 and Python 3.11.7 with [spec dependencies / 规范依赖](../spec/requirements.txt). Use the executable with `.exe` on Windows. For Linux and QEMU, follow the [partial evidence instructions / 局部证据说明](../cts/README.md) and [workflows / 工作流](../.github/workflows/). / 按受测提交核对 CI。Windows 可执行文件加扩展名，双架构复现见工作流。
 
 ```sh
 python tools/verify_handover.py
@@ -23,9 +24,13 @@ python spec/validate.py
 python tools/verify_bilingual.py
 python tools/verify_layout.py
 python tools/verify_pilot.py
+python tools/verify_wp033_proposal.py
 python tools/verify_wp033_directory.py
-python -m unittest discover -s hardware/ports
-python -m unittest discover -s distribution/qemu
+python -B -m unittest discover -s tools/placement
+python -B -m tools.placement --all
+python -B -m unittest discover -s hardware/ports
+python -B -m unittest discover -s distribution/qemu
+python -B -m unittest discover -s cts
 cargo fmt --all -- --check
 cargo test --workspace --locked -j 2
 cargo build --workspace --locked -j 2
@@ -35,8 +40,8 @@ python tools/verify_readme_audit_pagination.py target/debug/paos
 
 ## Pending and blockers / 遗留与阻塞
 
-Review [priorities / 优先级](CURRENT.md). Keep #126 proposed. No new identity protocol or live device tests. The integrated store uses pilot-3. Older clients reject migrated state. Roll back only in a disposable environment using a separate pre-migration copy. Never replay an old snapshot as current authority. / 暂不启用外部操作。未新增身份协议或开展实机测试。旧客户端拒绝迁移后的库。回退仅在隔离实验中使用迁移前副本，不将旧快照作为当前授权。
+Review [priorities / 优先级](CURRENT.md). Same-account clients share identity. Two ratings rely on fictional bounds. No external effects, physical device or system CTS qualification. This batch adds no new dependencies or schema migration. To compare behavior, run `3c294a3` with separate disposable data. Keep old writers stopped through pilot-3 migration. Never restore old snapshots as current authority. / 同账户共享身份，两份评级沿用虚构下界。未接入真实外部操作、实机或正式验收。本批未新增依赖或库迁移。回退比较使用独立临时数据，旧写入者须在 pilot-3 迁移全程停写。旧快照不能充当当前授权。
 
 ## Resume / 恢复
 
-Follow the [resume protocol / 恢复流程](README.md). Check `git diff --stat 1698071..HEAD` and `git log -1 -- management/HANDOVER.md`, then check #136 and both workflows for the exact tip. The next review compares `git diff 504ddc0..HEAD -- crates` against the two G1 changes. Preserve the unrelated edits in the older documentation worktree. / 先比较交接后差异，核对当前提交的两项工作流，再对照首批实验评审两项 G1 行为变化。保留旧文档工作树的独立修改。
+Follow the [resume protocol / 恢复流程](README.md). Compare `git diff --stat 36fd02a..HEAD`, then `git diff 3c294a3..HEAD -- crates cts distribution/qemu tools/placement`. Check #138 for the actual head and run IDs. The first diff should initially contain management records only. Preserve unrelated older worktrees. / 先核对交接后的差异，初始仅应包含管理记录，再复核与第二批的代码差异及当前提交对应的远端证据。保留其他工作树的独立改动。

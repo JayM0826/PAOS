@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-17 · [Batch 3 / 第三批 #138](https://github.com/JayM0826/PAOS/issues/138)
+
+Base [#137](https://github.com/JayM0826/PAOS/pull/137) at `3c294a3`. [Traceability / 需求追踪](docs/TRACEABILITY.md) · [Reproduction / 复现](management/HANDOVER.md). The first [Linux and ext4 run](https://github.com/JayM0826/PAOS/actions/runs/50175919516) at `ebee424` passed all six jobs. Each Linux architecture reported 96 Rust tests passed and 6 ignored. The three ext4 block sizes ran with default and noatime mounts. / 首轮双架构 Linux 与 ext4 的 6 个作业通过。两种架构分别通过 96 项 Rust 测试、忽略 6 项。三种块大小均覆盖默认及 noatime 挂载。
+
+| Change / 改动 | Evidence and limits / 证据与边界 |
+|---|---|
+| WP-011 | The child process reused its parent's connected socket under the same UID. Replay succeeded before revocation and was denied afterward. Reserved IDs and signed account strings are rejected. / 同 UID 子进程可沿用父进程连接，撤权前可重放，撤权后被拒绝。拒绝保留编号和带符号账户参数。 |
+| WP-012/042 | A sequence of 2.5 could pass count and endpoint checks outside the requested page. The fix also catches missing, duplicated or misplaced creation events while accepting incomplete migrated histories. Windows GNU Rust 1.100.1 passed 68 tests, 2 ignored. Formatting, locked build and Clippy with warnings denied passed. / 原先序号 2.5 在页外可能绕过总数和首尾检查。现拒绝此类序号和缺失、重复、错位的创建事件，保留合法迁移历史。Windows 通过 68 项，忽略 2 项，格式、锁定构建与 Clippy 通过。 |
+| WP-033 | [Offline planner](tools/placement/README.md) matched all 25 cases and the independent oracle. Nine selections, ten no-match, three invalid targets, two no-model decisions and one separate review. Only one rating is recalculated. / 离线调度与 25 份预期及独立校验器一致，选中 9 项、无匹配 10 项、目标无效 3 项、无需模型 2 项、单独评审 1 项。仅复算一份评级。 |
+| WP-062 | Both [previous archives](https://github.com/JayM0826/PAOS/actions/runs/50124554189) replayed. Altering either UEFI boot flag failed verification. Only a [new live run](https://github.com/JayM0826/PAOS/actions/runs/50175919660) can check the EFI bytes in the ISO. / 第二批两份归档回放通过，篡改任一架构的 UEFI 启动标志均被拒绝。镜像内 EFI 字节须由现场作业核对。 |
+| QA | [Partial checks](cts/README.md) cover CTS-014/038/049. Each Linux report at `ebee424` records 100 replays across restart, one charge and denial after revocation. `cbd0ca3` additionally rejects changed case definitions and rechecks the target digest. / 三项局部检查。首轮两份 Linux 报告各记录跨重启重放 100 次、扣额一次与撤权拒绝。后续提交增加用例定义变化保护和目标摘要复核。 |
+
+Python 3.11.7 on Windows passed 11 validation scripts, 7 board design, 5 port, 12 QEMU evidence, 11 placement and 5 report tests plus CLI pagination. See #138 for final head workflows and review status. No physical device, provider dispatch or migration approval. All 118 system CTS remain `not_run`. / Windows 通过 11 个校验脚本、7 项板卡设计、5 项移植、12 项 QEMU 证据、11 项调度、5 项报告测试及 CLI 翻页检查。最终提交的工作流与评审见 #138。未开展实机或真实供应商调用，未批准生产迁移，118 项系统 CTS 仍未运行。
+
 ## 2026-12-17 · [Batch 2 / 第二批 #136](https://github.com/JayM0826/PAOS/issues/136)
 
 The candidate combines #133, #135 including #134, and #128 above #132. All first-batch head checks were rechecked. At `179143b`, the Rust tree matched `504ddc0` and the spec matched `8c01eed`. This is a review branch. / 以 #132 为基线，复核首批分支检查并按依赖整合。新增改动前 Rust 与首批实验一致，规范与 v0.5 一致。此为候选分支。
