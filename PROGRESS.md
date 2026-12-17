@@ -1,5 +1,11 @@
 # PAOS development evidence and remaining work
 
+## WP-013 proposed gate resolutions / WP-013 门槛决议候选，2026-12-17
+
+Self-review of design PR #14 against English architecture §19/§26 and REQ-034/045–050 produced a complete candidate decision set for the first code-free component lifecycle mock: preserve authenticated status reads during clock failure where authorization is time-independent; allow reuse of an unconsumed operation ID after pre-acceptance `REMOVAL_BLOCKED` with a separate audit-attempt ID; include explicit re-enable with fresh validation and grants; recover accepted blocked operations through a persistent startup/event-triggered reconciler; expire unaccepted plans on boot-ID change into permanent scoped tombstones; retain accepted outcomes without automatic pruning; bound plan details by the 16 KiB frame through pagination; and define deterministic effect digests and bounded audit payloads. D0 remains fictional, nonsecret demo data in the plaintext local store, with REQ-045 partial. These are proposed policy choices only; no runtime, canonical IDL/schema or CTS changed. Exact per-domain quotas remain a measurement gate. See the bilingual [WP-013 design review](docs/WP-013-COMPONENT-REMOVAL-REVIEW.md). PR #14 remains open and design-only pending owner approval.
+
+对设计 PR #14 按英文架构 §19/§26、REQ-034/045–050 自审后，形成了首个无代码组件生命周期模拟的完整决议候选：时钟故障时在权限核验不依赖时间的前提下保留认证只读状态查询；受理前 `REMOVAL_BLOCKED` 不消耗操作 ID，解除阻塞后可随新计划重用，并用独立审计尝试 ID；加入需重新核验并新签授权的启用操作；由持久化启动/事件触发协调器恢复已受理的受阻操作；boot ID 改变时使未受理计划立即过期并保留限域墓碑；已受理结果不自动裁剪；通过分页把计划详情限制在 16 KiB 帧内；并定义确定性影响摘要和有界审计载荷。D0 仍仅为明文本地库中的虚构、非秘密演示数据，REQ-045 只算部分覆盖。以上均为待批准的策略建议；没有修改运行时代码、规范 IDL/Schema 或 CTS。每域具体配额仍须先测量。详见双语 [WP-013 设计评审](docs/WP-013-COMPONENT-REMOVAL-REVIEW.md)。PR #14 仍开放且仅限设计，等待项目负责人批准。
+
 ## WP-013 clock-status and denied-ID review / WP-013 时钟状态与拒绝 ID 复审，2026-12-14
 
 Read-only review of design PR #14 found two unresolved choices before any runtime implementation: whether authenticated status/reconciliation for accepted operations remains available during clock failure, and whether a pre-acceptance `REMOVAL_BLOCKED` operation ID can be reused or must be durably burned. The bilingual candidate now lists both as maintainer gates linked to REQ-034/049/050 and CTS-054/055. No runtime or canonical contract changed; PR #14 remains design-only. No human reviews/comments are recorded yet.
