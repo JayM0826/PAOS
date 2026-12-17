@@ -138,7 +138,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   physical-ext4-enospc:
-    name: loop-ext4-enospc (${{ matrix.block_size }}-byte blocks)
+    name: loop-ext4-enospc matched mounts (${{ matrix.block_size }}-byte blocks)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -157,15 +157,19 @@ jobs:
           rustup toolchain install "$channel" --profile minimal
           rustc --version --verbose
           cargo --version
-      - name: Verify loop-ext4 ENOSPC rollback (${{ matrix.block_size }}-byte blocks) / 验证 ext4 真实空间耗尽后的回滚
-        run: bash tools/verify_ext4_enospc.sh
-      - name: Archive ext4 allocation observation (${{ matrix.block_size }}-byte blocks) / 归档 ext4 分配观测
+      - name: Compare default and noatime on one runner / 在同一 runner 对照默认与 noatime
+        run: |
+          for profile in default noatime; do
+            echo "Running ext4 ${PAOS_EXT4_BLOCK_SIZE}-byte blocks with ${profile} mount profile"
+            PAOS_EXT4_MOUNT_PROFILE="$profile" bash tools/verify_ext4_enospc.sh
+          done
+      - name: Archive paired ext4 allocation observations (${{ matrix.block_size }}-byte blocks) / 归档配对 ext4 分配观测
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: paos-ext4-allocation-${{ matrix.block_size }}-byte-blocks
+          name: paos-ext4-allocation-paired-${{ matrix.block_size }}-byte-blocks
           path: |
-            ${{ runner.temp }}/paos-ext4-allocation-${{ matrix.block_size }}.trace
-            ${{ runner.temp }}/paos-ext4-allocation-${{ matrix.block_size }}.json
+            ${{ runner.temp }}/paos-ext4-allocation-*-${{ matrix.block_size }}.trace
+            ${{ runner.temp }}/paos-ext4-allocation-*-${{ matrix.block_size }}.json
           if-no-files-found: warn
           retention-days: 30
