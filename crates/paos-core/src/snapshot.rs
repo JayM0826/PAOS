@@ -1,3 +1,4 @@
+use super::history::INVALID_STREAM;
 use super::{db, open_pilot_read_only, status_counts, Core, DB_BUSY_TIMEOUT, DB_VERSION};
 use paos_types::{transition, Code, Result};
 use rusqlite::{
@@ -392,20 +393,20 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
         return Ok(());
     }
     let invalid_stream: bool = db(conn.query_row(
-        "SELECT EXISTS(
-            SELECT 1 FROM event_streams s
-            LEFT JOIN lifecycle_events e
-              ON e.domain_id=s.domain_id AND e.source_id=s.source_id
-            GROUP BY s.domain_id,s.source_id,s.last_sequence,s.history_complete
-            HAVING s.last_sequence <> coalesce(max(e.sequence),0)
-                OR (count(e.id)>0 AND (min(e.sequence)<>1 OR count(e.id)<>max(e.sequence)))
-                OR (s.history_complete=1 AND count(e.id)=0)
-        ) OR EXISTS(
-            SELECT 1 FROM lifecycle_events e
-            LEFT JOIN event_streams s
-              ON s.domain_id=e.domain_id AND s.source_id=e.source_id
-            WHERE s.source_id IS NULL
-        )",
+        &format!(
+            "SELECT EXISTS(
+                SELECT 1 FROM event_streams s
+                LEFT JOIN lifecycle_events e
+                  ON e.domain_id=s.domain_id AND e.source_id=s.source_id
+                GROUP BY s.domain_id,s.source_id,s.last_sequence,s.history_complete
+                HAVING {INVALID_STREAM}
+            ) OR EXISTS(
+                SELECT 1 FROM lifecycle_events e
+                LEFT JOIN event_streams s
+                  ON s.domain_id=e.domain_id AND s.source_id=e.source_id
+                WHERE s.source_id IS NULL
+            )"
+        ),
         [],
         |row| row.get(0),
     ))?;

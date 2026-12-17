@@ -1263,6 +1263,25 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
     let inconsistent_id = format!("event:{}", "0".repeat(64));
     sql.execute_batch("DROP TRIGGER lifecycle_events_no_update;")
         .unwrap();
+    // SQLite permits a fractional value in an INTEGER column. This leaves
+    // count/min/max unchanged and lies entirely before the requested page.
+    assert_eq!(
+        sql.execute(
+            "UPDATE lifecycle_events SET sequence=2.5 WHERE sequence=2",
+            []
+        )
+        .unwrap(),
+        1
+    );
+    assert_eq!(
+        core.read_run_events("run:event-journal", 3, 1),
+        Err(Code::Internal)
+    );
+    sql.execute(
+        "UPDATE lifecycle_events SET sequence=2 WHERE sequence=2.5",
+        [],
+    )
+    .unwrap();
     let multibyte_payload = format!(r#"{{"value":"{}"}}"#, "😀".repeat(600));
     assert!(multibyte_payload.len() > 2048);
     let multibyte_character_count: i64 = sql
@@ -1325,6 +1344,70 @@ fn lifecycle_events_page_atomically_and_remain_append_only() {
 }
 
 #[test]
+fn journal_origin_is_checked_outside_the_requested_page_and_before_snapshot_publication() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let run = "run:origin";
+    let mut core = Core::initialize_demo(&path).unwrap();
+    core.prepare_local_run(run).unwrap();
+    core.cancel_local_run(run, 500).unwrap();
+    assert_eq!(core.read_run_events(run, 1, 1).unwrap()["high_water"], 2);
+    drop(core);
+    let baseline = scratch.0.join("baseline.sqlite");
+    Core::create_snapshot(&path, &baseline).unwrap();
+
+    for (name, cursor, mutation) in [
+        (
+            "missing",
+            1,
+            "UPDATE lifecycle_events SET event_type='run.state_changed' WHERE sequence=1",
+        ),
+        (
+            "duplicate",
+            0,
+            "UPDATE lifecycle_events SET event_type='run.created' WHERE sequence=2",
+        ),
+        (
+            "misplaced",
+            1,
+            "UPDATE lifecycle_events SET event_type=CASE sequence
+             WHEN 1 THEN 'run.state_changed' ELSE 'run.created' END",
+        ),
+    ] {
+        let active = scratch.0.join(format!("{name}.db"));
+        let snapshot = scratch.0.join(format!("{name}.sqlite"));
+        std::fs::copy(&path, &active).unwrap();
+        std::fs::copy(&baseline, &snapshot).unwrap();
+        for file in [&active, &snapshot] {
+            let fixture = Connection::open(file).unwrap();
+            fixture
+                .execute_batch("DROP TRIGGER lifecycle_events_no_update")
+                .unwrap();
+            fixture.execute(mutation, []).unwrap();
+            let integrity: String = fixture
+                .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(integrity, "ok");
+        }
+        assert_eq!(
+            Core::read_run_events_at(&active, run, cursor, 1),
+            Err(Code::Internal),
+            "{name} creation event"
+        );
+        assert_eq!(Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+        assert_eq!(
+            Core::compare_snapshots(&baseline, &snapshot),
+            Err(Code::Internal)
+        );
+        let output = scratch.0.join(format!("{name}-export.sqlite"));
+        assert_eq!(Core::create_snapshot(&active, &output), Err(Code::Internal));
+        assert!(!output.exists());
+    }
+}
+
+#[test]
 fn pilot_two_migration_marks_existing_event_history_incomplete() {
     use rusqlite::Connection;
 
@@ -1368,6 +1451,8 @@ fn pilot_two_migration_marks_existing_event_history_incomplete() {
     assert_eq!(before_new_event["history_complete"], false);
     assert_eq!(before_new_event["high_water"], 0);
     assert!(before_new_event["events"].as_array().unwrap().is_empty());
+    let empty_stream = scratch.0.join("before-first-transition.sqlite");
+    Core::create_snapshot(&path, &empty_stream).unwrap();
 
     upgraded
         .cancel_local_run("run:before-journal", 500)
@@ -1386,9 +1471,32 @@ fn pilot_two_migration_marks_existing_event_history_incomplete() {
     let upgraded_snapshot = scratch.0.join("pilot-three.sqlite");
     drop(upgraded);
     Core::create_snapshot(&path, &upgraded_snapshot).unwrap();
+    assert_eq!(
+        Core::compare_snapshots(&empty_stream, &upgraded_snapshot).unwrap()["continuous"],
+        true
+    );
     let comparison = Core::compare_snapshots(&legacy_snapshot, &upgraded_snapshot).unwrap();
     assert_eq!(comparison["continuous"], false);
     assert_eq!(comparison["checks"]["lifecycle_history_coverage"], false);
+
+    // A transition after migration cannot stand in for a missing creation.
+    for file in [&path, &upgraded_snapshot] {
+        Connection::open(file)
+            .unwrap()
+            .execute_batch(
+                "DROP TRIGGER event_streams_monotonic;
+                 UPDATE event_streams SET history_complete=1;",
+            )
+            .unwrap();
+    }
+    assert_eq!(
+        Core::read_run_events_at(&path, "run:before-journal", 1, 10),
+        Err(Code::Internal)
+    );
+    assert_eq!(
+        Core::inspect_snapshot(&upgraded_snapshot),
+        Err(Code::Internal)
+    );
 }
 
 #[test]

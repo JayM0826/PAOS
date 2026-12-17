@@ -101,4 +101,8 @@ Request/Context/Grant/Reading/Receipt 是内部 pilot DTO。Request 不是 envel
 
 `run-events` opens a read-only connection. Older databases return `VERSION_MISMATCH` until migrated separately. The operator command `storage-upgrade` remains a separate action for a healthy Linux ext4 v1 reserve after stopping old writers.
 
+Each page checks sequence continuity and the origin of the entire stream, including rows outside the requested page. Sequences must be integers. A complete stream starts with exactly one `run.created`. An incomplete migrated stream has no creation event and can be empty or start with `run.state_changed`. Snapshot inspection, comparison and export use the same rules. A mismatch stops the operation without repairing the database.
+
 `run-events` 使用只读连接。旧库单独迁移前返回 `VERSION_MISMATCH`。停止旧写入者后，管理员可对健康的 Linux ext4 v1 预留区单独执行 `storage-upgrade`。
+
+每次分页都检查整条事件流的起点和序号连续性，包括本页之外的记录。序号必须是整数。完整事件流以唯一的 `run.created` 开头。旧库迁移的不完整事件流没有创建事件，可以为空或以 `run.state_changed` 开头。快照检查、比较和导出沿用相同规则。发现不一致时停止操作，不自动修复数据库。

@@ -6,6 +6,19 @@ use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBeha
 use serde_json::{json, Value};
 use std::path::Path;
 
+// A migrated run has no creation event. If it later changes state, that
+// transition starts its incomplete stream. Check the entire stream even when
+// the requested page skips the first event or ends before a duplicate.
+pub(super) const INVALID_STREAM: &str = "
+    s.history_complete NOT IN (0,1)
+    OR count(e.sequence) <> s.last_sequence
+    OR count(e.sequence) FILTER (WHERE typeof(e.sequence)<>'integer') > 0
+    OR coalesce(min(e.sequence),1) <> 1
+    OR coalesce(max(e.sequence),0) <> s.last_sequence
+    OR count(*) FILTER (WHERE e.event_type='run.created') <> s.history_complete
+    OR (s.last_sequence>0 AND max(e.event_type) FILTER (WHERE e.sequence=1) <>
+        CASE WHEN s.history_complete=1 THEN 'run.created' ELSE 'run.state_changed' END)";
+
 struct Invocation {
     id: String,
     status: String,
@@ -104,27 +117,19 @@ impl Core {
         let source_id = super::lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"));
         let stream: Option<(i64, bool)> = db(tx
             .query_row(
-                "SELECT last_sequence,history_complete FROM event_streams
-                 WHERE domain_id=?1 AND source_id=?2",
+                &format!(
+                    "SELECT s.last_sequence,s.history_complete FROM event_streams s
+                     LEFT JOIN lifecycle_events e
+                       ON e.domain_id=s.domain_id AND e.source_id=s.source_id
+                     WHERE s.domain_id=?1 AND s.source_id=?2
+                     GROUP BY s.domain_id,s.source_id,s.last_sequence,s.history_complete
+                     HAVING NOT ({INVALID_STREAM})"
+                ),
                 params![DOMAIN, source_id],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional())?;
         let (high_water, history_complete) = stream.ok_or(Code::Internal)?;
-        let (event_count, first_sequence, last_sequence): (i64, Option<i64>, Option<i64>) = db(tx
-            .query_row(
-                "SELECT count(*),min(sequence),max(sequence) FROM lifecycle_events
-                 WHERE domain_id=?1 AND source_id=?2",
-                params![DOMAIN, source_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            ))?;
-        if last_sequence.unwrap_or(0) != high_water
-            || event_count != high_water
-            || (event_count > 0 && first_sequence != Some(1))
-            || (history_complete && high_water == 0)
-        {
-            return Err(Code::Internal);
-        }
         if after_sequence > high_water {
             return Err(Code::InvalidArgument);
         }
