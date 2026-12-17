@@ -85,11 +85,14 @@ fn db<T>(value: rusqlite::Result<T>) -> Result<T> {
 }
 
 /// Keeps the SQLite transaction alive long enough to observe and explicitly
-/// clear a still-active transaction after SQLITE_FULL, before the storage
-/// admission guard releases the reserve or persists degraded state.
+/// roll back a still-active transaction after SQLITE_FULL, before the storage
+/// admission guard releases the reserve or persists degraded state. A durable
+/// write intent is cleared only after SQLite reports the application commit as
+/// successful, in a separate FULL-synchronous autocommit update.
 struct TrackedTransaction<'conn> {
     inner: Option<Transaction<'conn>>,
     clears_write_intent: bool,
+    commit_attempted: bool,
 }
 
 impl<'conn> TrackedTransaction<'conn> {
@@ -97,30 +100,45 @@ impl<'conn> TrackedTransaction<'conn> {
         Self {
             inner: Some(inner),
             clears_write_intent: storage::take_write_intent_for_transaction(),
+            commit_attempted: false,
         }
     }
 
     fn commit(mut self) -> rusqlite::Result<()> {
-        let inner = self.inner.as_ref().expect("transaction is present");
-        if self.clears_write_intent {
-            let changed = inner.execute(
-                "UPDATE metadata SET value='clean' WHERE key='storage.write_intent' AND value='active'",
-                [],
-            )?;
-            if changed != 1 {
-                return Err(rusqlite::Error::QueryReturnedNoRows);
-            }
-        }
-        let result = inner.execute_batch("COMMIT");
+        self.commit_attempted = true;
+        let result = self
+            .inner
+            .as_ref()
+            .expect("transaction is present")
+            .execute_batch("COMMIT");
         if let Err(error) = &result {
             if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
                 storage::note_disk_full();
             }
         } else {
-            self.inner
-                .as_mut()
-                .expect("transaction is present")
-                .set_drop_behavior(DropBehavior::Ignore);
+            let inner = self.inner.as_mut().expect("transaction is present");
+            inner.set_drop_behavior(DropBehavior::Ignore);
+            if self.clears_write_intent {
+                // The application transaction is known committed. Clear its
+                // durable intent in a second autocommit transaction so an
+                // ambiguous application COMMIT can never expose a healthy
+                // profile to another process.
+                let cleared = inner.execute(
+                    "UPDATE metadata SET value='clean' WHERE key='storage.write_intent' AND value='active'",
+                    [],
+                );
+                match cleared {
+                    Ok(1) => {}
+                    Ok(_) => return Err(rusqlite::Error::QueryReturnedNoRows),
+                    Err(error) => {
+                        if error.sqlite_error_code() == Some(ErrorCode::DiskFull) {
+                            storage::note_disk_full();
+                        }
+                        return Err(error);
+                    }
+                }
+            }
+            self.clears_write_intent = false;
             self.inner.take();
         }
         result
@@ -147,7 +165,10 @@ impl<'conn> Drop for TrackedTransaction<'conn> {
         if transaction.is_autocommit() {
             if full {
                 transaction.set_drop_behavior(DropBehavior::Ignore);
-            } else if self.clears_write_intent {
+            } else if self.clears_write_intent && !self.commit_attempted {
+                // A normal early return is known to have rolled back. A
+                // failed COMMIT is not: retain the durable active intent and
+                // let explicit recovery decide whether the transaction landed.
                 storage::restore_write_intent_after_rollback();
             }
         } else {
