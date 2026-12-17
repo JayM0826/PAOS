@@ -1,5 +1,7 @@
 # PAOS independent boot lab
 
+The verifier compares the CLI, daemon and initramfs hashes from both builds with each other and checks the initramfs recorded at boot. Database upgrade tests also require the four ordered legacy and current payload records. Both current hashes must match the independently rebuilt files. The archived hashes document consistency only. They do not authenticate the publisher.
+
 WP-060 exercises the Linux PILOT-001 mock on x86_64 and ARM64 QEMU guests. Each read-only ISO contains GRUB, an architecture-matched Debian cloud kernel and an initramfs with PAOS. The x86_64 ISO boots with BIOS or OVMF UEFI. The ARM64 ISO boots with AAVMF UEFI on QEMU's `virt` machine. BusyBox PID 1 mounts a separate virtual ext4 disk and starts PAOS commands under an ordinary guest account. The virtual machines have no network device. Secure Boot is disabled in the UEFI labs.
 
 1. For each firmware path, the first boot creates the pilot database, issues one grant and records a simulated temperature receipt on its own virtual disk. The fixture stops PAOS and unmounts the disk before shutdown.
@@ -41,6 +43,8 @@ These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and C
 ---
 
 # PAOS 独立启动实验
+
+验证器逐项比较两次构建的命令行程序、后台和初始文件系统摘要，并核对启动时记录的初始文件系统。数据库升级测试还要求按顺序记录新旧版本的四个文件。当前版本的两项摘要都必须与独立重构建结果一致。归档摘要用于核对一致性，无法认证发布者身份。
 
 WP-060 在 x86_64 和 ARM64 QEMU 虚拟机中运行 Linux PILOT-001 模拟试点。各架构的只读 ISO 均包含 GRUB、对应架构的 Debian 云内核及带有 PAOS 的 initramfs。x86_64 ISO 支持 BIOS 和 OVMF UEFI 启动。ARM64 ISO 在 QEMU `virt` 机型中通过 AAVMF UEFI 启动。BusyBox 作为 PID 1 挂载独立的 ext4 虚拟磁盘，再以虚拟机中的普通账户运行 PAOS 命令。虚拟机没有网络设备。UEFI 实验关闭 Secure Boot。
 

@@ -785,9 +785,6 @@ def verify_slots(evidence, arch):
 
 
 def verify_database_upgrade(evidence, arch, *, migration_cut):
-    builds = (evidence / "migration-builds.txt").read_text().splitlines()
-    old_binary, new_binary, old_image, new_image = (line.split()[0] for line in builds)
-    require(old_binary != new_binary and old_image != new_image, "migration used the same build twice")
     common = {"build"}
     cases = [
         ("migration-seed", {"legacy_receipt", "audit", "after"}, 1, 1, [
@@ -867,7 +864,7 @@ def verify_database_upgrade(evidence, arch, *, migration_cut):
 def verify(evidence, arch, *, database_upgrade=False, migration_cut=False, invocation_cut=False, iso=None):
     require(arch in {"x86_64", "aarch64"}, f"unsupported lab architecture: {arch}")
     source = verify_build_provenance(evidence, arch)
-    record = canonical(verify_image(evidence, arch, source, iso))
+    record = canonical(verify_image(evidence, arch, source, iso, database_upgrade=database_upgrade))
     uefi = verify_pair(evidence, "uefi-first", "uefi-recovery", arch=arch)
     cut = verify_pair(evidence, "cut-after-commit", "recover-after-cut", arch=arch, interrupted=True)
     boots = uefi + cut + verify_full_storage(evidence, arch)

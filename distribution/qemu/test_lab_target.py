@@ -59,15 +59,42 @@ class LabTargetTests(unittest.TestCase):
         iso.write_bytes(data)
         digest = hashlib.sha256(data).hexdigest()
         original = f"{digest}  /images/{iso.name}\n"
+        initrd = f"{'c' * 64}  /tmp/lab/first/initramfs.cpio.gz\n"
+        cli = f"{'a' * 64}  /staged/bin/paos\n"
+        daemon = f"{'b' * 64}  /staged/bin/paos-locald\n"
+        staged = cli + daemon
         (evidence / "inputs.txt").write_text(
-            original + f"Boot ISO bytes: {len(data)}\n", encoding="utf-8"
+            initrd + original + f"Boot ISO bytes: {len(data)}\n", encoding="utf-8"
         )
         (evidence / "reproducibility.txt").write_text(
-            original + f"{digest}  /tmp/lab/rebuilt.iso\n"
+            staged + staged.replace("/staged/", "/rebuilt/") + initrd + initrd.replace("/first/", "/rebuild/")
+            + original + f"{digest}  /tmp/lab/rebuilt.iso\n"
             f"{efi_hash}  /tmp/lab/first/media/boot/grub/efi.img\n"
             f"{efi_hash}  /tmp/lab/rebuild/media/boot/grub/efi.img\n", encoding="utf-8"
         )
+        (evidence / "migration-builds.txt").write_text(
+            f"{'d' * 64}  /legacy/bin/paos\n" + cli
+            + f"{'e' * 64}  /tmp/lab/legacy/initramfs.cpio.gz\n" + initrd, encoding="utf-8"
+        )
         return evidence, iso, target_hash
+
+    def test_migration_uses_the_current_build_and_named_legacy_files(self):
+        for arch in RECIPES:
+            evidence, _, _ = self.make_evidence(arch)
+            path = evidence / "migration-builds.txt"
+            original = path.read_text(encoding="utf-8")
+            verify_image(evidence, arch, SOURCE, database_upgrade=True)
+            for invalid in (
+                "", original * 2, original.replace("a" * 64, "0" * 64),
+                original.replace("c" * 64, "0" * 64), original.replace("d" * 64, "a" * 64),
+                original.replace("e" * 64, "c" * 64), original.replace("d" * 64, "not-a-hash"),
+                original.replace("/legacy/bin", "/other/bin"), original.replace("/lab/legacy", "/x/legacy"),
+                "\n".join(reversed(original.splitlines())),
+            ):
+                with self.subTest(arch=arch, invalid=invalid):
+                    path.write_text(invalid, encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        verify_image(evidence, arch, SOURCE, database_upgrade=True)
 
     def test_live_and_replayed_records_are_qemu_only(self):
         for arch, (machine, console, boot) in RECIPES.items():

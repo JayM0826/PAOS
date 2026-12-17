@@ -134,7 +134,31 @@ def verify_boot_catalog(report, modes, size, builds, rebuild, iso):
             raise ValueError("embedded EFI image differs from its build records")
 
 
-def verify_image(evidence, arch, source, iso=None):
+def verify_payloads(inputs, builds, scratch, migration):
+    initrd = f"{scratch}/first/initramfs.cpio.gz"
+    for first, rebuilt in (
+        ("/staged/bin/paos", "/rebuilt/bin/paos"),
+        ("/staged/bin/paos-locald", "/rebuilt/bin/paos-locald"),
+        (initrd, f"{scratch}/rebuild/initramfs.cpio.gz"),
+    ):
+        if digest_line(builds, first) != digest_line(builds, rebuilt):
+            raise ValueError("staged and rebuilt payloads disagree")
+    if digest_line(inputs, initrd) != digest_line(builds, initrd):
+        raise ValueError("boot input differs from the rebuilt initramfs")
+    if migration is None:
+        return
+    # boot.sh records the legacy/current CLI pair, then the legacy/current initramfs pair.
+    paths = ["/legacy/bin/paos", "/staged/bin/paos", f"{scratch}/legacy/initramfs.cpio.gz", initrd]
+    if len(migration) != len(paths):
+        raise ValueError("unexpected migration build count")
+    old_cli, cli, old_fs, fs = [digest_line([line], path) for line, path in zip(migration, paths)]
+    if old_cli == cli or old_fs == fs:
+        raise ValueError("migration used the same build twice")
+    if cli != digest_line(builds, paths[1]) or fs != digest_line(builds, initrd):
+        raise ValueError("migration payload differs from the current build")
+
+
+def verify_image(evidence, arch, source, iso=None, *, database_upgrade=False):
     """Cross-check both build records. The optional live image is never needed for log replay."""
     target = load_target(arch)
     payload = (evidence / "target.json").read_bytes()
@@ -157,6 +181,9 @@ def verify_image(evidence, arch, source, iso=None):
     if (len(rebuilds) != 1 or digest_line(builds, rebuilds[0]) != digest
             or digest_line(builds, lab_path) != digest):
         raise ValueError("original and rebuilt ISO records disagree")
+    migration = ((evidence / "migration-builds.txt").read_text(encoding="utf-8").splitlines()
+                 if database_upgrade else None)
+    verify_payloads(inputs, builds, rebuilds[0].removesuffix("/rebuilt.iso"), migration)
     sizes = [line.removeprefix("Boot ISO bytes: ") for line in inputs if line.startswith("Boot ISO bytes: ")]
     if len(sizes) != 1 or not re.fullmatch("[1-9][0-9]*", sizes[0]):
         raise ValueError("missing or invalid ISO size")
