@@ -1,5 +1,7 @@
 # WP-062 offline port preparation / 实机移植离线准备
 
+[First x86_64 and ARM64 candidate review / 首轮 x86_64 与 ARM64 候选评审](WP-062-first-board-review.md)
+
 [Hardware plan / 硬件计划](../README.md) · [ADR-028](../../spec/adr/ADR-028-open-hardware.md) · G6 · REQ-089/090 · CTS-100/101
 
 Use Python 3.11+ from the repository root. Keep the description and image outside the repository. Obtain the expected model and revision independently from the device or board documentation. Replace the paths and arguments below.
