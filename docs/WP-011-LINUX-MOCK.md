@@ -24,6 +24,10 @@ python3 tools/verify_linux_quickstart.py
 
 ## Experimental separate-account profile | 实验性分账户配置
 
+After accepting a Unix socket, the daemon checks the kernel peer UID before cloning the descriptor, starting a worker or reserving a session slot. A mismatch or an unavailable credential closes that connection without a handshake. This check identifies the connecting account. It cannot distinguish applications under one UID or detect a later handoff of an open descriptor.
+
+后台接受 Unix 套接字连接后，先检查内核提供的对端 UID，再复制描述符、创建线程和分配会话名额。凭据不匹配或无法读取时直接关闭连接，不进行握手。此检查只识别建立连接的账户，无法区分同一 UID 下的应用，也无法检测已连接描述符的后续转交。
+
 The separate-account profile is implemented in the main branch and remains opt-in; the same-account profile is still the default ([PR #115](https://github.com/JayM0826/PAOS/pull/115)). An administrator must provision two distinct unprivileged accounts, an access group, a service-owned database directory with mode `0700`, and a service-owned socket directory with the configured group and exact mode `02710`. This pilot has no identity configuration file: the trusted service operator supplies the numeric client UID and access-group GID at daemon launch, so protect the service manager or launcher that owns those arguments. The values are identifiers, not secrets. Do not run the daemon as root. The daemon account remains the trusted database operator. The service and client UIDs, plus the access-group GID, must stay reserved while the daemon is active because the OS presents numeric identities.
 
 分账户配置已在 main 分支实现，但仍须显式启用；默认方式仍是单账户配置（[PR #115](https://github.com/JayM0826/PAOS/pull/115)）。管理员须预先创建两个不同的普通账户、接入组、权限为 `0700` 的后台专属数据库目录，以及属主为后台账户、组为接入组且权限精确为 `02710` 的套接字目录。此原型没有身份配置文件：受信的后台操作者在启动后台时提供客户端 UID 和接入组 GID 数值，因此必须保护保存这些参数的服务管理器或启动器。数字值是标识符，不是秘密。不要以 root 运行后台。后台账户仍是受信数据库操作者。后台 UID、客户端 UID 和接入组 GID 在后台运行期间必须保留，因为操作系统凭据使用数字身份。

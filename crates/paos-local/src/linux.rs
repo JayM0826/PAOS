@@ -200,7 +200,6 @@ struct Shared {
     core: Mutex<Core>,
     stopping: AtomicBool,
     response_seq: AtomicU64,
-    peer_uid: u32,
 }
 
 struct Session {
@@ -243,7 +242,6 @@ fn serve_checked(
         core: Mutex::new(Core::open_for_local_daemon(db)?),
         stopping: AtomicBool::new(false),
         response_seq: AtomicU64::new(1),
-        peer_uid,
     });
     let on_signal = Arc::clone(&shared);
     ctrlc::set_handler(move || on_signal.stopping.store(true, Ordering::Relaxed))?;
@@ -278,15 +276,9 @@ fn serve_checked(
         retire_finished(&mut sessions);
         match listener.accept() {
             Ok((stream, _)) if sessions.len() < SESSION_LIMIT => {
-                let shutdown_stream = stream.try_clone()?;
-                let shared = Arc::clone(&shared);
-                let worker = thread::Builder::new().spawn(move || {
-                    let _ = session(stream, &shared);
-                })?;
-                sessions.push(Session {
-                    stream: shutdown_stream,
-                    worker,
-                });
+                if let Some(session) = start_session(stream, peer_uid, &shared)? {
+                    sessions.push(session);
+                }
             }
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
@@ -326,6 +318,27 @@ fn serve_checked(
     } else {
         Err(Code::Unavailable.into())
     }
+}
+
+fn start_session(
+    stream: UnixStream,
+    peer_uid: u32,
+    shared: &Arc<Shared>,
+) -> io::Result<Option<Session>> {
+    // The socket group can include other UIDs. Reject a mismatch or unavailable
+    // credentials before cloning the descriptor or allocating a worker and slot.
+    if verify_peer(&stream, peer_uid).is_err() {
+        return Ok(None);
+    }
+    let shutdown_stream = stream.try_clone()?;
+    let shared = Arc::clone(shared);
+    let worker = thread::Builder::new().spawn(move || {
+        let _ = session(stream, &shared);
+    })?;
+    Ok(Some(Session {
+        stream: shutdown_stream,
+        worker,
+    }))
 }
 
 fn retire_finished(sessions: &mut Vec<Session>) {
@@ -383,7 +396,6 @@ fn audit_transport_rejection(
 
 fn session(stream: UnixStream, shared: &Shared) -> AnyResult<()> {
     stream.set_nonblocking(false)?;
-    verify_peer(&stream, shared.peer_uid)?;
     let expires = Instant::now() + LIFETIME;
     let hello = read_frame(&stream, Instant::now() + FRAME_TIME)?;
     let ack = protocol::accept_hello(&hello)?;
@@ -885,6 +897,35 @@ mod tests {
         let uid = geteuid().as_raw();
         assert!(verify_peer(&peer, uid).is_ok());
         assert!(verify_peer(&peer, uid ^ 1).is_err());
+    }
+
+    #[test]
+    fn wrong_peer_uid_is_closed_without_a_session_before_handshake() {
+        let shared = Arc::new(Shared {
+            core: Mutex::new(Core::open(":memory:").unwrap()),
+            stopping: AtomicBool::new(false),
+            response_seq: AtomicU64::new(1),
+        });
+        let uid = geteuid().as_raw();
+        for _ in 0..SESSION_LIMIT {
+            let (mut client, peer) = UnixStream::pair().unwrap();
+            assert!(start_session(peer, uid ^ 1, &shared).unwrap().is_none());
+            // EOF must be immediate even when the client has sent no hello.
+            client.set_nonblocking(true).unwrap();
+            assert_eq!(client.read(&mut [0]).unwrap(), 0);
+        }
+
+        let (client, peer) = UnixStream::pair().unwrap();
+        let admitted = start_session(peer, uid, &shared).unwrap().unwrap();
+        let hello = json!({
+            "kind": "hello", "profile": PROFILE, "protocol_version": "0.1",
+            "required_features": ["capability.invoke"]
+        });
+        let deadline = Instant::now() + FRAME_TIME;
+        write_frame(&client, &serde_json::to_vec(&hello).unwrap(), deadline).unwrap();
+        protocol::verify_ack(&read_frame(&client, deadline).unwrap()).unwrap();
+        drop(client);
+        admitted.worker.join().unwrap();
     }
 
     #[test]
