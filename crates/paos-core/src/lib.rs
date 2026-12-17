@@ -1785,7 +1785,9 @@ mod tests {
             if expected == "canceled" {
                 core.cancel_local_run("run:demo", 102).unwrap();
             }
+            let journal = core.read_run_events("run:demo", 0, 100).unwrap();
             assert_eq!(core.invoke_demo(&request, 103), Err(Code::Conflict));
+            assert_eq!(core.read_run_events("run:demo", 0, 100).unwrap(), journal);
             let state: String = core
                 .conn
                 .query_row("SELECT status FROM runs WHERE id='run:demo'", [], |row| {
