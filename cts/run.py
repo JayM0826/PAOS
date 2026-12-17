@@ -13,19 +13,46 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
-from verify_linux_quickstart import require, run, running_daemon
+sys.path.insert(0, str(ROOT))
+from tools.verify_linux_quickstart import require, run, running_daemon
+
+LEGACY_REVISION = "5afe9c6d8f441269bc3c197099b3279987e5dfaa"
+
+SUITES = {
+    "pilot": ["CTS-014"],
+    "boot": ["CTS-038", "CTS-049"],
+    "intelligence": ["CTS-104", "CTS-105", "CTS-106", "CTS-107", "CTS-110",
+                     "CTS-112", "CTS-113", "CTS-117", "CTS-118"],
+}
 
 LINKS = {
     "CTS-014": ["REQ-014", "REQ-018", "REQ-032"],
     "CTS-038": ["REQ-038", "REQ-039"],
     "CTS-049": ["REQ-045"],
+    "CTS-104": ["REQ-094", "REQ-095"],
+    "CTS-105": ["REQ-094", "REQ-095"],
+    "CTS-106": ["REQ-096"],
+    "CTS-107": ["REQ-095", "REQ-096"],
+    "CTS-110": ["REQ-098", "REQ-100"],
+    "CTS-112": ["REQ-100"],
+    "CTS-113": ["REQ-101"],
+    "CTS-117": ["REQ-013", "REQ-070", "REQ-101", "REQ-102"],
+    "CTS-118": ["REQ-031", "REQ-097", "REQ-098", "REQ-099"],
 }
 # Reconcile the runner and scope notes when a canonical case changes.
 REVIEWED = {
     "CTS-014": "a102184a4a02f86ffcd70603ca820d7d067a889a9ca8f33e3b738cc8b2e4ffc8",
     "CTS-038": "065f03ba85b026731ac2bc2d42b1dede7774b4f898f6818933908d2da5c14e4d",
     "CTS-049": "15aaac03df5d55591d066a19d7d0966c28d2f47e07da12054712d89c3d656d63",
+    "CTS-104": "603e7496309cddb72a13848c3e823689f3ed6665f648b3a465c79589d353a7d3",
+    "CTS-105": "488a6d493e80a1aea75540e5ecd753fec917b671ce0604d6048d0c2c38f0571c",
+    "CTS-106": "32b2c9ce29cdabb86df1c32a5513c9e6502cba5aefb899228127a50b238c7ccd",
+    "CTS-107": "9f0450dbbd0e8bbe0eb7b7987d379d4f4377fa77d864ede32e07db5fdd59362d",
+    "CTS-110": "850b99a1b03d86eac41bb6579d93fd8c5ea66dcd03fb19b4d43078542402bf73",
+    "CTS-112": "46543e9cf17d30f5da99b2aac88377efaeec5726ec6092eb5d6e749fe4dd228a",
+    "CTS-113": "42908ba0e93d3a90c107d513fc3a3d9a30297037749a8a10aa010803a0673712",
+    "CTS-117": "67fb1503e13bf6c0af81bedf9551a7f50d0bb8931cd5988570caca9a886dec85",
+    "CTS-118": "b02f05d9fa523afdd37ad911f2f0a91a421305d799136e66a1a2da8df486c469",
 }
 
 
@@ -150,9 +177,15 @@ def verify_binding(record, arch, revision, iso):
 
 
 def boot(evidence, arch, iso, revision):
+    # Log replay alone cannot check EFI bytes. Re-read the live ISO and adjacent
+    # initramfs against the standalone build before checking the guest history.
+    verifier = [sys.executable, "-B", str(ROOT / "distribution/qemu/verify.py"), str(evidence), arch]
+    standalone = subprocess.run([*verifier, "--build-only", "--iso", str(iso)],
+                                check=True, stdout=subprocess.PIPE, timeout=90)
+    require(standalone.stdout == (evidence / "build-image.json").read_bytes(),
+            "missing or inconsistent standalone build evidence")
     # Replay the complete lab, including migration, reserved space and commit cuts.
-    subprocess.run([sys.executable, "-B", str(ROOT / "distribution/qemu/verify.py"),
-                    str(evidence), arch, "--database-upgrade", "--migration-cut", "--invocation-cut"],
+    subprocess.run([*verifier, "--database-upgrade", "--migration-cut", "--invocation-cut"],
                    check=True, stdout=sys.stderr, timeout=90)
     image = json.loads((evidence / "target-image.json").read_text(encoding="utf-8"))
     verify_binding(image, arch, revision, iso)
@@ -163,22 +196,55 @@ def boot(evidence, arch, iso, revision):
                        "ext4-reserve", "ext4-transaction-cut", "ext4-commit-cut", "ext4-precommit-cut"]}
 
 
+def intelligence():
+    # The lab and daemon suites do not need the spec's jsonschema dependency.
+    from cts.offline import exercise
+
+    return exercise()
+
+
+def checkout(suite):
+    def git(directory, *args):
+        return subprocess.check_output(["git", *args], cwd=directory, text=True, encoding="utf-8").strip()
+
+    revision = git(ROOT, "rev-parse", "HEAD")
+    paths = ["."]
+    status = ["status", "--porcelain", "--untracked-files=normal", "--"]
+    historical = ROOT / "legacy-pilot"
+    if suite == "boot" and historical.is_dir() and not historical.is_symlink() and (historical / ".git").exists():
+        # Only exclude the pinned checkout after verifying its own state.
+        if git(historical, "rev-parse", "HEAD") != LEGACY_REVISION or git(historical, *status, "."):
+            return revision, False
+        paths.append(":(exclude)legacy-pilot")
+    return revision, not git(ROOT, *status, *paths)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--require-clean", action="store_true", help="reject uncommitted source changes")
     commands = parser.add_subparsers(dest="suite", required=True)
     commands.add_parser("pilot").add_argument("binaries", type=Path)
+    commands.add_parser("intelligence", help="replay fictional ratings, selection and discovery")
     lab = commands.add_parser("boot")
     lab.add_argument("evidence", type=Path)
     lab.add_argument("arch", choices=["x86_64", "aarch64"])
     lab.add_argument("iso", type=Path)
     args = parser.parse_args()
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    revision, clean = checkout(args.suite)
+    require(clean or not args.require_clean, "evidence requires a clean checkout")
     catalog = json.loads((ROOT / "spec/tests/acceptance.json").read_text(encoding="utf-8"))
-    ids = ["CTS-014"] if args.suite == "pilot" else ["CTS-038", "CTS-049"]
-    cases = case_links(catalog, ids)
-    facts = (pilot(args.binaries.resolve()) if args.suite == "pilot"
-             else boot(args.evidence, args.arch, args.iso, revision))
+    cases = case_links(catalog, SUITES[args.suite])
+    if args.suite == "pilot":
+        facts = pilot(args.binaries.resolve())
+    elif args.suite == "boot":
+        facts = boot(args.evidence, args.arch, args.iso, revision)
+    else:
+        facts = intelligence()
+    current, still_clean = checkout(args.suite)
+    require(current == revision, "source revision changed during the checks")
+    require(still_clean or not args.require_clean, "checkout changed during the checks")
     print(json.dumps({"format": "paos-partial-evidence-1", "suite": args.suite, "revision": revision,
+                      "checkout_clean": clean and still_clean,
                       "platform": platform.system(), "machine": platform.machine(), "cases": cases,
                       "observations": facts, "review": "pending", "system_cts_pass": False},
                      sort_keys=True, allow_nan=False))

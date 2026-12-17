@@ -1,0 +1,103 @@
+"""Independent regressions for the partial intelligence report."""
+
+import json
+import unittest
+from unittest.mock import patch
+
+from cts import offline
+from tools.placement import planner
+from tools.service_directory import Directory
+
+
+class OfflineTests(unittest.TestCase):
+    def test_repeatable_summary_contains_no_permissions_or_private_records(self):
+        facts = offline.exercise()
+        self.assertEqual(offline.exercise(), facts)
+        self.assertIs(facts["simulation_only"], True)
+        self.assertEqual(facts["ratings"]["trials"], 9)
+        self.assertEqual(facts["ratings"]["rating_mutations_rejected"], 15)
+        self.assertEqual(facts["selection"]["outcomes"], {
+            "SELECTED": 9, "NO_MATCH": 10, "NO_MODEL": 2,
+            "INVALID_TARGET": 3, "SEPARATE_SERVICE_REVIEW": 1,
+        })
+        self.assertEqual(facts["selection"]["transfer"], {
+            "local_first": "local", "economy": "personal_domain", "offline_local_only": "NO_MATCH",
+            "pin_without_transfer": "NO_MATCH", "with_transfer": "cloud",
+            "after_revocation": "personal_domain",
+        })
+        self.assertEqual(facts["discovery"]["selection_at_directory_time"], "NO_MATCH")
+        public = json.dumps(facts)
+        for private in ("listing:", "page:", "provider:", "a-v1-", "endpoint",
+                        "publisher", "audience", "authorized", "egress"):
+            self.assertNotIn(private, public)
+
+    def test_independent_lower_bound_check(self):
+        # Simulate a regression shared by both the reviewed report and the planner.
+        records = planner.load_evidence()
+        records[next(iter(records))]["rating"]["lower"]["coding"] += 1
+        with patch.object(planner, "load_evidence", return_value=records), \
+                patch.object(planner, "recompute", side_effect=lambda _, r: r["rating"]["lower"]):
+            with self.assertRaisesRegex(RuntimeError, "rating did not reproduce"):
+                offline.check_ratings()
+
+    def test_ignoring_transfer_restrictions_stops_the_report(self):
+        select = planner._select
+
+        def unsafe(op, request, policy, profiles, **kwargs):
+            return select(op, request, policy | {"egress": list(profiles)}, profiles, **kwargs)
+
+        with patch.object(planner, "_select", unsafe), self.assertRaises(RuntimeError):
+            offline.check_transfer()
+
+    def test_extra_fields_leaked_equally_to_both_clients_are_detected(self):
+        describe = Directory.describe
+
+        def leaking(*args, **kwargs):
+            return describe(*args, **kwargs) | {"audience": "private"}
+
+        with patch.object(Directory, "describe", leaking), self.assertRaisesRegex(
+                RuntimeError, "unexpected disclosure"):
+            offline.check_discovery()
+
+    def test_revocation_must_take_effect(self):
+        with patch.object(Directory, "revoke", lambda *_: None), self.assertRaisesRegex(
+                RuntimeError, "unexpected acceptance"):
+            offline.check_discovery()
+
+    def test_denied_details_cannot_mask_a_page_leaked_after_revocation(self):
+        search = Directory.search
+        builtin, other = offline.Client.BUILTIN, offline.Client.THIRD_PARTY
+
+        def leaky(store, client, query):
+            if client is other and client not in store._grants:
+                client = builtin
+            return search(store, client, query)
+
+        with patch.object(Directory, "search", leaky), self.assertRaisesRegex(
+                RuntimeError, "unexpected acceptance"):
+            offline.check_discovery()
+
+    def test_both_clients_must_follow_continuations(self):
+        search = Directory.search
+
+        def blocked(store, client, query):
+            if client is offline.Client.THIRD_PARTY and "cursor" in query["params"]:
+                raise PermissionError("third-party pagination denied")
+            return search(store, client, query)
+
+        with patch.object(Directory, "search", blocked), self.assertRaisesRegex(
+                PermissionError, "third-party pagination denied"):
+            offline.check_discovery()
+
+    def test_right_configuration_cannot_mask_wrong_binding_or_price(self):
+        selected = planner.replay(5)
+        for change in ({"listing": "different"}, {"revision": "r9"}, {"operation": "open"},
+                       {"max_charge": 9999999}, {"reason": "pinned"}):
+            with self.subTest(change=change), patch.object(planner, "replay", return_value=selected | change), \
+                    self.assertRaises(RuntimeError):
+                offline.check_decision(5, "a-v1-fast")
+
+    def test_ignoring_directory_time_stops_the_report(self):
+        with patch.object(planner, "evaluate_request", return_value=planner.EXCHANGE["decision"]), \
+                self.assertRaisesRegex(RuntimeError, "expired rating"):
+            offline.check_discovery()

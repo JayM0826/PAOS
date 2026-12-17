@@ -61,7 +61,7 @@ jobs:
         run: |
           lab="$RUNNER_TEMP/paos-qemu"
           test -s "$lab/evidence/build-image.json"
-          python3 -B cts/run.py boot "$lab/evidence" "$PAOS_ARCH" "$lab/images/paos-$PAOS_ARCH.iso" |
+          python3 -B cts/run.py --require-clean boot "$lab/evidence" "$PAOS_ARCH" "$lab/images/paos-$PAOS_ARCH.iso" |
             tee "$lab/evidence/cts-partial.json"
       - name: Upload serial logs and build evidence
         if: always()
