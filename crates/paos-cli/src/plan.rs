@@ -161,7 +161,7 @@ fn execute(core: &mut Core, plan_id: Option<&str>, steps: &[LocalPlanStep]) -> V
         let request = Request::demo(&step.invocation_id, &step.grant_id);
         let receipt = match plan_id {
             Some(id) => core.invoke_local_plan_step_now(id, index, &request),
-            None => super::now().and_then(|now| core.invoke_demo(&request, now)),
+            None => core.invoke_demo_now(&request),
         };
         match receipt {
             Ok(receipt) => completed.push(receipt),
