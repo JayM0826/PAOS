@@ -37,7 +37,7 @@ PAOS 的愿景是让每个人都能自主掌控自己的计算环境，让它随
 
 [智能等级评价](spec/zh/PAOS-Architecture-v0.5-zh.md#s41) · [自动调度](spec/zh/PAOS-Architecture-v0.5-zh.md#s42) · [服务声明](spec/zh/PAOS-Architecture-v0.5-zh.md#s43) · [接口协议](spec/adr/ADR-029-intelligence.md#zh) · [消息示例](spec/proposals/wp-033-exchange.json)
 
-当前提供协议草案和[离线测试向量](spec/proposals/wp-033-intelligence.json)。安装[规范检查依赖](spec/requirements.txt)后，可运行 `python tools/verify_wp033_proposal.py` 核对示例。真实模型评价、自动调度和服务发布仍待实现。
+[离线调度原型](tools/placement/README.md#zh)读取编辑器各项操作的智能需求声明，复算一份模拟评级，并在 [25 个场景](spec/proposals/wp-033-intelligence.json)中比较合格方案。安装[规范检查依赖](spec/requirements.txt)后，运行 `python -B -m tools.placement --case 10` 可查看用户指定的配置。场景 11 将预算调低至该配置的最高费用以下，调度器返回 `NO_MATCH`，保留用户选择。真实模型评价、执行调度、预算预留和服务发布仍待实现。
 
 ## 本地原型与设备验证
 
@@ -46,6 +46,8 @@ Rust/SQLite 原型运行在可信本地操作者账户下。设备认证入网�
 Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。C SDK 数值取整契约正在 [WP-020 issue #105](https://github.com/JayM0826/PAOS/issues/105) 评审。这套台架目前还没有接入 Linux 智能体流程。
 
 ## 当前里程碑：G1 本地信任边界
+
+[局部兼容性检查](cts/README.md)在两种架构上收集 Linux 重放、QEMU 启动及存储恢复证据。[第三批研发](https://github.com/JayM0826/PAOS/issues/138)还验证继承连接后的撤权行为，检查跨页读取和快照中的生命周期日志完整性。
 
 当前预 Alpha 版本运行的是已批准的首个 Linux 后台切片：通过本地 Unix 套接字核验操作系统报告的 UID；Core 每次调用都重新检查当前授权；后台只派发固定模拟能力。启动防护会拒绝权限过宽的数据库或目录，并保留被普通文件占用的套接字路径（[PR #95](https://github.com/JayM0826/PAOS/pull/95)）。本地传输失败会返回结构化错误，并提示使用相同调用 ID 和幂等键安全重试（[PR #97](https://github.com/JayM0826/PAOS/pull/97)）；权限、参数和资源错误会保留对应的 PAOS 规范错误码及可重试属性（[PR #99](https://github.com/JayM0826/PAOS/pull/99)）。相同 UID 下的进程在默认配置中仍共享一个本地主体。可选的 Linux 模拟分账户已通过 [PR #115](https://github.com/JayM0826/PAOS/pull/115) 实现。该配置只用于本地模拟；后台账户和 root 仍在信任边界内，单账户配置仍为默认。这只是 G1 的一个步骤，不是完整操作系统。118 项系统验收和 10 项语言评估仍全部为 `not_run`；进度详见[路线图](ROADMAP.md)和[开发证据](PROGRESS.md)。
 
@@ -88,7 +90,8 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 | `tools/` | 独立 Python oracle、SQL 冒烟、源码布局校验 |
 | `adapters/`, `distribution/` | [离线助手实验](adapters/README.md)和[独立启动实验](distribution/README.md) |
 | `applications/task-center/` | [离线任务中心](applications/task-center/README.md)，用于查看已保存的运行、回执和审计 |
-| `platform/`, `profiles/`, `sdk/`, `components/`, `cts/` | 平台、设备配置、SDK、组件和验收 |
+| `platform/`, `profiles/`, `sdk/`, `components/` | 平台、设备配置、SDK 和组件 |
+| [`cts/`](cts/README.md) | CTS-014、CTS-038、CTS-049 的局部检查与证据 |
 | `.github/` | 只读 CI、贡献模板草案 |
 | `localization/` | 机器文件的双语阅读说明和 118 条 CTS 对照，不改变机器数据 |
 

@@ -94,3 +94,15 @@ v0.3 语言任务：ADR-022 与矩阵 REQ-064–069/CTS-074–078（设计）；
 | G3/G5 · Decision audit / 决策审计 | REQ-103–105 | CTS-116 | not_run |
 
 [ADR-029](../spec/adr/ADR-029-intelligence.md) · [Offline selection checks / 离线调度检查](../tools/verify_wp033_proposal.py) · [Discovery comparison / 发现结果比对](../tools/verify_wp053_proposal.py)
+
+## Batch 3 evidence boundaries / 第三批证据边界
+
+| Implementation / 实现 | Requirements / 需求 | Checks and limits / 检查与边界 |
+|---|---|---|
+| [WP-011](WP-011-LINUX-MOCK.md) · ADR-023/024/025 | REQ-009/012/023 | Reject malformed or reserved account IDs. An inherited socket still uses the connected principal. Replay after revocation fails. No application identity. / 拒绝格式错误或保留的账户编号。继承连接仍沿用原连接主体，撤权后无法重放，尚未识别应用身份。 |
+| [WP-012/042](PILOT-001.md) · ADR-021 | REQ-018/034/045 | A fractional sequence or invalid first event blocks paged reads and snapshot publication. Preserve incomplete migrated streams. No recovery authority. / 非整数序号或非法起始事件阻止分页读取和快照发布。保留不完整的迁移流，未授予恢复权限。 |
+| [WP-033A/B](../tools/placement/README.md) · ADR-029 | REQ-094–098, REQ-100–102 | Recompute one rating, read declarations and compare 25 selections with an independent oracle. No authenticated evaluator, live publication, transfer or settlement. / 复算一份评级、读取声明，独立比对 25 个决策。没有认证评价者、真实发布、传输或结算。 |
+| [Linux pilot / Linux 原型](../cts/run.py) · ADR-021/023 | REQ-014/018/032 | CTS-014 partial. 100 replays, one mock completion, unit rejection at input, conflict and revocation. / 局部检查，重放 100 次、一次模拟完成、输入拒绝不支持的单位、绑定冲突及撤权。 |
+| [WP-062 lab / 启动实验](../distribution/README.md) · [Evidence / 证据](../cts/README.md) | REQ-038/039/045 | CTS-038/049 partial. Bind the boot catalog and EFI region to the live ISO. Recheck recovery under capacity and commit interruptions. QEMU only. / 局部检查，核对现场镜像启动目录和 EFI 区域，验证空间耗尽及提交中断下的恢复。仅限 QEMU。 |
+
+Reports are linked from [#138](https://github.com/JayM0826/PAOS/issues/138). The catalog remains unchanged. / 报告入口见任务记录，验收目录保持不变。

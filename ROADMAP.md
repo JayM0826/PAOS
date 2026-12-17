@@ -21,7 +21,7 @@ The canonical Gate numbering is **G0-G7** (v0.5 section 22), product Gates V0-V4
 
 ### v0.5 intelligence milestones
 
-[ADR-029](spec/adr/ADR-029-intelligence.md) · [Exchange](spec/proposals/wp-033-exchange.json) · [Traceability](docs/TRACEABILITY.md). Design draft. All runtime work remains open.
+[ADR-029](spec/adr/ADR-029-intelligence.md) · [Exchange](spec/proposals/wp-033-exchange.json) · [Traceability](docs/TRACEABILITY.md). The [offline prototype](tools/placement/README.md) checks operation declarations, one rating and deterministic selection against fictional inputs. The live runtime still needs reviewed evidence sources, identity binding, reservations, revocation and reconciliation.
 
 | Work package | Deliverable and dependency | Exit evidence |
 |---|---|---|
@@ -77,7 +77,7 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 
 ### v0.5 原生智能里程碑
 
-[ADR-029](spec/adr/ADR-029-intelligence.md#zh) · [交互示例](spec/proposals/wp-033-exchange.json) · [验收映射](docs/TRACEABILITY.md)。已纳入开发计划，运行时仍待实现。
+[ADR-029](spec/adr/ADR-029-intelligence.md#zh) · [交互示例](spec/proposals/wp-033-exchange.json) · [验收映射](docs/TRACEABILITY.md)。[离线原型](tools/placement/README.md#zh)用虚构输入检查操作声明、复算一份评级并进行确定性选择。实际运行仍需评审证据来源、身份绑定、额度预留、撤权与核对机制。
 
 | 工作包 | 交付物与依赖 | 通过条件 |
 |---|---|---|

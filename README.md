@@ -37,7 +37,7 @@ Services declare the intelligence each operation needs. PAOS evaluates on-device
 
 [Configuration ratings](spec/en/PAOS-Architecture-v0.5-en.md#s41) · [Automatic scheduling](spec/en/PAOS-Architecture-v0.5-en.md#s42) · [Service declarations](spec/en/PAOS-Architecture-v0.5-en.md#s43) · [Protocol](spec/adr/ADR-029-intelligence.md) · [Messages](spec/proposals/wp-033-exchange.json)
 
-The proposal includes [offline test vectors](spec/proposals/wp-033-intelligence.json). Install the [spec dependencies](spec/requirements.txt) and run `python tools/verify_wp033_proposal.py` to check the examples. Live model evaluation, scheduling and service publication remain implementation work.
+The [offline prototype](tools/placement/README.md) reads an editor's operation declarations, recalculates one fictional rating and compares eligible plans across 25 [scenarios](spec/proposals/wp-033-intelligence.json). After installing the [spec dependencies](spec/requirements.txt), run `python -B -m tools.placement --case 10` to see a user-pinned configuration. Case 11 reduces the budget below its maximum charge. The planner returns `NO_MATCH` and preserves the user's choice. Live evaluation, model dispatch, budget reservations and service publication remain planned.
 
 ## Local pilot and device testing
 
@@ -46,6 +46,8 @@ The Rust/SQLite pilot runs under a trusted local operator account. Authenticated
 The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capability. It lets us exercise PAOS's central job: checking who may invoke which capability for which task, recording a durable receipt, avoiding a second quota charge on retry, and denying access after revocation. The separate Micro BME280 bench checks sensor reads and C temperature conversion on ESP-IDF/FreeRTOS and Zephyr; emulator results are available, while physical board reports are still being recruited in [issue #26](https://github.com/JayM0826/PAOS/issues/26). The C SDK's numeric rounding contract is under review in [WP-020 issue #105](https://github.com/JayM0826/PAOS/issues/105). That bench is not yet connected to the Linux agent workflow.
 
 ## Current milestone: G1 local trust boundary
+
+[Partial compatibility checks](cts/README.md) collect Linux replay and QEMU boot and storage evidence on both architectures. The [third batch](https://github.com/JayM0826/PAOS/issues/138) also tests grant revocation on inherited connections and checks lifecycle journal integrity across pages and snapshots.
 
 The pre-alpha build runs the approved first Linux daemon slice: a local Unix socket verifies the operating system's UID, Core checks the current grant on every invocation, and the daemon dispatches only the fixed mock capability. Startup guards reject exposed database or directory permissions and leave an occupied non-socket path untouched ([PR #95](https://github.com/JayM0826/PAOS/pull/95)). Local transport failures use structured errors and provide safe retry guidance with the same invocation ID and idempotency key ([PR #97](https://github.com/JayM0826/PAOS/pull/97)); OS permission, argument, and resource failures retain their canonical PAOS codes and retryability ([PR #99](https://github.com/JayM0826/PAOS/pull/99)). Processes under the same UID still share one local principal in the default profile. The opt-in two-account mock profile is now implemented in [PR #115](https://github.com/JayM0826/PAOS/pull/115). It is limited to the local mock: the service account and root remain trusted, and the same-account profile remains the default. This is one G1 step, not a completed operating system. All 118 canonical system acceptance tests and 10 language-evaluation tasks remain `not_run`; follow the [roadmap](ROADMAP.md) and [development evidence](PROGRESS.md).
 
@@ -88,7 +90,8 @@ Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/iss
 | `tools/` | Independently executable Python oracle, SQL smoke and source-layout verification |
 | `adapters/`, `distribution/` | [Offline assistant lab](adapters/README.md) and [independent boot lab](distribution/README.md) |
 | `applications/task-center/` | [Offline Task Center](applications/task-center/README.md) for saved runs, receipts and audit history |
-| `platform/`, `profiles/`, `sdk/`, `components/`, `cts/` | Platform, device profiles, SDK, component and acceptance work |
+| `platform/`, `profiles/`, `sdk/`, `components/` | Platform, device profiles, SDK and components |
+| [`cts/`](cts/README.md) | Partial checks and evidence for CTS-014, CTS-038 and CTS-049 |
 | `.github/` | Read-only CI and proposed contribution templates |
 
 ## Quick start
