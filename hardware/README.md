@@ -1,5 +1,7 @@
 # PAOS hardware compatibility and PAOS ONE / 现有硬件适配与自有整机
 
+[WP-062 offline port preparation / 实机移植离线准备](ports/README.md) · Check a candidate description and local image digest before bench review. / 台架评审前核对候选设备描述和本地镜像摘要。
+
 [中文](#zh) · [Draft v0.5](../spec/en/PAOS-Architecture-v0.5-en.md#s40) · [ADR-028](../spec/adr/ADR-028-open-hardware.md) · [Boot lab](../distribution/README.md)
 
 **Boot PAOS directly on hardware people already own.** The product is a PAOS image or firmware. A bootloader starts its kernel and system services or a linked firmware build. No installed host OS, container, virtual machine or app is required. The Linux pilot tests the local mock during development. Both architecture boot results come from QEMU. No physical model has qualified yet.
