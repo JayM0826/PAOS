@@ -1,5 +1,25 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · [Batch 4 / 第四批 #140](https://github.com/JayM0826/PAOS/issues/140)
+
+Base [#139](https://github.com/JayM0826/PAOS/pull/139) at `5fa4120`. [Integration history / 集成历史](management/INTEGRATION-REVIEW.md) · [Reproduction / 复现](management/HANDOVER.md) · [Requirements / 需求](docs/TRACEABILITY.md). Check #140 for the final branch and PR checks. / 基线为第三批评审分支，最终分支和 PR 按 #140 所列受测提交核对。
+
+At `30237be`, all six [Linux and ext4 jobs](https://github.com/JayM0826/PAOS/actions/runs/50181997632) and both [QEMU jobs](https://github.com/JayM0826/PAOS/actions/runs/50181997634) passed. Each Linux architecture reported 101 Rust tests passed and 6 ignored, 100 replays with a single charge and `REVOKED` after withdrawal. Downloaded archives matched their GitHub digests. Both boot archives passed replay and rejected altered CLI and initramfs digests separately. All six ext4 summaries were reproduced from traces for 1024, 2048 and 4096 byte blocks with default and noatime mounts.
+
+首轮 Linux、ext4 与 QEMU 共 8 个作业通过。两种 Linux 架构分别通过 101 项 Rust 测试、忽略 6 项，重放 100 次只扣一次额度，撤权后返回 `REVOKED`。下载包摘要符合 GitHub 记录。两个架构的启动归档均能回放，分别修改程序与初始文件系统摘要时均被拒绝。按三种块大小及默认与 noatime 挂载配对，从跟踪记录复算了全部六份 ext4 摘要。
+
+| Work / 工作 | What changed and how it was checked / 改动与验证 |
+|---|---|
+| WP-012/042, WP-030 | Invalid event origins and sequences block appends. A skipped mandatory SQLite insert rolls back the write or migration. A receipt bound to a daemon call cannot advance a direct named plan. / 异常起点及序号阻止追加事件，必需记录未写入时回滚操作或迁移。后台调用回执不能推进直接命名计划。 |
+| WP-002/011 | [ADR-030](spec/adr/ADR-030-application-identity.md) compares admitted and current senders offline. Changed process identity returns `UNAUTHENTICATED` in the model. The existing Linux mock still permits a same-account child to use the inherited session. / 离线比对准入进程与发送进程，进程变化时模型拒绝。实际 Linux 原型仍允许同账户子进程沿用继承连接。 |
+| WP-033A/B, WP-053A | Nine observations reproduce all three fictional ratings. The 25 decisions match the independent oracle. Both clients see two revisions. Revoking one client blocks its search, continuation, description and mapping independently. Directory time rejects expired ratings. / 九轮模拟观测复算三份评级，25 项选择与独立校验一致。两个客户端各见两项，撤权分别阻止搜索、翻页、详情与映射。按目录时间拒绝过期评级。 |
+| WP-060/062 | One build path produces the ISO and initramfs for both architectures. The build record marks guest boot untested. A later check re-reads the live EFI bytes because two matching but incorrect digests can agree in an archive. [Physical candidates](hardware/ports/WP-062-first-board-review.md) are unselected. / 两种架构共用构建入口，单独构建标明未启动。归档内两份错误摘要可能一致，因此后续检查再读现场 EFI 字节。尚未选定实机。 |
+| QA | [Partial reports](cts/README.md) link 12 definitions and require clean CI sources. Regression tests caught false positives when a denied description hid a leaked search page or a correct selection masked a wrong price or revision. / 局部报告关联 12 个条目，CI 要求干净检出。回归覆盖详情拒绝掩盖搜索泄露，以及选型正确却返回错误价格或版本的假通过。 |
+
+Windows GNU Rust 1.100.1 passed formatting, locked build, 73 tests and Clippy with warnings denied. Two tests were ignored. At `d18c168`, Windows Python 3.11.7 passed 11 validation scripts, CLI audit pagination and 90 tests across board design (7), port preparation (5), QEMU (17), application identity (16), placement (19), service directory (9) and report generation (17). The offline report recorded a clean checkout. Six shell scripts passed syntax checks. No physical run or live provider. The 118 system CTS and 10 language evaluations remain `not_run`.
+
+Windows Rust 格式、锁定构建、73 项测试和禁止警告的 Clippy 均通过，忽略 2 项。Python 通过 11 个校验脚本、命令行审计翻页及 90 项测试，覆盖板卡设计、移植准备、QEMU、应用身份、调度、服务目录与报告。离线报告确认干净检出，6 份脚本语法检查通过。未进行实机或在线供应商测试，118 项系统验收与 10 项语言评估均未运行。
+
 ## 2026-12-17 · [Batch 3 / 第三批 #138](https://github.com/JayM0826/PAOS/issues/138)
 
 **Follow-up in [#139](https://github.com/JayM0826/PAOS/pull/139)** · The [first QEMU run](https://github.com/JayM0826/PAOS/actions/runs/50175919660) passed on both architectures. Its original migration digests matched the independent builds. A copy with an all-zero current CLI digest still passed the old check. `31d23e2` now checks both rebuilt executables, the boot initramfs, four ordered migration records and their current digests. All 13 QEMU unit tests passed. Both downloaded archives passed replay, and both rejected separate current CLI and initramfs digest changes. No ISO is stored in these archives.
