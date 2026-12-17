@@ -194,6 +194,10 @@ fn check_pilot_version(conn: &Connection, allow_empty: bool, expected: &str) -> 
     if metadata == 0 {
         return Err(Code::VersionMismatch);
     }
+    // A copied ext4 database must not silently revert to ordinary writes
+    // on a host that cannot enforce its reserve and recovery protocol.
+    #[cfg(not(target_os = "linux"))]
+    storage::profile_metadata(conn)?;
     let version: Option<String> = db(conn
         .query_row(
             "SELECT value FROM metadata WHERE key='version'",
@@ -315,6 +319,7 @@ impl Core {
     fn open_with_flags(path: impl AsRef<Path>, flags: OpenFlags, seed_demo: bool) -> Result<Self> {
         let requested_path = path.as_ref();
         let store = storage::Store::open(requested_path)?;
+        #[cfg(target_os = "linux")]
         if store.is_protected() {
             // Open the same canonical database path that Store validated and
             // whose sidecars it locks. Re-resolving a caller path through a
@@ -332,6 +337,7 @@ impl Core {
         })
     }
 
+    #[cfg(target_os = "linux")]
     fn open_protected(
         path: &Path,
         _flags: OpenFlags,
@@ -542,7 +548,7 @@ impl Core {
         // pilot database that is misclassified as an unprotected legacy file.
         storage::set_application_id(&tx)?;
         db(tx.commit())?;
-        #[cfg(test)]
+        #[cfg(all(test, target_os = "linux"))]
         storage::crash_at("after-storage-profile-commit");
         db(conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
         drop(conn);
@@ -589,7 +595,7 @@ impl Core {
         let recovery_pending = store.prepare_recovery_files(recovery_id, reserve_bytes)?;
         #[cfg(all(test, target_os = "linux"))]
         storage::measure_ext4_phase(store.path(), "recovery-file-preflight-complete");
-        #[cfg(test)]
+        #[cfg(all(test, target_os = "linux"))]
         storage::crash_at("after-recovery-file-preflight");
         let mut conn = db(Connection::open_with_flags(
             store.path(),
@@ -1101,7 +1107,7 @@ impl Core {
             }
         })?;
         db(tx.commit())?;
-        #[cfg(test)]
+        #[cfg(all(test, target_os = "linux"))]
         capacity_tests::after_invocation_commit_before_receipt(self.storage.path());
         Ok(Receipt {
             invocation_id: req.id.clone(),

@@ -4,6 +4,37 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn imported_reserve_profile_cannot_fall_back_to_ordinary_writes() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    drop(Core::initialize_demo(&path).unwrap());
+    let marker = path.with_file_name(format!(
+        "{}.paos-storage",
+        path.file_name().unwrap().to_str().unwrap()
+    ));
+    std::fs::write(&marker, b"incomplete").unwrap();
+    assert!(matches!(Core::open_existing(&path), Err(Code::Unsupported)));
+    std::fs::remove_file(marker).unwrap();
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.pragma_update(None, "application_id", 0x5041_4f52)
+        .unwrap();
+    assert!(matches!(Core::open_existing(&path), Err(Code::Unsupported)));
+    conn.pragma_update(None, "application_id", 0).unwrap();
+    conn.execute(
+        "INSERT INTO metadata VALUES ('storage.mode','ext4-reserve-v1')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let before = std::fs::read(&path).unwrap();
+    assert!(matches!(Core::open_existing(&path), Err(Code::Unsupported)));
+    assert_eq!(Core::storage_status(&path), Err(Code::Unsupported));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
 struct Scratch(PathBuf);
 impl Scratch {
     fn new() -> Self {

@@ -1,8 +1,7 @@
 use super::*;
 use std::cell::Cell;
 #[cfg(target_os = "linux")]
-use std::io::BufRead;
-use std::io::Write;
+use std::io::{BufRead, Write};
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -20,10 +19,12 @@ pub(crate) fn record_sqlite_full_autocommit(is_autocommit: bool) {
     SQLITE_FULL_AUTOCOMMIT.with(|observed| observed.set(Some(is_autocommit)));
 }
 
+#[cfg(target_os = "linux")]
 fn reset_sqlite_full_autocommit() {
     SQLITE_FULL_AUTOCOMMIT.with(|observed| observed.set(None));
 }
 
+#[cfg(target_os = "linux")]
 fn take_sqlite_full_autocommit() -> Option<bool> {
     SQLITE_FULL_AUTOCOMMIT.with(|observed| observed.take())
 }
@@ -331,6 +332,7 @@ fn qemu_invocation_commit() {
     }
 }
 
+#[cfg(target_os = "linux")]
 fn qemu_ext4_emit(label: &str, value: &serde_json::Value) {
     println!("\nPAOS_JSON {label} {value}");
 }
@@ -360,12 +362,12 @@ fn fill_qemu_ext4_pressure_file_until_full(state: &Path) -> std::io::Result<()> 
     std::fs::File::open(state)?.sync_all()
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn after_invocation_commit_before_receipt(database: &Path) {
     if std::env::var("PAOS_QEMU_EXT4_COMMIT_CUT").as_deref() != Ok("1") {
         return;
     }
 
-    #[cfg(target_os = "linux")]
     {
         let state = database.parent().expect("database must have a parent");
         assert_eq!(
@@ -416,9 +418,6 @@ pub(crate) fn after_invocation_commit_before_receipt(database: &Path) {
         );
         println!("\nPAOS_EXT4_DISK_FULL_AFTER_COMMIT available_kib={available_kib}");
     }
-    #[cfg(not(target_os = "linux"))]
-    panic!("the QEMU ext4 commit-cut hook is Linux-only");
-
     println!("\nPAOS_INVOCATION_COMMIT_DURABLE_BEFORE_REPLY");
     let _ = std::io::stdout().flush();
     // The QEMU host kills this disposable guest after observing the
@@ -736,6 +735,7 @@ fn qemu_ext4_reserve_precommit_cut() {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "needs the disposable ext4 QEMU transaction-cut fixture"]
 fn qemu_ext4_reserve_transaction_cut() {
@@ -2111,6 +2111,14 @@ fn physical_ext4_enospc_rolls_back_invocation() {
         Err(Code::ResourceExhausted)
     );
     drop(v1_read_only);
+    let before_recovery = Core::storage_status(&v1_db).unwrap();
+    let before_bytes = std::fs::read(&v1_db).unwrap();
+    assert_eq!(
+        Core::recover_ext4_storage(&v1_db, "recovery:healthy-v1", RESERVE_BYTES),
+        Err(Code::Conflict)
+    );
+    assert_eq!(Core::storage_status(&v1_db).unwrap(), before_recovery);
+    assert_eq!(std::fs::read(&v1_db).unwrap(), before_bytes);
     let upgraded = Core::upgrade_ext4_storage(&v1_db).unwrap();
     assert_eq!(upgraded["mode"], "ext4-reserve-v2");
     assert_eq!(upgraded["status"], "ready");
