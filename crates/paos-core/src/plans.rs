@@ -396,6 +396,8 @@ fn plan_summary(conn: &Connection, id: &str, plan: &SavedPlan) -> Result<Value> 
 fn confirmed_count(conn: &Connection, steps: &[LocalPlanStep]) -> Result<usize> {
     let mut confirmed_steps = 0;
     {
+        // A daemon-bound receipt can have the same derived run ID as a
+        // named step. It cannot confirm a step on the direct CLI route.
         let mut check = db(conn.prepare(
                 "SELECT EXISTS(SELECT 1 FROM invocations i JOIN runs r ON r.id=i.run_id
                  WHERE i.id=?1 AND i.grant_id=?2 AND i.domain_id=?3 AND i.actor_id=?4
@@ -518,5 +520,57 @@ mod tests {
             Err(Code::Expired)
         ));
         assert_eq!(core.status().unwrap()["consumed_calls"], 1);
+    }
+
+    #[test]
+    fn daemon_bound_receipt_does_not_advance_named_plan_but_normal_plan_does() {
+        let mut core = Core::open(":memory:").unwrap();
+        core.bootstrap_demo().unwrap();
+        core.issue_demo_grant("grant:daemon", 100, 4, 1).unwrap();
+        core.issue_demo_grant("grant:plan", 100, 4, 1).unwrap();
+        let daemon_request = Request::demo("inv:daemon", "grant:daemon");
+        core.prepare_local_run("run:inv:daemon").unwrap();
+        core.invoke_local(
+            &daemon_request,
+            "run:inv:daemon",
+            crate::DEMO_INSTANCE,
+            "key:daemon",
+            101,
+        )
+        .unwrap();
+
+        let plan_request = Request::demo("inv:plan", "grant:plan");
+        let steps = [
+            LocalPlanStep {
+                invocation_id: daemon_request.id.clone(),
+                grant_id: daemon_request.grant_id.clone(),
+            },
+            LocalPlanStep {
+                invocation_id: plan_request.id.clone(),
+                grant_id: plan_request.grant_id.clone(),
+            },
+        ];
+        core.bind_local_plan("plan:binding", &steps, 100).unwrap();
+        assert_eq!(confirmed_count(&core.conn, &steps).unwrap(), 0);
+        let before = core.status().unwrap();
+        assert_eq!(
+            core.invoke(&plan_request, None, Some(("plan:binding", 1)), || Ok(102)),
+            Err(Code::Conflict)
+        );
+        assert_eq!(core.status().unwrap(), before);
+
+        let normal = [LocalPlanStep {
+            invocation_id: plan_request.id.clone(),
+            grant_id: plan_request.grant_id.clone(),
+        }];
+        core.bind_local_plan("plan:normal", &normal, 100).unwrap();
+        assert!(
+            !core
+                .invoke(&plan_request, None, Some(("plan:normal", 0)), || Ok(102))
+                .unwrap()
+                .replayed
+        );
+        assert_eq!(confirmed_count(&core.conn, &normal).unwrap(), 1);
+        assert_eq!(core.status().unwrap()["consumed_calls"], 2);
     }
 }

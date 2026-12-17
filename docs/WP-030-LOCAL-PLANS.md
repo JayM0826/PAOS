@@ -2,6 +2,8 @@
 
 For a named plan, Core checks the ordered prefix in the same SQLite write transaction as the requested step. Each preceding step must have a matching successful local invocation and run. A gap returns `CONFLICT` before charging quota or adding a run, including after restart. The CLI still checks current authorization on replay. This ordering rule applies to the named plan path only.
 
+A receipt from the Linux daemon retains its transport binding. Even if its invocation, grant and derived run ID match a step, the direct plan path excludes that receipt when calculating progress. A successful daemon request cannot unlock the next step.
+
 Core also checks whether each previous grant still permits replay at the transaction time, even if a caller requests a later step directly. A revoked or expired grant stops the requested step and records a denial. Earlier receipts remain intact and do not consume another call. Plan status reports historical completion independently of current authorization.
 
 The local operator can explicitly submit a JSON file with a sequence of existing grant IDs and stable invocation IDs. Each step uses the existing simulated Celsius reading. Save this example as `temperature-plan.json` in UTF-8.
@@ -57,6 +59,8 @@ Use `paos pilot.db cancel-plan plan:office` to stop an unfinished named plan. Ca
 # 执行本地确定性试点计划
 
 执行命名计划时，核心在当前步骤的 SQLite 写事务内检查前序步骤。每一步都须有匹配且成功的本地调用与运行记录。即使重启后，前序有缺口也会在扣减配额或新增运行前返回 `CONFLICT`。CLI 重放时仍检查当前授权。此顺序约束只适用于命名计划路径。
+
+Linux 后台的回执保留传输绑定。即使调用、授权和派生的运行标识恰好与某一步相同，直接执行计划时也不会把该回执计入进度。后台请求成功不能解锁计划的下一步。
 
 即使直接请求后续步骤，核心也会按事务取时复核每个前序授权是否仍允许重放。已撤销或过期的授权会阻止当前步骤并记录拒绝。保留前序回执且不再次扣额。计划状态单独反映历史完成情况，不代表当前授权。
 
