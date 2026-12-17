@@ -152,7 +152,9 @@ Read the committed local audit trail after the demo:
 ./target/debug/paos .paos/demo.db audit 0 3
 ```
 
-To read the next page, pass the last returned `seq` as the cursor. Each page accepts a limit of 1–100 and returns events in ascending sequence order.
+In this fresh demo the first page ends at `seq=3`. Run `./target/debug/paos .paos/demo.db audit 3 3` to see replay, revocation and denial. Continue with the last returned sequence number. Each page accepts 1–100 events. [Verify the full example](tools/verify_readme_audit_pagination.py).
+
+The [directory binding example](docs/WP-033-DIRECTORY-BINDING.md) compares service declarations offline. The [port preparation tool](hardware/ports/README.md) checks a candidate board description and local image digest without writing to a device.
 
 To export the complete demo-domain audit history as JSON, run `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`. The command accepts the active database or a pilot snapshot whose version and SQLite integrity check pass, streams one read-only SQLite view, and reports the source in the export. It does not change the database. This local export contains the pilot's event metadata and outcomes; it is not the complete v0.5 audit API or tamper-evidence chain. If the command exits unsuccessfully, discard the redirected file because it may contain a partial stream.
 

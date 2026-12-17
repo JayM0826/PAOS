@@ -153,7 +153,9 @@ umask 077
 ./target/debug/paos .paos/demo.db audit 0 3
 ```
 
-翻页时将最后一条记录的 `seq` 作为游标。每页支持 1–100 条，记录按序号升序返回。
+在本例的新库中，第一页最后一条记录为 `seq=3`。运行 `./target/debug/paos .paos/demo.db audit 3 3` 可看到重放、撤权和拒绝。继续翻页时使用最后一条记录的序号，每页支持 1–100 条。[复核完整示例](tools/verify_readme_audit_pagination.py)。
+
+[目录映射示例](docs/WP-033-DIRECTORY-BINDING.md)可离线核对服务声明。[移植准备工具](hardware/ports/README.md)核对候选板卡描述和本地镜像摘要，不写入设备。
 
 如需将演示域的完整审计记录导出为 JSON，可运行 `./target/debug/paos .paos/demo.db audit-export > .paos/audit-export.json`。命令可读取活动数据库，或版本标记及 SQLite 完整性检查均通过的 pilot 快照；它从单个只读 SQLite 视图逐条输出，并在导出中标明来源，不修改数据库。此本地导出仅包含原型的事件元数据和结果，不是完整的 v0.5 审计 API，也不提供防篡改摘要链。如果命令以失败状态退出，请丢弃重定向生成的文件，因为它可能只包含部分输出。
 

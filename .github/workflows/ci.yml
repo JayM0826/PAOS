@@ -25,8 +25,10 @@ jobs:
       - run: python tools/verify_wp002_envelopes.py
       - run: python tools/verify_wp053_proposal.py
       - run: python tools/verify_wp033_proposal.py
+      - run: python tools/verify_wp033_directory.py
       - run: python hardware/paos-one/check_design.py
       - run: python -m unittest discover -s hardware/paos-one
+      - run: python -m unittest discover -s hardware/ports
       - run: python -m unittest discover -s distribution/qemu
   rust-local-pilot:
     name: rust-local-pilot (${{ matrix.arch }})
@@ -60,6 +62,7 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: python3 tools/verify_readme_audit_pagination.py ./target/debug/paos
       - name: Verify opt-in separate-account daemon / 验证显式启用的分账户后台
         shell: bash
         run: |
