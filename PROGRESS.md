@@ -1,4 +1,17 @@
 # PAOS development evidence and remaining work
+
+## 2026-12-17 · [Batch 2 / 第二批 #136](https://github.com/JayM0826/PAOS/issues/136)
+
+The candidate combines #133, #135 including #134, and #128 above #132. All first-batch head checks were rechecked. At `179143b`, the Rust tree matched `504ddc0` and the spec matched `8c01eed`. This is a review branch. / 以 #132 为基线，复核首批分支检查并按依赖整合。新增改动前 Rust 与首批实验一致，规范与 v0.5 一致。此为候选分支。
+
+| Area / 范围 | Reproduction and result / 复现与结果 |
+|---|---|
+| WP-011 | `0ff6f5e` moves the kernel peer check before allocation. The [first Linux run](https://github.com/JayM0826/PAOS/actions/runs/50123243121) passed both architectures and three paired ext4 block sizes at `5400749`. / 分配会话前核验对端账户。首轮双架构 Linux 和三组 ext4 配对测试通过。 |
+| WP-012/030 | Before the fixes, a direct second step succeeded without a first step, and a later step succeeded after an earlier grant expired. `1698071` tests gaps, reopen, replay, quota and request-specific denial audits. Windows GNU Rust 1.100.1 passed 67 tests, 2 ignored. Formatting, locked build and Clippy with warnings denied passed. / 修复前复现越序和前序过期后继续执行。修复后覆盖重开、重放、扣额及按请求核对拒绝审计。Windows 通过 67 项，忽略 2 项。格式、构建、Clippy 通过。 |
+| WP-033/053 | One synthetic match, 29 mismatches and 3 ambiguous tables rejected. No live provider or grants. / 虚构条目匹配 1 项，拒绝 29 项不匹配及 3 组歧义映射，未接入真实服务或授权。 |
+| WP-062 | Merged archive test initially failed on a missing reserve log. Isolated the summary fixture while retaining the full QEMU workflow. Python 3.11.7 passed 11 checks, 7 board design tests, 5 port checks, 10 boot evidence tests and a separate CLI pagination smoke test. / 合并后归档单测曾缺少预留区日志，已隔离模拟输入并保留完整启动验证。通过 11 项校验、7 项设计测试、5 项移植检查、10 项启动证据测试及独立 CLI 翻页验证。 |
+
+See [commands and branch handover / 命令与交接](management/HANDOVER.md) and #136 for the final SHA and CI links. A clean test run does not authorize a production migration. Physical evidence and all 118 system CTS remain `not_run`. / 最终提交和远端证据见任务记录。通过检查不授予生产迁移权限。未进行实机及系统 CTS 验收。
 ## Latest ext4-v2 lifecycle stack synchronization, 2026-12-16
 
 PR #125 now targets PR #124 head `9ec8468` at code/test head `520a933`. This documentation-only follow-up does not change runtime code. Its Rust/spec/pilot/ext4 PR CI [#49711968805](https://github.com/JayM0826/PAOS/actions/runs/49711968805), dual-architecture QEMU PR CI [#49711968711](https://github.com/JayM0826/PAOS/actions/runs/49711968711), and matching push runs [#49711961008](https://github.com/JayM0826/PAOS/actions/runs/49711961008) and [#49711961076](https://github.com/JayM0826/PAOS/actions/runs/49711961076) all passed. The integrated branch includes the ext4 durable-intent fence and the pilot-3 lifecycle journal. The migration still requires every older writer to stop and the database to remain offline through startup migration.

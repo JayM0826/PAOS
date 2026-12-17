@@ -4,6 +4,8 @@ Canonical requirements and tests live in `spec/contract.json` and `spec/tests/ac
 
 | Pilot work | Source | REQ links | Test evidence target | Current status |
 | --- | --- | --- | --- | --- |
+| Named plan admission | [Core](../crates/paos-core/src/plans.rs), [reopen test](../crates/paos-core/tests/pilot.rs) | REQ-010/012/014/017/034 | Reject gaps before dispatch. Recheck prior grants without charging them. Audit expired and revoked attempts on a new step and replay. | Local simulation, partial only |
+| Linux peer admission | [Daemon](../crates/paos-local/src/linux.rs) | REQ-009/012/023 | Reject an unexpected UID before creating a session and allow a subsequent matching UID. | Kernel account only |
 | Domain/actor/issuer/audience/task binding | `paos-policy`, `paos-core` | REQ-004, REQ-009, REQ-010, REQ-011 | shared vectors P01-P09, P16; CTS-004/009/011 only partial, no real auth/delegation | oracle and Rust vectors passed |
 | Version/epoch/term/expiry/revocation | `paos-policy`, `paos-core` | REQ-010, REQ-012, REQ-036 | P10-P15, P19; CTS-012 partial; no offline signature | oracle and Rust vectors passed |
 | Request validation / quota | `paos-types`, `paos-policy`, SQL | REQ-013, REQ-014, REQ-038 | P17-P21; CTS-013/014 partial | oracle, SQL and Rust passed |
@@ -42,6 +44,8 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 
 | 原型工作 | 来源 | REQ | 证据目标 | 当前 |
 |---|---|---|---|---|
+| 命名计划准入 | [核心](../crates/paos-core/src/plans.rs)、[重开测试](../crates/paos-core/tests/pilot.rs) | 010/012/014/017/034 | 拒绝越序。重验前序授权且不重复扣额。新步骤与重放的授权到期、撤销均记录拒绝审计。 | 仅本地模拟，部分覆盖 |
+| Linux 对端准入 | [后台](../crates/paos-local/src/linux.rs) | 009/012/023 | 创建会话前拒绝错误 UID，后续匹配 UID 仍可接入。 | 仅内核账户 |
 | 域/主体/签发/受众/任务绑定 | policy/core | 004,009–011 | P01–09/P16；CTS-004/009/011 部分，无真实认证/委托 | oracle 和 Rust 向量通过 |
 | 版本/epoch/term/过期/撤权 | policy/core | 010,012,036 | P10–15/P19；CTS-012 部分，无离线签名 | oracle 和 Rust 向量通过 |
 | 请求验证/配额 | types/policy/SQL | 013,014,038 | P17–21；CTS-013/014 部分 | oracle、SQL 和 Rust 通过 |
