@@ -26,6 +26,9 @@ jobs:
       - run: python tools/verify_wp053_proposal.py
       - run: python tools/verify_wp033_proposal.py
       - run: python tools/verify_wp033_directory.py
+      - run: python -B -m unittest discover -s tools/placement
+      - run: python -B -m tools.placement --all
+      - run: python -B -m unittest discover -s cts
       - run: python hardware/paos-one/check_design.py
       - run: python -m unittest discover -s hardware/paos-one
       - run: python -m unittest discover -s hardware/ports
@@ -63,6 +66,16 @@ jobs:
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: python3 tools/verify_readme_audit_pagination.py ./target/debug/paos
+      - name: Exercise partial CTS-014 coverage / 运行 CTS-014 局部检查
+        shell: bash
+        run: python3 -B cts/run.py pilot ./target/debug | tee "$RUNNER_TEMP/paos-cts-${{ matrix.arch }}.json"
+      - name: Archive partial pilot evidence / 归档原型局部检查证据
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paos-cts-pilot-${{ matrix.arch }}
+          path: ${{ runner.temp }}/paos-cts-${{ matrix.arch }}.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Verify opt-in separate-account daemon / 验证显式启用的分账户后台
         shell: bash
         run: |
