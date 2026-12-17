@@ -187,6 +187,7 @@ class LabTargetTests(unittest.TestCase):
             patch.object(verify, "verify_build_provenance", return_value=SOURCE),
             patch.object(verify, "verify_pair", side_effect=[(1, 2), (3, 4)] * 3),
             patch.object(verify, "verify_full_storage", return_value=(5, 6)),
+            patch.object(verify, "verify_reserved_full_storage", return_value=(7, 8)),
         ):
             verify.verify(evidence, "aarch64", iso=iso)
             iso.unlink()

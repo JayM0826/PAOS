@@ -16,9 +16,9 @@ The [QEMU workflow](../.github/workflows/qemu-boot.yml) has the exact build and 
 
 The workflow compiles the locked PAOS binaries in two fresh Cargo target directories. It also rebuilds the initramfs, EFI FAT boot image and ISO in separate work directories, using the source commit time for both builds. It compares each pair byte-for-byte before booting and records both sets of checksums. The comparison uses the same resolved host and container packages for both builds.
 
-The [Linux pilot CI](../.github/workflows/ci.yml) also exercises one real cross-build data migration on both architectures. It compiles the archived CLI from `5afe9c6`, creates state in its original `pilot-1` format, then opens that same database using the current daemon. The verifier checks that the new binding table is added and the old domain, grant, run, invocation and audit records remain identical. It returns to the old CLI, replays a legacy receipt and revokes a grant issued by the new build. The current daemon then checks that the revocation persists and the quota is unchanged. The archived executable runs only in the disposable test environment.
+The [Linux pilot CI](../.github/workflows/ci.yml) builds the archived CLI at `5afe9c6` and creates a disposable `pilot-1` database on each architecture. The current daemon migrates it to `pilot-3`. The verifier compares historical rows and checks that the old CLI returns `VERSION_MISMATCH` for status, active replay, revoked invocation and revocation of a new grant without changing stored state. The current CLI revokes the new grant. The daemon verifies that the denial persists without a second charge.
 
-With the historical staging directory supplied, the QEMU workflow runs four more boots on each architecture. It alternates historical and current initramfs images over one ext4 disk. The historical build records a receipt and revokes a grant. The current daemon opens and migrates the database, replays the older receipt and creates its own. The historical build then boots again, recovers the older receipt and revokes its grant. The last boot uses the current daemon. It replays its receipt and denies the newly revoked grant. The verifier checks distinct boot IDs and binary hashes, quota, and audit continuity at each transition. These four guests are started by QEMU's direct Linux boot path. The historical image is disposable test material.
+With the historical staging directory, QEMU alternates historical and current initramfs images over one ext4 disk in four direct Linux boots. The first boot seeds a receipt and a revoked grant. The second migrates the database, replays the old receipt and creates a new one. The third checks that all four legacy operations are rejected. The current build on the final boot replays the new receipt, revokes the legacy grant and confirms denial. The verifier compares boot IDs, binary hashes, quota and audit continuity.
 
 The migration power-cut case adds two boots after the historical seed. A test-only executable uses the same transaction preparation as the normal Core startup. It sees the new table inside the transaction, observes the old schema through another connection, then waits at the SQLite commit callback. The host stops QEMU while the callback is paused. On the next boot a read-only probe checks that the database still uses the old schema. The test then runs the ordinary migration and verifies the receipts, quota, revocation and audit. The probe is present only in the temporary initramfs used for the power-cut case.
 
@@ -54,9 +54,9 @@ WP-061 使用单独的 x86_64 BIOS 镜像测试启动回滚。A 槽启动后保�
 
 工作流在两个新建的 Cargo 目标目录分别编译锁定依赖的 PAOS 程序，再用两个独立工作目录生成 initramfs、EFI FAT 引导镜像和完整 ISO，均使用源码提交时间。启动前逐字节比对每一对文件，并保存两组校验和。两次构建使用同一组已解析的宿主机和容器软件包。
 
-[Linux 试点 CI](../.github/workflows/ci.yml) 在两个架构上验证一次实际的跨版本数据迁移。它从 `5afe9c6` 编译历史命令行，创建原始 `pilot-1` 数据，再由当前后台打开同一个数据库。校验确认新增调用绑定表，原域、授权、运行、调用和审计逐项一致。切回旧版后，重放旧回执并撤销新版发放的授权，再启动当前后台确认撤权有效且配额不变。历史程序只在临时测试环境运行。
+[Linux 试点 CI](../.github/workflows/ci.yml) 在两个架构上从 `5afe9c6` 编译旧版 CLI，创建临时 `pilot-1` 数据库。当前后台将其迁移至 `pilot-3`。校验程序比较历史记录，并确认旧版查询状态、重放有效调用、执行已撤权调用和撤销新授权时均返回 `VERSION_MISMATCH`，库中状态不变。当前 CLI 撤销新授权，后台确认拒绝有效且不重复扣减配额。
 
-传入历史版镜像构建目录时，QEMU 工作流在每个架构上增加四次启动。旧版和当前版 initramfs 交替启动，复用同一块 ext4 数据盘。旧版先保存回执并撤销一份授权。当前后台打开并迁移数据库，取回旧回执并生成一份新回执。旧版再次启动，取回旧回执并撤销对应的授权。最后一次由当前后台启动，取回新回执并拒绝刚撤销的授权。校验程序比较启动 ID、程序摘要、配额和审计连续性。四次均采用 QEMU 直接启动 Linux，旧版镜像仅供临时实验。
+传入历史版构建目录后，QEMU 在同一块 ext4 数据盘上交替使用新旧 initramfs，直接启动 Linux 四次。首次写入回执和已撤销授权。第二次迁移数据库、重放旧回执并生成新回执。第三次验证旧版四项操作均被拒绝。最后由当前版本重放新回执、撤销旧授权并确认拒绝。校验程序核对启动 ID、程序摘要、配额和审计连续性。
 
 迁移断电实验在旧版首次启动之后增加两次启动。测试程序沿用 Core 正常启动时的事务准备逻辑，在事务内看到新表，同时通过另一条连接确认外部仍只能看到旧结构，随后在 SQLite 提交回调暂停。宿主此时切断虚拟电源。下一次启动用只读查询确认数据库仍是旧结构，再执行正常迁移并核对回执、配额、撤权和审计。探针仅包含在断电实验的临时 initramfs 中。
 
