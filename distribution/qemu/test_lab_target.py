@@ -137,13 +137,36 @@ class LabTargetTests(unittest.TestCase):
                            else "0" * 64 + line[64:])
                 replacements = ["", line * 2, corrupt]
                 if not line.startswith("Boot ISO bytes:"):
-                    replacements.append(line + corrupt.rstrip() + "  \n")
+                    digest, target = line.rstrip().split("  ")
+                    replacements.extend([
+                        line + corrupt.rstrip() + "  \n",
+                        line + f"  {target}\n",
+                        line + f"{digest} extra  {target}\n",
+                        line + f"{digest} *{target}\n",
+                    ])
                 for replacement in replacements:
                     with self.subTest(file=name, line=line, replacement=replacement):
                         path.write_text(original.replace(line, replacement), encoding="utf-8")
                         with self.assertRaises(ValueError):
                             verify_image(evidence, "x86_64", SOURCE)
             path.write_text(original, encoding="utf-8")
+
+    def test_uppercase_source_is_not_canonical_even_if_build_agrees(self):
+        evidence, _, _ = self.make_evidence()
+        source = SOURCE.upper()
+        (evidence / "build.txt").write_text(f"Source={source}\n", encoding="utf-8")
+        host = dict.fromkeys("host_os kernel bash rustc cargo cc libc git docker_client "
+                             "docker_server python3 jq setpriv".split(), "fixture")
+        host.update(source_commit=source, target_arch="x86_64", machine_arch="x86_64",
+                    runner_os="Linux", runner_arch="x64", github_actions="false",
+                    runner_image_os="not-reported", runner_image_version="not-reported")
+        (evidence / "host-provenance.txt").write_text(
+            "".join(f"{key}={value}\n" for key, value in host.items()), encoding="utf-8"
+        )
+        with self.assertRaisesRegex(RuntimeError, "invalid source commit"):
+            verify.verify_build_provenance(evidence, "x86_64")
+        with self.assertRaisesRegex(ValueError, "source revision"):
+            verify_image(evidence, "x86_64", source)
 
     def test_rejects_wrong_live_image_name_size_or_content(self):
         evidence, iso, _ = self.make_evidence("aarch64")

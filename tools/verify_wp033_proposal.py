@@ -69,31 +69,38 @@ def choose(case, profiles):
     ranking = policy.get("ranking")
     floor = policy.get("evidence_floor")
     cap = policy.get("cap")
-    if (ranking not in placement["ranking"] or not isinstance(allowed, list)
+    authorized = policy.get("authorized", [])
+    egress = policy.get("egress", [])
+    if (ranking not in placement["ranking"]
+            or any(not isinstance(group, list) or not all(isinstance(v, str) for v in group)
+                   for group in (allowed, authorized, egress))
             or not set(allowed) <= set(placement["locations"])
-            or floor not in EVIDENCE_TIERS or type(cap) is not int or cap < 0
+            or floor not in EVIDENCE_TIERS or type(cap) is not int or not 0 <= cap <= MAX_CHARGE
             or policy.get("mode") not in ("auto", "pinned")):
         return "NO_MATCH"
     candidates = []
     for key, p in profiles.items():
-        if key not in policy["authorized"] or p.get("current") is not True:
+        if key not in authorized or p.get("current") is not True:
             continue
-        if policy["mode"] == "pinned" and key != policy["pin"]:
+        if policy["mode"] == "pinned" and key != policy.get("pin"):
             continue
         location = p.get("location")
         if location not in allowed or location != FIXTURE_LOCATIONS.get(key):
             continue
-        if location != "local" and key not in policy.get("egress", []):
+        if location != "local" and key not in egress:
             continue
         tier = p.get("evidence")
-        if (p["standard"] != op["standard"] or tier not in EVIDENCE_TIERS
+        if (p.get("standard") != op["standard"] or tier not in EVIDENCE_TIERS
                 or EVIDENCE_TIERS.index(tier) < EVIDENCE_TIERS.index(floor)):
             continue
         total, ceiling = p.get("expected_total"), p.get("max_charge")
         if (type(total) is not int or type(ceiling) is not int
-                or not 0 <= total <= ceiling <= min(cap, MAX_CHARGE)):
+                or not 0 <= total <= ceiling <= cap):
             continue
-        if all(p["lower"].get(k, -1) >= v for k, v in (target or op["minimum"]).items()):
+        lower = p.get("lower")
+        if not vector.is_valid(lower) or any(type(v) is not int for v in lower.values()):
+            continue
+        if all(lower.get(k, -1) >= v for k, v in (target or op["minimum"]).items()):
             penalty = int(ranking == "local_first" and location != "local")
             candidates.append((penalty, total, ceiling, key))
     if candidates:
@@ -114,6 +121,7 @@ schema = read(strategy["schema"])
 Draft202012Validator.check_schema(schema)
 validator = Draft202012Validator(schema)
 operation = validator.evolve(schema=schema["$defs"]["operation"])
+vector = validator.evolve(schema=schema["$defs"]["vector"])
 fixture = read(strategy["fixtures"])
 assert fixture["fixture_only"] is True and fixture["status"] == "proposed"
 assert len(fixture["invalid_operations"]) >= 10 and len(fixture["cases"]) >= 25
@@ -162,8 +170,11 @@ for delta in ({"expected_total": False}, {"expected_total": 3000.5}, {"expected_
               {"max_charge": None}, {"max_charge": 6000.0}, {"max_charge": 2999},
               {"evidence": "E9"}, {"evidence": None}, {"current": 1}):
     assert choose(patch, {config: profiles[config] | delta}) == "NO_MATCH", delta
-for policy in ({"evidence_floor": "E0"}, {"cap": 9000.0}):
+for policy in ({"evidence_floor": "E0"}, {"cap": 9000.0},
+               {"egress": "not-" + config}, {"authorized": "not-" + config}):
     assert choose(patch | {"policy": policy}, profiles) == "NO_MATCH"
+for lower in (None, {"coding": 1001, "reasoning": 1001}, {"coding": 999.0, "reasoning": 990}):
+    assert choose(patch, {config: profiles[config] | {"lower": lower}}) == "NO_MATCH"
 oversized = {config: profiles[config] | {"max_charge": MAX_CHARGE + 1}}
 assert choose(patch | {"policy": {"cap": MAX_CHARGE + 1}}, oversized) == "NO_MATCH"
 tied = {k: profiles[config] | {"location": FIXTURE_LOCATIONS[k]} for k in ("a-v1-high", config)}
