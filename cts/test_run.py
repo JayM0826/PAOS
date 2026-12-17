@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from cts import run
 
@@ -16,20 +16,31 @@ class CatalogTests(unittest.TestCase):
 
     def test_reviewed_definitions(self):
         cases = run.case_links(self.catalog, run.LINKS)
-        self.assertEqual({c["id"]: c["case_sha256"] for c in cases}, {
-            "CTS-014": "a102184a4a02f86ffcd70603ca820d7d067a889a9ca8f33e3b738cc8b2e4ffc8",
-            "CTS-038": "065f03ba85b026731ac2bc2d42b1dede7774b4f898f6818933908d2da5c14e4d",
-            "CTS-049": "15aaac03df5d55591d066a19d7d0966c28d2f47e07da12054712d89c3d656d63",
-        })
+        self.assertEqual({c["id"]: c["case_sha256"] for c in cases}, run.REVIEWED)
         self.assertTrue(all(c["coverage"] == "partial" for c in cases))
         self.assertTrue(all(c["status"] == "not_run" for c in self.catalog["cases"]))
 
     def test_catalog_drift(self):
         case = next(c for c in self.catalog["cases"] if c["id"] == "CTS-014")
         for delta in ({"cases": []}, {"cases": [case, case]},
+                      {"cases": [case | {"action": "New procedure, same requirements"}]},
                       {"cases": [case | {"requirements": ["REQ-014"]}]}, {"version": "0.6"}):
             with self.assertRaises(RuntimeError):
                 run.case_links(self.catalog | delta, ["CTS-014"])
+
+    def test_report_never_promotes_partial_evidence(self):
+        for suite, args, expected in [
+                ("pilot", ["bin"], ["CTS-014"]),
+                ("boot", ["logs", "x86_64", "paos-x86_64.iso"], ["CTS-038", "CTS-049"])]:
+            with self.subTest(suite=suite), patch.object(run.sys, "argv", ["run", suite, *args]), \
+                    patch.object(run.subprocess, "check_output", return_value="a" * 40), \
+                    patch.object(run, suite, return_value={}), patch("builtins.print") as output:
+                run.main()
+                output.assert_called_once()
+                report = json.loads(output.call_args.args[0])
+                self.assertIs(report["system_cts_pass"], False)
+                self.assertEqual(report["review"], "pending")
+                self.assertEqual([case["id"] for case in report["cases"]], expected)
 
 
 class BindingTests(unittest.TestCase):

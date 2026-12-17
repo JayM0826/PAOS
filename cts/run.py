@@ -21,6 +21,12 @@ LINKS = {
     "CTS-038": ["REQ-038", "REQ-039"],
     "CTS-049": ["REQ-045"],
 }
+# Reconcile the runner and scope notes when a canonical case changes.
+REVIEWED = {
+    "CTS-014": "a102184a4a02f86ffcd70603ca820d7d067a889a9ca8f33e3b738cc8b2e4ffc8",
+    "CTS-038": "065f03ba85b026731ac2bc2d42b1dede7774b4f898f6818933908d2da5c14e4d",
+    "CTS-049": "15aaac03df5d55591d066a19d7d0966c28d2f47e07da12054712d89c3d656d63",
+}
 
 
 def digest(path):
@@ -36,8 +42,10 @@ def case_links(catalog, ids):
         require(len(matches) == 1 and matches[0]["requirements"] == LINKS[case_id],
                 f"missing, ambiguous or changed traceability for {case_id}")
         definition = json.dumps(matches[0], sort_keys=True, separators=(",", ":")).encode()
+        fingerprint = hashlib.sha256(definition).hexdigest()
+        require(fingerprint == REVIEWED[case_id], f"review the updated definition of {case_id}")
         links.append({"id": case_id, "requirements": LINKS[case_id],
-                      "case_sha256": hashlib.sha256(definition).hexdigest(), "coverage": "partial"})
+                      "case_sha256": fingerprint, "coverage": "partial"})
     return links
 
 
@@ -148,7 +156,9 @@ def boot(evidence, arch, iso, revision):
                    check=True, stdout=sys.stderr, timeout=90)
     image = json.loads((evidence / "target-image.json").read_text(encoding="utf-8"))
     verify_binding(image, arch, revision, iso)
-    return {"image": image, "target": json.loads((evidence / "target.json").read_text(encoding="utf-8")),
+    payload = (evidence / "target.json").read_bytes()
+    require(image["target_sha256"] == hashlib.sha256(payload).hexdigest(), "lab target changed")
+    return {"image": image, "target": json.loads(payload),
             "checks": ["boot-replay-revoke", "migration-cut", "invocation-cut",
                        "ext4-reserve", "ext4-transaction-cut", "ext4-commit-cut", "ext4-precommit-cut"]}
 

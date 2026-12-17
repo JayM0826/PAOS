@@ -1,8 +1,8 @@
 # PAOS compatibility checks / PAOS 兼容性检查
 
-[Batch 3](https://github.com/JayM0826/PAOS/issues/138) adds executable **partial** checks for three entries in the [v0.5 catalog](../spec/tests/acceptance.json). Reports use `paos-partial-evidence-1`. Each includes the checked-out Git revision, host platform, case IDs, REQ links, definition hashes and measured observations. The case hash covers sorted compact JSON with Python's default ASCII escaping. CI tests pin those definitions for review.
+[Batch 3](https://github.com/JayM0826/PAOS/issues/138) adds executable **partial** checks for three entries in the [v0.5 catalog](../spec/tests/acceptance.json). Reports use `paos-partial-evidence-1`. Each includes the checked-out Git revision, host platform, case IDs, REQ links, definition hashes and measured observations. The case hash covers sorted compact JSON with Python's default ASCII escaping. A definition change stops the runner until reviewed.
 
-[第三批](https://github.com/JayM0826/PAOS/issues/138)为 [v0.5 验收目录](../spec/tests/acceptance.json)中的三项提供可执行的**局部**检查。`paos-partial-evidence-1` 报告记录检出提交、执行平台、用例编号、需求关联、定义摘要与实测结果。定义摘要使用按键排序、无多余空格、沿用 Python 默认 ASCII 转义的 JSON。CI 单测固定已评审的定义，发生变动须复核。
+[第三批](https://github.com/JayM0826/PAOS/issues/138)为 [v0.5 验收目录](../spec/tests/acceptance.json)中的三项提供可执行的**局部**检查。`paos-partial-evidence-1` 报告记录检出提交、执行平台、用例编号、需求关联、定义摘要与实测结果。定义摘要使用按键排序、无多余空格、沿用 Python 默认 ASCII 转义的 JSON。定义变化时检查程序会停止，等待复核。
 
 | Case / 用例 | Verified here / 本次检查 | Outside scope / 未覆盖 |
 |---|---|---|
