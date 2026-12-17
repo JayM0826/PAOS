@@ -14,6 +14,23 @@
 
 PAOS v0.4 描绘的是覆盖 Full、Edge、Micro 的跨内核分布式平台。当前开发预览运行在可信本地操作者账户下，只有一个返回虚构温度的本地原型 PILOT-001。独立 Linux 后台会核验这一模拟调用的内核报告 UID；同一 UID 下的进程共享一个本地主体和文件访问边界。后台与客户端可选用独立系统账户。设备认证入网、通过 PAOS 派发硬件能力及模型连接仍在路线图中。Micro 台架已能读取仿真的 BME280 传感器，但尚未接入这条 Linux 调用流程。x86_64 和 ARM64 实验镜像已在 QEMU 中启动原型并恢复磁盘状态。[独立启动实验](distribution/README.md)
 
+## 温度演示和 PAOS 有什么关系？
+
+PAOS 负责围绕某项能力建立授权与控制流程。虚构的 `25.3°C` 读数只是一个简单、无害的模拟能力，用来检验这条流程；PAOS 不是测温服务。Micro 传感器台架是另一项独立实验，目前还没有接入 Linux 原型。
+
+```mermaid
+flowchart LR
+  O["本机操作者 / 客户端"] --> D["PAOS Linux 后台<br/>核验内核 UID"]
+  D --> C["PAOS Core<br/>检查授权、配额和重放"]
+  C --> M["模拟能力<br/>虚构 25.3°C"]
+  M --> C
+  C --> R["持久回执与审计记录"]
+  R --> O
+  subgraph Micro["独立 Micro 台架"]
+    S["仿真 BME280"] --> SDK["C Micro SDK"] --> B["台架结果"]
+  end
+```
+
 ## 为什么从温度读数开始？
 
 Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。C SDK 数值取整契约正在 [WP-020 issue #105](https://github.com/JayM0826/PAOS/issues/105) 评审。这套台架目前还没有接入 Linux 智能体流程。

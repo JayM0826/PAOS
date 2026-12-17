@@ -14,6 +14,23 @@ Personal agents are moving from conversation to action. As their power grows, pe
 
 PAOS v0.4 describes the architecture for a cross-kernel, distributed platform spanning Full, Edge, and Micro devices. The current developer preview runs PILOT-001 under a trusted local operator account. The only capability returns a fictional temperature. A separate Linux daemon checks the kernel-reported UID for this mock; processes running under that same UID share one local principal and file-access boundary. The separate-account option isolates the daemon from the client. Authenticated device enrollment, dispatching hardware capabilities through PAOS, and model connectors remain roadmap work. The separate Micro bench already reads an emulated BME280 sensor, but it is not yet connected to this Linux workflow. Experimental x86_64 and ARM64 images boot the pilot and recover its persisted state in QEMU. [Independent boot lab](distribution/README.md)
 
+## How the temperature demo relates to PAOS
+
+PAOS is the authorization and control path around a capability. The fictional `25.3 °C` reply is a small, harmless capability used to exercise that path; PAOS is not a temperature service. The Micro sensor bench is a separate experiment and is not connected to the Linux pilot yet.
+
+```mermaid
+flowchart LR
+  O["Local operator / client"] --> D["PAOS Linux daemon<br/>checks kernel UID"]
+  D --> C["PAOS Core<br/>checks grant, quota and replay"]
+  C --> M["Mock capability<br/>fictional 25.3 °C"]
+  M --> C
+  C --> R["Durable receipt and audit"]
+  R --> O
+  subgraph Micro["Separate Micro bench"]
+    S["Emulated BME280"] --> SDK["C Micro SDK"] --> B["Bench result"]
+  end
+```
+
 ## Why start with a temperature fixture?
 
 The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capability. It lets us exercise PAOS's central job: checking who may invoke which capability for which task, recording a durable receipt, avoiding a second quota charge on retry, and denying access after revocation. The separate Micro BME280 bench checks sensor reads and C temperature conversion on ESP-IDF/FreeRTOS and Zephyr; emulator results are available, while physical board reports are still being recruited in [issue #26](https://github.com/JayM0826/PAOS/issues/26). The C SDK's numeric rounding contract is under review in [WP-020 issue #105](https://github.com/JayM0826/PAOS/issues/105). That bench is not yet connected to the Linux agent workflow.
