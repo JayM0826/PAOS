@@ -1,5 +1,6 @@
 """Compare fictional plans with the reviewed WP-033 snapshot. No side effects."""
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -48,43 +49,84 @@ def _declaration(operation):
     return lo.keys() == hi.keys() and all(value <= hi[key] for key, value in lo.items())
 
 
-# These are the three fictional observations for the single published rating.
-RUNS = ({"coding": 105, "reasoning": 80}, {"coding": 100, "reasoning": 84},
-        {"coding": 102, "reasoning": 81})
-RATED_INPUTS = {
-    "configuration": "a-v1-fast", "model_revision": "a-v1", "quantization": "int8",
-    "runtime": "rt-1", "hardware": "board-1", "settings_sha256": "a" * 64,
-    "dataset_sha256": "b" * 64, "evaluator": "lab-1", "evidence": "E2",
+# Review pins cover the entire fictional record, including the ordered observations
+# and endpoint. They detect drift within this exercise and authenticate no one.
+RECORD_SHA256 = {
+    "local-v1": "3c89a4ae2df94ecc0dd3c8f146f3dd6dcd9a690831267fca4e5d5af3934ce60d",
+    "a-v1-high": "067d46431bca4c53c8dad3c794a7a0f1722718339b5dd4fff6ed9df3aa5a6424",
+    "a-v1-fast": "95bdf15ac01c75a05479fc8c0116f96672be988ed0315f8f5fce9e8ea5b44eff",
 }
 
 
-def _rating_matches(report, observations, now):
-    if (not valid("rating", report) or report["protocol"] != "min-of-three"
-            or any(report[k] != value for k, value in RATED_INPUTS.items())
-            or not report["issued_at"] <= now < report["expires_at"]
-            or report["repeats"] != 3 or len(observations) != 3):
-        return False
-    dimensions = report["lower"].keys()
-    if dimensions != {"coding", "reasoning"} or any(
-            not valid("vector", row) or row.keys() != dimensions for row in observations):
-        return False
-    return report["lower"] == {k: min(row[k] for row in observations) for k in dimensions}
+def load_evidence():
+    """Read a fresh copy of the offline input for selection or independent replay."""
+    path = Path(__file__).with_name("evidence.json")
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique)
+    except OSError as exc:
+        raise ValueError("unavailable evidence registry") from exc
+    if not isinstance(records, dict) or records.keys() - RECORD_SHA256.keys():
+        raise ValueError("unexpected evidence registry")
+    return records
+
+
+def recompute(name, record, *, now=150):
+    """Reproduce the reviewed min-of-three result or reject the individual record."""
+    if (type(name) is not str or name not in RECORD_SHA256 or not isinstance(record, dict)
+            or record.keys() != {"rating", "runs", "endpoint"} or type(record["endpoint"]) is not str):
+        raise ValueError("invalid evidence record")
+    report, runs = record["rating"], record["runs"]
+    if (not valid("rating", report) or report["configuration"] != name
+            or report["protocol"] != "min-of-three" or report["repeats"] != 3):
+        raise ValueError("incompatible rating")
+    if type(now) is not int or not report["issued_at"] <= now < report["expires_at"]:
+        raise ValueError("outside rating interval")
+    dimensions = ("coding", "reasoning")
+    if (not isinstance(runs, list) or len(runs) != 3
+            or any(not valid("vector", row) or row.keys() != set(dimensions) for row in runs)):
+        raise ValueError("incomplete observation")
+    lower = {key: min(row[key] for row in runs) for key in dimensions}
+    if report["lower"] != lower:
+        raise ValueError("lower bounds disagree")
+    payload = json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    if hashlib.sha256(payload).hexdigest() != RECORD_SHA256[name]:
+        raise ValueError("changed evidence or endpoint")
+    if name == "a-v1-fast" and (not valid("rating", EXCHANGE.get("rating"))
+                               or report != EXCHANGE["rating"]):
+        raise ValueError("exchange rating differs")
+    return lower
+
+
+def _rated_profiles(profiles, now):
+    records = load_evidence()
+    for name, profile in profiles.items():
+        if not isinstance(profile, dict) or profile.keys() != {
+                "location", "standard", "evidence", "current", "lower", "expected_total", "max_charge"}:
+            continue
+        record = records.get(name)
+        try:
+            lower = recompute(name, record, now=now)
+        except ValueError:
+            continue
+        report = record["rating"]
+        if (valid("vector", profile["lower"]) and lower == profile["lower"]
+                and all(report[k] == profile[k] for k in ("standard", "evidence"))):
+            yield name, profile | {"lower": lower}
+
+
+def valid_listing(listing):
+    """Validate an entire revision before checking its separate publication approval."""
+    return valid("listing", listing) and all(map(_declaration, listing["operations"].values()))
 
 
 def _review():
     listing = EXCHANGE["listing"]
     if (FIXTURE["fixture_only"] is not True or FIXTURE["status"] != "proposed"
-            or not valid("listing", listing)
+            or not valid_listing(listing)
             or (listing["listing"], listing["revision"], listing["publisher"], listing["audience"])
             != ("dev-tools", "r3", "dev", "team")
-            or listing["operations"] != FIXTURE["operations"]
-            or not all(map(_declaration, FIXTURE["operations"].values()))):
+            or listing["operations"] != FIXTURE["operations"]):
         raise ValueError("invalid fixture or listing")
-    rating = EXCHANGE["rating"]
-    fast = FIXTURE["profiles"]["a-v1-fast"]
-    if (not _rating_matches(rating, RUNS, now=150)
-            or any(rating[k] != fast[k] for k in ("evidence", "standard", "lower"))):
-        raise ValueError("inconsistent fixture rating")
 
 
 def _policy_valid(policy):
@@ -121,7 +163,7 @@ def _eligible(name, profile, policy, standard, thresholds):
             and type(total) is int and type(ceiling) is int and 0 <= total <= ceiling <= policy["cap"])
 
 
-def _select(op, request, policy, profiles):
+def _select(op, request, policy, profiles, *, now=150):
     mode = op["dependency"]
     target = request.get("target")
     if mode == "dynamic":
@@ -143,7 +185,7 @@ def _select(op, request, policy, profiles):
         remote = policy["ranking"] == "local_first" and item["location"] != "local"
         return remote, item["expected_total"], item["max_charge"], name
 
-    eligible = (k for k, p in profiles.items()
+    eligible = (k for k, p in _rated_profiles(profiles, now)
                 if _eligible(k, p, policy, op["standard"], target or op["minimum"]))
     winner = min(eligible, key=order, default=None)
     if winner is None:
@@ -153,7 +195,7 @@ def _select(op, request, policy, profiles):
             "reason": "pinned" if policy["mode"] == "pinned" else policy["ranking"]}
 
 
-def _decide(request, policy, policy_revision):
+def _decide(request, policy, policy_revision, *, now=150, unavailable=()):
     _review()
     listing = EXCHANGE["listing"]
     if (not valid("request", request) or request["listing"] != listing["listing"]
@@ -163,7 +205,8 @@ def _decide(request, policy, policy_revision):
     op = listing["operations"][request["operation"]]
     decision = {k: request[k] for k in ("listing", "revision", "operation")}
     decision["policy_revision"] = policy_revision
-    decision.update(_select(op, request, policy, FIXTURE["profiles"]))
+    available = {k: v for k, v in FIXTURE["profiles"].items() if k not in unavailable}
+    decision.update(_select(op, request, policy, available, now=now))
     if not valid("decision", decision):
         raise ValueError("invalid fixture decision")
     return decision
@@ -174,21 +217,43 @@ def _request(operation):
     return {"listing": listing["listing"], "revision": listing["revision"], "operation": operation}
 
 
+def evaluate_request(request, *, now):
+    """The fixture clock is supplied by the test harness, never by a request."""
+    if type(now) is not int or now < 0:
+        raise ValueError("invalid fixture clock")
+    return _decide(request, FIXTURE["policy"], "p1", now=now)
+
+
 def plan(operation, coding=None):
     """Select an operation and optional target. No caller-provided policy."""
     request = _request(operation)
     if coding is not None:
         request["target"] = {"coding": coding}
-    return _decide(request, FIXTURE["policy"], "p1")
+    return evaluate_request(request, now=150)
 
 
-def replay(number):
-    """Replay a one-based scenario. Never read its expected outcome."""
+def replay(number, *, now=150, revoked=(), denied_egress=(), offline=()):
+    """Replay one scenario. Test restrictions can only remove eligibility."""
     if type(number) is not int or not 1 <= number <= len(FIXTURE["cases"]):
         raise ValueError("unavailable fixture case")
+    if type(now) is not int or now < 0:
+        raise ValueError("invalid fixture clock")
+    for group in (revoked, denied_egress, offline):
+        if (not isinstance(group, (tuple, list))
+                or any(type(name) is not str or name not in LOCATIONS for name in group)):
+            raise ValueError("unknown fixture restriction")
     case = FIXTURE["cases"][number - 1]
     request = _request(case["op"])
     if "target" in case:
         request["target"] = case["target"]
     overrides = case.get("policy", {})
-    return _decide(request, FIXTURE["policy"] | overrides, f"p1-c{number}" if overrides else "p1")
+    policy = FIXTURE["policy"] | overrides
+    revision = f"p1-c{number}" if overrides else "p1"
+    if denied_egress:
+        if not _policy_valid(policy):
+            raise ValueError("invalid fixture policy")
+        policy["egress"] = [k for k in policy.get("egress", []) if k not in denied_egress]
+        # Keep the test policy label deterministic without returning the permission list.
+        fingerprint = hashlib.sha256(json.dumps(sorted(policy["egress"])).encode()).hexdigest()
+        revision += "-e" + fingerprint[:12]
+    return _decide(request, policy, revision, now=now, unavailable=set(revoked) | set(offline))

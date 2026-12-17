@@ -1,10 +1,12 @@
 """WP-033 regression tests against the repository's independent proposal oracle."""
 
+import hashlib
 import io
 import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
+from unittest.mock import patch
 
 from tools.placement import planner as p
 from tools.placement.__main__ import main
@@ -16,6 +18,16 @@ class PlacementTests(unittest.TestCase):
         self.policy = p.FIXTURE["policy"]
         self.patch = p.FIXTURE["operations"]["patch"]
         self.profiles = p.FIXTURE["profiles"]
+
+    def test_reviewed_digest_cannot_replace_arithmetic(self):
+        name = "local-v1"
+        record = p.load_evidence()[name]
+        record["runs"][1]["coding"] = 89
+        # Even a matching review pin cannot make the incorrect bound of 90 valid.
+        raw = json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        with patch.dict(p.RECORD_SHA256, {name: hashlib.sha256(raw).hexdigest()}):
+            with self.assertRaisesRegex(ValueError, "lower bounds disagree"):
+                p.recompute(name, record)
 
     def test_table_matches_independent_oracle(self):
         with redirect_stdout(io.StringIO()):
@@ -52,18 +64,101 @@ class PlacementTests(unittest.TestCase):
         op = p.FIXTURE["operations"]["plan"]
         self.assertFalse(p._declaration(op | {"maximum": {"reasoning": 110}}))
 
-    def test_ratings(self):
-        rating = p.EXCHANGE["rating"]
-        self.assertTrue(p._rating_matches(rating, p.RUNS, 100))
-        for now in (99, 200):
-            self.assertFalse(p._rating_matches(rating, p.RUNS, now))
-        for runs in (p.RUNS[:2], p.RUNS[:2] + ({"coding": 99},),
-                     p.RUNS[:2] + ({"coding": 101.0, "reasoning": 81},)):
-            self.assertFalse(p._rating_matches(rating, runs, 150))
-        forged = rating | {"lower": {"coding": 105, "reasoning": 80}}
-        self.assertFalse(p._rating_matches(forged, p.RUNS, 150))
-        for delta in ({"settings_sha256": "b" * 64}, {"model_revision": "a-v2"}, {"evidence": "E3"}):
-            self.assertFalse(p._rating_matches(rating | delta, p.RUNS, 150))
+    def test_complete_registry_and_freshness(self):
+        records = p.load_evidence()
+        self.assertEqual(records.keys(), self.profiles.keys())
+        self.assertEqual(records["a-v1-fast"]["rating"], p.EXCHANGE["rating"])
+        self.assertEqual(len({r["endpoint"] for r in records.values()}), 3)
+        for name, record in records.items():
+            lower = self.profiles[name]["lower"]
+            for now in (100, 199):
+                self.assertEqual(p.recompute(name, record, now=now), lower)
+            for now in (99, 200, True, 150.0):
+                with self.assertRaises(ValueError):
+                    p.recompute(name, record, now=now)
+
+    def test_no_cross_configuration_reuse(self):
+        records = p.load_evidence()
+        for name, source in records.items():
+            for other, replacement in records.items():
+                if other == name:
+                    continue
+                for key in ("endpoint", "rating", "runs"):
+                    with self.subTest(name=name, other=other, key=key), self.assertRaises(ValueError):
+                        p.recompute(name, source | {key: replacement[key]})
+                with self.assertRaises(ValueError):
+                    p.recompute(name, replacement)
+
+    def test_changed_rating_inputs(self):
+        for name, record in p.load_evidence().items():
+            rating = record["rating"]
+            for field, value in (("settings_sha256", "e" * 64), ("dataset_sha256", "f" * 64),
+                                 ("standard", "fixture-v2"), ("model_revision", "other"),
+                                 ("evaluator", "other"), ("quantization", "int2"), ("runtime", "other"),
+                                 ("hardware", "other"), ("evidence", "E1"), ("expires_at", 300),
+                                 ("protocol", "average"), ("repeats", 4), ("lower", {"coding": 999})):
+                with self.subTest(name=name, field=field), self.assertRaises(ValueError):
+                    p.recompute(name, record | {"rating": rating | {field: value}})
+            with self.assertRaises(ValueError):
+                p.recompute(name, record | {"runs": record["runs"][::-1]})
+
+    def test_missing_or_malformed_observations(self):
+        for name, record in p.load_evidence().items():
+            runs = record["runs"]
+            for bad in (runs[:2], runs + [runs[0]], None, {},
+                        runs[:2] + [{"coding": 99}], runs[:2] + [{"coding": 100.0, "reasoning": 85}],
+                        runs[:2] + [{"coding": True, "reasoning": 95}]):
+                with self.assertRaises(ValueError):
+                    p.recompute(name, record | {"runs": bad})
+            partial = record["rating"] | {"lower": {"coding": runs[0]["coding"]}}
+            with self.assertRaises(ValueError):
+                p.recompute(name, record | {"rating": partial,
+                                            "runs": [{"coding": row["coding"]} for row in runs]})
+
+    def test_selection_rechecks_live_fixture_inputs(self):
+        for case, name in ((3, "local-v1"), (5, "a-v1-fast"), (10, "a-v1-high")):
+            records = p.load_evidence()
+            expected = p.replay(case)
+            self.assertEqual(expected["configuration"], name)
+            original = records.pop(name)
+            with patch.object(p, "load_evidence", return_value=records):
+                self.assertNotEqual(p.replay(case).get("configuration"), name)
+                for bad in (None, {}, original | {"endpoint": "peer:other"},
+                            original | {"runs": original["runs"][:2]},
+                            original | {"rating": original["rating"] | {"evaluator": "other"}}):
+                    records[name] = bad
+                    self.assertNotEqual(p.replay(case).get("configuration"), name)
+            self.assertEqual(p.replay(case), expected)
+
+    def test_invalid_registry_and_duplicate_keys(self):
+        for raw in ('{"other": {}}', '{"local-v1": {}, "local-v1": {}}', '[]'):
+            with patch.object(p.Path, "read_text", return_value=raw), self.assertRaises(ValueError):
+                p.replay(5)
+        with patch.object(p.Path, "read_text", side_effect=FileNotFoundError), self.assertRaises(ValueError):
+            p.replay(10)
+
+    def test_profile_cannot_replace_reviewed_evidence(self):
+        name = "a-v1-fast"
+        for delta in ({"lower": {"coding": 200, "reasoning": 100}}, {"evidence": "E3"},
+                      {"endpoint": "cloud:other"}, {"lower": {"coding": 100.0, "reasoning": 80}}):
+            with patch.dict(self.profiles, {name: self.profiles[name] | delta}):
+                self.assertEqual(p.replay(6)["result"], "NO_MATCH")
+
+    def test_restrictions_pin_and_fallback(self):
+        peer, cloud = "a-v1-high", "a-v1-fast"
+        original = p.replay(10)
+        for key in ("revoked", "denied_egress", "offline"):
+            self.assertEqual(p.replay(10, **{key: [peer]})["result"], "NO_MATCH")
+            self.assertEqual(p.replay(5, **{key: [cloud]})["configuration"], peer)
+            for bad in (peer, ["other"], [None]):
+                with self.assertRaises(ValueError):
+                    p.replay(10, **{key: bad})
+        self.assertNotEqual(original["policy_revision"], p.replay(10, denied_egress=[cloud])["policy_revision"])
+        self.assertEqual(p.replay(5, denied_egress=[cloud, peer])["result"], "NO_MATCH")
+        self.assertEqual(p.replay(10), original)
+        self.assertEqual(p.replay(10, now=200)["result"], "NO_MATCH")
+        self.assertEqual(p.replay(3, now=99)["result"], "NO_MODEL")
+        self.assertEqual(p.replay(13, revoked=[peer])["result"], "NO_MATCH")
 
     def test_thresholds_and_unexpected_targets(self):
         self.assertEqual(p.plan("plan", 90)["configuration"], "local-v1")
@@ -77,10 +172,7 @@ class PlacementTests(unittest.TestCase):
         extra = self.request | {"operation": "plan", "target": {"coding": 90, "reasoning": 80}}
         self.assertEqual(p._decide(extra, self.policy, "p1")["result"], "INVALID_TARGET")
 
-    def test_incomplete_evidence_and_untyped_targets(self):
-        report = p.EXCHANGE["rating"] | {"lower": {"coding": 100}}
-        runs = [{"coding": row["coding"]} for row in p.RUNS]
-        self.assertFalse(p._rating_matches(report, runs, 150))
+    def test_untyped_targets(self):
         op = p.FIXTURE["operations"]["plan"]
         for target in ({"coding": 100.0}, {"coding": True}, ["coding"]):
             result = p._select(op, {"target": target}, self.policy, self.profiles)
@@ -114,12 +206,13 @@ class PlacementTests(unittest.TestCase):
 
     def test_rank_order(self):
         options = deepcopy(self.profiles)
-        options["local-v1"].update(lower={"coding": 100, "reasoning": 80},
-                                   expected_total=7000, max_charge=8000)
+        options["local-v1"].update(expected_total=7000, max_charge=8000)
         first = self.policy | {"ranking": "local_first"}
-        self.assertEqual(p._select(self.patch, self.request, first, options)["configuration"], "local-v1")
+        op = p.FIXTURE["operations"]["suggest"]
+        request = self.request | {"operation": "suggest"}
+        self.assertEqual(p._select(op, request, first, options)["configuration"], "local-v1")
         options["local-v1"]["current"] = False
-        self.assertEqual(p._select(self.patch, self.request, first, options)["configuration"], "a-v1-fast")
+        self.assertEqual(p._select(op, request, first, options)["configuration"], "a-v1-fast")
         for ceiling, winner in [(5000, "a-v1-high"), (6000, "a-v1-fast")]:
             options["a-v1-high"].update(expected_total=3000, max_charge=ceiling)
             for order in (options, dict(reversed(options.items()))):
