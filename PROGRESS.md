@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Batch 11 partial / 第十一批局部完成
+
+Batch 11 · `relay/batch-11-b5161d0bfc` · `b5161d0b` → `70bee688` · G3 WP-033B · REQ-097/099/102–104 · ADR-027 and ADR-029 §6. Partial Windows host demo of synthetic editor patch consent and budget holds. / 第十一批在 Windows 主机局部演示编辑器补丁的模拟同意与额度预留。
+
+Windows Python 3.11.7 · On the integrated revision, `python -B -m unittest tools.placement.test_placement tools.service_directory.test_selection` passed 28 unchanged cases. `python -B -m unittest discover -s tools/placement` passed 24 and `python -B -m unittest discover -s tools/service_directory` passed 51. Total 75 including 16 new regressions. / 集成版本复跑原有 28 项通过，两套测试分别通过 24 和 51 项，共 75 项，含新增回归 16 项。
+
+`python -B -m tools.service_directory.preflight_demo` · Available/held in micro-USD went from 12000/0 to 6000/6000 under concurrent cloud holds and stayed there on retry. Unknown blocked retry and retained the hold. Settlement of 4500 released 1500. Receipt replay left 7500/0. / 可用与预留从 12000/0 变为 6000/6000，并发与重试仅预留一次。结果未知时拒绝重试并保留额度。结算 4500 释放 1500，重放回执仍为 7500/0。
+
+Fresh directory and placement checks rejected the old cloud approval after peer reselection. Fresh approval failed at 8999 and held 9000 at 9000. Expiry and withdrawal left zero held. Invocation stayed denied. Zero sends or real charges. / 重新查询目录与调度后，改选个人域使原云端批准失效。重新批准后额度 8999 不足，9000 可足额预留。到期或撤回均无预留，调用仍被拒，零发送、零实际扣费。
+
+VISION, architecture §1 and contract review · Separate synthetic use and spend consent grants no rights. Only ledger updates are atomic in memory. No authentication, durable intent, production settlement or exactly-once guarantee. Independent boot, removable profiles, identity, grants, revocation and production quota, retry and recovery remain unchanged. No gate advanced. / 对照愿景、架构第 1 章及契约，模拟使用与支出同意分开且不授权。仅账本更新在内存中原子执行，无认证、持久意图、生产结算或恰好一次保证。独立启动、可移除配置、身份、授权、撤权和生产配额、重试与恢复不变，未推进门槛。
+
+Independent review and exact main CI pending. Linux/Rust, QEMU and physical hardware not run here. 118 CTS and 10 evaluations remain not_run. / 独立评审与主线精确版本 CI 待办，未运行 Linux、Rust、模拟器或实机。118 项系统验收与 10 项评估仍未运行。
+
 ## 2026-12-18 · Batch 10 partial / 第十批局部完成
 
 Batch 10 · `relay/batch-10-fd34c8e84b` · `fd34c8e8` → `ca40486f` · G3/G5 WP-033B/053A · REQ-101–105 · ADR-027/029. Partial Windows host demo of restricted editor patch history. / 第十批在 Windows 主机局部演示编辑器补丁决策历史的受限复核。

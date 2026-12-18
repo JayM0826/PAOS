@@ -1,24 +1,24 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-18
-Branch / 分支 · `relay/batch-10-fd34c8e84b`
-Baseline / 基线 · `ca40486f5daf4542115e14eb1fd5f083ebb48de0`
+Branch / 分支 · `relay/batch-11-b5161d0bfc`
+Baseline / 基线 · `70bee68860be8d7d29bad948909343cc06d133eb`
 
 ## Scope / 范围
 
-Batch 10 · `relay/batch-10-fd34c8e84b` · `fd34c8e8` → `ca40486f` · G3/G5 WP-033B/053A · REQ-101–105 · ADR-027/029. Partial Windows host demo of restricted editor patch history. / 第十批在 Windows 主机局部演示编辑器补丁决策历史的受限复核。
+Batch 11 · `relay/batch-11-b5161d0bfc` · `b5161d0b` → `70bee688` · G3 WP-033B · REQ-097/099/102–104 · ADR-027 and ADR-029 §6. Partial Windows host demo of synthetic editor patch consent and budget holds. / 第十一批在 Windows 主机局部演示编辑器补丁的模拟同意与额度预留。
 
-Checkpoint budget checked at intake, midpoint and delivery. One writer, no subagents. Within 180 minutes and 18 calls reserve independent re-review, one remaining repair and main CI. Coordinator tracks totals. Cost unknown. / 交接启动、中途、交付核对预算，单人无子代理。180 分钟和 18 次调用内预留独立复审、剩余一次修复及主线验证。协调方跟踪总量，成本未知。
+Checkpoint budget checked at intake, midpoint and delivery. One writer, no subagents. Coordinator tracks totals against 180 minutes and 18 calls, reserving independent review, up to two corrections and main CI. Cost unknown. / 交接启动、中途及交付核对预算。单人无子代理，协调方按 180 分钟、18 次调用跟踪总量，预留独立评审、最多两次修复与主线验证。成本未知。
 
 ## Evidence / 证据
 
-[Progress / 进度](../PROGRESS.md) · Windows Python 3.11.7 · `python -B -m unittest discover -s tools/service_directory` passed 40 tests including 29 unchanged cases rerun separately and 11 new regressions. `python -B -m tools.service_directory.audit_demo` reproduced both choices. / 在集成版本单独复跑原有 29 项，再含新增 11 项共 40 项通过。演示复现两种选择。
+[Progress / 进度](../PROGRESS.md) · Windows Python 3.11.7 · On the integrated revision, `python -B -m unittest tools.placement.test_placement tools.service_directory.test_selection` passed 28 unchanged cases. `python -B -m unittest discover -s tools/placement` passed 24 and `python -B -m unittest discover -s tools/service_directory` passed 51. Total 75 including 16 new regressions. / 集成版本复跑原有 28 项通过，两套测试分别通过 24 和 51 项，共 75 项，含新增回归 16 项。
 
-Correction 1 after `380c376c` · Separate reads could hide missing or corrupt evidence for an unselected candidate. Capture and replay now validate the planner's single registry read per operation. Sequential changes to local-v1 reject bad capture or yield UNVERIFIABLE on replay. The temporary loader replacement is limited to this synchronous simulation. / 第一次修复前，分次读取可能漏检未选候选的缺失或损坏证据。现记录和复核均校验规划器当次唯一读取的数据。连续变更 local-v1 时，异常数据导致拒绝记录或复核无法验证。临时替换加载函数仅用于同步模拟。
+`python -B -m tools.service_directory.preflight_demo` · Available/held in micro-USD went from 12000/0 to 6000/6000 under concurrent cloud holds and stayed there on retry. Unknown blocked retry and retained the hold. Settlement of 4500 released 1500. Receipt replay left 7500/0. / 可用与预留从 12000/0 变为 6000/6000，并发与重试仅预留一次。结果未知时拒绝重试并保留额度。结算 4500 释放 1500，重放回执仍为 7500/0。
 
-Both clients selected cloud a-v1-fast (ceiling 6000), then personal domain a-v1-high (9000) when cloud egress closed. After withdrawal all four replays returned MATCH. Current lookup stayed denied before and after replay. Cross-client viewing failed. Changed egress or missing fixture returned UNVERIFIABLE. Zero sends. / 两个客户端均先选云端（上限 6000），禁云端外发后改选个人域（9000）。撤回后四次复核均匹配，复核前后当前查询均被拒，跨客户端不可见。外发限制变化或样本缺失均无法验证，零发送。
+Fresh directory and placement checks rejected the old cloud approval after peer reselection. Fresh approval failed at 8999 and held 9000 at 9000. Expiry and withdrawal left zero held. Invocation stayed denied. Zero sends or real charges. / 重新查询目录与调度后，改选个人域使原云端批准失效。重新批准后额度 8999 不足，9000 可足额预留。到期或撤回均无预留，调用仍被拒，零发送、零实际扣费。
 
-VISION, architecture §1 and contract review · Synthetic client checks and pinned inputs establish reproducibility only. No authentication, durable audit, new rights, invocation or billing. Independent boot, removable profiles, identity, grants, revocation, quota, retry and recovery unchanged. / 对照愿景、架构第 1 章及契约，模拟客户端与固定输入仅验证可复现性。无认证、持久审计、新授权、调用或计费。独立启动、可移除硬件配置、身份、授权、撤权、配额、重试与恢复均不变。
+VISION, architecture §1 and contract review · Separate synthetic use and spend consent grants no rights. Only ledger updates are atomic in memory. No authentication, durable intent, production settlement or exactly-once guarantee. Independent boot, removable profiles, identity, grants, revocation and production quota, retry and recovery remain unchanged. No gate advanced. / 对照愿景、架构第 1 章及契约，模拟使用与支出同意分开且不授权。仅账本更新在内存中原子执行，无认证、持久意图、生产结算或恰好一次保证。独立启动、可移除配置、身份、授权、撤权和生产配额、重试与恢复不变，未推进门槛。
 
 ## Pending and blockers / 遗留与阻塞
 
@@ -28,18 +28,20 @@ Deferred separately — proposed ADR-030, same-account transfer, application ide
 
 Durable ownership and order history remain deferred. / 持久归属与历史订单另议。
 
+Batch 12 proposal only · Link offline settlement status to restricted decision history. Owner authorization ends at batch 11. / 第十二批仅提议将离线结算状态关联受限决策历史。所有者授权止于第十一批。
+
 ## Resume / 恢复
 
 Follow [memory](README.md) and [batch rules](BATCHES.md). Coordinator replaces baseline and validates handover. Proposal only, no launch or merge authority. / 遵循研发记忆与批次规则。协调方替换基线并验证交接。仅提案，无启动或合并授权。
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 11
-- Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · G3 WP-033B. Simulate consent and bounded budget holds before sending offline. / 离线模拟同意与发送前有限额度预留。
-- Acceptance / 验收 · Duplicate retries share one hold. Reselection invalidates approval. Settle once or retain the hold on unknown outcome. / 重复重试共用一次预留，重选使批准失效，仅结算一次，结果未知则保留预留。
-- Budget / 预算 · 180 minutes, 18 calls. Two independent writers, then one joint demo and separate review. Reserve two repairs and main CI. / 180 分钟、18 次调用。两人独立编写后集成一次演示，另行独立评审，预留两次修复与主线验证。
-- Architecture / 架构 · Bind synthetic consent to choice and ceiling. No real dispatch or billing. / 模拟同意绑定选择与上限，不实际派发或计费。
-- Evidence / 证据 · Compare balances and hold counts across retry, reselection, settlement and unknown outcome. Verify zero sends and zero real charges. / 对照重试、重选、结算及未知结果的余额与预留次数，确认零发送、零实际扣费。
-- Blockers / 阻塞 · None. / 无。
-- First step / 第一步 · Coordinator checks exact main CI and ownership before tracing an offline approval and hold. / 协调方核对主线精确提交的 CI 与归属，再离线追踪一次批准与预留。
+- Batch / 批次 · 12
+- Agent limit / 子 Agent 上限 · 1
+- Milestone / 里程碑 · G3 WP-033B. Show hold and settlement status in restricted offline decision history. / 在受限离线决策历史中展示预留与结算状态。
+- Acceptance / 验收 · Show unknown then settled for one invocation. Reject cross-client reads and mismatched bindings. Replay cannot alter balances. / 同一调用先显示未知再显示已结算。拒绝跨客户端读取和绑定不符，重放不得改变余额。
+- Budget / 预算 · Proposed 180 minutes and 18 calls including one demo, independent review, two repairs and main CI. / 建议 180 分钟、18 次调用，含一次演示、独立评审、两次修复及主线验证。
+- Architecture / 架构 · REQ-103/104. Read-only synthetic history confers no rights. No persistence or dispatch. / 只读模拟历史不授予权限，不持久化或派发。
+- Evidence / 证据 · Compare restricted views and balances before and after receipt replay. Check zero sends. / 对照重放回执前后的受限视图与余额，验证零发送。
+- Blockers / 阻塞 · Owner authorization required beyond batch 11. / 超出第十一批须另获所有者授权。
+- First step / 第一步 · After authorization, coordinator checks ownership and exact main CI before mapping invocation to history. / 获授权后协调方先核对归属与主线精确提交的 CI，再梳理调用与历史的关联。
