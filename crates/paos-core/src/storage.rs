@@ -1,7 +1,7 @@
 //! Linux ext4 reserve profile. All paths are local to the pilot database.
 #![cfg(target_os = "linux")]
 
-use super::TrackedTransaction;
+use super::{require_one, TrackedTransaction};
 
 use nix::errno::Errno;
 use nix::fcntl::{fallocate, FallocateFlags, Flock, FlockArg, OFlag};
@@ -1086,15 +1086,6 @@ impl Store {
         }
         let next_generation = generation.checked_add(1).ok_or(Code::Internal)?;
         let timestamp = current_time()?;
-        let receipt = json!({
-            "mode": "LOCAL_SIMULATION_ONLY",
-            "storage": PROFILE_V2,
-            "status": "recovered",
-            "generation": next_generation,
-            "recovery_id": recovery_id,
-            "reserve_bytes": reserve_bytes,
-        });
-        let receipt_text = serde_json::to_string(&receipt).map_err(|_| Code::Internal)?;
         let tx = TrackedTransaction::new(
             conn.transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(map_sqlite)?,
@@ -1112,45 +1103,8 @@ impl Store {
         if self.available_bytes()? < RECOVERY_HEADROOM_BYTES {
             return Err(Code::ResourceExhausted);
         }
-        tx.execute(
-            "INSERT INTO storage_recovery_receipts(generation,recovery_id,reserve_bytes,receipt_json,timestamp)
-             VALUES (?1,?2,?3,?4,?5)",
-            params![next_generation, recovery_id, reserve_bytes as i64, receipt_text, timestamp],
-        )
-        .map_err(map_sqlite)?;
-        tx.execute(
-            "UPDATE metadata SET value=?1 WHERE key='storage.reserve_bytes'",
-            [reserve_bytes.to_string()],
-        )
-        .map_err(map_sqlite)?;
-        tx.execute(
-            "UPDATE metadata SET value=?1 WHERE key='storage.mode'",
-            [PROFILE_V2],
-        )
-        .map_err(map_sqlite)?;
-        tx.execute(
-            "INSERT INTO metadata(key,value) VALUES('storage.write_intent',?1)
-             ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            [WRITE_INTENT_CLEAN],
-        )
-        .map_err(map_sqlite)?;
-        tx.execute(
-            "UPDATE metadata SET value='0' WHERE key='storage.degraded'",
-            [],
-        )
-        .map_err(map_sqlite)?;
-        tx.execute(
-            "UPDATE metadata SET value=?1 WHERE key='storage.generation'",
-            [next_generation.to_string()],
-        )
-        .map_err(map_sqlite)?;
-        tx.execute(
-            "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
-             VALUES (?1,?2,?3,?4,'storage.recover','ALLOW')",
-            params![timestamp, ACTOR, DOMAIN, format!("storage:{recovery_id}")],
-        )
-        .map_err(map_sqlite)?;
-        set_application_id(&tx)?;
+        let receipt =
+            write_recovery_rows(&tx, recovery_id, next_generation, reserve_bytes, timestamp)?;
         #[cfg(test)]
         if force_full_before_commit {
             fill_disposable_ext4_until_full_before_recovery_commit(&self.path);
@@ -1264,11 +1218,10 @@ impl Store {
         if changed != 1 {
             return Err(Code::Conflict);
         }
-        tx.execute(
+        require_one(tx.execute(
             "INSERT INTO metadata(key,value) VALUES('storage.write_intent',?1)",
             [WRITE_INTENT_CLEAN],
-        )
-        .map_err(map_sqlite)?;
+        ))?;
         tx.commit().map_err(map_sqlite)
     }
 
@@ -1300,17 +1253,15 @@ impl Store {
         let tx = TrackedTransaction::new(conn.unchecked_transaction().map_err(map_sqlite)?);
         if let Some(bytes) = reserve_bytes {
             let mode = profile_mode(&tx)?.ok_or(Code::VersionMismatch)?;
-            tx.execute(
+            require_one(tx.execute(
                 "UPDATE metadata SET value=?1 WHERE key='storage.mode'",
                 [mode],
-            )
-            .map_err(map_sqlite)?;
-            tx.execute(
+            ))?;
+            require_one(tx.execute(
                 "INSERT INTO metadata(key,value) VALUES('storage.reserve_bytes',?1)
                  ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 [bytes.to_string()],
-            )
-            .map_err(map_sqlite)?;
+            ))?;
         }
         let already_degraded: Option<String> = tx
             .query_row(
@@ -1323,20 +1274,18 @@ impl Store {
         if already_degraded.as_deref() == Some("1") {
             return tx.commit().map_err(map_sqlite);
         }
-        tx.execute(
+        require_one(tx.execute(
             "INSERT INTO metadata(key,value) VALUES('storage.degraded','1')
              ON CONFLICT(key) DO UPDATE SET value='1'",
             [],
-        )
-        .map_err(map_sqlite)?;
-        tx.execute(
+        ))?;
+        require_one(tx.execute(
             "INSERT INTO metadata(key,value) VALUES('storage.generation','1')
              ON CONFLICT(key) DO UPDATE SET value=CAST(CAST(value AS INTEGER)+1 AS TEXT)",
             [],
-        )
-        .map_err(map_sqlite)?;
+        ))?;
         let generation = metadata_integer(&tx, "storage.generation")?;
-        tx.execute(
+        require_one(tx.execute(
             "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
              VALUES (?1,?2,?3,?4,'storage.degraded','ENOSPC')",
             params![
@@ -1345,8 +1294,7 @@ impl Store {
                 DOMAIN,
                 format!("storage:degraded:{generation}")
             ],
-        )
-        .map_err(map_sqlite)?;
+        ))?;
         tx.commit().map_err(map_sqlite)
     }
 
@@ -1841,6 +1789,59 @@ fn current_time() -> Result<i64> {
     i64::try_from(seconds).map_err(|_| Code::Internal)
 }
 
+// The sidecar stays degraded until this transaction durably contains every
+// recovery record. Keep the receipt, generation, profile and audit indivisible.
+fn write_recovery_rows(
+    tx: &rusqlite::Transaction<'_>,
+    recovery_id: &str,
+    next_generation: i64,
+    reserve_bytes: u64,
+    timestamp: i64,
+) -> Result<Value> {
+    let receipt = json!({
+        "mode": "LOCAL_SIMULATION_ONLY",
+        "storage": PROFILE_V2,
+        "status": "recovered",
+        "generation": next_generation,
+        "recovery_id": recovery_id,
+        "reserve_bytes": reserve_bytes,
+    });
+    let receipt_text = serde_json::to_string(&receipt).map_err(|_| Code::Internal)?;
+    require_one(tx.execute(
+        "INSERT INTO storage_recovery_receipts(generation,recovery_id,reserve_bytes,receipt_json,timestamp)
+         VALUES (?1,?2,?3,?4,?5)",
+        params![next_generation, recovery_id, reserve_bytes as i64, receipt_text, timestamp],
+    ))?;
+    require_one(tx.execute(
+        "UPDATE metadata SET value=?1 WHERE key='storage.reserve_bytes'",
+        [reserve_bytes.to_string()],
+    ))?;
+    require_one(tx.execute(
+        "UPDATE metadata SET value=?1 WHERE key='storage.mode'",
+        [PROFILE_V2],
+    ))?;
+    require_one(tx.execute(
+        "INSERT INTO metadata(key,value) VALUES('storage.write_intent',?1)
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        [WRITE_INTENT_CLEAN],
+    ))?;
+    require_one(tx.execute(
+        "UPDATE metadata SET value='0' WHERE key='storage.degraded'",
+        [],
+    ))?;
+    require_one(tx.execute(
+        "UPDATE metadata SET value=?1 WHERE key='storage.generation'",
+        [next_generation.to_string()],
+    ))?;
+    require_one(tx.execute(
+        "INSERT INTO audit(timestamp,actor_id,domain_id,request_id,action,outcome)
+         VALUES (?1,?2,?3,?4,'storage.recover','ALLOW')",
+        params![timestamp, ACTOR, DOMAIN, format!("storage:{recovery_id}")],
+    ))?;
+    set_application_id(tx)?;
+    Ok(receipt)
+}
+
 fn valid_recovery_id(value: &str) -> bool {
     (1..=96).contains(&value.len())
         && value
@@ -1925,6 +1926,125 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    fn in_memory_profile() -> rusqlite::Connection {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch(crate::SCHEMA).unwrap();
+        db.execute_batch(
+            "INSERT INTO metadata VALUES
+            ('storage.mode','ext4-reserve-v2'),('storage.reserve_bytes','65536'),
+            ('storage.degraded','0'),('storage.generation','4'),('storage.write_intent','active');",
+        )
+        .unwrap();
+        db
+    }
+
+    #[test]
+    fn skipped_degradation_records_cannot_partially_advance_the_profile() {
+        let db = in_memory_profile();
+        for target in [
+            "UPDATE ON metadata WHEN NEW.key='storage.mode'",
+            "UPDATE ON metadata WHEN NEW.key='storage.reserve_bytes'",
+            "UPDATE ON metadata WHEN NEW.key='storage.degraded'",
+            "UPDATE ON metadata WHEN NEW.key='storage.generation'",
+            "INSERT ON audit WHEN NEW.action='storage.degraded'",
+        ] {
+            db.execute_batch(&format!(
+                "CREATE TRIGGER skip_row BEFORE {target} BEGIN SELECT RAISE(IGNORE); END;"
+            ))
+            .unwrap();
+            assert_eq!(
+                super::Store::mark_degraded_in_database(&db, Some(131072)),
+                Err(Code::Internal),
+                "{target}"
+            );
+            assert_eq!(
+                super::profile_metadata(&db).unwrap(),
+                Some((65536, false, 4))
+            );
+            assert!(super::write_intent_active(&db).unwrap());
+            let count: i64 = db
+                .query_row("SELECT count(*) FROM audit", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(count, 0);
+            db.execute_batch("DROP TRIGGER skip_row").unwrap();
+        }
+        for _ in 0..2 {
+            super::Store::mark_degraded_in_database(&db, Some(131072)).unwrap();
+            assert_eq!(
+                super::profile_metadata(&db).unwrap(),
+                Some((131072, true, 5))
+            );
+        }
+        let count: i64 = db
+            .query_row("SELECT count(*) FROM audit", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn skipped_recovery_records_keep_the_store_degraded_and_retryable() {
+        let mut db = in_memory_profile();
+        super::Store::mark_degraded_in_database(&db, None).unwrap();
+        let recover = |db: &mut rusqlite::Connection| -> paos_types::Result<serde_json::Value> {
+            let tx = super::TrackedTransaction::new(
+                db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                    .map_err(super::map_sqlite)?,
+            );
+            let receipt = super::write_recovery_rows(&tx, "retry", 6, 131072, 100)?;
+            tx.commit().map_err(super::map_sqlite)?;
+            Ok(receipt)
+        };
+        for target in [
+            "INSERT ON storage_recovery_receipts",
+            "UPDATE ON metadata WHEN NEW.key='storage.reserve_bytes'",
+            "UPDATE ON metadata WHEN NEW.key='storage.mode'",
+            "UPDATE ON metadata WHEN NEW.key='storage.write_intent'",
+            "UPDATE ON metadata WHEN NEW.key='storage.degraded'",
+            "UPDATE ON metadata WHEN NEW.key='storage.generation'",
+            "INSERT ON audit WHEN NEW.action='storage.recover'",
+        ] {
+            db.execute_batch(&format!(
+                "CREATE TRIGGER skip_row BEFORE {target} BEGIN SELECT RAISE(IGNORE); END;"
+            ))
+            .unwrap();
+            assert_eq!(recover(&mut db), Err(Code::Internal), "{target}");
+            assert_eq!(
+                super::profile_metadata(&db).unwrap(),
+                Some((65536, true, 5))
+            );
+            assert!(super::write_intent_active(&db).unwrap());
+            let intact: bool = db
+                .query_row(
+                    "SELECT NOT EXISTS(SELECT 1 FROM storage_recovery_receipts)
+                 AND NOT EXISTS(SELECT 1 FROM audit WHERE action='storage.recover')",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert!(intact);
+            db.execute_batch("DROP TRIGGER skip_row").unwrap();
+        }
+        let receipt = recover(&mut db).unwrap();
+        assert_eq!(
+            super::profile_metadata(&db).unwrap(),
+            Some((131072, false, 6))
+        );
+        assert!(!super::write_intent_active(&db).unwrap());
+        let saved: String = db
+            .query_row(
+                "SELECT receipt_json FROM storage_recovery_receipts
+             WHERE recovery_id='retry' AND generation=6
+             AND (SELECT count(*) FROM audit WHERE action='storage.recover' AND outcome='ALLOW')=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            super::decode_recovery_receipt(&saved, "retry", 6, 131072).unwrap(),
+            receipt
+        );
+    }
 
     struct Scratch(PathBuf);
 
