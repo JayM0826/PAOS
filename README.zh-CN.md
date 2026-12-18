@@ -6,6 +6,16 @@
 
 [English](README.md) · [架构规范 v0.5](spec/zh/PAOS-Architecture-v0.5-zh.md) · [硬件适配](hardware/README.md#zh) · [开发路线](ROADMAP.md) · [验证记录](PROGRESS.md) · [开发指南](docs/CODEX-START.md)
 
+## 《湖畔》· PAOS 概念短片
+
+“把湖边的十二段视频，剪成三十秒。原片别上云。”
+
+合上笔记本，家里的工作站继续剪辑。拿起手机，你可以看成片、核对费用，再收回工作站对原片的访问权限。片中展示的是未来体验设想。[查看当前原型已验证的功能](PROGRESS.md)。
+
+[![观看《湖畔》。笔记本将剪辑任务交给家中工作站，手机接收成片。](assets/film/lakeside-preview.gif)](assets/film/lakeside.mp4?raw=true)
+
+**[▶ 观看《湖畔》](assets/film/lakeside.mp4?raw=true)** · 50 秒 · 中文界面 · MP4，9.3 MB
+
 ## 项目愿景
 
 [愿景](VISION.md) · [研发记忆与跨会话交接](management/README.md) · [批次里程碑与会话分工](management/BATCHES.md)

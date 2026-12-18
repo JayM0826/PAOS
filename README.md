@@ -6,6 +6,16 @@
 
 [简体中文](README.zh-CN.md) · [Architecture v0.5](spec/en/PAOS-Architecture-v0.5-en.md) · [Hardware ports](hardware/README.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Developer guide](docs/CODEX-START.md)
 
+## Lakeside · PAOS concept film
+
+“Turn these 12 clips into a 30-second film. Keep the originals off the cloud.”
+
+In this animation, a home workstation finishes the edit after you close your laptop. On your phone, you can watch the result, check the cost and revoke access to the original clips. This workflow is a design goal. [See what the pre-alpha can do today](PROGRESS.md).
+
+[![Watch Lakeside. A laptop hands the edit to a home workstation and the finished film arrives on a phone.](assets/film/lakeside-preview.gif)](assets/film/lakeside.mp4?raw=true)
+
+**[▶ Watch Lakeside](assets/film/lakeside.mp4?raw=true)** · 50 seconds · Chinese interface · MP4, 9.3 MB
+
 ## Project vision
 
 [Vision](VISION.md) · [Engineering memory and handover](management/README.md) · [Batch milestones and sessions](management/BATCHES.md)
