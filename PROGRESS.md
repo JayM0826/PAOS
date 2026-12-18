@@ -2,7 +2,11 @@
 
 ## 2026-12-18 · Batch 6 restricted serial candidate / 第六批受限串口候选
 
-Local unstaged changes from `bb0c3f0444e54f58a4e0f53a482761db9713dc98`. G1/G6 WP-060/011/012 · REQ-009/012/023/038/039. Before, scripted boots only. Now [one optional demo](distribution/README.md) drives the same mock through a fixed UID 65534 loop. / 以上述版本为基线，仅本地未暂存。原为脚本启动，现新增一项可选演示，以普通来宾账户通过固定指令访问同一模拟服务。
+Review correction on `256231a9c2453d11c40798c3d8712e33f6b8de93` · Before editing, an offline ICRNL model split malformed input into valid call and revoke verbs, and the actual verifier accepted REVOKED with receipt and result. After correction, the same discovery command below passed 29 tests. Git Bash ran the real parser with stubbed utilities and rejected both malformed frames per mode before quit. Both denials require the four typed daemon fields. All seven QEMU shell files passed `bash -n`. / 修改前主机模型复现回车转换导致误调用及撤权，验证器也接受携带回执和结果的拒绝。修正后下述命令通过 29 项测试。Git Bash 使用替代工具运行实际解析循环，两种模式各拒绝两条畸形输入后退出。两次拒绝严格限定守护进程四个字段及类型。七个脚本语法通过。
+
+Integrator recheck · VISION §1 goals, contract and ADR-023/025 remain intact. Only the lab frames input and checks client errors more strictly. Automated LF cases precede the unchanged counters check. No emulator evidence yet. GitHub Linux and both QEMU runs follow review. Intake, midpoint and delivery remain within budget, cost unknown. / 集成复核愿景、架构首章、契约和既有决策，实验仅收紧分帧与错误核验。自动 LF 负例后检查计数不变。尚无模拟器实测，评审后待 Linux 和双架构 CI。三次预算检查均未超限，费用未知。
+
+Original candidate from `bb0c3f0444e54f58a4e0f53a482761db9713dc98`. G1/G6 WP-060/011/012 · REQ-009/012/023/038/039. Before, scripted boots only. Now [one optional demo](distribution/README.md) drives the same mock through a fixed UID 65534 loop. / 以上述版本为基线，仅本地未暂存。原为脚本启动，现新增一项可选演示，以普通来宾账户通过固定指令访问同一模拟服务。
 
 - Windows · `python -B -m unittest discover -s distribution/qemu` passed 22 before and 27 after. Synthetic x86_64/aarch64 logs model queued → saved → reboot → equal replay → REVOKED with one charge. Negative fixtures reject duplicate prompts, repeated boot IDs, altered receipts, charge or denial. Git Bash `bash -n` passed separately for boot, build, init, stage and console scripts. / Windows 主机测试由 22 项增至 27 项，均通过。双架构合成记录覆盖排队、保存、重启、相同回执和撤权拒绝，扣额一次。负例拒绝重复提示、相同启动标识及被篡改的回执、扣额或拒绝结果。五个脚本语法通过。
 - `python -B` with `spec/validate.py` and `tools/verify_{layout,bilingual,pilot}.py` individually passed. Batch 7 parsed with a substitute SHA in memory. Final `python -B tools/verify_handover.py` awaits coordinator baseline. / 规范、布局、双语与独立模拟检查通过。第七批使用内存占位提交解析，正式交接待协调方填入基线后核验。

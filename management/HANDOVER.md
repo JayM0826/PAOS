@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-18
 Branch / 分支 · `relay/batch-6-bb0c3f0444`
-Baseline / 基线 · `31fdfb6a604f6ee0e0692cab5f5d83f25873c753`
+Baseline / 基线 · `b04531f92474816907f205af1c26e0116030f6ba`
 
 ## Scope / 范围
 
@@ -11,6 +11,8 @@ Batch 6 from `bb0c3f0` · G1/G6 WP-060/011/012, REQ-009/012/023/038/039. One loc
 ## Evidence / 证据
 
 [Progress](../PROGRESS.md) and [lab instructions](../distribution/README.md). Windows offline tests cover synthetic logs and rejection. Real serial results await both native Linux runners. / 进度和实验指南记录 Windows 离线合成日志及拒绝测试。真实串口结果待双架构 Linux 运行。
+
+Correction from `256231a` · 29 offline tests and seven shell syntax checks passed. Host fixtures reject embedded CR and disclosure in either denial. Interactive Enter uses CR only. Dual-target QEMU CI follows review. / 从上述版本修正，29 项离线测试和七项脚本语法检查通过。主机夹具拒绝嵌入回车及任一拒绝响应泄露数据。交互回车仅用 CR。双架构模拟 CI 待评审。
 
 ## Pending and blockers / 遗留与阻塞
 

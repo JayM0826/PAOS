@@ -6,6 +6,8 @@
 
 **Batch 6 candidate / 第六批候选** · From `bb0c3f0`, the [console](../distribution/README.md) has offline coverage. Linux, both QEMU targets, independent review and main CI await the coordinator. [Batch 7](HANDOVER.md) proposes a separate-account fixture only. / 基于上述版本，受限串口已有离线覆盖，协调方待核验 Linux、双架构模拟、独立评审及主线 CI。第七批仅提议分账户夹具。
 
+Review correction · CR and LF framing are separate. Both denial records reject extra fields. 29 offline tests passed. GitHub QEMU CI awaits review. / 评审修正已分离回车与换行分帧，两次拒绝均禁止额外字段。29 项离线测试通过，双架构模拟 CI 待评审后运行。
+
 | Priority / 优先级 | Next action / 下一步 |
 |---|---|
 | P0 · G0/G1 | Recheck [independent proposals](INTEGRATION-REVIEW.md) against the latest main. #108 and #122 are integrated. Align WP-002 retries with WP-012 recovery before any external dispatch. / 按最新主线重新核对独立提案，#108 和 #122 已纳入。外部派发前先统一 WP-002 重试规则与 WP-012 恢复语义。 |
