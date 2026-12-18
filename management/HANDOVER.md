@@ -1,8 +1,8 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-18
-Branch / 分支 · `relay/batch-16-8ecea0a004`
-Baseline / 基线 · `d4d18dc1330fe1db5275ab7ed0a460f3e0d8b2ce`
+Branch / 分支 · `relay/batch-17-cbb3f61f96`
+Baseline / 基线 · `51351859c8c47c77cc5a08b03d652446d0c248e0`
 
 ## Scope / 范围
 
@@ -17,6 +17,12 @@ Owner mandate under [#145](https://github.com/JayM0826/PAOS/issues/145) covers b
 ## Evidence / 证据
 
 [Progress / 进度](../PROGRESS.md)
+
+Batch 17 · `relay/batch-17-cbb3f61f96` · `cbb3f61f` → `51351859` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host simulation. Step 2 lacked permission. After two cancellations the reboot fixture added the missing grant. Due selection stayed empty, manual resume returned `CONFLICT`, and one confirmed step and one charged call remained. / 第十七批 Windows 主机局部模拟。第二步缺少授权，两次取消后模拟重启并补齐授权。到期选择为空，手动恢复返回冲突，仍只确认一步、扣次一次。
+
+Correction 1 · At `00718b1b`, a hard link to any of `cancel.db`, `cancel.db-wal` or `cancel.db-shm` allowed seven mock CLI calls per resume. The guest now requires each existing file to be regular with one link. All three cases stopped before any CLI call, with no reply and unchanged targets. / 首次修复。原版恢复时数据库、预写日志或共享内存文件任一存在硬链接仍会调用模拟命令七次。现要求已有文件为单链接普通文件。三种情况均在调用前停止，无回复，目标内容未变。
+
+18 focused tests passed including second-charge rejection. Windows skipped one symlink test for lack of privilege. Independent re-review, merge, main CI and x86_64/aarch64 QEMU pending. Hardware untested. Stop after 17 pending new owner authorization. / 专项测试通过 18 项，含拒绝重复扣次。Windows 权限不足跳过一项符号链接测试。独立复审、合并、主线 CI 与双架构虚拟机验证待办。实机未测。第十七批后停止，等待所有者重新授权。
 
 Batch 16 · `relay/batch-16-8ecea0a004` · `8ecea0a0` → `d4d18dc1` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host demo. Boot one staged two plans. Boot two dispatched only the overdue plan once, returned an empty retry and denied the future plan with `UNAVAILABLE`. / 第十六批 Windows 主机局部演示。首次启动暂存两个计划，第二次仅派发到期计划一次，重试为空，未来计划仍被拒绝。
 
@@ -36,6 +42,8 @@ Review against VISION, architecture §1 and the local contract. CI inputs do not
 
 ## Pending and blockers / 遗留与阻塞
 
+Defer live cancellation failure injection. Batch 18 requires new owner authorization. / 真实环境取消故障注入另议。第十八批须获所有者新授权。
+
 Recheck the due symlink on a supported host. Defer live scheduling and hardware activation. / 在支持的平台复测调度符号链接，真实调度和硬件启用另议。
 
 Recheck both symlinks on a supported host. Keep live collision testing deferred. / 在支持的平台复测两种符号链接，真实访客冲突测试另行安排。
@@ -50,12 +58,12 @@ Follow [memory](README.md) and [batch rules](BATCHES.md). Verify the pinned plan
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 17
-- Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · G3/G6 WP-030/060. Persist cancellation of a partly completed scheduled local plan across reboots. / 跨重启保留部分完成的本地定时计划的取消状态。
-- Acceptance / 验收 · After reboot supply the missing grant. The plan stays canceled with no restart or second call. / 重启后补齐缺失授权，计划仍已取消，不重启、不再次扣次。
+- Batch / 批次 · 18
+- Agent limit / 子 Agent 上限 · 1
+- Milestone / 里程碑 · G3/G6 WP-030/060. Propose one offline test for a truncated archived cancellation reply. / 提议离线测试一条截断的取消归档回执。
+- Acceptance / 验收 · Reject the truncated reply and accept the intact control. / 拒绝截断回执，接受完整对照。
 - Budget / 预算 · 180 minutes and 18 calls including one demo, independent review, up to two repairs and main CI. / 180 分钟、18 次调用，含一次演示、独立评审、最多两次修复及主线验证。
 - Architecture / 架构 · Offline fixture only. Preserve fixed verbs, permissions and both boot targets. / 仅离线模拟，保留固定操作、权限及双架构启动目标。
-- Evidence / 证据 · Compare cancellation, confirmed steps and call counts across both boots and after the grant. / 对比两次启动及补授权后的取消状态、已确认步骤和调用次数。
-- Blockers / 阻塞 · None. / 无。
-- First step / 第一步 · Verify ownership and exact main CI, then inspect local scheduling fixtures. / 核对归属及主线精确提交 CI，再检查本地调度模拟测试。
+- Evidence / 证据 · Compare archive validation outcomes for the two inputs. / 对比两份输入的归档验证结果。
+- Blockers / 阻塞 · Owner authorization ends at batch 17. New authorization required. / 所有者授权止于第十七批，须重新授权。
+- First step / 第一步 · Stop. Only after new authorization verify ownership, exact main and CI. / 停止。重新获授权后方可核对归属、主线精确提交与 CI。

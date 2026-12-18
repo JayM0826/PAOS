@@ -10,7 +10,7 @@ Only `--ci` compiles and tests the native Rust probe. The account boot appends t
 
 ## Optional serial demonstration / 可选串口演示
 
-Fixed commands / 固定命令 · `task` `status` `call` `receipt` `revoke` [`due`](#due-console) `plan` `snap` `quit`
+Fixed commands / 固定命令 · `task` `status` `call` `receipt` `revoke` [`due`](#due-console) [`cancel`](#cancel-console) `plan` `snap` `quit`
 
 On a clean native Linux checkout with the build prerequisites below, use an ordinary account and a terminal. Run `bash distribution/qemu/build.sh --console`. This builds the normal image and directly boots its kernel and initramfs twice with one disposable 64 MiB ext4 disk. Each boot has 180 seconds. Wait for `PAOS_READY 65534` before each command. Input is case-sensitive with no echo or editing. Enter one word per line. Interactive `--console` uses a Docker TTY and CR-only Enter. Use a terminal that sends CR, without pasting line endings. Automated `--ci` uses a pipe and LF-only frames. The guest disables CR/LF translation. The other byte invalidates the entire frame. In particular, automated `call<CR>extra<LF>` and `revoke<CR><LF>` must each produce one rejection before the unchanged initial status. Both post-revocation errors must contain only the fixed code and message, boolean false retryability and a client correlation ID.
 
@@ -70,13 +70,34 @@ Run `bash distribution/qemu/build.sh --console` once. Follow the terminal rules 
 | `console-first` | `task` `unknown` `receipt` `call` `due` `plan` `snap` `status` `quit` | Stage two plans, run neither / 登记两项，均不执行 |
 | `console-resume` | `task` `receipt` `call` `revoke` `call` `due` `plan` `snap` `status` `quit` | Run only `plan:due` once, retry empty, deny `plan:future` / 仅执行一次到期计划，重试为空，未到期计划仍被拒 |
 
-At UID 65534 each boot accepts exactly one lowercase `due` (hex `647565`). The automated regression sends `due extra`, a NUL inside the word, `due`, then `due` again immediately before the plan probes. Only the third input may succeed. Each other input must return `PAOS_REPLY rejected null` without changing state. Check the [two replies](../docs/WP-030-LOCAL-PLANS.md#due-evidence) against `/state/paos/due.db` totals. The plan and snapshot checks remain separate and final pilot `status` still shows one consumed call per boot.
+At UID 65534 each boot accepts exactly one lowercase `due` (hex `647565`). The automated regression sends `due extra`, a NUL inside the word, `due`, then `due` again before the cancel probes. Only the third input may succeed. Each other input must return `PAOS_REPLY rejected null` without changing state. Check the [two replies](../docs/WP-030-LOCAL-PLANS.md#due-evidence) against `/state/paos/due.db` totals. The plan and snapshot checks remain separate and final pilot `status` still shows one consumed call per boot.
 
-UID 65534 每次启动只接受一次完整小写 `due`（十六进制 `647565`）。自动回归在计划探测前依次发送 `due extra`、词中含 NUL 的命令、`due`、再次发送 `due`。仅第三条可成功，其余各条须返回 `PAOS_REPLY rejected null` 且不改变状态。按独立库 `/state/paos/due.db` 的计数[核对两次回复](../docs/WP-030-LOCAL-PLANS.md#due-evidence)。原计划与快照单独检查，两次末尾的试点 `status` 均应显示累计扣额一次。
+UID 65534 每次启动只接受一次完整小写 `due`（十六进制 `647565`）。自动回归在取消探测前依次发送 `due extra`、词中含 NUL 的命令、`due`、再次发送 `due`。仅第三条可成功，其余各条须返回 `PAOS_REPLY rejected null` 且不改变状态。按独立库 `/state/paos/due.db` 的计数[核对两次回复](../docs/WP-030-LOCAL-PLANS.md#due-evidence)。原计划与快照单独检查，两次末尾的试点 `status` 均应显示累计扣额一次。
 
 Focused offline test / 离线专项测试 · `python -B -m unittest discover -s distribution/qemu -p test_due_evidence.py`
 
 Require a nonzero test count. Live x86_64 and aarch64 QEMU checks remain pending in CI. / 测试数须大于零。两种架构的 QEMU 实跑均待 CI 验证。
+
+<a id="cancel-console"></a>
+
+### Batch 17 · Keep a canceled plan stopped / 第 17 批 · 重启后保留取消状态
+
+Run `bash distribution/qemu/build.sh --console` once. Keep the same disposable disk for both boots. Wait for `PAOS_READY 65534` before each word. Enter `cancel` **once per boot**. The first command cancels twice internally. The second boot tests whether supplying the missing grant can restart the plan.
+
+运行一次 `bash distribution/qemu/build.sh --console`，两次启动共用同一块临时盘。每输入一个词前等待 `PAOS_READY 65534`。**每次启动只输入一次** `cancel`。首次启动时该命令在内部取消两次，重启后检查补齐授权能否让计划重新执行。
+
+| Boot / 启动 | Input in order / 依次输入 | Expected `PAOS_REPLY cancel` / 预期结果 |
+|---|---|---|
+| `console-first` | `task` `unknown` `receipt` `call` `due` `cancel` `plan` `snap` `status` `quit` | Step 2 denied, both cancellations succeed / 第二步被拒，两次取消均成功 |
+| `console-resume` | `task` `receipt` `call` `revoke` `call` `due` `cancel` `plan` `snap` `status` `quit` | Empty due list, manual `CONFLICT`, one call total / 到期列表为空，手动续跑冲突，累计扣次一次 |
+
+On both boots the driver sends `cancel extra`, a word with an embedded NUL, `cancel`, then `cancel` again immediately before the plan probes. Only the third input, exact lowercase `cancel` (hex `63616e63656c`), may succeed. Require `PAOS_REPLY rejected null` and unchanged state for each other input. Compare [both cancellation replies](../docs/WP-030-LOCAL-PLANS.md#cancel-evidence) from `/state/paos/cancel.db`. The final pilot `status` separately shows one consumed call.
+
+两次启动时，驱动均在计划探测紧前依次发送 `cancel extra`、词中含 NUL 的命令、`cancel`、再次发送 `cancel`。仅第三条完整小写 `cancel`（十六进制 `63616e63656c`）可成功，其余各条均须返回 `PAOS_REPLY rejected null` 且状态不变。核对独立库 `/state/paos/cancel.db` 的[两次取消演示回复](../docs/WP-030-LOCAL-PLANS.md#cancel-evidence)。末尾的试点 `status` 单独统计，仍应仅扣一次。
+
+Focused offline test / 离线专项测试 · `python -B -m unittest discover -s distribution/qemu -p test_cancel_evidence.py`
+
+Require at least one test. Live x86_64 and aarch64 QEMU runs remain pending in CI. Physical hardware is outside this lab. / 测试数须大于零。x86_64 与 aarch64 的 QEMU 实跑均待 CI 验证，实机不在本实验范围内。
 
 ## Build a local QEMU ISO without booting a guest
 

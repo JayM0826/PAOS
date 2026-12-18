@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 
+from cancel_evidence import check_cancel
 from due_evidence import check_due
 from snapshot_evidence import check_snapshots
 from verify import read_boot, require
@@ -17,6 +18,10 @@ READY = "PAOS_READY 65534"
 DUE_PROBES = [
     ("due extra", "rejected"), ("du\x00e", "rejected"),
     ("due", "due"), ("due", "rejected"),
+]
+CANCEL_PROBES = [
+    ("cancel extra", "rejected"), ("can\x00cel", "rejected"),
+    ("cancel", "cancel"), ("cancel", "rejected"),
 ]
 PLAN_PROBES = [
     ("snap", "rejected"),
@@ -30,13 +35,13 @@ FIRST = [
     ("ca\x00ll", "rejected"), ("PAOS_PASS console-first", "rejected"),
     ("call\rextra", "rejected"), ("revoke\r", "rejected"),
     ("receipt", "missing"), ("status", "status"), ("task", "task"),
-    ("call", "receipt"), ("task", "task"), *DUE_PROBES, *PLAN_PROBES,
+    ("call", "receipt"), ("task", "task"), *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
     ("status", "status"), ("quit", "quit"),
 ]
 RESUME = [
     ("status", "status"), ("task", "task"), ("receipt", "receipt"),
     ("call", "receipt"), ("status", "status"), ("revoke", "revoke"),
-    ("call", "denial"), ("receipt", "denial"), *DUE_PROBES, *PLAN_PROBES,
+    ("call", "denial"), ("receipt", "denial"), *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
     ("status", "status"), ("quit", "quit"),
 ]
 SESSIONS = (("console-first", FIRST), ("console-resume", RESUME))
@@ -83,10 +88,11 @@ def exchange(records, send, phase, steps):
 
 
 def check_state(first, resumed):
-    initial, unchanged, queued, saved, task, staged, stopped, partial, charged = first
+    initial, unchanged, queued, saved, task, staged, canceled, stopped, partial, charged = first
     (before, restored, inspected, retry, after, revoke, denied, hidden,
-     dispatched, completed, comparisons, final) = resumed
+     dispatched, frozen, completed, comparisons, final) = resumed
     check_due(staged, dispatched)
+    check_cancel(canceled, frozen)
     check_snapshots(partial, comparisons, stopped, completed)
     require(initial == unchanged and initial["consumed_calls"] == 0
             and initial["completed_invocations"] == 0, "invalid input changed counters")
@@ -127,6 +133,7 @@ def verify_console(arch, evidence):
     check_state(*sessions)
     print(f"PASS {arch} console records: rejected malformed input, consumed_calls=1, REVOKED, "
           "due dispatched once, retry empty, future UNAVAILABLE, "
+          "canceled plan after grant: empty dispatch, manual CONFLICT, one call, "
           "plan step 2 PERMISSION_DENIED then succeeded, plan calls 1 -> 2, "
           "snap forward continuous, reverse divergent, active status unchanged")
 

@@ -271,6 +271,127 @@ run_due() (
     reply due "{\"before\":$before,\"run\":$run,\"retry\":$retry,\"denied\":$denied,\"after\":$triple}"
 )
 
+# Match the fixed CLI's sorted pretty output, including both step bindings.
+check_cancel_progress() {
+    test "$1" = '{
+  "canceled": '"$2"',
+  "confirmed_steps": 1,
+  "definition_sha256": "7f6fec09c38149097ea3ae372344fd275c86633d3b3f58328f93c78d83289fae",
+  "format": "paos-local-plan-1",
+  "mode": "LOCAL_SIMULATION_ONLY",
+  "next_step": '"$3"',
+  "not_before_utc": 1,
+  "plan_id": "plan:cancel",
+  "source": "active",
+  "step_count": 2,
+  "steps": '"$cancel_steps"'
+}'
+}
+
+check_cancel_totals() {
+    test "$1" = '{
+  "audit_records": '"$3"',
+  "completed_invocations": 1,
+  "consumed_calls": 1,
+  "grants": '"$2"',
+  "mode": "LOCAL_SIMULATION_ONLY",
+  "revoked_grants": 0,
+  "runs": 1
+}'
+}
+
+check_cancel_stop() {
+    field "$1" mode '"LOCAL_SIMULATION_ONLY"'
+    field "$1" format '"paos-local-plan-1"'
+    field "$1" plan_id '"plan:cancel"'
+    field "$1" status '"stopped"'
+    field "$1" code "\"$2\""
+    field "$1" step "$3"
+    field "$1" grant_id "\"grant:$4\""
+    field "$1" invocation_id "\"inv:$4\""
+}
+
+run_cancel() (
+    db=/state/paos/cancel.db
+    manifest=/state/paos/cancel.json
+    cancel_steps='[
+    {
+      "grant_id": "grant:one",
+      "invocation_id": "inv:one"
+    },
+    {
+      "grant_id": "grant:two",
+      "invocation_id": "inv:two"
+    }
+  ]'
+    test ! -L "$manifest"
+    test ! -e "$manifest"
+    test ! -L "$db-journal"
+    test ! -e "$db-journal"
+    # Even a status query can modify SQLite sidecars. Reject aliases before opening.
+    for path in "$db" "$db-wal" "$db-shm"; do
+        test ! -L "$path"
+        if [ -e "$path" ]; then
+            test "$1" = console-resume
+            test -f "$path"
+            links=$(busybox stat -c '%h' "$path")
+            test "$links" = 1
+        fi
+    done
+    case "$1" in
+        console-first)
+            test ! -e "$db"
+            due_cli 0 init >/dev/null
+            due_cli 0 grant grant:one 600 1 >/dev/null
+            (set -C; printf '{"format":"paos-local-plan-1","plan_id":"plan:cancel","not_before_utc":1,"steps":%s}\n' \
+                "$cancel_steps" > "$manifest")
+            due_cli 0 stage-plan "$manifest" >/dev/null
+            busybox rm "$manifest"
+            stop=$(due_cli 1 resume-plan plan:cancel)
+            check_cancel_stop "$stop" PERMISSION_DENIED 2 two
+            field "$stop" invocation_id '"inv:one"'
+            field "$stop" run_id '"run:inv:one"'
+            field "$stop" replayed false
+            test "$(printf '%s\n' "$stop" | busybox grep -c '"replayed":')" = 1
+            partial=$(due_cli 0 plan-status plan:cancel)
+            check_cancel_progress "$partial" false 2
+            cancel=$(due_cli 0 cancel-plan plan:cancel)
+            field "$cancel" mode '"LOCAL_SIMULATION_ONLY"'
+            field "$cancel" plan_id '"plan:cancel"'
+            field "$cancel" status '"canceled"'
+            twice=$(due_cli 0 cancel-plan plan:cancel)
+            test "$twice" = "$cancel"
+            frozen=$(due_cli 0 plan-status plan:cancel)
+            totals=$(due_cli 0 status)
+            check_cancel_progress "$frozen" true null
+            check_cancel_totals "$totals" 1 6
+            reply cancel "{\"stop\":$stop,\"partial\":$partial,\"cancel\":$cancel,\"twice\":$twice,\"frozen\":$frozen,\"totals\":$totals}"
+            ;;
+        console-resume)
+            test -f "$db"
+            test -s "$db"
+            before=$(due_cli 0 plan-status plan:cancel)
+            initial=$(due_cli 0 status)
+            check_cancel_progress "$before" true null
+            check_cancel_totals "$initial" 1 6
+            due_cli 0 grant grant:two 600 1 >/dev/null
+            run=$(due_cli 0 run-due 2)
+            check_dispatch "$run"
+            field "$run" plans '\[\]'
+            denied=$(due_cli 1 resume-plan plan:cancel)
+            check_cancel_stop "$denied" CONFLICT 1 one
+            field "$denied" completed '\[\]'
+            after=$(due_cli 0 plan-status plan:cancel)
+            totals=$(due_cli 0 status)
+            test "$after" = "$before"
+            check_cancel_totals "$totals" 2 7
+            reply cancel "{\"before\":$before,\"initial\":$initial,\"run\":$run,\"denied\":$denied,\"after\":$after,\"totals\":$totals}"
+            ;;
+        *) exit 1 ;;
+    esac
+)
+
+cancel_used=0
 due_used=0
 plan_used=0
 snap_ready=0
@@ -282,7 +403,7 @@ esac
 
 # Compare raw bytes. Shell read can silently discard NUL or interpret escapes.
 # Drain oversized frames through the selected delimiter without accepting a valid suffix.
-printf 'Commands (no echo): task status call receipt revoke due plan snap quit\n'
+printf 'Commands (no echo): task status call receipt revoke due cancel plan snap quit\n'
 while :; do
     printf 'PAOS_READY 65534\n'
     frame=
@@ -293,6 +414,14 @@ while :; do
         if [ "${#frame}" -le 14 ]; then frame=$frame$byte; fi
     done
     case "$frame" in
+        63616e63656c)
+            if [ "$cancel_used" -eq 1 ]; then
+                reply rejected null
+                continue
+            fi
+            cancel_used=1
+            run_cancel "$2" 2>/dev/null
+            ;;
         647565)
             if [ "$due_used" -eq 1 ]; then
                 reply rejected null
