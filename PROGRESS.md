@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Overdue dispatch / 到期派发
+
+Batch 16 · `relay/batch-16-8ecea0a004` · `8ecea0a0` → `d4d18dc1` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host demo. Boot one staged two plans. Boot two dispatched only the overdue plan once, returned an empty retry and denied the future plan with `UNAVAILABLE`. / 第十六批 Windows 主机局部演示。首次启动暂存两个计划，第二次仅派发到期计划一次，重试为空，未来计划仍被拒绝。
+
+Correction 1 · The malformed store fixture exposed stderr at `ec5c4535`. The corrected guest stops on CLI diagnostics or wrong exit without serial diagnostics, reply or later commands. Silent exit 1 still returns the expected future denial JSON. / 首次修复。损坏存储模拟曾泄露标准错误。修复后遇命令诊断或退出码异常即停止，串口无诊断、无回复、不再执行后续命令。正常拒绝仍以退出码 1 返回未来计划的 JSON。
+
+81 offline tests passed, 3 Windows symlink tests skipped. Independent re-review, merge, main CI and x86_64/aarch64 QEMU pending. No physical tests. / 离线通过 81 项，Windows 跳过 3 项符号链接测试。独立复审、合并、主线 CI 和双架构虚拟机验证待办，实机未测。
+
+Demo / 演示 · `python -B -m unittest discover -s distribution/qemu -v` · 84 tests including `GuestDue.test_two_boots`, `test_malformed_store` and `test_noisy_cli`. The baseline guest fixture rejected `due` without calls. The integrated fixture matched both staged states before dispatch. Calls, runs and completions rose from 0 to 1, audit records from 4 to 6. Wrong progress stopped dispatch. Host checks rejected replay and missing frames. Windows lacked symlink privilege for one due and two snapshot cases. / 共 84 项，含损坏存储、成功及拒绝时夹带诊断的回归测试。基线访客拒绝 due，调用为零。集成后派发前两次启动状态一致，调用、运行和完成数均从 0 到 1，审计从 4 到 6。进度异常阻止派发，主机拒绝重放和缺帧。Windows 缺少符号链接权限，跳过调度一项和快照两项。
+
+VISION · §1 · Local contract review. One fixed verb per boot uses isolated `due.db`. Guest guards precede dispatch and the host verifies exact typed evidence. Independent boot, removable profiles, identity, grants, revocation, quota, retry and recovery rules remain unchanged. No general shell, external effects or production scheduler. Rust and live boots untested here. Gates unchanged, 118 CTS and 10 language evaluations remain `not_run`. / 愿景、架构第 1 章及本地契约复核。固定命令每次启动限用一次，使用独立数据库。访客派发前检查，主机严格核验类型和值。独立启动、可裁剪配置、身份、授权、撤权、额度、重试及恢复规则不变。无通用终端、外部副作用或生产调度。本次未测 Rust 和实际启动。不推进门槛，118 项系统验收与 10 项语言评估仍未运行。
+
+Budget / 预算 · 180 min / 18 calls. Intake, midpoint and delivery limits reviewed. Coordinator tracks actual use and reserves independent review, at most one further repair and main CI. Cost unknown. / 180 分钟、18 次调用。立项、中途、交付核对上限，实际用量由协调方跟踪，预留独立评审、最多再修复一次及主线复验。成本未知。
+
 ## 2026-12-18 · Occupied completion path / 完成路径已占用
 
 Batch 15 · `relay/batch-15-7176cdced5` · `7176cdce` → `6c558e8f` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Partial Windows host demo. Resume preserved occupied `complete.sqlite` and stopped before export. / 第十五批 Windows 主机局部演示。恢复时保留已占用的完成快照，导出前停止。

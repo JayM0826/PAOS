@@ -1,8 +1,8 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-18
-Branch / 分支 · `relay/batch-15-7176cdced5`
-Baseline / 基线 · `6c558e8fa3a8bc2c3583e2b44dd2a3d0ff44c13c`
+Branch / 分支 · `relay/batch-16-8ecea0a004`
+Baseline / 基线 · `d4d18dc1330fe1db5275ab7ed0a460f3e0d8b2ce`
 
 ## Scope / 范围
 
@@ -18,6 +18,12 @@ Owner mandate under [#145](https://github.com/JayM0826/PAOS/issues/145) covers b
 
 [Progress / 进度](../PROGRESS.md)
 
+Batch 16 · `relay/batch-16-8ecea0a004` · `8ecea0a0` → `d4d18dc1` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host demo. Boot one staged two plans. Boot two dispatched only the overdue plan once, returned an empty retry and denied the future plan with `UNAVAILABLE`. / 第十六批 Windows 主机局部演示。首次启动暂存两个计划，第二次仅派发到期计划一次，重试为空，未来计划仍被拒绝。
+
+Correction 1 · The malformed store fixture exposed stderr at `ec5c4535`. The corrected guest stops on CLI diagnostics or wrong exit without serial diagnostics, reply or later commands. Silent exit 1 still returns the expected future denial JSON. / 首次修复。损坏存储模拟曾泄露标准错误。修复后遇命令诊断或退出码异常即停止，串口无诊断、无回复、不再执行后续命令。正常拒绝仍以退出码 1 返回未来计划的 JSON。
+
+81 offline tests passed, 3 Windows symlink tests skipped. Independent re-review, merge, main CI and x86_64/aarch64 QEMU pending. No physical tests. / 离线通过 81 项，Windows 跳过 3 项符号链接测试。独立复审、合并、主线 CI 和双架构虚拟机验证待办，实机未测。
+
 Batch 15 · `relay/batch-15-7176cdced5` · `7176cdce` → `6c558e8f` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Partial Windows host demo. Resume preserved occupied `complete.sqlite` and stopped before export. / 第十五批 Windows 主机局部演示。恢复时保留已占用的完成快照，导出前停止。
 
 17 offline tests discovered once each, 15 passed. Windows lacked permission for relative and dangling symlinks, so both skipped. Independent review, merge, main CI and x86_64/aarch64 QEMU checks pending. No physical run. / 离线发现 17 项各一次，通过 15 项。Windows 权限不足，跳过相对及悬空符号链接两项。独立评审、合并、主线 CI 和双架构虚拟机验证待办，实机未测。
@@ -29,6 +35,8 @@ Batch 15 · `relay/batch-15-7176cdced5` · `7176cdce` → `6c558e8f` · G4/G6 WP
 Review against VISION, architecture §1 and the local contract. CI inputs do not change the independent OS image model, core, removable profiles, rights, quota, retry or revocation. Local simulation only. No external dispatch, physical board claim or gate change. All 118 CTS and 10 language evaluations remain `not_run`. / 对照愿景、架构第 1 章和本地契约。构建输入不改变独立系统镜像、核心、可裁剪配置、权限、配额、重试或撤权。仅本地模拟，无对外派发、实机结论或门槛变更。118 项系统验收和 10 项语言评估仍未运行。
 
 ## Pending and blockers / 遗留与阻塞
+
+Recheck the due symlink on a supported host. Defer live scheduling and hardware activation. / 在支持的平台复测调度符号链接，真实调度和硬件启用另议。
 
 Recheck both symlinks on a supported host. Keep live collision testing deferred. / 在支持的平台复测两种符号链接，真实访客冲突测试另行安排。
 
@@ -42,12 +50,12 @@ Follow [memory](README.md) and [batch rules](BATCHES.md). Verify the pinned plan
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 16
+- Batch / 批次 · 17
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · G3/G6 WP-030/060. Dispatch only the overdue local task across two boots. / 跨两次启动仅派发到期的本地任务。
-- Acceptance / 验收 · On boot two run the overdue task once, recheck future task denial and require an empty retry. / 第二次启动仅执行到期任务一次，复核未到期任务仍被拒绝且重试为空。
+- Milestone / 里程碑 · G3/G6 WP-030/060. Persist cancellation of a partly completed scheduled local plan across reboots. / 跨重启保留部分完成的本地定时计划的取消状态。
+- Acceptance / 验收 · After reboot supply the missing grant. The plan stays canceled with no restart or second call. / 重启后补齐缺失授权，计划仍已取消，不重启、不再次扣次。
 - Budget / 预算 · 180 minutes and 18 calls including one demo, independent review, up to two repairs and main CI. / 180 分钟、18 次调用，含一次演示、独立评审、最多两次修复及主线验证。
 - Architecture / 架构 · Offline fixture only. Preserve fixed verbs, permissions and both boot targets. / 仅离线模拟，保留固定操作、权限及双架构启动目标。
-- Evidence / 证据 · Compare both boot traces, dispatch counts and retry results. / 对比两次启动轨迹、派发次数和重试结果。
+- Evidence / 证据 · Compare cancellation, confirmed steps and call counts across both boots and after the grant. / 对比两次启动及补授权后的取消状态、已确认步骤和调用次数。
 - Blockers / 阻塞 · None. / 无。
 - First step / 第一步 · Verify ownership and exact main CI, then inspect local scheduling fixtures. / 核对归属及主线精确提交 CI，再检查本地调度模拟测试。
