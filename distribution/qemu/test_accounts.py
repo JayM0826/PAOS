@@ -47,27 +47,34 @@ class AccountBoot(unittest.TestCase):
                 path = root / "accounts.log"
                 path.write_text("\n".join(lines))
                 accounts.verify_accounts(arch, root)
-                for invalid in (
-                    [line for line in lines if not line.startswith("PAOS_JSON probe ")],
-                    [f"PAOS_BOOT_ID {uuid.uuid4()}", *lines[1:]],
+                for invalid, reason in (
+                    ([line for line in lines if not line.startswith("PAOS_JSON probe ")],
+                     "unexpected records"),
+                    ([f"PAOS_BOOT_ID {uuid.uuid4()}", *lines[1:]], "missing current peer EOF"),
                 ):
                     path.write_text("\n".join(invalid))
-                    with self.assertRaises(RuntimeError):
+                    with self.assertRaisesRegex(RuntimeError, reason):
                         accounts.verify_accounts(arch, root)
                 lines.insert(6, lines[5])
                 path.write_text("\n".join(lines))
-                with self.assertRaises(RuntimeError):
+                with self.assertRaisesRegex(RuntimeError, "duplicate record start"):
                     accounts.verify_accounts(arch, root)
 
-    def test_handshake_error_cannot_replace_current_eof(self):
+    def test_missing_probe(self):
         without = self.records.copy()
         del without["probe"]
-        with self.assertRaises(RuntimeError):
+        with self.assertRaisesRegex(RuntimeError, "unexpected account sequence"):
             accounts.check(without, self.boot)
+
+    def test_handshake_error_cannot_replace_current_eof(self):
         for change in (dict(read="timeout"), dict(read="data"), dict(read="connect failed"),
                        dict(byte=0), dict(boot=str(uuid.uuid4()))):
-            with self.subTest(change=change), self.assertRaises(RuntimeError):
-                accounts.check(dict(without, probe=dict(self.records["probe"], **change)), self.boot)
+            records = self.records.copy()
+            records["probe"] = dict(records["probe"], **change)
+            with self.subTest(change=change):
+                self.assertEqual(list(records), accounts.ORDER)
+                with self.assertRaisesRegex(RuntimeError, "^missing current peer EOF$"):
+                    accounts.check(records, self.boot)
 
     def test_exact_readings(self):
         for reading in (dict(temperature=25.3, simulated=True),
@@ -78,10 +85,22 @@ class AccountBoot(unittest.TestCase):
                 records = self.records.copy()
                 for key in keys:
                     records[key] = dict(records[key], result=reading)
-                with self.subTest(reading=reading, keys=keys), self.assertRaises(RuntimeError):
+                with self.subTest(reading=reading, keys=keys), self.assertRaisesRegex(
+                        RuntimeError, "invalid receipt or reading"):
                     accounts.check(records, self.boot)
 
     def test_false_success(self):
+        reasons = {
+            "finish": "account isolation",
+            "server": "unexpected identity failure",
+            "other": "unexpected identity failure",
+            "unchanged": "unexpected audit or state change",
+            "retry": "invalid receipt or reading",
+            "replayed": "unexpected quota or completion",
+            "revoked": "revoked replay disclosed data",
+            "final": "unexpected quota or completion",
+            "initial": "unexpected quota or completion",
+        }
         for key, changes in [
             ("finish", dict(client=1101)), ("finish", dict(read="OK")),
             ("server", dict(code="UNAVAILABLE")), ("other", dict(message="timeout")),
@@ -90,5 +109,6 @@ class AccountBoot(unittest.TestCase):
             ("revoked", dict(result={})), ("final", dict(completed_invocations=2)),
             ("initial", dict(consumed_calls=True)),
         ]:
-            with self.subTest(key=key, changes=changes), self.assertRaises(RuntimeError):
+            with self.subTest(key=key, changes=changes), self.assertRaisesRegex(
+                    RuntimeError, reasons[key]):
                 accounts.check({**self.records, key: dict(self.records[key], **changes)}, self.boot)
