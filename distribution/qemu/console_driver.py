@@ -1,6 +1,7 @@
 """Drive the two serial sessions and independently replay sanitized guest records."""
 import json
 import os
+import re
 from pathlib import Path
 import select
 import subprocess
@@ -14,6 +15,7 @@ READY = "PAOS_READY 65534"
 FIRST = [
     ("status", "status"), ("unknown", "rejected"), ("call extra", "rejected"),
     ("ca\x00ll", "rejected"), ("PAOS_PASS console-first", "rejected"),
+    ("call\rextra", "rejected"), ("revoke\r", "rejected"),
     ("receipt", "missing"), ("status", "status"), ("task", "task"),
     ("call", "receipt"), ("task", "task"), ("status", "status"), ("quit", "quit"),
 ]
@@ -23,6 +25,22 @@ RESUME = [
     ("call", "denial"), ("receipt", "denial"), ("status", "status"), ("quit", "quit"),
 ]
 SESSIONS = (("console-first", FIRST), ("console-resume", RESUME))
+
+
+def unique_object(pairs):
+    data = dict(pairs)
+    require(len(data) == len(pairs), "duplicate JSON key")
+    return data
+
+
+def revoked(value):
+    return (isinstance(value, dict)
+            and value.keys() == {"code", "message", "retryable", "correlation_id"}
+            and value["code"] == "REVOKED"
+            and value["message"] == "Local invocation failed."
+            and value["retryable"] is False
+            and isinstance(value["correlation_id"], str)
+            and re.fullmatch(r"corr:client-[0-9]{1,21}", value["correlation_id"]) is not None)
 
 
 def exchange(records, send, phase, steps):
@@ -38,7 +56,7 @@ def exchange(records, send, phase, steps):
         require(take("PAOS_READY") == READY, "unexpected prompt or UID")
         send((verb + "\n").encode("ascii"))
         line = take("PAOS_REPLY " + kind)
-        value = json.loads(line.split(" ", 2)[2])
+        value = json.loads(line.split(" ", 2)[2], object_pairs_hook=unique_object)
         if kind in {"missing", "rejected", "quit"}:
             require(value is None, "unexpected payload")
         else:
@@ -72,7 +90,7 @@ def check_state(first, resumed):
             require(type(state[key]) is int and state[key] == 1, "duplicate charge or completion")
     require(revoke["grant_id"] == "grant:boot" and revoke["status"] == "revoked"
             and final["revoked_grants"] == 1
-            and denied["code"] == hidden["code"] == "REVOKED", "missing revocation")
+            and revoked(denied) and revoked(hidden), "missing revocation")
 
 
 def verify_console(arch, evidence):

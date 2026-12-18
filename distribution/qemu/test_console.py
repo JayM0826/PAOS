@@ -1,6 +1,8 @@
 """Offline synthetic records, no emulator."""
 import hashlib
 import json
+import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -32,7 +34,8 @@ class ConsoleTest(unittest.TestCase):
         saved = dict(run_id="run:boot", invocation_id="inv:boot", replayed=False,
                      result=dict(simulated=True, temperature=25.3))
         replay = dict(saved, replayed=True)
-        denied = dict(code="REVOKED")
+        denied = dict(code="REVOKED", message="Local invocation failed.",
+                      retryable=False, correlation_id="corr:client-1800000000000000000")
         responses = iter([status(0, 1), status(0, 1), queued, saved, task, status(1, 3),
                           status(1, 3), task, replay, replay, status(1, 5),
                           dict(grant_id="grant:boot", status="revoked"), denied, denied, status(1, 8, 1)])
@@ -70,6 +73,60 @@ class ConsoleTest(unittest.TestCase):
                 path.write_text(original.replace(old, new, 1))
                 driver.verify_console("x86_64", self.root)
 
+    def test_both_denials_are_closed_objects(self):
+        path = self.prepare("x86_64")
+        lines = path.read_text().splitlines()
+        indices = [i for i, line in enumerate(lines) if line.startswith("PAOS_REPLY denial ")]
+        self.assertEqual(len(indices), 2)
+        for i in indices:
+            prefix = "PAOS_REPLY denial "
+            good = json.loads(lines[i][len(prefix):])
+            bad = [dict(good, **extra) for extra in (
+                {"receipt": {}}, {"result": 25.3}, {"retryable": 0}, {"retryable": True},
+                {"message": "receipt"}, {"correlation_id": 123}, {"correlation_id": "unexpected"},
+                {"code": ["REVOKED"]})]
+            bad.extend({k: v for k, v in good.items() if k != key} for key in good)
+            for payload in [json.dumps(item) for item in bad] + [
+                    '{"message":"leak",' + json.dumps(good)[1:]]:
+                with self.subTest(index=i, payload=payload), self.assertRaises(RuntimeError):
+                    copy = lines.copy()
+                    copy[i] = prefix + payload
+                    path.write_text("\n".join(copy))
+                    driver.verify_console("x86_64", self.root)
+
+    def test_frame_boundaries(self):
+        root = Path(__file__).parent
+        init = (root / "init.sh").read_text()
+        self.assertIn("stty raw -echo -icrnl -inlcr -igncr", init)
+        self.assertIn("if [[ -t 0 ]]; then framing=cr", (root / "boot.sh").read_text())
+        script = (root / "console.sh").read_text()
+        self.assertIn('[ "$byte" != "$delimiter" ]', script)
+        for mode, end, frames in (("lf", b"\n", [b"call\rextra\n", b"revoke\r\n"]),
+                                  ("cr", b"\r", [b"call\nextra\r", b"revoke\n\r"])):
+            self.assertIn(f"{mode}) delimiter={end.hex()}", script)
+            # Run the actual frame loop with host byte utilities and no daemon.
+            bash = "bash"
+            if os.name == "nt":
+                bash = Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe"
+            harness = """
+busybox() {
+    case "$1" in
+        id) printf '65534\\n' ;;
+        hexdump) /usr/bin/od -An -tx1 | /usr/bin/tr -d ' \\n' ;;
+        dd|tr) "$@" ;;
+        *) exit 94 ;;
+    esac
+}
+paos() { exit 95; }
+paos-locald() { exit 96; }
+. ./console.sh
+"""
+            run = subprocess.run([bash, "-c", harness, "fixture", mode], cwd=root,
+                                 input=b"".join(frames) + b"quit" + end,
+                                 capture_output=True, timeout=30, check=True)
+            replies = [line for line in run.stdout.splitlines() if line.startswith(b"PAOS_REPLY")]
+            self.assertEqual(replies, [b"PAOS_REPLY rejected null"] * 2 + [b"PAOS_REPLY quit null"])
+
     def test_no_send_before_ready(self):
         self.prepare("x86_64")
         lines = (self.root / "console-first.log").read_text().splitlines()
@@ -79,6 +136,8 @@ class ConsoleTest(unittest.TestCase):
         self.assertEqual(sent, [])
         driver.exchange(iter(lines), sent.append, "console-first", driver.FIRST)
         self.assertIn(b"ca\0ll\n", sent)
+        self.assertIn(b"call\rextra\n", sent)
+        self.assertIn(b"revoke\r\n", sent)
         self.assertEqual(sent[-1], b"quit\n")
 
     def test_serial_framing_and_deadline(self):

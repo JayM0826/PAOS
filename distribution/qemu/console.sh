@@ -10,8 +10,14 @@ reply() {
     printf 'PAOS_REPLY %s %s\n' "$1" "$(printf '%s' "$2" | busybox tr -d '\n')"
 }
 
+case "$1" in
+    lf) delimiter=0a ;;
+    cr) delimiter=0d ;;
+    *) exit 1 ;;
+esac
+
 # Compare raw bytes. Shell read can silently discard NUL or interpret escapes.
-# Drain oversized frames through LF without accepting a valid suffix.
+# Drain oversized frames through the selected delimiter without accepting a valid suffix.
 printf 'Commands (no echo): task status call receipt revoke quit\n'
 while :; do
     printf 'PAOS_READY 65534\n'
@@ -19,7 +25,7 @@ while :; do
     while :; do
         byte=$(busybox dd bs=1 count=1 2>/dev/null | busybox hexdump -v -e '1/1 "%02x"')
         test -n "$byte"
-        [ "$byte" != 0a ] || break
+        [ "$byte" != "$delimiter" ] || break
         if [ "${#frame}" -le 14 ]; then frame=$frame$byte; fi
     done
     case "$frame" in

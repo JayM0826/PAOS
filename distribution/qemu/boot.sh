@@ -213,11 +213,13 @@ if [[ $phase == --console ]]; then
     disk=$scratch/console.ext4
     truncate -s 64M "$disk"
     mkfs.ext4 -q -F "$disk"
+    framing=lf
+    if [[ -t 0 ]]; then framing=cr; fi
     for session in console-first console-resume; do
         timeout --foreground -k 5s 180s "$emulator" -machine "$machine" "${cpu[@]}" \
             -accel tcg -m "$memory_mib" -display none -serial stdio -monitor none \
             -nic none -no-reboot -kernel "$kernel" -initrd "$initramfs" \
-            -append "console=$console quiet loglevel=3 rdinit=/init panic=-1 paos.phase=$session" \
+            -append "console=$console quiet loglevel=3 rdinit=/init panic=-1 paos.framing=$framing paos.phase=$session" \
             -drive "file=$disk,format=raw,if=virtio,cache=none"
     done
     exit 0
