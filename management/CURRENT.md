@@ -4,13 +4,19 @@
 
 [PR #143](https://github.com/JayM0826/PAOS/pull/143) integrated batches 1–5. [PR #144](https://github.com/JayM0826/PAOS/pull/144) integrated #108 and #122 at `a6952e8`. The prior checkpoint reports 11 passing jobs for that revision only. The partial runner covers parts of 12 definitions. All 118 system CTS and 10 language evaluations remain `not_run`. / 前五批已通过 #143 集成，#144 后续纳入 #108 与 #122。旧记录仅报告该提交的 11 个作业通过。局部检查涉及 12 项定义的部分行为，118 项系统验收和 10 项语言评估仍未运行。
 
-Batch 12 · `relay/batch-12-12b987aa27` · `fe4dd06c` → `c35ca8db` · G3 WP-033B · REQ-097/099/103–105 · ADR-027/029. Partial Windows host demonstration of restricted offline editor patch history. / 第十二批在 Windows 主机局部演示离线编辑器补丁的受限结算历史。
+Batch 13 · `relay/batch-13-fbafff793a` · `fbafff79` → `59badf45` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host demo of fixed plan recovery across two console boots on one ext4 disk. / 第十三批在 Windows 主机模拟同一 ext4 磁盘跨两次控制台启动恢复固定计划，局部完成。
+
+Correction 1 · At `98c16e10`, six audit records still allowed grant:second and resume-plan in the guest fixture. Resume now requires one run and five audit records before granting. Extra audits, runs, charges or revocations stop after plan-status and status. / 第一次修复前，模拟访客在六条审计记录下仍补授权并续跑。现补授权前须有一次运行和五条审计记录。审计、运行、扣次或撤权计数异常时仅读取两项状态即停止。
+
+The base allowlist rejected `plan`. Synthetic x86_64 and aarch64 logs now show step 2 stopped with PERMISSION_DENIED. Only grant:second is added on resume. Step 1 replays its receipt and step 2 completes. Confirmed steps go 0→1→2, plan.db calls and completed invocations 1→2, pilot calls stay at 1. / 基线拒绝 plan。双架构模拟日志显示第二步缺授权而停止。恢复时仅补第二步授权，第一步重放原回执，第二步完成。确认步数 0→1→2，独立计划库调用消耗和完成数均为 1→2，原型库消耗保持 1。
+
+Independent review, merge and exact main CI pending. Live Rust/BusyBox and ext4 recovery on x86_64 and aarch64 QEMU await CI. Physical hardware untested. No gate advanced. All 118 CTS and 10 language evaluations remain `not_run`. / 独立评审、合并及主线精确提交验证待办。双架构 QEMU 下真实 Rust、BusyBox 和 ext4 恢复待 CI 验证。实机未测，门槛未推进，118 项系统验收与 10 项语言评估仍未运行。
+
+Batch 14 proposal / 第十四批提案 · G4/G6 WP-042/060. Compare read-only snapshots of the same partial and completed plan across boots. / 跨启动只读对比同一计划部分完成和全部完成的快照。
+
+**Historical / 历史** · Batch 12 · `relay/batch-12-12b987aa27` · `fe4dd06c` → `c35ca8db` · G3 WP-033B · REQ-097/099/103–105 · ADR-027/029. Partial Windows host demonstration of restricted offline editor patch history. / 第十二批在 Windows 主机局部演示离线编辑器补丁的受限结算历史。
 
 Windows Python 3.11.7 · `python -B -m unittest discover -s tools/placement` passed 30 and `python -B -m unittest discover -s tools/service_directory` passed 64, including 19 new regressions overall. Retry preserved the first record and handle. Reads exposed no receipt and moved no funds. Another client, ledger, invocation, forged handle and changed binding were rejected. Withdrawal preserved review but denied reuse. / 两套测试分别通过 30 和 64 项，共含新增回归 19 项。重试保留首条记录和句柄，读取不显示回执、不改变余额。拒绝其他客户端、账本、调用、伪造句柄及绑定替换。撤回后可复核但不可复用。
-
-Independent review, merge and exact main CI pending with the coordinator. QEMU and physical hardware untested. No gate advanced. All 118 CTS and 10 language evaluations remain `not_run`. / 独立评审、合并及主线精确提交验证待协调方处理。未测模拟器及实机，未推进门槛，118 项系统验收和 10 项语言评估仍未运行。
-
-Batch 13 proposal only · G3/G6 WP-030/060. Resume a fixed two-step plan across two QEMU console boots on the same ext4 disk. / 第十三批仅提议在同一 ext4 磁盘上跨两次 QEMU 控制台启动恢复固定两步计划。
 
 **Historical / 历史** · Batch 11 · `relay/batch-11-b5161d0bfc` · `b5161d0b` → `70bee688` · G3 WP-033B · REQ-097/099/102–104 · ADR-027 and ADR-029 §6. Partial Windows host demo of synthetic editor patch consent and budget holds. / 第十一批在 Windows 主机局部演示编辑器补丁的模拟同意与额度预留。
 

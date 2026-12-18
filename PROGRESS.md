@@ -1,5 +1,23 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Batch 13 partial / 第十三批局部完成
+
+Batch 13 · `relay/batch-13-fbafff793a` · `fbafff79` → `59badf45` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host demo of fixed plan recovery across two console boots on one ext4 disk. / 第十三批在 Windows 主机模拟同一 ext4 磁盘跨两次控制台启动恢复固定计划，局部完成。
+
+Host demo / 主机演示 · `python -B -m unittest discover -s distribution/qemu -p test_console.py -k test_both_targets`
+
+Correction 1 · At `98c16e10`, six audit records still allowed grant:second and resume-plan in the guest fixture. Resume now requires one run and five audit records before granting. Extra audits, runs, charges or revocations stop after plan-status and status. / 第一次修复前，模拟访客在六条审计记录下仍补授权并续跑。现补授权前须有一次运行和五条审计记录。审计、运行、扣次或撤权计数异常时仅读取两项状态即停止。
+
+The base allowlist rejected `plan`. Synthetic x86_64 and aarch64 logs now show step 2 stopped with PERMISSION_DENIED. Only grant:second is added on resume. Step 1 replays its receipt and step 2 completes. Confirmed steps go 0→1→2, plan.db calls and completed invocations 1→2, pilot calls stay at 1. / 基线拒绝 plan。双架构模拟日志显示第二步缺授权而停止。恢复时仅补第二步授权，第一步重放原回执，第二步完成。确认步数 0→1→2，独立计划库调用消耗和完成数均为 1→2，原型库消耗保持 1。
+
+`python -B -m unittest discover -s distribution/qemu` passed 42/42 offline, including regressions covering extra arguments, repeats, revoked state, forged receipts and double charging. / 离线通过 42 项，回归测试覆盖多余参数、重复命令、已撤权状态、伪造回执和重复扣次。
+
+VISION, architecture §1, contract and ADR review · Fixed local fixture under UID 65534, once per session. No changes to independent boot, removable profiles, identity, grants, revocation, quota, retry or recovery rules. No general shell, external dispatch or payment. / 对照愿景、架构第 1 章、契约与决策记录，固定本地模拟以 UID 65534 每会话执行一次。独立启动、可移除配置、身份、授权、撤权、配额、重试与恢复规则不变。无通用命令行、外部派发或支付。
+
+Independent review, merge and exact main CI pending. Live Rust/BusyBox and ext4 recovery on x86_64 and aarch64 QEMU await CI. Physical hardware untested. No gate advanced. All 118 CTS and 10 language evaluations remain `not_run`. / 独立评审、合并及主线精确提交验证待办。双架构 QEMU 下真实 Rust、BusyBox 和 ext4 恢复待 CI 验证。实机未测，门槛未推进，118 项系统验收与 10 项语言评估仍未运行。
+
+Checkpoint budget reviewed at intake, midpoint and delivery. One writer, eight-agent cap. Coordinator tracks 180 minutes and 18 calls including one demo, independent review, up to two repairs and main CI. Cost unknown. / 交接启动、中途和交付核对预算。一人编写，并发上限八个。协调方跟踪 180 分钟、18 次调用，含一次演示、独立评审、最多两次修复与主线验证。成本未知。
+
 ## 2026-12-18 · Batch 12 / 第十二批
 
 Batch 12 · `relay/batch-12-12b987aa27` · `fe4dd06c` → `c35ca8db` · G3 WP-033B · REQ-097/099/103–105 · ADR-027/029. Partial Windows host demonstration of restricted offline editor patch history. / 第十二批在 Windows 主机局部演示离线编辑器补丁的受限结算历史。
