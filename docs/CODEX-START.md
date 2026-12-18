@@ -2,6 +2,8 @@
 
 **Returning sessions** — Follow [the resume protocol](../management/README.md). Read CURRENT, HANDOVER and MODULES, check Git and CI, then continue the authorized task. The first-session example below describes the original pilot baseline.
 
+For Rust pilot or QEMU runs, use the [Cargo input cache guide](CI-INPUT-CACHE.md) to interpret a hit or miss. Check build and test results separately.
+
 **New batch** · Start in the project directory with the authorized batch number. Follow [the three session roles](../management/BATCHES.md). For batch 6 run `python -B tools/batch_brief.py --batch 6 --check-main` and confirm the reviewed merge, CI at that exact revision and the absence of another integrator. On failure reconcile before writing. A same-batch restart uses its task record and original branch.
 
 Open the repository root. The integrator follows the [review and merge procedure](../management/README.md) for authorized development. Use the current batch brief if the example below has expired.
@@ -41,6 +43,8 @@ Deliver only a reviewable, tested baseline and the next implementation plan. Pre
 # 在 Codex 中启动 PAOS 会话
 
 **恢复已有项目** — 遵循[恢复流程](../management/README.md)。读取 CURRENT、HANDOVER 和 MODULES，核对 Git 与 CI 实况，再继续已授权任务。下方首次会话示例描述原始试点基线。
+
+核对 Rust 原型或 QEMU 作业时，按 [Cargo 输入缓存指南](CI-INPUT-CACHE.md)判断是否命中，另行核实构建与测试结果。
 
 **新批次** · 在项目目录按授权批次启动，遵循[三层会话分工](../management/BATCHES.md)。第六批执行 `python -B tools/batch_brief.py --batch 6 --check-main`，确认受审合并、该提交的 CI 及没有其他集成人占用。失败时先核对差异再写入。批内重启沿用任务记录与原分支。
 

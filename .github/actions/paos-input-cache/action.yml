@@ -1,0 +1,104 @@
+name: PAOS public Cargo inputs
+description: Verify cached crates.io archives before use / 使用前校验公开依赖源码包
+inputs:
+  arch:
+    description: Native Linux architecture / Linux 原生架构
+    required: true
+  legacy:
+    description: Include the pinned migration fixture / 包含固定版本的迁移样例
+    default: 'false'
+outputs:
+  result:
+    description: Verified hit or miss / 校验后的命中情况
+    value: ${{ steps.verify.outputs.result }}
+
+runs:
+  using: composite
+  steps:
+    - name: Bind the native target and exact toolchain / 固定原生目标与工具链
+      id: inputs
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+        LEGACY: ${{ inputs.legacy }}
+      run: |
+        set -euo pipefail
+        [[ $(uname -s) == Linux && $(uname -m) == "$ARCH" ]]
+        target="$ARCH-unknown-linux-gnu"
+        compiler=$(rustc -vV)
+        grep -Fx "host: $target" <<< "$compiler"
+        flags=()
+        case "$LEGACY" in
+          true) flags+=(--legacy) ;;
+          false) ;;
+          *) exit 1 ;;
+        esac
+        cargo_version=$(cargo -V)
+        files=$(sha256sum rust-toolchain.toml "$GITHUB_ACTION_PATH/action.yml" | cut -d' ' -f1)
+        tools=$(printf '%s\n' "$compiler" "$cargo_version" "$files" | sha256sum | cut -d' ' -f1)
+        key=$(python3 -I -S -B tools/paos_input_cache.py key --target "$target" --toolchain-digest "$tools" "${flags[@]}")
+        mkdir -m 0700 "$RUNNER_TEMP/paos-cargo-inputs"
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+        echo "target=$target" >> "$GITHUB_OUTPUT"
+
+    - name: Restore only public crate archives / 只恢复公开依赖源码包
+      id: restore
+      uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+      with:
+        key: ${{ steps.inputs.outputs.key }}
+        path: ${{ runner.temp }}/paos-cargo-inputs/registry/cache
+
+    - name: Validate before Cargo reads archives and after fetch / 读取前及获取后校验
+      id: verify
+      shell: bash
+      env:
+        CARGO_HOME: ${{ runner.temp }}/paos-cargo
+        TARGET: ${{ steps.inputs.outputs.target }}
+        LEGACY: ${{ inputs.legacy }}
+        EXPECTED: ${{ steps.inputs.outputs.key }}
+        MATCHED: ${{ steps.restore.outputs.cache-matched-key }}
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        stage="$RUNNER_TEMP/paos-cargo-inputs"
+        flags=(--require-inputs)
+        if [[ "$LEGACY" == true ]]; then flags+=(--legacy); fi
+        verify() {
+          CARGO_HOME="$1" python3 -I -S -B tools/paos_input_cache.py verify "${flags[@]}"
+        }
+        mkdir -m 0700 "$CARGO_HOME"
+        if [[ "$HIT" == true ]]; then
+          [[ "$MATCHED" == "$EXPECTED" ]]
+          verify "$stage"
+          mkdir -m 0700 "$CARGO_HOME/registry"
+          cp -R "$stage/registry/cache" "$CARGO_HOME/registry/cache"
+          verify "$CARGO_HOME"
+          result=hit
+        else
+          # Reject partial restores and fallback keys. Only a clean miss can fetch.
+          [[ -z "$MATCHED" && ! -e "$stage/registry" && ! -L "$stage/registry" ]]
+          result=miss
+        fi
+        cargo fetch --locked --target "$TARGET"
+        if [[ "$LEGACY" == true ]]; then
+          cargo fetch --locked --manifest-path legacy-pilot/Cargo.toml --target "$TARGET"
+        fi
+        verify "$CARGO_HOME"
+        if [[ "$result" == miss ]]; then
+          mkdir -m 0700 "$stage/registry"
+          cp -R "$CARGO_HOME/registry/cache" "$stage/registry/cache"
+          verify "$stage"
+        fi
+        echo "CARGO_HOME=$CARGO_HOME" >> "$GITHUB_ENV"
+        echo "result=$result" >> "$GITHUB_OUTPUT"
+        echo "PAOS_INPUT_CACHE result=$result target=$TARGET legacy=$LEGACY" | tee -a "$GITHUB_STEP_SUMMARY"
+
+    - name: Save verified inputs from main only / 仅主线写入已校验的依赖
+      if: >-
+        steps.verify.outputs.result == 'miss' &&
+        github.repository == 'JayM0826/PAOS' &&
+        github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+      with:
+        key: ${{ steps.inputs.outputs.key }}
+        path: ${{ runner.temp }}/paos-cargo-inputs/registry/cache
