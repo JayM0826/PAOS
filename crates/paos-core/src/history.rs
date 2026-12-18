@@ -1,7 +1,7 @@
 use super::{
     audit_event, check_pilot_version, db, valid_pilot_run_id, Core, DB_BUSY_TIMEOUT, DB_VERSION,
 };
-use paos_types::{valid_id, Code, Reading, Result, ACTOR, DOMAIN, ISSUER, TASK};
+use paos_types::{valid_id, Code, Result, ACTOR, DOMAIN, ISSUER, TASK};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row, TransactionBehavior};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -39,8 +39,8 @@ pub(super) fn checked_stream_head(conn: &Connection, source_id: &str) -> Result<
     ))
 }
 
-// Only committed reads use this projection. During a write, run state can
-// legitimately lead its journal until the final event has been appended.
+// Only committed states use this projection, including the state before a
+// write. During a transition run state can legitimately lead its journal.
 pub(super) const RUN_OWNERS: &str = "
     SELECT r.domain_id,r.id,r.status,i.id,
            i.run_id IS NULL OR (i.id IS NOT NULL AND i.domain_id=r.domain_id
@@ -183,12 +183,21 @@ pub(super) fn committed_events(
         1 => true,
         _ => return Err(Code::Internal),
     };
+    // One invocation per run. In this pilot, even a successful invocation
+    // has just seven events, or six if the run predated journaling.
+    let max_events = if complete { 7 } else { 6 };
+    if !(0..=max_events).contains(&high_water) {
+        return Err(Code::Internal);
+    }
     let mut row = first;
     let mut seen = 0_i64;
     let mut page = Vec::with_capacity(limit);
     let mut matches_events = true;
     while let Some(seq) = db(row.get::<_, Option<i64>>(3))? {
-        seen = seen.checked_add(1).ok_or(Code::Internal)?;
+        if seen == high_water {
+            return Err(Code::Internal);
+        }
+        seen += 1;
         // Borrow the row while validating. In particular, check the payload
         // size before allocating a copy of an untrusted text field.
         let field = |column: usize| {
@@ -228,18 +237,23 @@ pub(super) fn committed_events(
     }
     // A pre-journal run can migrate in any existing state with no recorded
     // events. Once it changes, only the creation record is absent.
-    let matches_run = (!complete && seen == 0)
-        || (owner.consistent
-            && valid_pilot_run_id(&owner.id)
-            && owner.invocation.as_deref().is_none_or(valid_id)
-            && matches!(
+    let matches_run = owner.consistent
+        && valid_pilot_run_id(&owner.id)
+        && owner.invocation.as_deref().is_none_or(valid_id)
+        && if !complete && seen == 0 {
+            // In particular, an empty journal must not separate a migrated
+            // success from its persisted invocation.
+            (owner.status == "succeeded") == owner.invocation.is_some()
+        } else {
+            matches!(
                 (
                     owner.status.as_str(),
                     owner.invocation.is_some(),
                     seen + i64::from(!complete)
                 ),
                 ("queued", false, 1) | ("canceled", false, 2) | ("succeeded", true, 7)
-            ));
+            )
+        };
     Ok(Some(CheckedEvents {
         matches_run,
         matches_events,
@@ -247,6 +261,52 @@ pub(super) fn committed_events(
         complete,
         page,
     }))
+}
+
+fn checked_run_events(
+    conn: &Connection,
+    run_id: &str,
+    after: i64,
+    limit: usize,
+) -> Result<(String, CheckedEvents)> {
+    let owner = db(conn
+        .query_row(
+            &format!("{RUN_OWNERS} WHERE r.id=?2 AND r.domain_id=?3 AND r.task_id=?4"),
+            params![ACTOR, run_id, DOMAIN, TASK],
+            RunOwner::from_row,
+        )
+        .optional())?
+    .ok_or(Code::NotFound)?;
+    let checked = committed_events(conn, &owner, after, limit)?.ok_or(Code::Internal)?;
+    if !checked.matches_run || !checked.matches_events {
+        return Err(Code::Internal);
+    }
+    Ok((owner.source(), checked))
+}
+
+// The caller has already found the run or a receipt referring to it. Check
+// the committed prefix before changing state, never during a transition.
+pub(super) fn require_committed_run(conn: &Connection, run_id: &str) -> Result<()> {
+    checked_run_events(conn, run_id, 0, 0)
+        .map(|_| ())
+        .map_err(|_| Code::Internal)
+}
+
+// Older read-only databases have no lifecycle journal. Never infer the
+// version from a missing table since an active database could be damaged.
+pub(super) fn journal_required(conn: &Connection) -> Result<bool> {
+    let version: String = db(conn.query_row(
+        "SELECT value FROM metadata WHERE key='version'",
+        [],
+        |row| row.get(0),
+    ))?;
+    match version.as_str() {
+        DB_VERSION | super::snapshot::SNAPSHOT_VERSION => Ok(true),
+        super::LEGACY_DB_VERSION
+        | super::PREVIOUS_DB_VERSION
+        | super::snapshot::LEGACY_SNAPSHOT_VERSION => Ok(false),
+        _ => Err(Code::VersionMismatch),
+    }
 }
 
 struct Invocation {
@@ -262,13 +322,9 @@ impl Invocation {
         let reading = self
             .result_json
             .as_deref()
-            .map(serde_json::from_str::<Reading>)
-            .transpose()
-            .map_err(|_| Code::Internal)?;
-        if reading
-            .as_ref()
-            .is_some_and(|value| !value.simulated || value.unit != "celsius")
-        {
+            .map(super::decode_demo_reading)
+            .transpose()?;
+        if (self.status == "succeeded") != reading.is_some() {
             return Err(Code::Internal);
         }
         Ok(json!({
@@ -328,25 +384,8 @@ impl Core {
         if version != DB_VERSION {
             return Err(Code::VersionMismatch);
         }
-        let owner = db(tx
-            .query_row(
-                &format!("{RUN_OWNERS} WHERE r.id=?2 AND r.domain_id=?3 AND r.task_id=?4"),
-                params![ACTOR, run_id, DOMAIN, TASK],
-                RunOwner::from_row,
-            )
-            .optional())?
-        .ok_or(Code::NotFound)?;
-        if !super::snapshot::has_table(&tx, "event_streams")?
-            || !super::snapshot::has_table(&tx, "lifecycle_events")?
-        {
-            return Err(Code::Internal);
-        }
-        let source_id = owner.source();
-        let checked = committed_events(&tx, &owner, after_sequence, usize::from(limit))?
-            .ok_or(Code::Internal)?;
-        if !checked.matches_run || !checked.matches_events {
-            return Err(Code::Internal);
-        }
+        let (source_id, checked) =
+            checked_run_events(&tx, run_id, after_sequence, usize::from(limit))?;
         let high_water = checked.high_water;
         let history_complete = checked.complete;
         if after_sequence > high_water {
@@ -511,6 +550,9 @@ fn run_history(conn: &Connection, run_id: &str, after_seq: i64, limit: u16) -> R
         )
         .optional())?
     .ok_or(Code::NotFound)?;
+    if journal_required(conn)? {
+        require_committed_run(conn, run_id)?;
+    }
 
     // Denials record a caller-supplied request ID, which is insufficient
     // to attribute a rejected request to this specific persisted run.

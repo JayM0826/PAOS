@@ -124,7 +124,7 @@ impl Core {
         let mut conn = open_snapshot_reader(path)?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
         let (format, journal) = validate_snapshot(&tx)?;
-        if !journal.runs || !journal.events {
+        if !journal.runs || !journal.events || !journal.receipts {
             return Err(Code::Internal);
         }
         let source_format = db(tx
@@ -212,7 +212,8 @@ impl Core {
              FROM invocations WHERE status='succeeded' ORDER BY id",
             RowCoverage::Subset,
             same_row,
-        )?;
+        )? && prior_journal.receipts
+            && next_journal.receipts;
         let bindings = retained_optional_table(
             &prior,
             &next,
@@ -303,10 +304,13 @@ fn finalize_snapshot_copy(copy: &Connection) -> Result<()> {
     } else {
         LEGACY_SNAPSHOT_VERSION
     };
-    snapshot_db(copy.execute(
+    let written = snapshot_db(copy.execute(
         "INSERT OR REPLACE INTO metadata(key,value) VALUES('snapshot.source_format',?1)",
         [&source_format],
     ))?;
+    if written != 1 {
+        return Err(Code::Internal);
+    }
     let changed = snapshot_db(copy.execute(
         "UPDATE metadata SET value=?1 WHERE key='version' AND value=?2",
         [snapshot_format, &source_format],
@@ -315,6 +319,14 @@ fn finalize_snapshot_copy(copy: &Connection) -> Result<()> {
         return Err(Code::VersionMismatch);
     }
     snapshot_db(copy.execute("DELETE FROM metadata WHERE key LIKE 'storage.%'", []))?;
+    let retained: bool = snapshot_db(copy.query_row(
+        "SELECT EXISTS(SELECT 1 FROM metadata WHERE key LIKE 'storage.%')",
+        [],
+        |row| row.get(0),
+    ))?;
+    if retained {
+        return Err(Code::Internal);
+    }
     snapshot_db(copy.pragma_update(None, "application_id", 0_i64))?;
     snapshot_db(copy.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
     Ok(())
@@ -371,6 +383,7 @@ pub(super) fn snapshot_format(conn: &Connection) -> Result<&'static str> {
 struct JournalChecks {
     runs: bool,
     events: bool,
+    receipts: bool,
 }
 
 fn validate_snapshot(conn: &Connection) -> Result<(&'static str, JournalChecks)> {
@@ -388,11 +401,29 @@ pub(super) fn validate_snapshot_integrity(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
+// Two byte-identical invalid mock receipts cannot prove continuity. Validate
+// both legacy and journaled snapshots, borrowing one result at a time.
+fn valid_receipts(conn: &Connection) -> Result<bool> {
+    let mut stmt =
+        db(conn.prepare("SELECT result_json FROM invocations WHERE status='succeeded'"))?;
+    let mut rows = db(stmt.query([]))?;
+    while let Some(row) = db(rows.next())? {
+        let Ok(raw) = db(row.get_ref(0))?.as_str() else {
+            return Ok(false);
+        };
+        if super::decode_demo_reading(raw).is_err() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn validate_event_journal(conn: &Connection, required: bool) -> Result<JournalChecks> {
     // snapshot_format already checked the presence of both tables.
     let mut checks = JournalChecks {
         runs: true,
         events: true,
+        receipts: valid_receipts(conn)?,
     };
     if !required {
         return Ok(checks);

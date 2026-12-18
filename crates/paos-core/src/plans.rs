@@ -140,9 +140,9 @@ pub(super) fn verified_plan_prefix(
     if plan.not_before_utc().is_some_and(|due| now < due) {
         return Err(Code::Unavailable);
     }
-    // Reuse the durable prefix used by plan-status. The CLI is not the only
-    // caller, and the writer lock must cover both this check and dispatch.
-    if index > 0 && confirmed_count(conn, &plan.steps()[..index])? != index {
+    // Reject gaps before considering authorization, preserving the existing
+    // conflict semantics. Inspect results only after grant checks in invoke.
+    if index > 0 && bound_count(conn, &plan.steps()[..index])? != index {
         return Err(Code::Conflict);
     }
     let mut prefix = plan.into_steps();
@@ -393,7 +393,29 @@ fn plan_summary(conn: &Connection, id: &str, plan: &SavedPlan) -> Result<Value> 
     }))
 }
 
+pub(super) fn check_bound_steps(conn: &Connection, steps: &[LocalPlanStep]) -> Result<()> {
+    if steps.is_empty() {
+        return Ok(());
+    }
+    let journal = history::journal_required(conn)?;
+    let mut results = db(conn.prepare("SELECT result_json FROM invocations WHERE id=?1"))?;
+    for step in steps {
+        let raw: String = db(results.query_row([&step.invocation_id], |row| row.get(0)))?;
+        super::decode_demo_reading(&raw)?;
+        if journal {
+            history::require_committed_run(conn, &format!("run:{}", step.invocation_id))?;
+        }
+    }
+    Ok(())
+}
+
 fn confirmed_count(conn: &Connection, steps: &[LocalPlanStep]) -> Result<usize> {
+    let count = bound_count(conn, steps)?;
+    check_bound_steps(conn, &steps[..count])?;
+    Ok(count)
+}
+
+fn bound_count(conn: &Connection, steps: &[LocalPlanStep]) -> Result<usize> {
     let mut confirmed_steps = 0;
     {
         // A daemon-bound receipt can have the same derived run ID as a
@@ -432,6 +454,41 @@ fn confirmed_count(conn: &Connection, steps: &[LocalPlanStep]) -> Result<usize> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn corrupted_prefix_cannot_unlock_a_named_step() {
+        for fault in [
+            "UPDATE invocations SET result_json=replace(result_json,'true','false')",
+            "DROP TRIGGER lifecycle_events_no_update;
+             UPDATE lifecycle_events SET correlation_id='inv:next' WHERE sequence=3",
+        ] {
+            let mut core = Core::open(":memory:").unwrap();
+            core.bootstrap_demo().unwrap();
+            core.issue_demo_grant("grant:both", 100, 30, 2).unwrap();
+            let first = Request::demo("inv:first", "grant:both");
+            let next = Request::demo("inv:next", "grant:both");
+            let steps = [&first, &next].map(|r| LocalPlanStep {
+                invocation_id: r.id.clone(),
+                grant_id: r.grant_id.clone(),
+            });
+            core.bind_local_plan("plan:two", &steps, 100).unwrap();
+            core.invoke(&first, None, Some(("plan:two", 0)), || Ok(101))
+                .unwrap();
+            core.conn.execute_batch(fault).unwrap();
+            let before = core.status().unwrap();
+            assert_eq!(
+                core.invoke(&next, None, Some(("plan:two", 1)), || Ok(102)),
+                Err(Code::Internal)
+            );
+            assert_eq!(core.status().unwrap(), before);
+            assert_eq!(confirmed_count(&core.conn, &steps), Err(Code::Internal));
+            core.revoke_demo_grant("grant:both", 103).unwrap();
+            assert_eq!(
+                core.invoke(&next, None, Some(("plan:two", 1)), || Ok(104)),
+                Err(Code::Revoked)
+            );
+        }
+    }
 
     #[test]
     fn prior_grants_must_still_allow_replay_before_advancing_a_named_plan() {

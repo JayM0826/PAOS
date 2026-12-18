@@ -126,6 +126,150 @@ fn reject_valid_foreign_key_to_the_wrong_run_and_disagreeing_terminal_state() {
 }
 
 #[test]
+fn corrupt_queued_event_cannot_be_consumed_or_canceled() {
+    let f = Fixture::new();
+    damage(
+        &f.active(),
+        r#"UPDATE lifecycle_events SET payload_json='{"status":"canceled"}'
+            WHERE event_type='run.created' AND correlation_id='run:other'"#,
+    );
+    let mut core = Core::open_existing(f.active()).unwrap();
+    let before = core.status().unwrap();
+    assert_eq!(core.cancel_local_run("run:other", 102), Err(Code::Internal));
+    assert_eq!(
+        core.invoke_local(
+            &Request::demo("inv:next", "grant:test"),
+            "run:other",
+            DEMO_INSTANCE,
+            "key:next",
+            102
+        ),
+        Err(Code::Internal)
+    );
+    assert_eq!(core.status().unwrap(), before);
+    drop(core);
+    // Reopening also restored the append-only trigger. Repair the isolated
+    // fixture under the same test-only conditions as the original mutation.
+    damage(
+        &f.active(),
+        r#"UPDATE lifecycle_events SET payload_json='{"status":"queued"}' WHERE correlation_id='run:other'"#,
+    );
+    let mut core = Core::open_existing(f.active()).unwrap();
+    core.invoke_local(
+        &Request::demo("inv:next", "grant:test"),
+        "run:other",
+        DEMO_INSTANCE,
+        "key:next",
+        103,
+    )
+    .unwrap();
+    assert_eq!(
+        core.read_run_events("run:other", 6, 1).unwrap()["high_water"],
+        7
+    );
+}
+
+#[test]
+fn corrupt_committed_event_blocks_replay_after_grant_checks() {
+    let f = Fixture::new();
+    damage(
+        &f.active(),
+        r#"UPDATE lifecycle_events SET correlation_id='inv:two'
+            WHERE sequence=3 AND correlation_id='inv:one'"#,
+    );
+    let mut core = Core::open_existing(f.active()).unwrap();
+    let request = Request::demo("inv:one", "grant:test");
+    let before = core.status().unwrap();
+    assert_eq!(core.invoke_demo(&request, 102), Err(Code::Internal));
+    assert_eq!(core.status().unwrap(), before);
+    core.revoke_demo_grant("grant:test", 103).unwrap();
+    assert_eq!(core.invoke_demo(&request, 104), Err(Code::Revoked));
+}
+
+#[test]
+fn changed_mock_receipt_cannot_be_returned_or_establish_snapshot_continuity() {
+    for value in [
+        r#"{"temperature":25.3,"unit":"celsius","simulated":false}"#,
+        r#"{"temperature":25.3,"unit":"fahrenheit","simulated":true}"#,
+        r#"{"temperature":-42,"unit":"celsius","simulated":true}"#,
+        r#"{"temperature":25.3,"unit":"celsius","simulated":false,"simulated":true}"#,
+    ] {
+        let f = Fixture::new();
+        let snapshot = f.snapshot();
+        for path in [&f.active(), &snapshot] {
+            assert_eq!(
+                Connection::open(path)
+                    .unwrap()
+                    .execute(
+                        "UPDATE invocations SET result_json=?1 WHERE id='inv:one'",
+                        [value]
+                    )
+                    .unwrap(),
+                1
+            );
+        }
+        let mut core = Core::open_existing(f.active()).unwrap();
+        let before = core.status().unwrap();
+        assert_eq!(
+            core.invoke_demo(&Request::demo("inv:one", "grant:test"), 102),
+            Err(Code::Internal)
+        );
+        assert_eq!(core.status().unwrap(), before);
+        drop(core);
+        for path in [&f.active(), &snapshot] {
+            assert_eq!(
+                Core::read_run_history(path, "run:inv:one", 0, 1),
+                Err(Code::Internal)
+            );
+        }
+        assert_eq!(Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+        let compare = Core::compare_snapshots(&snapshot, &snapshot).unwrap();
+        assert_eq!(compare["continuous"], false);
+        assert_eq!(compare["checks"]["completed_receipts"], false);
+        let out = f.0.join("bad.db");
+        assert_eq!(Core::create_snapshot(f.active(), &out), Err(Code::Internal));
+        assert!(!out.exists());
+    }
+}
+
+#[test]
+fn snapshot_cannot_publish_if_source_or_storage_sanitization_was_skipped() {
+    for reject in [
+        "INSERT ON metadata WHEN NEW.key='snapshot.source_format'",
+        "DELETE ON metadata WHEN OLD.key='storage.fixture'",
+    ] {
+        let f = Fixture::new();
+        let conn = Connection::open(f.active()).unwrap();
+        conn.execute_batch(&format!(
+            "INSERT INTO metadata(key,value) VALUES('storage.fixture','local');
+             CREATE TRIGGER skip_snapshot_metadata BEFORE {reject} BEGIN SELECT RAISE(IGNORE); END;"
+        ))
+        .unwrap();
+        drop(conn);
+        let output = f.0.join("bad-export.db");
+        assert_eq!(
+            Core::create_snapshot(f.active(), &output),
+            Err(Code::Internal)
+        );
+        assert!(!output.exists());
+        let conn = Connection::open(f.active()).unwrap();
+        conn.execute_batch("DROP TRIGGER skip_snapshot_metadata")
+            .unwrap();
+        drop(conn);
+        let snapshot = f.snapshot();
+        let retained: bool = Connection::open(snapshot)
+            .unwrap()
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM metadata WHERE key LIKE 'storage.%')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(!retained);
+    }
+}
+
+#[test]
 fn migrated_empty_history_stays_readable_and_later_transitions_are_checked() {
     let fixture = Fixture::new();
     Connection::open(fixture.active())

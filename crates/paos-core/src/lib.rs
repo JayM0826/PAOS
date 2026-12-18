@@ -847,10 +847,11 @@ impl Core {
         .ok_or(Code::NotFound)?;
         match (status.as_str(), has_invocation) {
             ("queued", false) => {
+                history::require_committed_run(&tx, run_id)?;
                 advance_run(&tx, run_id, "queued", "canceled", now, run_id)?;
                 audit(&tx, now, ISSUER, DOMAIN, run_id, "run.cancel", "ALLOW")?;
             }
-            ("canceled", false) => {}
+            ("canceled", false) => history::require_committed_run(&tx, run_id)?,
             _ => return Err(Code::Conflict),
         }
         db(tx.commit())
@@ -985,7 +986,7 @@ impl Core {
         let ctx = load_context(&tx, now)?;
         // CLI replay and direct Core calls must agree even when an earlier
         // grant is revoked between steps. Never charge prior steps again.
-        for step in prefix {
+        for step in &prefix {
             let prior = Request::demo(&step.invocation_id, &step.grant_id);
             let Some(grant) = load_grant(&tx, &prior.grant_id)? else {
                 return deny(tx, now, req, Code::PermissionDenied);
@@ -1003,6 +1004,9 @@ impl Core {
             return deny(tx, now, req, code);
         }
         let grant = grant.ok_or(Code::Internal)?;
+        // Check prior results only after reauthorizing every bound step. An
+        // invalid prior receipt must not permit another invocation or charge.
+        plans::check_bound_steps(&tx, &prefix)?;
 
         // The mock supports one validated argument object. Its canonical UTF-8
         // encoding is fixed, so equivalent request JSON maps to the same digest.
@@ -1083,8 +1087,8 @@ impl Core {
             {
                 return deny(tx, now, req, Code::Conflict);
             }
-            let result: Reading =
-                serde_json::from_str(&value.ok_or(Code::Internal)?).map_err(|_| Code::Internal)?;
+            history::require_committed_run(&tx, &run_id)?;
+            let result = decode_demo_reading(value.as_deref().ok_or(Code::Internal)?)?;
             audit(
                 &tx,
                 now,
@@ -1115,6 +1119,7 @@ impl Core {
         // Reserve the derived ID before charging. A prepared local run may
         // already own it. Only the ID collision is an audited conflict.
         let run_id = if let Some(local) = local {
+            history::require_committed_run(&tx, local.run_id)?;
             local.run_id.to_owned()
         } else {
             let run_id = format!("run:{}", req.id);
@@ -1200,11 +1205,7 @@ impl Core {
             now,
         )?;
         // A deterministic pure mock result; no GPIO, network, real order or script.
-        let result = Reading {
-            temperature: 25.3,
-            unit: "celsius".into(),
-            simulated: true,
-        };
+        let result = demo_reading();
         let payload = serde_json::to_string(&result).map_err(|_| Code::Internal)?;
         advance_invocation(
             &tx,
@@ -1391,6 +1392,27 @@ impl Core {
         attach_storage_status(&mut status, &self.conn, &store)?;
         Ok(status)
     }
+}
+
+// pilot-1 through pilot-3 only produce a single deterministic simulated
+// reading. A provider with variable results needs a separate contract.
+fn demo_reading() -> Reading {
+    Reading {
+        temperature: 25.3,
+        unit: "celsius".into(),
+        simulated: true,
+    }
+}
+
+fn decode_demo_reading(raw: &str) -> Result<Reading> {
+    if raw.len() > 256 {
+        return Err(Code::Internal);
+    }
+    let value: Reading = serde_json::from_str(raw).map_err(|_| Code::Internal)?;
+    if value != demo_reading() {
+        return Err(Code::Internal);
+    }
+    Ok(value)
 }
 
 fn valid_pilot_run_id(run_id: &str) -> bool {
