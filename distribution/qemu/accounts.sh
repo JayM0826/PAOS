@@ -76,6 +76,9 @@ state charged
 deny server 1102 1104
 deny other 1103 1101
 state unchanged
+# A failed handshake alone cannot distinguish silence from pre-handshake EOF.
+probe=$(/bin/setpriv --reuid=1103 --regid=1200 --clear-groups --no-new-privs /account-probe)
+emit probe "$probe"
 result=$(request 1102 1101)
 emit retry "$result"
 state replayed

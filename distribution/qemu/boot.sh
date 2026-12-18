@@ -291,7 +291,16 @@ clean_boot() {
     record_disk "$phase" "$image"
 }
 
-clean_boot accounts "$accounts_disk" "${direct[@]}" -append "$cmdline paos.phase=accounts"
+# Append only to a private copy. No probe in normal or recovery boots.
+accounts_initramfs=$scratch/accounts.cpio.gz
+cp "$initramfs" "$accounts_initramfs"
+(
+    cd "$probe_stage"
+    test -x account-probe && test -s accounts.sh || exit 1
+    printf 'account-probe\0accounts.sh\0' |
+        cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
+) | gzip -n >> "$accounts_initramfs"
+clean_boot accounts "$accounts_disk" -kernel "$kernel" -initrd "$accounts_initramfs" -append "$cmdline paos.phase=accounts"
 
 hard_stop() {
     local phase=$1 image=$2 marker=$3

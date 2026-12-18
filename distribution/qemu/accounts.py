@@ -8,15 +8,16 @@ from console_driver import revoked, unique_object
 from verify import read_boot, require
 
 
-ORDER = "start initial first charged server other unchanged retry replayed revoked finish final".split()
+ORDER = "start initial first charged server other unchanged probe retry replayed revoked finish final".split()
 PROFILE = dict(service=1101, client=1102, other=1103, group=1200, read="EACCES")
 SERVER = "The local daemon socket path is unavailable or its directory permissions are not authorized."
 OTHER = ("The local handshake did not complete. Back off and retry with the same invocation "
          "ID and idempotency key.")
 
 
-def check(records):
+def check(records, boot):
     require(list(records) == ORDER, "unexpected account sequence")
+    require(records["probe"] == {"boot": str(boot), "read": "EOF"}, "missing current peer EOF")
     require(records["start"] == records["finish"] == PROFILE, "account isolation")
     for key, code, message, retry in (("server", "PERMISSION_DENIED", SERVER, False),
                                       ("other", "UNAVAILABLE", OTHER, True)):
@@ -27,11 +28,13 @@ def check(records):
                 and error == dict(code=code, message=message, retryable=retry, correlation_id=corr),
                 "unexpected identity failure")
     require(revoked(records["revoked"]), "revoked replay disclosed data")
-    first = records["first"]
-    require(first["run_id"] == "run:boot" and first["invocation_id"] == "inv:boot"
-            and first["result"]["simulated"] is True and first["result"]["temperature"] == 25.3
-            and first["replayed"] is False and records["retry"]["replayed"] is True
-            and records["retry"] == dict(first, replayed=True), "receipt changed")
+    reading = dict(temperature=25.3, unit="celsius", simulated=True)
+    for key, replay in (("first", False), ("retry", True)):
+        receipt = records[key]
+        require(receipt == dict(run_id="run:boot", invocation_id="inv:boot",
+                                result=reading, replayed=replay)
+                and receipt["result"]["simulated"] is True and receipt["replayed"] is replay,
+                "invalid receipt or reading")
     for key in ("initial", "charged", "unchanged", "replayed", "final"):
         for field in ("consumed_calls", "completed_invocations", "revoked_grants"):
             value = records[key][field]
@@ -46,7 +49,7 @@ def check(records):
 
 def verify_accounts(arch, evidence):
     path = evidence / "accounts.log"
-    _, records = read_boot(path, "accounts", set(ORDER), arch=arch)
+    boot, records = read_boot(path, "accounts", set(ORDER), arch=arch)
     lines = path.read_bytes().replace(b"\r\n", b"\n").decode("ascii")
     require("\r" not in lines, "embedded carriage return")
     tags = [line for line in lines.splitlines() if line.startswith("PAOS_")]
@@ -54,7 +57,7 @@ def verify_accounts(arch, evidence):
     for line, key in zip(tags[5:-1], ORDER):
         require(line.startswith("PAOS_JSON " + key + " "), "record order")
         json.loads(line.split(" ", 2)[2], object_pairs_hook=unique_object)
-    check(records)
+    check(records, boot)
     print(f"PASS {arch} accounts 1101/1102, 1103 handshake closed, EACCES, one charge, REVOKED")
 
 
