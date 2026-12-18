@@ -66,6 +66,19 @@ class Directory:
         self._pages = {}
         self._invocation_grants = frozenset()  # Neither lookup client has one.
 
+    def withdraw(self, publisher, directory, ref, revision, *, now=START):
+        """Harness supplies the sole reviewed publisher independently of the key."""
+        if (publisher is not Client.PUBLISHER
+                or type(directory) is not str or directory != DIRECTORY
+                or type(ref) is not str or ref != EDITOR
+                or type(revision) is not int or revision != REVISION
+                or type(now) is not int or not START <= now < EXPIRES_AT
+                or (ref, revision) not in self._rows):
+            raise PermissionError("withdrawal unavailable")
+        del self._rows[ref, revision]
+        # Offset continuations belong to the old snapshot, including other clients'.
+        self._pages.clear()
+
     def revoke(self, client):
         self._grants.pop(client, None)
         self._pages.pop(client, None)
@@ -110,7 +123,7 @@ class Directory:
     def describe(self, client, directory, ref, revision, *, now=START):
         allowed = self._allowed(client, now)
         if (directory != DIRECTORY or type(ref) is not str or type(revision) is not int
-                or (ref, revision) not in allowed):
+                or (ref, revision) not in allowed or (ref, revision) not in self._rows):
             raise PermissionError("listing unavailable")
         return deepcopy(self._rows[(ref, revision)][1])
 
@@ -119,14 +132,19 @@ class Directory:
         if (client, directory, ref, revision, operation) not in self._invocation_grants:
             raise PermissionError("no invocation grant")
 
-    def placement_request(self, client, directory, ref, revision, operation, *, now=START):
-        """Use the one explicit offline mapping. This confers no execution rights."""
+    def _reviewed_entry(self, client, directory, ref, revision, *, now):
         entry = self.describe(client, directory, ref, revision, now=now)
         reviewed = planner.EXCHANGE["listing"]
         check_submission(Client.PUBLISHER, reviewed, now=now)
         expected = {k: reviewed[k] for k in ("listing", "revision", "operations")}
-        if (snapshot(entry) != snapshot(expected)
-                or (directory, ref, revision, operation, entry["listing"], entry["revision"]) != ROW
+        if snapshot(entry) != snapshot(expected):
+            raise PermissionError("no reviewed operation binding")
+        return entry
+
+    def placement_request(self, client, directory, ref, revision, operation, *, now=START):
+        """Use the one explicit offline mapping. This confers no execution rights."""
+        entry = self._reviewed_entry(client, directory, ref, revision, now=now)
+        if ((directory, ref, revision, operation, entry["listing"], entry["revision"]) != ROW
                 or operation not in entry["operations"]):
             raise PermissionError("no reviewed operation binding")
         request = {"listing": DESTINATION, "revision": VERSION, "operation": operation}

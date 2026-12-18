@@ -135,3 +135,15 @@ The [runner](../cts/run.py) now covers parts of 12 definitions including CTS-014
 | G6 · WP-060/062 · [ADR-028](../spec/adr/ADR-028-open-hardware.md) | REQ-038/039/045/089/090 | Live ISO payloads and guest kernel identity in [QEMU](../distribution/README.md), CTS-038/049 partial. The [UEFI review](../hardware/ports/README.md) cannot approve activation or satisfy CTS-100/101. / QEMU 现场核对启动文件和来宾内核版本。UEFI 材料检查无法批准实机激活或完成 CTS-100/101。 |
 
 The [runner](../cts/README.md) still exercises parts of 12 definitions. All 118 system cases and all 10 language evaluations remain `not_run`. / [运行器](../cts/README.md)仍只检查 12 条定义的部分行为。118 项系统验收和 10 项语言评估均保留未运行状态。
+
+## [Withdrawal / 撤回](WP-053-SERVICE-DISCOVERY.md)
+
+Batch 8 candidate from `75d4a43` · G3/G5 WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06 and ADR-029. Partial offline demonstration only. / 第八批候选，仅离线演示部分行为。
+
+Only the independent harness publisher role may withdraw `dir:offline / listing:editor / 1` once per instance. Forged roles, wrong keys and boolean revisions preserve pages. Submission checks cannot restore rows. Client revocation remains independent. No durable ownership or historical order handling. / 每个实例仅允许测试环境独立提供的发布者角色撤下一次指定条目。伪造角色、错误键和布尔版本不改变分页。声明检查不能恢复条目，客户端独立撤权。未实现持久归属或历史订单处理。
+
+## Synthetic directory suggestion / 合成目录建议对比
+
+Correction to `e6efe17` · The zero-cost standalone suggestion started local. Run `python -B -m tools.service_directory` for the new `synthetic_directory_suggest` comparison. Both clients move from cloud to this device when egress closes and lose access after withdrawal. Patch still goes cloud → personal domain → NO_MATCH at coding floor 100. / 修正原独立建议因零成本直接选本机而缺少重选的问题。运行上述命令，新增的目录建议对比中双方禁外发后均从云端转到本机，撤回后均被拒。补丁编码门槛仍为 100，依次选择云端、个人域、无匹配。
+
+Only the harness compares editor revision 1 (dev-tools r3) suggest, coding minimum 90. Local upfront cost and ceiling are fixed at 4000 fictional units for both decisions, cloud estimate 3000, cap 9000. No real cost. Only egress narrows. Each call checks visibility, expiry and the full declaration before recomputing shared-clock ratings at the same instant. Revocation, altered declarations and clock rewind fail closed. The patch-only mapping, base pricing, grants and evidence remain unchanged. Zero sends. / 仅测试环境对比编辑器版本 1（dev-tools r3）的建议操作，编码下限 90。两次本机预估费用与上限均为虚构的 4000 单位，云端预估 3000，预算 9000，不产生实际费用。仅收紧外发，每次先检查可见性、有效期与完整声明，再按同一时刻重算评分。拒绝撤权、声明篡改和时间回退。补丁专用映射、基础定价、授权与证据不变，零发送。

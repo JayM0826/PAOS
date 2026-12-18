@@ -800,3 +800,37 @@ QEMU 10.0.13 使用 Debian 6.12.121 云内核和 BusyBox initramfs 两次启动 
 | WP-002 本地方法 | 已起草[签发、撤权与调用方法](docs/WP-002-LOCAL-METHOD-REVIEW.md)。7 个候选载荷正例与 21 个反例已通过结构校验。另有两组虚构调用交换通过，11 组不匹配交换按预期拒绝。[Linux 本地传输提案](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)和权限语义已获准用于首个模拟调用切片。其余方法的权限仍待评审。[评审任务](https://github.com/JayM0826/PAOS/issues/2) |
 
 Ubuntu 24.04 上提交 `795582e` 的两项工作均通过，包含四项 Python 和四项 Cargo 检查。[Linux 实测记录](https://github.com/JayM0826/PAOS/actions/runs/48077457128)。89 项完整系统 CTS 和 10 项语言评估均仍为 `not_run`。G0、G1 仍在推进。后续包含服务和操作者身份隔离、组件生命周期及恢复、跨内核验证与可启动镜像。[Actions](https://github.com/JayM0826/PAOS/actions) · [路线图](ROADMAP.md) · [验证命令](VALIDATION.txt)
+
+## 2026-12-18 · Offline withdrawal / 离线撤回
+
+Batch 8 candidate from `75d4a43` · G3/G5 WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06 and ADR-029. Partial offline demonstration only. / 第八批候选，仅离线演示部分行为。
+
+Only the independent harness publisher role may withdraw `dir:offline / listing:editor / 1` once per instance. Forged roles, wrong keys and boolean revisions preserve pages. Submission checks cannot restore rows. Client revocation remains independent. No durable ownership or historical order handling. / 每个实例仅允许测试环境独立提供的发布者角色撤下一次指定条目。伪造角色、错误键和布尔版本不改变分页。声明检查不能恢复条目，客户端独立撤权。未实现持久归属或历史订单处理。
+
+Run `python -B -m tools.service_directory`. Both clients select cloud, then a personal-domain peer after cloud denial. Blocking both yields `NO_MATCH` for patch because local coding scores 90 against 100 required. Standalone suggest case 3 selects local under the same egress restrictions. It has no directory binding. / 两个客户端先选云端，禁云后本地重选个人域设备。禁止全部外发时，本机编码评分 90 未达补丁要求 100，无匹配。独立建议用例 3 在同样限制下选本机，无目录映射。
+
+After withdrawal both old cursors and both pre-send reviews fail. Only the reader remains visible. Invocation checks deny both clients even before withdrawal. Zero sends by construction, no transport. / 撤回后双方旧游标和发送前复核均被拒，仅阅读器仍可见。撤回前双方也无调用权。无传输路径，零发送。
+
+Windows host · `python -B -m unittest discover -s tools/service_directory` passed 18 before (no withdrawal), 22 after. Repeat with `-s tools/placement` for 19 passes. / Windows 主机修改前无撤回接口，目录测试由 18 增至 22 项，调度 19 项均通过。
+
+Passed with `python -B` / 以下离线检查通过 · `spec/validate.py`, `tools/verify_pilot.py`, `tools/verify_layout.py`, `tools/verify_bilingual.py`, `tools/verify_wp033_directory.py`, `tools/verify_wp033_proposal.py`, `tools/verify_wp053_proposal.py`.
+
+Intake, midpoint and delivery within 180 minutes. One writer and demo. Review and main CI reserved for coordinator. Cost unknown. / 启动、中途和交付均在 180 分钟内，单人写入，一次演示，预留协调方评审和主线验证。费用未知。
+
+VISION and §1 review · No authority transfer or changes to boot, removable profiles, quota, retry, recovery or canonical contracts. / 愿景和第 1 章复核未发现权限转移，启动、可移除配置、额度、重试、恢复及规范契约不变。
+
+Independent review and exact main CI pending. Linux/Rust, QEMU and physical hardware not run here. 118 CTS and 10 evaluations remain not_run. / 独立评审与主线精确版本 CI 待办，未运行 Linux、Rust、模拟器或实机。118 项系统验收与 10 项评估仍未运行。
+
+## Batch 8 review correction / 第八批评审修正
+
+G3/G5 WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06, ADR-029
+
+Correction to `e6efe17` · The zero-cost standalone suggestion started local. Run `python -B -m tools.service_directory` for the new `synthetic_directory_suggest` comparison. Both clients move from cloud to this device when egress closes and lose access after withdrawal. Patch still goes cloud → personal domain → NO_MATCH at coding floor 100. / 修正原独立建议因零成本直接选本机而缺少重选的问题。运行上述命令，新增的目录建议对比中双方禁外发后均从云端转到本机，撤回后均被拒。补丁编码门槛仍为 100，依次选择云端、个人域、无匹配。
+
+Only the harness compares editor revision 1 (dev-tools r3) suggest, coding minimum 90. Local upfront cost and ceiling are fixed at 4000 fictional units for both decisions, cloud estimate 3000, cap 9000. No real cost. Only egress narrows. Each call checks visibility, expiry and the full declaration before recomputing shared-clock ratings at the same instant. Revocation, altered declarations and clock rewind fail closed. The patch-only mapping, base pricing, grants and evidence remain unchanged. Zero sends. / 仅测试环境对比编辑器版本 1（dev-tools r3）的建议操作，编码下限 90。两次本机预估费用与上限均为虚构的 4000 单位，云端预估 3000，预算 9000，不产生实际费用。仅收紧外发，每次先检查可见性、有效期与完整声明，再按同一时刻重算评分。拒绝撤权、声明篡改和时间回退。补丁专用映射、基础定价、授权与证据不变，零发送。
+
+Windows rerun of checks 7–11 · All exited 0. Directory 25, placement 19, app identity 25, synthetic QEMU log tests 34. Linux CI pending. / Windows 复跑第 7 至 11 项均返回 0，目录 25、调度 19、应用身份 25、模拟日志 34 项通过，Linux CI 待验。
+
+Checks 7–10 used `python -B -m unittest discover -s` with these paths in order / 第 7 至 10 项按顺序使用以下路径 · `distribution/qemu`, `tools/service_directory`, `tools/placement`, `tools/app_identity`. Check 11 / 第 11 项 · `python -B tools/verify_wp033_directory.py` (1 match, 29 mismatches and 3 ambiguous tables rejected / 1 项匹配，拒绝 29 项不匹配与 3 组歧义表)。
+
+Intake, midpoint and delivery within budget. One demo, cost unknown. Review and main CI reserved. §1 review found no change to boot, hardware profiles, identity, quota, retries, recovery or contracts. No emulator boot, hardware run or gate advancement. / 启动、中途与交付均在预算内，一次演示，费用未知，预留评审与主线验证。第 1 章复核确认启动、硬件配置、身份、额度、重试、恢复和契约未改。未启动模拟器或实机，未推进门槛。
