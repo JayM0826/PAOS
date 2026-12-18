@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Occupied completion path / 完成路径已占用
+
+Batch 15 · `relay/batch-15-7176cdced5` · `7176cdce` → `6c558e8f` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Partial Windows host demo. Resume preserved occupied `complete.sqlite` and stopped before export. / 第十五批 Windows 主机局部演示。恢复时保留已占用的完成快照，导出前停止。
+
+17 offline tests discovered once each, 15 passed. Windows lacked permission for relative and dangling symlinks, so both skipped. Independent review, merge, main CI and x86_64/aarch64 QEMU checks pending. No physical run. / 离线发现 17 项各一次，通过 15 项。Windows 权限不足，跳过相对及悬空符号链接两项。独立评审、合并、主线 CI 和双架构虚拟机验证待办，实机未测。
+
+Demo / 演示 · `python -B -m unittest discover -s distribution/qemu -p 'test_guest_snap*.py' -v` (76.612 s).
+
+The 11 unchanged tests passed, including two boots with forward and reverse comparisons. Six new cases cover collisions. For empty and binary files, a populated directory and a hard link, the trace showed grant and resume, one plan reply, no snapshot export or comparison attempt and no snap or quit success. The occupied object, partial snapshot and digest stayed intact. / 原有 11 项通过，含两次启动及正反向比较。新增六项冲突测试。空文件、二进制文件、非空目录和硬链接四例均有授权、续跑和一次计划回复，无快照导出或比较尝试，无快照或退出成功帧。占用对象、部分快照及摘要完好。
+
+VISION, §1 and contract review found only tests and guides changed before checkpointing. Independent boot, removable profiles, fixed verbs, identity, grants, revocation, quota, retry, recovery and archive validation remain unchanged. No external dispatch or gate advancement. 118 CTS and 10 evaluations remain `not_run`. / 对照愿景、第 1 章和契约，记录前仅改测试与指南。独立启动、可裁剪配置、固定操作、身份、授权、撤权、配额、重试、恢复及归档校验不变。无外部派发或门禁推进，118 项验收和 10 项评估仍未运行。
+
+Budget checks at intake, midpoint and delivery cover one demo within 180 minutes and 18 calls. Reserve independent review, up to two repairs and main CI. Coordinator totals, tokens and cost unknown. / 接单、中途及交付核对 180 分钟、18 次调用上限，本次演示一次，预留独立评审、最多两次修复及主线 CI。协调方总用量、令牌及费用未知。
+
 ## 2026-12-18 · Build inputs and plan for batches 15–17 / 构建输入及第十五至十七批计划
 
 [Batch 14 / 第十四批 #166](https://github.com/JayM0826/PAOS/pull/166) merged at `40c7af45`. Main passed [six CI jobs](https://github.com/JayM0826/PAOS/actions/runs/50276338350) and [both QEMU targets](https://github.com/JayM0826/PAOS/actions/runs/50276338107). / 第十四批合并后的主线通过六项常规作业与两项虚拟机启动作业。

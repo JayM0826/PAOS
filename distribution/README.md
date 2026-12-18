@@ -41,6 +41,20 @@ For a rejection test, try `snap` before `plan`, `snap extra` after the plan and 
 
 Run `python -B -m unittest discover -s distribution/qemu` offline. Existing native CI runs `bash distribution/qemu/build.sh --ci "$PAOS_ARCH"` on x86_64 and aarch64. It sends real serial input through Docker stdin before the earlier suites. Replay new filtered console logs with `python3 -B distribution/qemu/console_driver.py "$arch" "$lab/evidence"`. The original verifier still accepts older archives without console logs. / 离线测试使用合成记录。双架构 CI 在原启动套件前通过容器标准输入发送真实串口命令。上述命令复核新增的过滤日志，旧归档仍由原验证器处理。
 
+### Batch 15 offline resume check / 第 15 批离线续跑检查
+
+From the repository root with Python and Bash, run the guest suite on the host. It uses a simulated CLI without booting QEMU.
+
+在仓库根目录用 Python 和 Bash 运行主机端来宾测试。测试模拟命令行程序，不启动 QEMU。
+
+```sh
+python -B -m unittest discover -s distribution/qemu -p "test_guest*.py" -v
+```
+
+Compare the normal two boots above with a resume fixture that already has `complete.sqlite`. Expect only the `plan` reply, then a nonzero exit. Keep the files and [check the call trace](../docs/WP-042-LOCAL-SNAPSHOT.md#snap-collision) to verify that no export was attempted.
+
+将上面的正常两次启动与预置 `complete.sqlite` 的续跑夹具对照。续跑时应仅收到 `plan` 回复，随后以非零状态退出。保留文件并[核对调用记录](../docs/WP-042-LOCAL-SNAPSHOT.md#snap-collision)，确认没有尝试导出。
+
 ## Build a local QEMU ISO without booting a guest
 
 On native x86_64 or aarch64 GNU/Linux, use a clean, reviewed checkout and an ordinary account with access to a local Docker engine of the same architecture through a Unix socket. Install the pinned Rust toolchain, a C compiler, glibc tools, util-linux (`setpriv`), Bash, Git, jq and Python 3.11+. From the repository root run

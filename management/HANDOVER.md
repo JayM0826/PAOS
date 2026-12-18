@@ -1,8 +1,8 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-18
-Branch / 分支 · `codex/paos-ci-inputs`
-Baseline / 基线 · `19e39bca84ddb12b4b9cb3a2fe17c4866ece5d62`
+Branch / 分支 · `relay/batch-15-7176cdced5`
+Baseline / 基线 · `6c558e8fa3a8bc2c3583e2b44dd2a3d0ff44c13c`
 
 ## Scope / 范围
 
@@ -18,6 +18,10 @@ Owner mandate under [#145](https://github.com/JayM0826/PAOS/issues/145) covers b
 
 [Progress / 进度](../PROGRESS.md)
 
+Batch 15 · `relay/batch-15-7176cdced5` · `7176cdce` → `6c558e8f` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Partial Windows host demo. Resume preserved occupied `complete.sqlite` and stopped before export. / 第十五批 Windows 主机局部演示。恢复时保留已占用的完成快照，导出前停止。
+
+17 offline tests discovered once each, 15 passed. Windows lacked permission for relative and dangling symlinks, so both skipped. Independent review, merge, main CI and x86_64/aarch64 QEMU checks pending. No physical run. / 离线发现 17 项各一次，通过 15 项。Windows 权限不足，跳过相对及悬空符号链接两项。独立评审、合并、主线 CI 和双架构虚拟机验证待办，实机未测。
+
 [Batch 14 / 第十四批 #166](https://github.com/JayM0826/PAOS/pull/166) merged at `40c7af45`. Main passed [six CI jobs](https://github.com/JayM0826/PAOS/actions/runs/50276338350) and [both QEMU targets](https://github.com/JayM0826/PAOS/actions/runs/50276338107). / 第十四批合并后的主线通过六项常规作业与两项虚拟机启动作业。
 
 [CI inputs / 构建输入](../docs/CI-INPUT-CACHE.md) · `19e39bca` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Verify public Cargo archives against the lock before use. Save only from main. Keep two independent builds and boot both target architectures. Compare verified cache hits separately from wall time and whole-host CPU. / 使用前按锁文件校验公开依赖包，仅主线写入缓存。保留独立双构建和双架构启动。分别统计核验命中、交付耗时与整机 CPU。
@@ -26,7 +30,7 @@ Review against VISION, architecture §1 and the local contract. CI inputs do not
 
 ## Pending and blockers / 遗留与阻塞
 
-Before intake verify cache preparation review, merge and exact main CI. / 接单前核验缓存准备工作的评审、合并与主线精确提交 CI。
+Recheck both symlinks on a supported host. Keep live collision testing deferred. / 在支持的平台复测两种符号链接，真实访客冲突测试另行安排。
 
 Deferred separately — proposed ADR-030, same-account transfer, application identity, unknown outcomes, quota and retention, snapshot migration, board readiness, evaluator trust, live AI and dispatch. / 另行处理 ADR-030 提案、同账户转交、应用身份、未知结果、额度与留存、快照迁移、实机准备、评价方信任、真实 AI 和派发。
 
@@ -38,12 +42,12 @@ Follow [memory](README.md) and [batch rules](BATCHES.md). Verify the pinned plan
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 15
+- Batch / 批次 · 16
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · G4/G6 WP-042/060. Add an offline guest regression for an occupied completion path on resume. / 增加恢复时完成快照路径已占用的离线回归测试。
-- Acceptance / 验收 · Prepopulate complete.sqlite. Require unchanged bytes, no export and no snap success frame. / 预置完成快照，核对原字节不变、无导出且无快照成功帧。
+- Milestone / 里程碑 · G3/G6 WP-030/060. Dispatch only the overdue local task across two boots. / 跨两次启动仅派发到期的本地任务。
+- Acceptance / 验收 · On boot two run the overdue task once, recheck future task denial and require an empty retry. / 第二次启动仅执行到期任务一次，复核未到期任务仍被拒绝且重试为空。
 - Budget / 预算 · 180 minutes and 18 calls including one demo, independent review, up to two repairs and main CI. / 180 分钟、18 次调用，含一次演示、独立评审、最多两次修复及主线验证。
 - Architecture / 架构 · Offline fixture only. Preserve fixed verbs, permissions and both boot targets. / 仅离线模拟，保留固定操作、权限及双架构启动目标。
-- Evidence / 证据 · Compare valid and failed resume call sequences and retained files. / 对比正常和失败恢复的调用顺序与留存文件。
+- Evidence / 证据 · Compare both boot traces, dispatch counts and retry results. / 对比两次启动轨迹、派发次数和重试结果。
 - Blockers / 阻塞 · None. / 无。
-- First step / 第一步 · Verify ownership and exact main CI, then inspect guest snapshot fixtures. / 核对归属及主线精确提交 CI，再检查访客快照模拟测试。
+- First step / 第一步 · Verify ownership and exact main CI, then inspect local scheduling fixtures. / 核对归属及主线精确提交 CI，再检查本地调度模拟测试。
