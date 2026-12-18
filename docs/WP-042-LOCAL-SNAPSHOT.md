@@ -56,6 +56,32 @@ paos baseline.sqlite snapshot-compare candidate.sqlite
 
 报告检查候选快照是否保留基准的审计前缀、域安全纪元和任期、授权绑定和配额、既有撤权、任务归属、运行记录、已完成回执、重放绑定、事件流序号头及既有生命周期事件。运行可在两次快照之间按试点状态机推进。已取消的运行须保持取消，已排队的运行仍须有记录。报告显示各项结果及两份快照的最后审计序号。两个文件均为有效快照时，命令向标准输出写入 JSON，连续退出码为 0，有差异为 1。文件或格式错误仍向标准错误输出正常的 JSON 错误。比较全程使用 SQLite 只读事务，前提是基准快照可信。本次覆盖未来恢复流程的本地核验环节。 若格式 1 的基准快照已有运行记录，而候选快照为格式 2，比较会报告 `lifecycle_history_coverage=false` 和 `continuous=false`：旧格式没有事件日志，无法证明该运行的生命周期事件前缀。
 
+<a id="snap-console"></a>
+
+## Two-boot regression check / 两次启动回归检查
+
+G4/G6 · WP-042/060 · REQ-018/034/045
+
+Follow the [console demo](../distribution/README.md) on a fresh private ext4 disk shared across both QEMU boots. UID 65534 exports only from `/state/paos/plan.db` to two distinct fixed files on that disk. Never overwrite either file. Inspect both snapshots read-only with `plan-status plan:console`. The names `partial` and `complete` below stand for guest-selected files.
+
+按[控制台演示](../distribution/README.md)操作，两次 QEMU 启动共用一块新的私有 ext4 盘。UID 65534 仅从 `/state/paos/plan.db` 导出到同盘两个不同的固定文件，禁止覆盖。用 `plan-status plan:console` 只读检查快照。下文的 `partial` 和 `complete` 代表来宾指定的文件。
+
+1. **console-first** — After the expected stop, require exactly `before`, `after`, `partial` in the snap reply. Match `partial` to the plan reply’s `after` (one confirmed step, next step 2). / 按预期停止后，快照回复仅含上述三个字段。`partial` 应等于计划回复的 `after`，已确认一步，下一步为第二步。
+2. **console-resume** — Require the intact partial snapshot before exporting the completed plan. Expect the same three fields plus exactly `complete`, `forward`, `reverse`. Reread `partial` and match it to boot one and the resumed plan’s `before`. Match `complete` to the resumed plan’s `after` (two confirmed steps, next step null). / 先确认首次快照完好，再导出完成快照。回复在原三个字段上仅增加上述三项。重读的 `partial` 应与首次结果及续跑计划的 `before` 一致。`complete` 应等于续跑计划的 `after`，已确认两步，下一步为 null。
+
+| Read-only guest comparison / 来宾只读比较 | Report / 报告 | Exit / 退出码 | stdout JSON |
+| --- | --- | --- | --- |
+| `paos partial snapshot-compare complete` | `forward` | 0 | `continuous=true` |
+| `paos complete snapshot-compare partial` | `reverse` | 1 | `continuous=false` |
+
+The earlier snapshot lacks the second receipt and later audit records. Require the reverse divergence report even on exit 1. Reject missing files, errors, malformed reports or unexpected results. On **each** boot compare live plan database status immediately before and after all snapshot work. Both must equal that boot’s plan `totals` (one then two consumed calls, five then nine audit records). Check the separate final pilot status still shows one consumed call.
+
+早期快照缺少第二份回执和后续审计记录。逆序退出码为 1 时仍须收到标准输出中的不连续报告。文件缺失、出错、报告格式异常或结果不符均判失败。每次启动都在全部快照操作前后读取活动计划库状态，两者均须等于本次计划的 `totals`（两次启动分别扣额一、两次，审计记录五、九条）。最后单独检查试点库仍只扣一次。
+
+Assume a trusted local operator and baseline. Comparison leaves the active database untouched, reissues no grants and neither restores nor executes snapshot contents. Host fixtures check synthetic evidence only. QEMU verification on x86_64 and aarch64 awaits CI. This local simulation establishes no production trust, physical hardware result, CTS or gate completion.
+
+假设本地操作者和基准快照可信。比较不修改活动库，不重新授权，不恢复或执行快照内容。主机夹具只检查合成证据。x86_64 和 aarch64 的 QEMU 验证待 CI 运行。本地模拟不能证明生产可信性、实机表现、CTS 或关卡通过。
+
 ## Consistency checks / 一致性检查
 
 Export stops before publication if the private copy fails to record its source format, retains `storage.*` metadata, or contains an invalid completed mock receipt. Inspection validates each receipt. In a journaled snapshot it also checks every run, event and daemon binding. The mock result must still be simulated, 25.3 and Celsius. The route must agree with the original creation correlation, including when the caller prepared a run whose ID resembles a direct call.

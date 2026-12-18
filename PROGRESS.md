@@ -1,5 +1,29 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Batch 14 partial / 第十四批局部完成
+
+Batch 14 · `relay/batch-14-89c5d59c97` · `89c5d59c` → `39f546bf` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Partial Windows host demonstration of snapshot continuity across two console boots. / 第十四批在 Windows 主机模拟跨两次控制台启动的快照连续性，局部完成。
+
+Host demo / 主机演示 · `python -B -m unittest discover -s distribution/qemu -p test_console.py -k test_both_targets`
+
+Correction 1 · With valid plan progress but only four audit records, the guest fixture at `6a1ce32b` left `complete.sqlite` behind. Before export, `snapshot-info` must now report the expected formats, integrity, watermark 5 and matching totals. Missing final or interior records and a wrong watermark stop the fixture without a complete export or success frame. / 第一次修复前，计划进度正常但仅四条审计记录时，模拟访客仍留下完成快照。现导出前核对格式、完整性、水位 5 和统计值。缺末条、中间记录或水位错误时均停止，不生成完成快照或成功帧。
+
+Correction 2 · At `9f1ed401`, changing one audit outcome left SQLite integrity intact and count and maximum row ID at 5, yet the guest fixture created `complete.sqlite`. Boot one now saves SHA-256 in a fixed file with umask 077 and no overwrite. On resume a mismatch or missing digest stops export and suppresses snap success. This assumes a trusted local disk. Replacing both files defeats the check. / 第二次修复前，改动一条审计结果后 SQLite 完整性检查通过，条数和最大行号仍为 5，模拟访客却生成了完成快照。现首次启动以 umask 077 在固定位置保存 SHA-256 摘要，禁止覆盖。恢复时摘要不符或缺失均停止导出且不返回成功帧。依赖可信本地磁盘，无法防止两个文件同时被替换。
+
+Base source inspection showed `snap` fell through to rejection. Synthetic x86_64 and aarch64 records now require one snapshot after each plan step. The second boot rereads the partial plan. Partial → complete passes (audit 5→9), reverse fails (9→5). Active plan status matches before and after each export and comparison sequence. / 基线源码中 snap 默认被拒。双架构模拟记录要求每次启动执行 plan 后取一次快照。第二次重读部分计划，部分到完成通过（审计 5→9），逆序拒绝（9→5），每轮快照操作前后活动计划状态一致。
+
+`python -B -m unittest discover -s distribution/qemu -p test_guest_snap.py` passed all 11 guest fixtures. / 访客模拟测试 11 项全部通过。
+
+Host demo passed (1). `python -B -m unittest discover -s distribution/qemu -p test_console.py -k test_snapshot_exchange_and_tampering` passed (1), rejecting missing frames and changed audit totals. `python -B -m unittest discover -s distribution/qemu -p "test_*evidence.py"` passed (8). / 主机演示通过 1 项，篡改回归通过 1 项，拒绝缺帧和审计总数变化，证据测试通过 8 项。
+
+VISION, architecture §1, contract and ADR review · UID 65534 exports plan.db to distinct fixed files and compares read-only. No restore, snapshot execution, new authority, shell access or external effects. Independent boot, removable profiles, identity, grants, revocation, quota, retry and recovery rules unchanged. / 对照愿景、架构第 1 章、契约与决策记录，UID 65534 将计划库导出至不同固定文件并只读比较。不恢复或执行快照，不新增权限、命令行入口或外部副作用。独立启动、可移除配置、身份、授权、撤权、配额、重试及恢复规则不变。
+
+Checkpoint budget reviewed at intake, midpoint and delivery. One writer, eight-agent cap. Coordinator tracks 180 minutes and 18 calls including one demo, independent review, up to two repairs and main CI. Both repairs used. Cost unknown. / 交接启动、中途和交付核对预算。一人编写，并发上限八个。协调方跟踪 180 分钟、18 次调用，含一次演示、独立评审、最多两次修复与主线验证。两次修复已用完，成本未知。
+
+Independent re-review, merge and exact main CI pending. Live Rust/BusyBox and ext4 snapshot comparisons on x86_64 and aarch64 QEMU await CI. Physical hardware untested. No gate advanced. All 118 CTS and 10 language evaluations remain `not_run`. / 独立复审、合并及主线精确提交验证待办。双架构 QEMU 下真实 Rust、BusyBox 和 ext4 快照比较待 CI 验证。实机未测，门槛未推进，118 项系统验收与 10 项语言评估仍未运行。
+
+Stop after batch 14. Batch 15 is a proposal only and requires new owner authorization. / 第十四批后停止。第十五批仅为提案，须所有者重新授权。
+
 ## 2026-12-18 · Batch 13 partial / 第十三批局部完成
 
 Batch 13 · `relay/batch-13-fbafff793a` · `fbafff79` → `59badf45` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host demo of fixed plan recovery across two console boots on one ext4 disk. / 第十三批在 Windows 主机模拟同一 ext4 磁盘跨两次控制台启动恢复固定计划，局部完成。

@@ -16,7 +16,7 @@ field() {
 }
 
 check_progress() {
-    field "$1" source '"active"'
+    field "$1" source "\"$3\""
     field "$1" plan_id '"plan:console"'
     field "$1" canceled false
     field "$1" not_before_utc null
@@ -62,7 +62,7 @@ run_plan() {
         *) exit 1 ;;
     esac
     before=$(paos "$plan_db" plan-status plan:console)
-    check_progress "$before" "$count"
+    check_progress "$before" "$count" active
     totals=$(paos "$plan_db" status)
     check_totals "$totals" "$count" 1
     if [ "$1" = console-resume ]; then
@@ -83,13 +83,78 @@ run_plan() {
     fi
     field "$report" replayed false
     after=$(paos "$plan_db" plan-status plan:console)
-    check_progress "$after" "$((count + 1))"
+    check_progress "$after" "$((count + 1))" active
     totals=$(paos "$plan_db" status)
     check_totals "$totals" "$((count + 1))" "$((count + 1))"
     reply plan "{\"before\":$before,\"result\":$report,\"after\":$after,\"totals\":$totals}"
 }
 
+check_compare() {
+    field "$1" format '"pilot-snapshot-2"'
+    field "$1" baseline_audit_watermark "$2"
+    field "$1" candidate_audit_watermark "$3"
+    field "$1" continuous "$4"
+    field "$1" audit_prefix "$4"
+}
+
+run_snap() {
+    partial_db=/state/paos/partial.sqlite
+    digest_file=/state/paos/partial.sqlite.sha256
+    complete_db=/state/paos/complete.sqlite
+    live=$(paos "$plan_db" status)
+    test "$live" = "$totals"
+    test ! -L "$partial_db"
+    test ! -L "$digest_file"
+    test ! -L "$complete_db"
+    test ! -e "$complete_db"
+    if [ "$1" = console-first ]; then
+        test ! -e "$partial_db"
+        test ! -e "$digest_file"
+        paos "$plan_db" snapshot "$partial_db" >/dev/null
+    fi
+    test -f "$partial_db"
+    test -s "$partial_db"
+    # Counts alone cannot detect a changed audit outcome.
+    checksum=$(busybox sha256sum < "$partial_db")
+    digest=${checksum%% *}
+    test "${#digest}" -eq 64
+    if [ "$1" = console-first ]; then
+        (umask 077; set -C; printf '%s\n' "$digest" > "$digest_file")
+    else
+        test -f "$digest_file"
+        printf '%s\n' "$digest" | busybox cmp -s - "$digest_file"
+    fi
+    partial=$(paos "$partial_db" plan-status plan:console)
+    check_progress "$partial" 1 snapshot
+    # Plan progress alone cannot detect missing audit rows before publication.
+    info=$(paos "$partial_db" snapshot-info)
+    field "$info" format '"pilot-snapshot-2"'
+    field "$info" source_format '"pilot-3"'
+    field "$info" integrity '"ok"'
+    field "$info" audit_watermark 5
+    check_totals "$info" 1 1
+    extra=
+    if [ "$1" = console-resume ]; then
+        paos "$plan_db" snapshot "$complete_db" >/dev/null
+        test -f "$complete_db"
+        test -s "$complete_db"
+        complete=$(paos "$complete_db" plan-status plan:console)
+        check_progress "$complete" 2 snapshot
+        forward=$(paos "$partial_db" snapshot-compare "$complete_db")
+        check_compare "$forward" 5 9 true
+        rc=0
+        reverse=$(paos "$complete_db" snapshot-compare "$partial_db") || rc=$?
+        test "$rc" -eq 1
+        check_compare "$reverse" 9 5 false
+        extra=",\"complete\":$complete,\"forward\":$forward,\"reverse\":$reverse"
+    fi
+    final=$(paos "$plan_db" status)
+    test "$live" = "$final"
+    reply snap "{\"before\":$live,\"after\":$final,\"partial\":$partial$extra}"
+}
+
 plan_used=0
+snap_ready=0
 case "$1" in
     lf) delimiter=0a ;;
     cr) delimiter=0d ;;
@@ -98,7 +163,7 @@ esac
 
 # Compare raw bytes. Shell read can silently discard NUL or interpret escapes.
 # Drain oversized frames through the selected delimiter without accepting a valid suffix.
-printf 'Commands (no echo): task status call receipt revoke plan quit\n'
+printf 'Commands (no echo): task status call receipt revoke plan snap quit\n'
 while :; do
     printf 'PAOS_READY 65534\n'
     frame=
@@ -116,6 +181,15 @@ while :; do
             fi
             plan_used=1
             run_plan "$2" 2>/dev/null
+            snap_ready=1
+            ;;
+        736e6170)
+            if [ "$snap_ready" -ne 1 ]; then
+                reply rejected null
+                continue
+            fi
+            snap_ready=0
+            run_snap "$2" 2>/dev/null
             ;;
         7461736b) result=$(paos "$db" run-status run:boot); reply task "$result" ;;
         737461747573) result=$(paos "$db" status); reply status "$result" ;;
