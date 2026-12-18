@@ -1,5 +1,9 @@
 # WP-012: Linux ext4 reserve implementation candidate
 
+[Batch 5 / 第五批](https://github.com/JayM0826/PAOS/issues/142) checks twelve cases where SQLite skips a required degradation or recovery write. The transaction must roll back and an explicit retry must leave one recovery receipt. See [storage tests](../crates/paos-core/src/storage.rs) and [current evidence](../PROGRESS.md). Earlier counts of 89 cases refer to the catalog at the time. The [v0.5 catalog](../spec/tests/acceptance.json) contains 118 system cases, all `not_run`.
+
+第五批验证 SQLite 跳过必需降级或恢复写入的 12 种情况。事务应回滚，显式重试后只留下单份恢复回执。参见[存储测试](../crates/paos-core/src/storage.rs)和[当前证据](../PROGRESS.md)。下文早期记录中的 89 项对应当时的验收目录。[v0.5 目录](../spec/tests/acceptance.json)共 118 项系统验收，全部为 `not_run`。
+
 ## English
 
 This is the first opt-in storage-reserve slice for the local PAOS pilot. It builds on the design reviewed in [PR #83](https://github.com/JayM0826/PAOS/pull/83) and the physical `SQLITE_FULL` baseline in [PR #118](https://github.com/JayM0826/PAOS/pull/118). It covers one Linux local database on a private ext4 directory. It does not complete CTS-049 or the PAOS storage architecture.

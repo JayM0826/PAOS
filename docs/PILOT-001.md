@@ -101,12 +101,27 @@ Request/Context/Grant/Reading/Receipt 是内部 pilot DTO。Request 不是 envel
 
 `run-events` opens a read-only connection. Older databases return `VERSION_MISMATCH` until migrated separately. The operator command `storage-upgrade` remains a separate action for a healthy Linux ext4 v1 reserve after stopping old writers.
 
-Each page checks sequence continuity and the origin of the entire stream, including rows outside the requested page. Sequences must be integers. A complete stream starts with exactly one `run.created`. An incomplete migrated stream has no creation event and can be empty or start with `run.state_changed`. Snapshot inspection, comparison and export use the same rules. A mismatch stops the operation without repairing the database.
+Each page checks the entire run, including rows outside the requested page. The reader checks integer sequences, derived event IDs, invocation ownership, the creating route, exact payload fields, transitions and the terminal state. Duplicate JSON keys fail. A complete stream has one creation event. The pilot records one event when queued, two when canceled or seven on success. A migrated run can start empty. Later transitions omit the creation event, so its history stays incomplete. A legacy label cannot hide populated journal tables.
 
-Before appending to an existing stream, Core checks its head, sequence continuity and origin inside the write transaction. A missing or inconsistent head returns `INTERNAL` and rolls back that operation, including any staged quota, receipt, replay binding and audit changes. A new run cannot adopt orphan events. Migration from a pre-journal version stops if either journal table already contains rows. Valid empty migrated streams can still record cancellation or invocation without claiming complete history.
+Under the write lock, Core checks the committed state before consuming a prepared run, canceling or replaying. During a transition, state may briefly lead the log, so each append checks the head, sequence and origin. A new run cannot adopt orphan events. Migration rejects populated journal tables. A skipped mandatory write rolls the transaction back, including staged quota, binding, audit and recovery rows. Current grants are checked before reusing a receipt. The only valid completed result is the fixed simulated 25.3 °C reading. Corruption returns `INTERNAL` without automatic repair. These checks cannot detect a coordinated rewrite of all evidence.
 
 `run-events` 使用只读连接。旧库单独迁移前返回 `VERSION_MISMATCH`。停止旧写入者后，管理员可对健康的 Linux ext4 v1 预留区单独执行 `storage-upgrade`。
 
-每次分页都检查整条事件流的起点和序号连续性，包括本页之外的记录。序号必须是整数。完整事件流以唯一的 `run.created` 开头。旧库迁移的不完整事件流没有创建事件，可以为空或以 `run.state_changed` 开头。快照检查、比较和导出沿用相同规则。发现不一致时停止操作，不自动修复数据库。
+每次分页都检查整条运行日志，包括本页以外的记录。核对整数序号、派生事件 ID、调用归属、创建入口、精确的载荷字段、状态转换和终态。JSON 重复键会被拒绝。完整日志只有一条创建事件。试点在排队、取消和成功时分别累计 1、2、7 条事件。迁移运行可以从空日志开始，后续转换缺少创建事件，历史保持不完整。已有日志数据无法通过旧版本标签隐藏。
 
-向已有事件流追加记录前，Core 在写事务内检查流头、序号连续性和起点。流头缺失或不一致时返回 `INTERNAL`，回滚本次操作，包括尚未提交的配额、回执、重放绑定和审计变更。新运行不能接收没有流头的遗留事件。从不支持日志的旧版本迁移时，若任一日志表已有记录，迁移会停止。合法的迁移空流仍可记录取消或调用，并保持历史不完整标记。
+Core 在使用预建运行、取消或重放前，持有写锁校验已提交状态。状态转换中，状态表可能暂时先于日志更新，每次追加均核对流头、序号与起点。新运行不能接收孤立事件，旧库迁移拒绝已有数据的日志表。必需写入被跳过会使事务回滚，包括暂存的配额、绑定、审计与恢复记录。复用回执前重新检查当前授权。唯一有效的完成结果为固定的模拟 25.3 °C 读数。数据损坏返回 `INTERNAL`，不自动修复。若所有证据同时被一致改写，这些检查无法识别。
+
+## Measuring history / 日志测量
+
+```sh
+cargo test --locked -p paos-core --test history_scale -- --nocapture
+python -B tools/measure_journal.py
+```
+
+The [Rust test](../crates/paos-core/tests/history_scale.rs) reads the same run before and after 99 other mock calls. For the first and last page it warms up five times and reports the median of 31 reads plus a single export at each size. It checks replay, quota, paging and snapshot continuity without timing thresholds.
+
+The [SQLite probe](../tools/measure_journal.py) extracts the structural write query from the Rust source and loads the pilot schema in memory. It reports the query plan, virtual machine steps and the median of 21 samples after three warmups. It compares seven rows with and without 10,000 unrelated rows, then grows one synthetic stream to 10,000. These artificial rows cannot pass the committed pilot lifecycle checks. Record the SQLite version when comparing measurements.
+
+[Rust 测试](../crates/paos-core/tests/history_scale.rs)在增加 99 次其他模拟调用前后读取同一运行。首页、末页各预热 5 次，记录 31 次读取的中位数和每种规模下的一次导出耗时。测试核对重放、配额、分页与快照连续性，耗时不设通过门槛。
+
+[SQLite 测量脚本](../tools/measure_journal.py)从 Rust 源码提取写入时的结构检查查询，在内存中加载试点数据库结构。脚本输出查询计划、虚拟机步数，以及预热 3 次后 21 次采样的中位数。先比较目标流固定 7 行、有无 1 万行无关数据的情况，再将单条合成流扩至 1 万行。这些人工记录不符合试点已提交的生命周期规则。比较结果时请同时记录 SQLite 版本。

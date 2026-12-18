@@ -55,3 +55,13 @@ paos baseline.sqlite snapshot-compare candidate.sqlite
 ```
 
 报告检查候选快照是否保留基准的审计前缀、域安全纪元和任期、授权绑定和配额、既有撤权、任务归属、运行记录、已完成回执、重放绑定、事件流序号头及既有生命周期事件。运行可在两次快照之间按试点状态机推进。已取消的运行须保持取消，已排队的运行仍须有记录。报告显示各项结果及两份快照的最后审计序号。两个文件均为有效快照时，命令向标准输出写入 JSON，连续退出码为 0，有差异为 1。文件或格式错误仍向标准错误输出正常的 JSON 错误。比较全程使用 SQLite 只读事务，前提是基准快照可信。本次覆盖未来恢复流程的本地核验环节。 若格式 1 的基准快照已有运行记录，而候选快照为格式 2，比较会报告 `lifecycle_history_coverage=false` 和 `continuous=false`：旧格式没有事件日志，无法证明该运行的生命周期事件前缀。
+
+## Consistency checks / 一致性检查
+
+Export stops before publication if the private copy fails to record its source format, retains `storage.*` metadata, or contains an invalid completed mock receipt. Inspection validates each receipt. In a journaled snapshot it also checks every run, event and daemon binding. The mock result must still be simulated, 25.3 and Celsius. The route must agree with the original creation correlation, including when the caller prepared a run whose ID resembles a direct call.
+
+Comparison can report `continuous=false` for identical malformed snapshots. Check `completed_receipts`, `replay_bindings`, `run_lifecycle` and `lifecycle_events` individually. Structural damage can stop comparison entirely. For legacy histories the missing creation event cannot establish the original route. Keep a trusted baseline. See the [regressions](../crates/paos-core/tests/journal_integrity.rs).
+
+若暂存副本未记录来源格式、仍保留 `storage.*` 元数据或含无效的已完成模拟回执，导出会在发布前停止。检查快照时逐份核验回执，有日志的快照还会核对每次运行、每条事件与后台调用绑定。模拟结果必须仍为模拟的 25.3 摄氏度。即使预建运行的 ID 与直接调用相同，调用入口也必须符合创建事件的关联标识。
+
+两份相同的异常快照也可能得到 `continuous=false`。请分别检查已完成回执、重放绑定、运行生命周期和事件四项。结构损坏可能直接中止比较。旧历史缺少创建事件，无法据此证明原始入口。请保留可信基准并参阅[回归测试](../crates/paos-core/tests/journal_integrity.rs)。

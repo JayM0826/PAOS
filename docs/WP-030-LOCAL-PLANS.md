@@ -111,3 +111,9 @@ paos pilot.db resume-plan plan:office
 提交计划后，可以在活动库上用 `paos pilot.db resume-plan plan:office` 续跑，即使原 JSON 文件已丢失。PAOS 读取保存的定义，从第一步开始核验当前授权。已执行且仍获授权的步骤返回原回执，无需再次扣配额。受阻步骤会停止执行并报告原因。匿名计划仍用 `run-plan` 重新提交原文件。
 
 用 `paos pilot.db cancel-plan plan:office` 停止未完成的命名计划。重复取消会返回相同状态。取消前已提交的步骤保留回执。每一步在同一个写事务内检查计划状态和授权，因此即使进程已加载计划，取消先提交时也会在下一步停止。之后的执行请求会返回 `CONFLICT`，任务中心显示为已取消。已完成的计划拒绝取消，现有授权仍由操作者单独管理。
+
+## Resuming a committed prefix / 续跑前核对已完成步骤
+
+The writer checks for gaps and mismatched invocation bindings first, then reauthorizes every prior grant and the requested step. It verifies the fixed mock results and committed journals under that same lock. A damaged prefix stops the next step before charging. A revoked grant still returns `REVOKED`. Plan status and the task center use the same receipt checks. A skipped plan insert or cancellation update aborts instead of returning a false acknowledgement. See [plan tests](../crates/paos-core/src/plans.rs).
+
+写入方先检查步骤缺口和调用绑定，再重新验证前序授权与当前步骤的授权。随后在同一写锁内核对固定模拟结果和已提交日志。前序记录损坏时，下一步在扣配额前停止。已撤销的授权仍返回 `REVOKED`。计划状态与任务中心也会核验回执。计划插入或取消更新被跳过时直接中止，避免误报成功。参见[计划测试](../crates/paos-core/src/plans.rs)。
