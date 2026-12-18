@@ -61,6 +61,7 @@ def check_transfer():
             require(outcome == {"result": expected}, "ineligible plan accepted")
             return expected
         require(outcome["result"] == "SELECTED" and outcome["configuration"] == expected
+                and type(outcome["max_charge"]) is int
                 and outcome["max_charge"] == profiles[expected]["max_charge"], "wrong placement")
         return profiles[expected]["location"]
 
@@ -170,6 +171,11 @@ def visible(store, client, limit):
     raise RuntimeError("unexpected extra directory page")
 
 
+def require_decision(actual, expected, message):
+    # Dictionary equality alone accepts a float in place of an integer charge.
+    require(planner.valid("decision", actual) and actual == expected, message)
+
+
 def check_discovery():
     store = Directory()
     first, other = Client.BUILTIN, Client.THIRD_PARTY
@@ -186,10 +192,11 @@ def check_discovery():
         require(request == planner.EXCHANGE["request"], "unreviewed directory mapping")
         # The two proposals use different clocks. No model is eligible at
         # the directory timestamp. Replay the separate rating fixture explicitly.
-        require(planner.evaluate_request(request, now=START)["result"] == "NO_MATCH",
-                "expired rating selected at directory time")
-        require(planner.evaluate_request(request, now=150) == planner.EXCHANGE["decision"],
-                "unexpected standalone planner replay")
+        no_match = request | {"result": "NO_MATCH", "policy_revision": "p1"}
+        require_decision(planner.evaluate_request(request, now=START), no_match,
+                         "unexpected expired rating decision at directory time")
+        require_decision(planner.evaluate_request(request, now=150), planner.EXCHANGE["decision"],
+                         "unexpected standalone planner replay")
     # Test the search itself so that a later denial of details cannot hide a leaked page.
     params = {"directory_ref": DIRECTORY, "category": CATEGORY, "limit": 1}
     query = {"method": "service.search", "params": params}
@@ -222,19 +229,19 @@ def check_shared_clock():
     review = PlacementReview()
     cloud, peer = "a-v1-fast", "a-v1-high"
     expected = planner.EXCHANGE["decision"] | {"policy_revision": "p1-dir"}
-    require(review.select(a, now=START) == review.select(b, now=START) == expected,
-            "unexpected initial shared-clock decision")
+    for client in (a, b):
+        require_decision(review.select(client, now=START), expected,
+                         "unexpected initial shared-clock decision")
 
     remaining = hashlib.sha256(json.dumps([peer]).encode()).hexdigest()[:12]
     revised = "p1-dir-e" + remaining
     no_match = planner.EXCHANGE["request"] | {"result": "NO_MATCH", "policy_revision": "p1-dir"}
 
+    peer_expected = expected | {"configuration": peer, "max_charge": 9000}
+
     def replacement(client, when):
-        decision = review.select(client, now=when)
-        require(planner.valid("decision", decision)
-                and decision == expected | {"configuration": peer, "max_charge": 9000,
-                                            "policy_revision": revised},
-                "stale or misbound shared-clock decision")
+        require_decision(review.select(client, now=when), peer_expected | {"policy_revision": revised},
+                         "stale or misbound shared-clock decision")
 
     review.narrow(denied_egress=[cloud])
     replacement(a, START)
@@ -245,17 +252,17 @@ def check_shared_clock():
     rejected(PermissionError, review.select, a, now=START)
     replacement(b, START + 1)
     review.narrow(offline=[peer])
-    require(review.select(b, now=START + 1) == no_match | {"policy_revision": revised},
-            "stale offline endpoint")
+    require_decision(review.select(b, now=START + 1), no_match | {"policy_revision": revised},
+                     "stale offline endpoint")
 
     # Isolate rating withdrawal and expiry from transfer and endpoint loss.
     expiry = PlacementReview()
-    require(expiry.select(a, now=START) == expected, "expected initial selection")
+    require_decision(expiry.select(a, now=START), expected, "expected initial selection")
     expiry.narrow(revoked=[cloud])
-    peer_expected = expected | {"configuration": peer, "max_charge": 9000}
-    require(expiry.select(a, now=START + 1) == expiry.select(b, now=START + 59) == peer_expected,
-            "rating withdrawal lost across clients")
-    require(expiry.select(b, now=START + 60) == no_match, "expired replacement")
+    for client, when in ((a, START + 1), (b, START + 59)):
+        require_decision(expiry.select(client, now=when), peer_expected,
+                         "rating withdrawal lost across clients")
+    require_decision(expiry.select(b, now=START + 60), no_match, "expired replacement")
     rejected(ValueError, expiry.select, a, now=START + 59)
     raw = json.dumps(records, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
     return {"trials": 9, "evidence_sha256": hashlib.sha256(raw).hexdigest(),

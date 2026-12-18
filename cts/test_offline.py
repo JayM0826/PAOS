@@ -137,3 +137,33 @@ class OfflineTests(unittest.TestCase):
         with patch.object(planner, "evaluate_request", return_value=planner.EXCHANGE["decision"]), \
                 self.assertRaisesRegex(RuntimeError, "expired rating"):
             offline.check_discovery()
+
+    def test_expired_standalone_decision_must_match_the_original_binding(self):
+        evaluate = planner.evaluate_request
+        for change in ({"configuration": "a-v1-fast", "max_charge": 6000},
+                       {"operation": "open"}, {"policy_revision": "p1-dir"}):
+            def stale(request, *, now):
+                decision = evaluate(request, now=now)
+                return decision | change if now == offline.START else decision
+
+            with self.subTest(change=change), patch.object(planner, "evaluate_request", stale), \
+                    self.assertRaisesRegex(RuntimeError, "expired rating"):
+                offline.check_discovery()
+
+    def test_equal_float_prices_cannot_replace_integer_charges(self):
+        for entry, check, price in (("_select", offline.check_transfer, 9000),
+                                    ("evaluate_request", offline.check_discovery, 6000),
+                                    ("evaluate_directory_request", offline.check_shared_clock, 6000),
+                                    ("evaluate_directory_request", offline.check_shared_clock, 9000)):
+            evaluate = getattr(planner, entry)
+
+            def wrong_type(*args, **kwargs):
+                decision = evaluate(*args, **kwargs)
+                if (decision.get("max_charge") == price
+                        and decision.get("policy_revision") in (None, "p1", "p1-dir")):
+                    return decision | {"max_charge": float(price)}
+                return decision
+
+            with self.subTest(entry=entry, price=price), patch.object(planner, entry, wrong_type), \
+                    self.assertRaises(RuntimeError):
+                check()
