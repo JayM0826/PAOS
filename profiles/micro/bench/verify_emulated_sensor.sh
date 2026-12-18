@@ -31,7 +31,7 @@ check_numeric_contract() {
     printf '%s\n' "$output" >&2
     return 1
   }
-  grep -Fq 'temperature_contract_vectors=PASS' <<<"$output"
+  grep -F 'temperature_contract_vectors=PASS' <<<"$output"
   if grep -Fq 'temperature_contract_vectors=FAIL' <<<"$output"; then
     printf 'numeric contract vectors failed on %s\n' "$profile" >&2
     return 1

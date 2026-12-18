@@ -10,8 +10,8 @@
 #if FLT_EVAL_METHOD != 0
 #error "PAOS Micro temperature conversion requires double-precision evaluation"
 #endif
-#if defined(__FAST_MATH__)
-#error "PAOS Micro temperature conversion does not support fast-math"
+#if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)
+#error "PAOS Micro temperature conversion does not support fast-math or finite-only math"
 #endif
 
 struct paos_micro_temperature paos_micro_bme280_temperature(bool available, double celsius)
