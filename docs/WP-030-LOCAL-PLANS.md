@@ -183,3 +183,46 @@ Keep raw stdout JSON even for the expected denial. Unexpected exit codes or stde
 | `revoked_grants` | 0 | 0 |
 | `audit_records` | 4 | 6 |
 | `consumed_calls`, `runs`, `completed_invocations` (each / 各项) | 0 | 1 |
+
+<a id="cancel-evidence"></a>
+
+## Cancellation across two boots / 跨重启保留取消状态
+
+[Batch 17 demo / 第 17 批演示](../distribution/README.md#cancel-console) · G3/G6 · WP-030/060 · REQ-010/014/034/038 · ADR-021/028
+
+The fixed `cancel` command runs a local CLI simulation at UID 65534. On boot one the fixture initializes a fresh `/state/paos/cancel.db` separate from `pilot.db`, `due.db` and `plan.db`. It issues only `grant:one` and stages `plan:cancel` with `not_before_utc=1`. Each grant allows one simulated call for 600 seconds. The console accepts no arguments, paths, IDs or times. Reject links and never overwrite a manifest.
+
+固定命令 `cancel` 以 UID 65534 运行本地 CLI 模拟。首次启动时，测试程序新建独立于 `pilot.db`、`due.db` 和 `plan.db` 的 `/state/paos/cancel.db`，只签发 `grant:one`，登记 `not_before_utc=1` 的 `plan:cancel`。每项授权在 600 秒内允许一次模拟调用。串口不接受参数、路径、标识或时间。拒绝链接，不覆盖清单。
+
+| Step / 步骤 | `invocation_id` | `grant_id` | Grant issued / 签发授权 |
+|---|---|---|---|
+| 1 | `inv:one` | `grant:one` | `console-first` |
+| 2 | `inv:two` | `grant:two` | `console-resume` |
+
+Check the exact fields of each `PAOS_REPLY cancel` below. Keep raw stdout JSON for both expected exit-1 reports. Unexpected exit codes or any stderr fail the check. / 按下表逐一核对两次 `PAOS_REPLY cancel` 的全部字段。两次预期退出码为 1 的报告均保留标准输出的原始 JSON。退出码异常或标准错误有输出均判失败。
+
+| Boot / 启动 | Field / 字段 | Expected result / 预期结果 |
+|---|---|---|
+| 1 | `stop` | `resume-plan plan:cancel` exits 1, `stopped`. Step 1 completes with `replayed=false`, step 2 fails with `PERMISSION_DENIED` / 退出码 1，第一步首次完成，第二步缺少授权 |
+| 1 | `partial` | `plan-status` · `canceled=false`, `confirmed_steps=1`, `next_step=2` |
+| 1 | `cancel`, `twice` | `cancel-plan plan:cancel` twice, both exit 0 with identical `{mode,plan_id,status}`, `status="canceled"` / 两次取消均返回 0，回复完全相同 |
+| 1 | `frozen`, `totals` | `plan-status` and database `status` after both cancellations / 两次取消后的计划状态与库统计 |
+| 2 | `before`, `initial` | Read the same two reports before issuing `grant:two` / 补授权前读取相同两项报告 |
+| 2 | `run` | After the grant / 补授权后 `run-due 2` · exit 0, `succeeded`, `plans=[]`, `next_cursor=null` |
+| 2 | `denied` | `resume-plan plan:cancel` exits 1, `stopped`, `completed=[]`, step 1 / 退出码 1，第一步 `inv:one` + `grant:one` → `CONFLICT` |
+| 2 | `after`, `totals` | Final `plan-status` and database `status` / 最终计划状态与库统计 |
+
+Before any write on reboot, the guest must check the plan ID, definition hash, ordered bindings, cancellation, progress and totals. Stop on mismatch before issuing the second grant. Never restage. Use the guest's real UTC clock in Unix seconds, with integer `1 <= evaluated_at_utc < 4102444800`. Reboot within the first grant's lifetime. The plan was already due on boot one. No delay, clock change, scheduler daemon, `watch-due` or external dispatch is involved.
+
+重启后，来宾在任何写入前须核对计划标识、定义摘要、有序绑定、取消状态、进度和统计。若不符立即停止，不签发第二项授权，也不重新登记计划。使用来宾实际 UTC 时钟，按 Unix 秒计，扫描时间须为上述范围内的整数。在首项授权有效期内重启。计划首次启动时已到期，无需等待或调时，不使用调度守护进程或 `watch-due`，不向外部派发。
+
+On the host, `cancel_evidence.check_cancel(first, resumed)` checks exact JSON types and values and raises `RuntimeError` on invalid evidence. Require `LOCAL_SIMULATION_ONLY` and active `paos-local-plan-1` statuses with `definition_sha256=7f6fec09c38149097ea3ae372344fd275c86633d3b3f58328f93c78d83289fae`. Require `frozen == before == after` with `canceled=true`, `confirmed_steps=1` and `next_step=null`. The empty completion list describes only the denied attempt. The first receipt survives and no second call is charged.
+
+主机用 `cancel_evidence.check_cancel(first, resumed)` 严格核对 JSON 类型和值，证据无效时抛出 `RuntimeError`。要求模式为 `LOCAL_SIMULATION_ONLY`，各计划状态均来自活动库，格式为 `paos-local-plan-1`，定义摘要与上文一致。取消后、重启后及最终状态须完全相等，均为已取消、已确认一步、下一步为空。空完成列表仅描述本次被拒的尝试。第一步回执保留，不再扣次。
+
+| Counter / 计数 | First `totals` = resumed `initial` / 首次末尾与重启初始 | Resumed `totals` / 重启末尾 |
+|---|---:|---:|
+| `grants` | 1 | 2 |
+| `audit_records` | 6 | 7 |
+| `revoked_grants` | 0 | 0 |
+| `consumed_calls`, `runs`, `completed_invocations` (each / 各项) | 1 | 1 |
