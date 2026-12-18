@@ -336,6 +336,62 @@ fn lost_daemon_binding_does_not_convert_a_journaled_call_into_a_direct_replay() 
 }
 
 #[test]
+fn migrated_run_consumed_by_daemon_cannot_replay_directly_after_binding_loss() {
+    for version in ["pilot-1", "pilot-2"] {
+        let f = Fixture::new();
+        let conn = Connection::open(f.active()).unwrap();
+        conn.execute_batch(
+            "PRAGMA foreign_keys=OFF; DROP TABLE lifecycle_events; DROP TABLE event_streams;",
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE metadata SET value=?1 WHERE key='version'",
+            [version],
+        )
+        .unwrap();
+        drop(conn);
+
+        // The fixture prepared run:other before migration. Only the daemon
+        // can consume it, even though the direct route derives the same ID.
+        let mut core = Core::open_existing(f.active()).unwrap();
+        let request = Request::demo("other", "grant:test");
+        let run = "run:other";
+        let invoke =
+            |core: &mut Core| core.invoke_local(&request, run, DEMO_INSTANCE, "key:other", 102);
+        assert!(!invoke(&mut core).unwrap().replayed);
+        assert!(invoke(&mut core).unwrap().replayed);
+        let page = core.read_run_events(run, 0, 1).unwrap();
+        assert_eq!(page["history_complete"], false);
+        assert_eq!(page["high_water"], 6);
+        assert_eq!(core.invoke_demo(&request, 103), Err(Code::Conflict));
+        drop(core);
+
+        let snapshot = f.snapshot();
+        for path in [f.active(), snapshot.clone()] {
+            let conn = Connection::open(path).unwrap();
+            assert_eq!(
+                conn.execute(
+                    "DELETE FROM local_invocation_bindings WHERE invocation_id='other'",
+                    [],
+                )
+                .unwrap(),
+                1
+            );
+        }
+        let mut core = Core::open_existing(f.active()).unwrap();
+        let before = core.status().unwrap();
+        assert_eq!(core.invoke_demo(&request, 104), Err(Code::Internal));
+        assert_eq!(core.status().unwrap(), before);
+        drop(core);
+        f.assert_rejected(run, 6);
+        assert_eq!(Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+        let comparison = Core::compare_snapshots(&snapshot, &snapshot).unwrap();
+        assert_eq!(comparison["continuous"], false);
+        assert_eq!(comparison["checks"]["replay_bindings"], false);
+    }
+}
+
+#[test]
 fn a_changed_daemon_instance_argument_digest_or_invalid_key_cannot_be_exported() {
     for changed in [
         "instance_id='instance:other'",

@@ -207,14 +207,14 @@ pub(super) fn committed_events(
     let mut seen = 0_i64;
     let mut page = Vec::with_capacity(limit);
     let mut matches_events = true;
-    // A direct call owns its derived run. A daemon call uses an explicitly
-    // prepared run, even if the two IDs would be identical.
+    // A direct call creates its own run or predates the journal entirely.
+    // Only the daemon can invoke a run prepared before migration, even if
+    // its ID happens to match the one a direct call would derive.
     let mut matches_binding = owner.binding_valid
         && (owner.daemon
-            || owner
-                .invocation
-                .as_deref()
-                .is_none_or(|id| owner.id.strip_prefix("run:") == Some(id)));
+            || owner.invocation.as_deref().is_none_or(|id| {
+                (complete || high_water == 0) && owner.id.strip_prefix("run:") == Some(id)
+            }));
     while let Some(seq) = db(row.get::<_, Option<i64>>(3))? {
         if seen == high_water {
             return Err(Code::Internal);
