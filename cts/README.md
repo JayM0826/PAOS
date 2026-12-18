@@ -1,8 +1,8 @@
 # PAOS compatibility checks / PAOS 兼容性检查
 
-[Batch 4](https://github.com/JayM0826/PAOS/issues/140) extends the [previous three checks](https://github.com/JayM0826/PAOS/issues/138) with nine offline intelligence cases. This gives **partial evidence for 12 of 118 definitions** in the [v0.5 catalog](../spec/tests/acceptance.json). All system cases remain `not_run`.
+[Batch 5](https://github.com/JayM0826/PAOS/issues/142) adds boot payload checks and re-evaluates placement after selection. The runner still collects **partial evidence for 12 of 118 definitions** in the [v0.5 catalog](../spec/tests/acceptance.json). All system cases remain `not_run`.
 
-[第四批](https://github.com/JayM0826/PAOS/issues/140)在[原有三项检查](https://github.com/JayM0826/PAOS/issues/138)基础上增加九项离线智能检查。[v0.5 验收目录](../spec/tests/acceptance.json)中有 **12 项具备局部证据**，全部 118 项系统验收仍为 `not_run`。
+[第五批](https://github.com/JayM0826/PAOS/issues/142)补充了启动文件校验与选型后的重新评估。[v0.5 验收目录](../spec/tests/acceptance.json)中仍有 **12 项具备局部证据**，全部 118 项系统验收保持 `not_run`。
 
 | Case / 用例 | Verified here / 本次检查 | Outside scope / 未覆盖 |
 |---|---|---|
@@ -11,7 +11,7 @@
 | CTS-049 | Replay ext4 capacity, precommit, commit, recovery and migration cuts. / 回放 ext4 空间耗尽、提交前后中断、恢复及迁移中断。 | Physical power loss, controller caches, reclamation and reconciliation. / 真实断电、控制器缓存、回收与外部执行核对。 |
 | CTS-104–107 | Recalculate each dimension from nine trials for three [fictional ratings](../tools/placement/evidence.json). Reject changed quantization, standard, missing dimensions, dataset and evaluator. Revoke and expire the only qualifying E3 report. / 用九轮模拟观测复算三份评级，拒绝量化、标准、维度、数据集及评价者异常，检查唯一达标 E3 报告的撤销与过期。 | Independent laboratories, authenticated issuers, benchmark quality and real devices. / 独立实验室、签发者认证、基准质量与真实设备。 |
 | CTS-110, CTS-118 | Compare [25 decisions](../tools/placement/README.md). A separate required operation has three affordable plans. Local-first selects the device. Economy selects the peer, then the cloud with transfer permission and the peer again after revocation. A local-only offline request and an unauthorized pin both fail. / 比较 25 个决策。另用三项可负担的必需模型方案，验证本机优先、经济模式选个人域、授权后选云端、撤权后重选个人域。仅限本机且本机离线或固定未授权端点时无匹配。 | Simulated costs and grants. No model run, upload, budget hold, settlement or atomic check at a real sender. / 使用模拟价格与授权，未运行模型、上传、冻结预算、结算或在真实发送端执行原子检查。 |
-| CTS-112/113/117 | Validate all five declaration modes, reject malformed or changed revisions and compare two [directory clients](../tools/service_directory/README.md) through pagination, hidden entries, denied calls and separate revocation. The directory clock yields `NO_MATCH` because all example ratings expired. / 校验五种声明，拒绝格式异常或沿用旧批准的修订。对比两个目录客户端的分页、隐藏条目、调用拒绝和独立撤权。按目录时间评级已过期，返回 `NO_MATCH`。 | Two roles in one process. No independent app, authenticated publisher, live directory or dispatch. / 同一进程模拟两个角色，未接入独立应用、发布者认证、在线目录或执行。 |
+| CTS-112/113/117 | Validate all five declaration modes, reject malformed or changed revisions and compare two [directory clients](../tools/service_directory/README.md) through pagination, hidden entries, denied calls and separate revocation. The original exchange still expires. [Separate ratings](../tools/placement/directory-evidence.json) exercise a common clock, re-selection, withdrawal and expiry. / 校验五种声明，拒绝格式异常或沿用旧批准的修订。对比两个目录客户端的分页、隐藏条目、调用拒绝和独立撤权。原样例仍会过期。[独立评级](../tools/placement/directory-evidence.json)覆盖同一时钟下的重选、撤权与过期。 | Two roles in one process. No independent app, authenticated publisher, live directory or dispatch. / 同一进程模拟两个角色，未接入独立应用、发布者认证、在线目录或执行。 |
 
 ## Reproduce / 复现
 

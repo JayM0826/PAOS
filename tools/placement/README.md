@@ -72,3 +72,9 @@ Under `fixture-v1`, each of the three ordered runs supplies both integer scores 
 上表和 Python 示例给出复算方法。`fixture-v1` 的三轮观测均须按顺序提供两个维度的 0–1000 整数分数，逐维取最低分。报告有效期为 [100, 200)。数据集与设置标识为占位值，E2/E3 也仅为模拟等级。[planner.py](planner.py) 中各条 SHA-256 覆盖端点、配置输入、报告及有序观测。按上方 `json.dumps` 表达式生成 UTF-8 字节并计算摘要即可复核。摘要仅用于发现样例变动。
 
 `load_evidence()` 每次读取新副本。`recompute()` 对非法证据抛出 `ValueError`。调度时排除缺失或无效的记录，整个登记表无法读取、存在重复键或格式错误时停止。每次 `replay()` 都从指定场景重新选择，不复用旧决定。可选配置 ID 列表仅在本次模拟中撤销评级（`revoked`）、撤销外发许可（`denied_egress`）或令端点离线（`offline`）。收窄外发权限后使用独立策略标识。这些 Python 测试参数不能增加权限，命令行不开放这些参数。
+
+## Directory time / 目录时钟
+
+The original exchange still expires at second 200. [A separate evaluation](directory-evidence.json) supplies nine different fictional observations, a different evaluator and separate review hashes for the same three configurations. Its validity window is `[1861920000, 1861920060)` in Unix seconds. Only [the directory exercise](../service_directory/README.md) selects this input, with the exact `dev-tools / r3 / patch` binding and policy label `p1-dir`. An observation cannot move between registries by changing the time. The pins detect changes to the files and provide no issuer authentication.
+
+原交互样例仍在第 200 秒失效。[独立评价样例](directory-evidence.json)为相同的三项配置提供另九轮虚构观测，评价者和校验摘要也各自独立。有效期为 Unix 秒 `[1861920000, 1861920060)`。只有[目录实验](../service_directory/README.md)使用这组数据，操作绑定固定为 `dev-tools / r3 / patch`，策略标记为 `p1-dir`。修改时间无法在两组样例间移用记录。摘要用于发现样例变更，无法验证签发者身份。

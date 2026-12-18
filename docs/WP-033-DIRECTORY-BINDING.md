@@ -32,7 +32,9 @@ This check covers one fixed operation. It cannot authenticate the directory or p
 
 ## Reproduce / 复现
 
-The [directory exercise](../tools/service_directory/README.md) tests pagination and revocation separately. It keeps this single approved mapping and checks rating expiry at directory time. / [目录实验](../tools/service_directory/README.md)单独测试分页与撤权，保留本例的唯一映射，并按目录时间检查评级有效期。
+The [directory exercise](../tools/service_directory/README.md) preserves the expired original exchange. A [separate scenario](../tools/service_directory/selection.py) starts on 2029-01-01 UTC with its own ratings. It rechecks the whole declaration and the same mapping after selection. Transfer withdrawal moves the choice to a personal-domain device. If that device also goes offline, no configuration qualifies. A separate run checks rating revocation, the exact expiry boundary at 60 seconds and clock rollback. No invocation grant is issued.
+
+[目录实验](../tools/service_directory/README.md)保留原交互样例过期的回归。[另一场景](../tools/service_directory/selection.py)从 2029 年 1 月 1 日 UTC 开始，使用独立评级。选型后重新核验完整声明与同一映射。撤销云端外发许可后改选个人域设备，该设备也离线后无可用配置。独立运行检查撤销评级、恰好第 60 秒失效以及时钟回拨。实验不签发调用授权。
 
 Run from the repository root with [spec dependencies](../spec/requirements.txt). / 安装[规范依赖](../spec/requirements.txt)后在仓库根目录运行。
 
