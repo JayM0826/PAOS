@@ -10,7 +10,7 @@ The owner renewed the mandate for batches 12–14 only. Each batch requires its 
 | 13 · G3/G6 WP-030/060 · REQ-010/014/034/038 | Resume a fixed two-step local task on the same QEMU disk. Stop on a missing grant. Verify replay without duplicate quota use. / 在同一虚拟盘上重启并续跑固定两步任务，授权不足时停止，重放不重复扣额。 |
 | 14 · G4/G6 WP-042/060 · REQ-018/034/045 | Compare snapshots of that task across boots. Verify history and reject reverse order without changing the active store. / 跨启动对照同一任务的快照，核对历史、拒绝倒序，保持活动存储不变。 |
 
-BatchRelay v0.3 · Up to eight concurrent agents across roles, disjoint writers, shared context, 180 minutes and 18 model calls per batch including review and at most two repair rounds. Check the budget at intake, midpoint and delivery. Cost unknown. Continuous mode off. / 各角色合计并发最多八个，按范围分写，共享上下文。每批 180 分钟、18 次模型调用，含评审和最多两次返修。启动、中途与交付核对预算。费用未知，持续模式关闭。
+BatchRelay v0.3 · Up to eight concurrent agents across roles, disjoint writers, shared context, 180 minutes and 18 model calls per batch including review and at most two repair rounds. Check the budget at intake, midpoint and before merge. Cost unknown. Continuous mode off. / 各角色合计并发最多八个，按范围分写，共享上下文。每批 180 分钟、18 次模型调用，含评审和最多两次返修。启动、中途与合并前核对预算。费用未知，持续模式关闭。
 
 Keep the Windows harness, x86_64 and AArch64 guest evidence separate. No live AI, external effects, production identity, recovery authority, releases or gate changes. / 分别记录 Windows 测试环境和两种架构的来宾证据。不启用真实 AI 或外部副作用，不引入生产身份和恢复权限，不发布或推进门槛。
 
