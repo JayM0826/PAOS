@@ -1,0 +1,24 @@
+{
+  "kind": "physical-uefi-review-1",
+  "arch": "x86_64",
+  "model": "NUC11TNKi5",
+  "board": "NUC11TNBi5",
+  "revision": null,
+  "source": "Intel NUC 11 Pro Kit NUC11TN Technical Product Specification, page 5, sections 5.3.1-5.3.2 and Table 22",
+  "firmware": {"version": null, "policy": null, "evidence": null},
+  "kernel": {"version": null, "evidence": null},
+  "storage": {"device": null, "driver": null, "evidence": null},
+  "recovery_storage": {"device": null, "driver": null, "evidence": null},
+  "input": {"device": null, "driver": null, "evidence": null},
+  "display": {"device": null, "driver": null, "evidence": null},
+  "image": {
+    "role": "pc-uefi",
+    "medium": null, "controller": null, "loader": null, "state": null,
+    "procedure": null, "sha256": null
+  },
+  "recovery": {
+    "role": "standalone-os",
+    "medium": null, "controller": null, "loader": null, "state": null,
+    "procedure": null, "sha256": null
+  }
+}

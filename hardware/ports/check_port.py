@@ -26,7 +26,7 @@ def unique_fields(pairs):
     return fields
 
 
-def read_file(path, *, description=False):
+def read_file(path, *, description=False, expected_description_sha256=None, reject_lab=False):
     """Bound JSON input and stream image bytes from an ordinary local file."""
     raw = os.fspath(path)
     win = PureWindowsPath(raw)
@@ -56,12 +56,27 @@ def read_file(path, *, description=False):
             data = stream.read(MAX_DESCRIPTION + 1)
             if len(data) != info.st_size:
                 raise ValueError("candidate changed during reading")
+            if (expected_description_sha256 is not None
+                    and hashlib.sha256(data).hexdigest() != expected_description_sha256):
+                raise ValueError("description differs from expected review record")
             return json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        if reject_lab:
+            # WP-060 boot.sh sets the ISO volume ID to PAOS_LAB on both targets.
+            # Inspect the very bytes hashed, including a marker split across reads.
+            digest = hashlib.sha256()
+            marker = b"PAOS_LAB"
+            tail = b""
+            while block := stream.read(1024 * 1024):
+                if marker in tail + block:
+                    raise ValueError("lab image marker")
+                tail = block[-(len(marker) - 1):]
+                digest.update(block)
+        else:
+            digest = hashlib.file_digest(stream, "sha256")
         after = os.fstat(stream.fileno())
         if (info.st_size, info.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
             raise ValueError("image changed during reading")
-        return digest
+        return digest.hexdigest()
 
 
 def check(candidate, image, *, arch, model, revision):

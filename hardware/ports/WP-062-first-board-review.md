@@ -6,6 +6,8 @@
 
 **优先评审已有的 x86_64 UEFI 电脑。** 下方 NUC 仅作具体样例，厂商资料可核对主板标识和恢复菜单。现有实验已经覆盖 x86_64 EFI 加载程序，树莓派 5 则需要单独设计启动布局。两款设备均未定型。本次无需采购、实机操作或固件修改。实机证据未运行，禁止激活。
 
+Run the [offline PC review](README.md) on the [NUC worksheet](nuc11-review.json) to list the missing revision, firmware, drivers and recovery evidence. Its blocked result cannot qualify this board. / 按[离线电脑评审说明](README.md)检查 [NUC 样表](nuc11-review.json)，列出欠缺的修订号、固件、驱动与恢复证据。此项仍阻塞，不能确认该板卡达标。
+
 ## What is known / 已有依据
 
 | Candidate / 候选 | Independent evidence / 外部依据 | PAOS work still required / PAOS 尚需完成 |
