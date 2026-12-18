@@ -125,3 +125,22 @@ exactly-once guarantee. Concurrency covers only the in-memory ledger.
 另一场景禁止云端外发后原批准失效。改选个人域并重新批准后，两个独立账本分别在预算 8999 时拒绝、
 9000 时全额预留。证据过期和撤回各自保持 (6000, 0)。调用仍被拒绝，零发送、零实际扣费。
 并发仅覆盖内存账本，无认证、持久意图或分布式恰好一次保证。
+
+### Restricted settlement history / 受限结算历史
+
+G3 WP-033B · REQ-097/099/103–105 · ADR-027/029 · Partial offline demo / 局部离线演示
+
+`python -B -m tools.service_directory.settlement_demo`
+
+For editor patch `patch-1`, a later HELD retry returns the first handle and preserves
+the original decision. Only the same fixture client, invocation, ledger and handle
+can display it. A changed binding fails. Withdrawal blocks reuse while leaving
+history readable. UNKNOWN retains 6000 of 12000 micro-USD. SETTLED(4500) and
+receipt replay both leave 7500 available and 0 held. Views omit receipts.
+Single-threaded, in memory only. No authentication, grant, dispatch or payment.
+
+编辑器补丁 `patch-1` 在预留期间稍后重试，返回首次句柄并保留原决策。
+仅原模拟客户端使用同一调用、账本和句柄可查看。绑定变更被拒绝。撤回后
+不可复用，历史仍可读。结果未知时保留 12000 微美元中的 6000。结算 4500
+及回执重放后均可用 7500、预留 0。视图不含回执。仅限单线程内存模拟，
+无认证、授权、派发或付款。

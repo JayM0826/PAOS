@@ -8,7 +8,7 @@ import re
 from weakref import WeakKeyDictionary
 
 from tools.service_directory import Client, Directory
-from tools.service_directory.capture import _PIN, _checked_snapshot, _digest
+from tools.service_directory.capture import _PIN, _checked_snapshot, _digest, _record
 from tools.service_directory.selection import PlacementReview
 
 
@@ -36,23 +36,32 @@ def _current(review, client, now, invocation, consent):
         decision = review.select(client, now=now)
     if decision["result"] != "SELECTED":
         raise PermissionError("no current placement")
-    binding = _digest([_PIN, request, client.name, invocation, decision,
-                       sorted(review._unavailable), sorted(review._no_transfer)])
-    return binding, decision["max_charge"]
+    unavailable = sorted(review._unavailable)
+    denied = sorted(review._no_transfer)
+    binding = _digest([_PIN, request, client.name, invocation, decision, unavailable, denied])
+    return (binding, decision["max_charge"]), tuple(unavailable), tuple(denied), decision
 
 
 def approve(review, client, *, now, invocation, consent):
-    plan = _current(review, client, now, invocation, consent)
+    plan, *_ = _current(review, client, now, invocation, consent)
     handle = _Approval()
     _issued[handle] = review, review.directory, plan
     return handle
 
 
-def reserve(ledger, review, client, approval, *, now, invocation, consent):
+def checked_record(review, client, approval, *, now, invocation, consent):
+    """Check one selection without reserving funds / 单次核验选择，不预留额度。"""
     issued = _issued.get(approval) if type(approval) is _Approval else None
     if not issued or issued[0] is not review or issued[1] is not review.directory:
         raise PermissionError("unknown approval")
-    plan = issued[2]
-    if _current(review, client, now, invocation, consent) != plan:
+    plan, unavailable, denied, decision = _current(review, client, now, invocation, consent)
+    if plan != issued[2]:
         raise PermissionError("approval no longer matches")
-    return ledger.hold(invocation, *plan)
+    return (*plan, _record(client, now, unavailable, denied, decision))
+
+
+def reserve(ledger, review, client, approval, *, now, invocation, consent):
+    binding, ceiling, _ = checked_record(
+        review, client, approval, now=now, invocation=invocation, consent=consent,
+    )
+    return ledger.hold(invocation, binding, ceiling)

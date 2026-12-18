@@ -109,3 +109,14 @@ exactly-once guarantee. Concurrency covers only the in-memory ledger.
 另一场景禁止云端外发后原批准失效。改选个人域并重新批准后，两个独立账本分别在预算 8999 时拒绝、
 9000 时全额预留。证据过期和撤回各自保持 (6000, 0)。调用仍被拒绝，零发送、零实际扣费。
 并发仅覆盖内存账本，无认证、持久意图或分布式恰好一次保证。
+
+### Linked holds / 关联预留
+
+In the [offline history demo](../service_directory/README.md), `hold_linked`
+keeps the first link on an identical active retry. Plain holds cannot acquire
+links later. `status` checks the invocation, binding, ceiling and link identity
+without changing balances. Only SETTLED includes an amount, which can be zero.
+
+[离线历史演示](../service_directory/README.md)中，`hold_linked` 在相同的有效
+预留重试时保留首次关联，普通预留不能补加关联。`status` 核对调用、绑定、
+上限和关联对象身份，不改变余额。仅已结算状态返回金额，金额可为零。
