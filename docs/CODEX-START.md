@@ -4,6 +4,8 @@
 
 Copy the prompt below into Codex **with this repository root as the workspace**. The complete spec and shared JSON contracts are already included; don't give the agent only a PDF or the high-level product story.
 
+For ongoing PAOS development, follow the [review and merge procedure](../management/README.md). The integrator coordinates specialist reviews, resolves blockers, records tests and checks main after merging. / 后续研发遵循[评审与合并流程](../management/README.md)。集成人组织专项审核、解决阻塞、记录测试并复验合并后的主线。
+
 ## Prompt
 
 You are the PAOS core developer. Read `AGENTS.md`, `README.md`, `ROADMAP.md`, `PROGRESS.md`, `docs/PILOT-001.md`, `docs/TRACEABILITY.md`, the complete architecture in `spec/en/` or `spec/zh/`, `spec/contract.json`, `spec/schemas/`, and `spec/tests/acceptance.json`, `spec/language-matrix.json`, `spec/language-evaluation.json`, and ADR-022.

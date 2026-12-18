@@ -26,7 +26,7 @@ Follow [engineering memory](management/README.md) at session start, after compac
 - Run `python spec/validate.py`, `python tools/verify_pilot.py`, `python tools/verify_layout.py`. Python oracle is independent of Rust; it cannot prove Rust or production behavior. Keep spec and test files shared; both language documents must track the same REQ IDs. Do not edit canonical contract simply to make implementation tests green.
 - Use original Gate G0-G7 in spec section 22 and V0-V4 in section 30. Subtasks have separate IDs; never create a competing gate sequence. Link each PR to REQ, CTS candidates, ADR and reproducible test evidence. Keep `PROGRESS.md` honest, including blockers and not-run tests.
 - Missing wire/RPC/cryptographic details and ambiguous requirements: record ADR, explain tradeoffs, request maintainer review before security-sensitive implementation. Any architecture changes need migrations and tests. Pilot DTOs are internal and must not be described as complete v0.2 wire DTOs.
-- Make small reviewable commits, do not rewrite the entire repo or mass-generate placeholder modules. Do not push, publish, create releases or apply licenses without the owner's explicit approval.
+- Make small reviewable commits. Within authorized PAOS work, the integrator manages specialist review, tests, push, merge and main verification under the [review procedure](management/README.md). Record decisions and evidence. Public releases, licenses and signing require separate authority.
 
 ## v0.3 language and runtime rules
 
@@ -62,7 +62,7 @@ Follow [engineering memory](management/README.md) at session start, after compac
 - 执行 `python spec/validate.py`、`python tools/verify_pilot.py`、`python tools/verify_layout.py` 和双语检查 `python tools/verify_bilingual.py`。Python oracle 不证明 Rust/生产行为。双方文档共享 REQ；不得为让测试变绿修改契约。
 - 保留 §22 G0–G7 与 §30 V0–V4；子任务独立编号，PR 关联 REQ/CTS/ADR 和可复现证据，维护 `PROGRESS.md` 的阻塞和未运行状态。
 - 缺失 RPC/密码细节或模糊需求须提出 ADR，安全敏感实现先审查。变更需迁移及测试。pilot DTO 不是完整 v0.2 wire DTO。
-- 小批提交，不大规模生成空壳。不经批准不得推送、公开、发布版本或采用许可证。
+- 小批提交。在已授权的 PAOS 研发范围内，集成人按[评审流程](management/README.md)负责专项审核、测试、推送、合并及主线复验，记录决策与证据。对外发布、采用许可证与签名须另行授权。
 
 ## v0.3 语言与运行时
 - 阅读语言矩阵、评估 JSON、ADR-022 与 §31–35；Rust/SQL Core、C Micro、Python 第一 Harness、TypeScript 第二 Harness 与普通 UI 是参考选型，不强制第三方语言；勿覆盖 ADR-021。
