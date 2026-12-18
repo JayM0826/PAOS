@@ -26,10 +26,19 @@ case "$profile" in
 esac
 
 boot() {
-  local stop=$1
+  local stop=$1 output
   shift
-  timeout 30s "$emulator" --chip esp32s3 --firmware "$image" \
-    --timeout 15s --exit-on "$stop" "$@" 2>&1
+  output=$(timeout 30s "$emulator" --chip esp32s3 --firmware "$image" \
+    --timeout 15s --exit-on "$stop" "$@" 2>&1) || {
+    printf '%s\n' "$output" >&2
+    return 1
+  }
+  printf '%s\n' "$output"
+  if [[ $(grep -Fc 'temperature_contract_vectors=PASS' <<<"$output") -ne 1 ]] ||
+     grep -Fq 'temperature_contract_vectors=FAIL' <<<"$output"; then
+    printf 'expected one successful numeric contract check on %s\n' "$profile" >&2
+    return 1
+  fi
 }
 
 check_fault() {

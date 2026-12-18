@@ -17,24 +17,24 @@ jobs:
   micro-temperature-sdk:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Verify the shared C temperature result
         run: |
-          cc -std=c11 -O2 -Wall -Wextra -Werror -pedantic \
+          cc -std=c11 -O2 -DNDEBUG -Wall -Wextra -Werror -pedantic \
             -fsanitize=undefined -fno-sanitize-recover=all -I sdk/c \
             sdk/c/micro_temperature.c sdk/c/tests/micro_temperature_test.c \
-            -o "$RUNNER_TEMP/paos-micro-temperature-test"
+            -lm -o "$RUNNER_TEMP/paos-micro-temperature-test"
           "$RUNNER_TEMP/paos-micro-temperature-test"
   zephyr-esp32s3-bme280:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Prepare the Zephyr workspace
@@ -112,7 +112,9 @@ jobs:
             printf 'Source=esp-emu v1.5.0, BME280 register fixture, after five samples\n'
             grep -F 'paos_memory: libc_heap_free_bytes=' "$RUNNER_TEMP/zephyr-emulation.log"
           } > RUNTIME.txt
-          grep -F 'paos_micro_temperature status=' "$RUNNER_TEMP/zephyr-emulation.log" > MICRO-RESULTS.txt
+          grep -E 'temperature_contract_vectors=PASS|paos_micro_temperature status=' "$RUNNER_TEMP/zephyr-emulation.log" > MICRO-RESULTS.txt
+          grep -Fq 'temperature_contract_vectors=PASS' MICRO-RESULTS.txt
+          grep -Fq 'paos_micro_temperature status=' MICRO-RESULTS.txt
           sha256sum RUNTIME.txt MICRO-RESULTS.txt >> SHA256SUMS
           sha256sum --check --quiet SHA256SUMS
       - name: Upload sensor bench package
@@ -129,7 +131,7 @@ jobs:
     env:
       ESP_IDF_IMAGE: espressif/idf:v5.5.6@sha256:851f136a2c09cf17c13e952b9975606d7d1050be1480b1fd82c7ea4bce78cfb3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build the ESP-IDF sensor bench
@@ -174,7 +176,9 @@ jobs:
             printf 'Source=esp-emu v1.5.0, BME280 register fixture, after five samples\n'
             grep -F 'paos_sensor_bench: internal_heap_free_bytes=' "$RUNNER_TEMP/esp-idf-emulation.log"
           } > "$bundle/RUNTIME.txt"
-          grep -F 'paos_micro_temperature status=' "$RUNNER_TEMP/esp-idf-emulation.log" > "$bundle/MICRO-RESULTS.txt"
+          grep -E 'temperature_contract_vectors=PASS|paos_micro_temperature status=' "$RUNNER_TEMP/esp-idf-emulation.log" > "$bundle/MICRO-RESULTS.txt"
+          grep -Fq 'temperature_contract_vectors=PASS' "$bundle/MICRO-RESULTS.txt"
+          grep -Fq 'paos_micro_temperature status=' "$bundle/MICRO-RESULTS.txt"
           cp -r "$bench/build/licenses/esp-idf" "$bundle/licenses/"
           cp LICENSE "$bundle/licenses/PAOS"
           cp NOTICE "$bundle/licenses/PAOS-NOTICE"
