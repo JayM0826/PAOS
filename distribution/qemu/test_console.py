@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 
 import console_driver as driver
 from test_plan_evidence import plan_pair
+from test_snapshot_evidence import snapshot_pair
 
 
 def status(calls, audit, revoked=0):
@@ -38,10 +39,12 @@ class ConsoleTest(unittest.TestCase):
         denied = dict(code="REVOKED", message="Local invocation failed.",
                       retryable=False, correlation_id="corr:client-1800000000000000000")
         stopped, completed = plan_pair()
-        responses = iter([status(0, 1), status(0, 1), queued, saved, task, stopped, status(1, 3),
+        partial, comparisons = snapshot_pair(stopped, completed)
+        responses = iter([status(0, 1), status(0, 1), queued, saved, task, stopped, partial,
+                          status(1, 3),
                           status(1, 3), task, replay, replay, status(1, 5),
                           dict(grant_id="grant:boot", status="revoked"), denied, denied,
-                          completed, status(1, 8, 1)])
+                          completed, comparisons, status(1, 8, 1)])
         for phase, steps in driver.SESSIONS:
             lines = [f"PAOS_BOOT_ID {uuid.uuid4()}", f"PAOS_ARCH {arch}",
                      f"PAOS_KERNEL 6-cloud-{suffix}",
@@ -70,8 +73,9 @@ class ConsoleTest(unittest.TestCase):
             lines = path.read_text().splitlines()
             sent = []
             driver.exchange(iter(lines), sent.append, phase, steps)
-            self.assertEqual(sent[-6:], [b"plan extra\n", b"pl\0an\n", b"plan\n",
-                                         b"plan\n", b"status\n", b"quit\n"])
+            self.assertEqual(sent[-11:], [
+                b"snap\n", b"plan extra\n", b"pl\0an\n", b"plan\n", b"plan\n",
+                b"snap extra\n", b"sn\0ap\n", b"snap\n", b"snap\n", b"status\n", b"quit\n"])
             prefix = "PAOS_REPLY plan "
             i, = [n for n, line in enumerate(lines) if line.startswith(prefix)]
             plan = json.loads(lines[i][len(prefix):])
@@ -84,6 +88,28 @@ class ConsoleTest(unittest.TestCase):
                     copy[index] = replacement
                     path.write_text("\n".join(copy))
                     driver.verify_console("aarch64", self.root)
+
+    def test_snapshot_exchange_and_tampering(self):
+        prefix = "PAOS_REPLY snap "
+        for phase, steps in driver.SESSIONS:
+            self.prepare("x86_64")
+            path = self.root / (phase + ".log")
+            lines = path.read_text().splitlines()
+            i, = [n for n, line in enumerate(lines) if line.startswith(prefix)]
+            snap = json.loads(lines[i][len(prefix):])
+            snap["after"]["audit_records"] += 1
+            variants = [lines[:i - 1] + lines[i + 1:],
+                        lines[:i] + [prefix + json.dumps(snap)] + lines[i + 1:]]
+            for n, (verb, kind) in enumerate(steps):
+                if verb.startswith("sn") and kind == "rejected":
+                    index = 6 + 2 * n
+                    self.assertEqual(lines[index], "PAOS_REPLY rejected null")
+                    for reply in (lines[i], "PAOS_REPLY rejected {}"):
+                        variants.append(lines[:index] + [reply] + lines[index + 1:])
+            for case, records in enumerate(variants):
+                with self.subTest(phase=phase, case=case), self.assertRaises(RuntimeError):
+                    path.write_text("\n".join(records))
+                    driver.verify_console("x86_64", self.root)
 
     def test_reject_corruption(self):
         path = self.prepare("x86_64")
@@ -181,7 +207,7 @@ paos-locald() { exit 96; }
     def test_guest_allowlist_and_staging(self):
         root = Path(__file__).parent
         script = (root / "console.sh").read_text()
-        for verb in ("task", "status", "call", "receipt", "revoke", "plan", "quit"):
+        for verb in ("task", "status", "call", "receipt", "revoke", "plan", "snap", "quit"):
             self.assertIn(verb.encode().hex(), script)
         self.assertIn('as_user /bin/sh /console.sh', (root / "init.sh").read_text())
         self.assertIn('"$root/console.sh"', (root / "stage.sh").read_text())

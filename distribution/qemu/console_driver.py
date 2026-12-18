@@ -8,14 +8,17 @@ import subprocess
 import sys
 import time
 
-from plan_evidence import check_plan
+from snapshot_evidence import check_snapshots
 from verify import read_boot, require
 
 
 READY = "PAOS_READY 65534"
 PLAN_PROBES = [
+    ("snap", "rejected"),
     ("plan extra", "rejected"), ("pl\x00an", "rejected"),
     ("plan", "plan"), ("plan", "rejected"),
+    ("snap extra", "rejected"), ("sn\x00ap", "rejected"),
+    ("snap", "snap"), ("snap", "rejected"),
 ]
 FIRST = [
     ("status", "status"), ("unknown", "rejected"), ("call extra", "rejected"),
@@ -74,9 +77,10 @@ def exchange(records, send, phase, steps):
 
 
 def check_state(first, resumed):
-    initial, unchanged, queued, saved, task, stopped, charged = first
-    before, restored, inspected, retry, after, revoke, denied, hidden, completed, final = resumed
-    check_plan(stopped, completed)
+    initial, unchanged, queued, saved, task, stopped, partial, charged = first
+    (before, restored, inspected, retry, after, revoke, denied, hidden,
+     completed, comparisons, final) = resumed
+    check_snapshots(partial, comparisons, stopped, completed)
     require(initial == unchanged and initial["consumed_calls"] == 0
             and initial["completed_invocations"] == 0, "invalid input changed counters")
     require(queued["run_id"] == "run:boot" and queued["run_status"] == "queued"
@@ -115,7 +119,8 @@ def verify_console(arch, evidence):
     require(len(boots) == 2, "reused boot ID")
     check_state(*sessions)
     print(f"PASS {arch} console records: rejected malformed input, consumed_calls=1, REVOKED, "
-          "plan step 2 PERMISSION_DENIED then succeeded, plan calls 1 -> 2")
+          "plan step 2 PERMISSION_DENIED then succeeded, plan calls 1 -> 2, "
+          "snap forward continuous, reverse divergent, active status unchanged")
 
 
 def serial(stream):

@@ -29,6 +29,16 @@ Expect one `PAOS_REPLY plan` JSON object per accepted command. On the same ext4 
 
 每次接受命令应返回一条带 JSON 对象的 `PAOS_REPLY plan`。共用同一块 ext4 盘，首次启动第二步应因 `PERMISSION_DENIED` 停止。再次启动应重放第一步，仅扣第二步。独立的 `/state/paos/plan.db` 累计扣额应从一次增至两次，两次末尾的 `status` 仍应显示 `/state/paos/pilot.db` 只扣一次。详见[回执核对](../docs/WP-030-LOCAL-PLANS.md#plan-console)。双架构实跑证据待 CI 验证。
 
+### Batch 14 snapshot demo / 第 14 批快照演示
+
+Run `bash distribution/qemu/build.sh --console` as above. Keep both command sequences through the last `call` and finish **each boot** with `plan`, `snap`, `status`, `quit`, waiting for readiness between words. The expected step 2 denial qualifies on boot one. Boot two requires successful resume. Expect one `PAOS_REPLY snap` object per boot. Check the [snapshot reports](../docs/WP-042-LOCAL-SNAPSHOT.md#snap-console) before discarding the disk. Both live and replayed Batch 14 console checks require both reports.
+
+按上文运行演示命令，两次启动都保留到最后一次 `call`，然后依次输入 `plan`、`snap`、`status`、`quit`，每次等待就绪。首次计划在第二步按预期被拒后可导出，再次启动须先成功续跑。每次启动应收到一个 `PAOS_REPLY snap` 对象。丢弃虚拟盘前核对[快照报告](../docs/WP-042-LOCAL-SNAPSHOT.md#snap-console)。第 14 批实时和日志回放检查均需两份报告。
+
+For a rejection test, try `snap` before `plan`, `snap extra` after the plan and `snap` again after a valid snapshot. Each probe must return `PAOS_REPLY rejected null` with unchanged state. Only exact lowercase `snap` (hex `736e6170`) is accepted once per boot at UID 65534. Malformed input, paths, arguments and shell commands are rejected.
+
+拒绝测试可在计划前输入 `snap`，计划后输入 `snap extra`，成功导出后再输入一次 `snap`。三次探测均应返回 `PAOS_REPLY rejected null`，状态不变。UID 65534 每次启动只可执行一次完整小写单词 `snap`（十六进制 `736e6170`），拒绝畸形输入、路径、参数和命令行脚本。
+
 Run `python -B -m unittest discover -s distribution/qemu` offline. Existing native CI runs `bash distribution/qemu/build.sh --ci "$PAOS_ARCH"` on x86_64 and aarch64. It sends real serial input through Docker stdin before the earlier suites. Replay new filtered console logs with `python3 -B distribution/qemu/console_driver.py "$arch" "$lab/evidence"`. The original verifier still accepts older archives without console logs. / 离线测试使用合成记录。双架构 CI 在原启动套件前通过容器标准输入发送真实串口命令。上述命令复核新增的过滤日志，旧归档仍由原验证器处理。
 
 ## Build a local QEMU ISO without booting a guest
