@@ -1,5 +1,17 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · [Integration review / 集成复核 #143](https://github.com/JayM0826/PAOS/pull/143)
+
+[Decision and independent PRs / 决策与独立变更](management/INTEGRATION-REVIEW.md) · [Commands / 命令](management/HANDOVER.md) · [Final checks / 最终复验](https://github.com/JayM0826/PAOS/issues/142)
+
+Specialist review of `84372f9` found two blockers despite passing CI. Core reproduced replay after a migrated nonempty daemon history lost its binding. `1a03c17` rejects replay, reads and snapshots while preserving valid legacy data. The ext4 collector could replace existing files with elevated permissions. `a8259e2` isolates the socket, drops privileges after collection and creates reports exclusively. The Linux job checks link handling and requires evidence.
+
+专项复核在原 CI 通过后发现两项阻塞。迁移后的非空后台日志丢失绑定时仍能重放，修复后重放、读取与快照均拒绝异常记录，旧版合法数据保持兼容。ext4 采集工具原可高权限覆盖已有文件，现隔离套接字，采集完成后降权并独占创建报告。Linux 作业检查链接处理并要求归档证据。
+
+Three regression sets failed before correction. `85374a6` retires stale offline sessions even with invalid timestamps. `45d7574` checks the complete placement decision and integer charges. `b22f833` requires a single exact GRUB selection before Linux. Windows GNU Rust passed 89 tests with two ignored, plus format, build, Clippy, scale replay and four SQLite write omissions. QEMU unit tests passed 22/22 and the stricter reader accepted both [earlier boot archives](https://github.com/JayM0826/PAOS/actions/runs/50194720665). These archives only cover the earlier commit. Check #143 for the revised head, merge tree, reviewer roles and final results.
+
+另三组回归先复现失败再修复。时间戳无效时仍须关闭失效会话，调度须核对完整决策与整数费用，Linux 启动前只能有一条精确的 GRUB 选择记录。Windows GNU Rust 通过 89 项、忽略 2 项，格式、构建、Clippy、规模回放及四处 SQLite 写入遗漏检查通过。QEMU 单测通过 22 项，严格读取器也接受两个架构此前的启动归档。旧归档只对应旧提交。最新提交、合并文件树、复核分工和最终结果见 #143。
+
 ## 2026-12-18 · [Batch 5 / 第五批 #142](https://github.com/JayM0826/PAOS/issues/142)
 
 [Integration review / 集成评审](management/INTEGRATION-REVIEW.md) · [Reproduce / 复现](management/HANDOVER.md) · [Requirements / 需求](docs/TRACEABILITY.md). From [#141](https://github.com/JayM0826/PAOS/pull/141) `85c5930` against main `6c895e7`. The four earlier drafts had 58 successful jobs across 15 workflows at intake. See #142 for the final push and PR revisions. / 本批从第四批候选继续，直接对照主线。接手时前四份草稿共 15 条工作流、58 个作业通过。最终推送与 PR 受测版本见 #142。

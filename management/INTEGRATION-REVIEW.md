@@ -64,12 +64,29 @@ Use a full checkout of the candidate. Check each recorded SHA with `git merge-ba
 
 在完整检出的候选分支上，将每个记录的提交代入 `HEAD_TO_TEST`，分别核对第二批和当前候选。退出码 0 表示已纳入，1 表示不在祖先链内，其他错误须检查检出深度与提交是否存在。
 
-## Owner decisions / 负责人决策
+## Integration decision / 集成决策
+
+Use [#143](https://github.com/JayM0826/PAOS/pull/143) as the single integration path for #124, #125, #128, #132–135, #137, #139 and #141. The reviewed heads were ancestors of `84372f9`. Preserve history, recheck the final head against main and record the actual merge and CI on #143 and #142. Follow the [review procedure](README.md) if either side changes.
+
+通过 [#143](https://github.com/JayM0826/PAOS/pull/143) 一次集成上述十份 PR。评审时各提交均为 `84372f9` 的祖先。保留历史，核对最终提交和主线，在 #143 与 #142 记录真实合并和 CI 结果。任一端变更时按[评审流程](README.md)复核。
+
+### Independent changes / 独立变更
+
+These twelve heads are outside the candidate. All require reconciliation with the current base before reuse. The table records a source review only. / 以下十二份变更均在候选历史之外。复用前须与最新主线核对差异。下表只记录源码评审。
+
+| PR and head / 提交 | Disposition and next verification / 处置与后续验证 |
+|---|---|
+| #108 `6bab55f` | Port the action pins separately. Verify upstream commits and rerun Linux, Micro and QEMU after the major version changes. / 单独移植工作流依赖固定，核验上游提交，大版本升级后重跑三套工作流。 |
+| #122 `3d1e2a8` | Keep the Micro rounding fix separate. Check values around ±0.005, rounding mode and common vectors on host and both emulators. / 单独验证 Micro 舍入修复，在宿主与两种仿真中核对临界值、舍入模式和共享向量。 |
+| #120 `7d548e5`, #126 `99587da` | Align retry rules with current WP-002 and the pilot-3 journal. Resolve unknown outcomes, revocation, encryption, quotas and retention before runtime work. / 按当前 WP-002 与 pilot-3 日志核对重试矩阵。实现前明确结果不明、撤权、加密、配额和留存。 |
+| #101 `41faaee`, #121 `f36fad4` | Reconcile overlapping evaluation designs, especially B02 cancellation and B04 pinned SQLite builds. Keep the trials unrun. / 合并整理重复的评估设计，重点核对 B02 取消与 B04 固定构建，保留未运行状态。 |
+| #14 `edb170b`, #25 `8e7b3ac`, #57 `a495f41` | Preserve the design proposals. Check removal tombstones, sensor recovery and signed rollback against current interfaces before implementation. / 保留设计提案。实施前复核组件移除墓碑、传感器恢复与签名回退的现行接口。 |
+| #83 `3a932a7`, #109 `36e8983`, #127 `8fffc8f` | Avoid applying earlier reserve and README text over current evidence. Reconcile any remaining design limits, diagram and contributor links individually. / 保留现有存储与 README 证据，逐项核对旧稿尚有价值的设计边界、示意图和贡献指南链接。 |
+
+## Remaining technical decisions / 后续技术决策
 
 1. **Runtime trust.** Review [ADR-030](../spec/adr/ADR-030-application-identity.md) against WP-002. Identify a trusted source for each sender and decide how to reject transfers or require fresh admission. Keep the current Linux account boundary limited to the mock. / **运行时信任**。结合 WP-002 评审应用身份的可信来源、转交拒绝与重新准入。现有 Linux 账户边界仅限模拟能力。
 2. **Storage.** Require a stopped writer during migration. Review ambiguous outcomes, reconciliation ordering, quota and retention before approving #126. Use separate disposable stores for comparisons. Never use an exported snapshot as current authority. / **存储**。迁移期间停写。批准 #126 前先决定结果不明时的处置、核对顺序、额度与留存。比较版本时使用独立临时库。不得把导出快照当作当前授权。
 3. **Deployment.** Review [board and recovery requirements](../hardware/ports/WP-062-first-board-review.md) before selecting physical equipment. Live evaluation, transfer, dispatch and settlement need independently verified identities and grants. / **部署**。选择实机前评审板卡与恢复要求。真实评价、传输、派发和结算须有独立核验的身份与授权。
 
-A changed base, squash or rebase requires a fresh comparison and CI on the new revision. Owner review is still pending. No merge, release, physical activation or system CTS verdict follows from this record.
-
-基线变更、压缩提交或变基后须重新比较并在新提交上运行 CI。负责人评审仍待完成。本文不授予合并、发布、实机激活或系统验收通过的权限。
+A development merge leaves the above decisions open. Physical activation, release and system CTS require separate evidence. / 研发合并保留以上待决事项。实机激活、发布和系统验收各需单独证据。

@@ -2,11 +2,11 @@
 
 Date / 日期 · 2026-12-18
 Branch / 分支 · `codex/batch5-g1-integration`
-Baseline / 基线 · `ea2d4c5c1228dc090346a9cd97702a6f185ce27f`
+Baseline / 基线 · `586c7a86cca200f9d9ba9c9988e6ce4984049dd5`
 
 ## Scope / 范围
 
-Integration lead · [#142](https://github.com/JayM0826/PAOS/issues/142) starts at [#141](https://github.com/JayM0826/PAOS/pull/141) `85c5930`. Baseline includes the implementation, tests, bilingual guides, [review map](INTEGRATION-REVIEW.md) and [requirements, CTS and ADR links](../docs/TRACEABILITY.md). The checkpoint adds CURRENT, HANDOVER and PROGRESS. / 集成人从第四批候选继续。基线含实现、测试、双语指南、集成评审和需求映射。交接另提交当前任务、交接与进度三份记录。
+[PR #143](https://github.com/JayM0826/PAOS/pull/143) includes five batches, the [specialist review](INTEGRATION-REVIEW.md), [requirements](../docs/TRACEABILITY.md) and corrective commits through `586c7a8`. The checkpoint adds the review map, priorities, handover and evidence. / 集成人汇总前五批与专项审核后的修复，交接另提交评审表、优先级、交接及证据四份记录。
 
 | Work / 工作 | Commits and reproduction / 提交与复现 |
 |---|---|
@@ -36,6 +36,7 @@ python -B -m unittest discover -s hardware/paos-one
 python -B -m unittest discover -s hardware/ports
 python -B -m unittest discover -s distribution/qemu
 python -B -m unittest discover -s tools/app_identity
+python -B -m unittest discover -s tools -p test_trace_ext4_allocations.py
 python -B -m tools.app_identity
 python -B -m unittest discover -s tools/placement
 python -B -m tools.placement --all
@@ -59,4 +60,4 @@ See [priorities](CURRENT.md). No new dependency or database schema. For rollback
 
 ## Resume / 恢复
 
-Follow the [resume protocol](README.md). Run `git diff --stat ea2d4c5..HEAD` and expect only three records at handover. Then inspect `git diff 85c5930..HEAD -- crates cts distribution tools hardware spec/adr`. Verify the live remote heads and owner's decisions. Preserve unrelated worktrees. / 按恢复流程核对交接后的差异，交接时应只有三份记录。随后检查完整第五批改动，核实远程提交和负责人决定，保留其他工作树的独立变更。
+Follow the [resume protocol](README.md). At handover `git diff --stat 586c7a8..HEAD` covers four records. Check [#143](https://github.com/JayM0826/PAOS/pull/143) and [#142](https://github.com/JayM0826/PAOS/issues/142) for the final reviewed head, main tree and CI. If merged, continue from verified main. Preserve unrelated worktrees. / 按恢复流程核实交接时的四份记录。查看 PR 与任务中的受审提交、主线文件树及 CI，已合并时从复验后的主线继续。保留其他工作树的独立变更。
