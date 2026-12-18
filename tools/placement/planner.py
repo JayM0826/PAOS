@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from enum import Enum
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, validators
@@ -58,21 +59,45 @@ RECORD_SHA256 = {
 }
 
 
-def load_evidence():
-    """Read a fresh copy of the offline input for selection or independent replay."""
-    path = Path(__file__).with_name("evidence.json")
+# A different fictional evaluation, with its own observations and clock.
+# Never change the time on the standalone exchange to make it eligible.
+DIRECTORY_SHA256 = {
+    "local-v1": "aeb5a169e447af66752e0770b485f801accc75cac89c4d5da1c7fbff1f15f208",
+    "a-v1-high": "bb5761e5db9e1253ac8ae3841018aa8841641336984e57a9b14053bb382afaa8",
+    "a-v1-fast": "135aa4c151ff7441e94934639f978366fb4d50992ae6b7fcb216e4f96da61ce4",
+}
+
+
+class RegistryFixture(Enum):
+    STANDALONE = "evidence.json"
+    DIRECTORY = "directory-evidence.json"
+
+
+def _pins(registry):
+    if registry is RegistryFixture.STANDALONE:
+        return RECORD_SHA256
+    if registry is RegistryFixture.DIRECTORY:
+        return DIRECTORY_SHA256
+    raise ValueError("unknown evidence fixture")
+
+
+def load_evidence(*, registry=RegistryFixture.STANDALONE):
+    """Read a fresh copy of one of the two fixed offline inputs."""
+    pins = _pins(registry)
+    path = Path(__file__).with_name(registry.value)
     try:
         records = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique)
     except OSError as exc:
         raise ValueError("unavailable evidence registry") from exc
-    if not isinstance(records, dict) or records.keys() - RECORD_SHA256.keys():
+    if not isinstance(records, dict) or records.keys() - pins.keys():
         raise ValueError("unexpected evidence registry")
     return records
 
 
-def recompute(name, record, *, now=150):
+def recompute(name, record, *, now=150, registry=RegistryFixture.STANDALONE):
     """Reproduce the reviewed min-of-three result or reject the individual record."""
-    if (type(name) is not str or name not in RECORD_SHA256 or not isinstance(record, dict)
+    pins = _pins(registry)
+    if (type(name) is not str or name not in pins or not isinstance(record, dict)
             or record.keys() != {"rating", "runs", "endpoint"} or type(record["endpoint"]) is not str):
         raise ValueError("invalid evidence record")
     report, runs = record["rating"], record["runs"]
@@ -89,23 +114,23 @@ def recompute(name, record, *, now=150):
     if report["lower"] != lower:
         raise ValueError("lower bounds disagree")
     payload = json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-    if hashlib.sha256(payload).hexdigest() != RECORD_SHA256[name]:
+    if hashlib.sha256(payload).hexdigest() != pins[name]:
         raise ValueError("changed evidence or endpoint")
-    if name == "a-v1-fast" and (not valid("rating", EXCHANGE.get("rating"))
-                               or report != EXCHANGE["rating"]):
+    if (registry is RegistryFixture.STANDALONE and name == "a-v1-fast"
+            and (not valid("rating", EXCHANGE.get("rating")) or report != EXCHANGE["rating"])):
         raise ValueError("exchange rating differs")
     return lower
 
 
-def _rated_profiles(profiles, now):
-    records = load_evidence()
+def _rated_profiles(profiles, now, registry):
+    records = load_evidence(registry=registry)
     for name, profile in profiles.items():
         if not isinstance(profile, dict) or profile.keys() != {
                 "location", "standard", "evidence", "current", "lower", "expected_total", "max_charge"}:
             continue
         record = records.get(name)
         try:
-            lower = recompute(name, record, now=now)
+            lower = recompute(name, record, now=now, registry=registry)
         except ValueError:
             continue
         report = record["rating"]
@@ -163,7 +188,7 @@ def _eligible(name, profile, policy, standard, thresholds):
             and type(total) is int and type(ceiling) is int and 0 <= total <= ceiling <= policy["cap"])
 
 
-def _select(op, request, policy, profiles, *, now=150):
+def _select(op, request, policy, profiles, *, now=150, registry=RegistryFixture.STANDALONE):
     mode = op["dependency"]
     target = request.get("target")
     if mode == "dynamic":
@@ -185,7 +210,7 @@ def _select(op, request, policy, profiles, *, now=150):
         remote = policy["ranking"] == "local_first" and item["location"] != "local"
         return remote, item["expected_total"], item["max_charge"], name
 
-    eligible = (k for k, p in _rated_profiles(profiles, now)
+    eligible = (k for k, p in _rated_profiles(profiles, now, registry)
                 if _eligible(k, p, policy, op["standard"], target or op["minimum"]))
     winner = min(eligible, key=order, default=None)
     if winner is None:
@@ -195,7 +220,8 @@ def _select(op, request, policy, profiles, *, now=150):
             "reason": "pinned" if policy["mode"] == "pinned" else policy["ranking"]}
 
 
-def _decide(request, policy, policy_revision, *, now=150, unavailable=()):
+def _decide(request, policy, policy_revision, *, now=150, unavailable=(),
+            registry=RegistryFixture.STANDALONE):
     _review()
     listing = EXCHANGE["listing"]
     if (not valid("request", request) or request["listing"] != listing["listing"]
@@ -206,7 +232,7 @@ def _decide(request, policy, policy_revision, *, now=150, unavailable=()):
     decision = {k: request[k] for k in ("listing", "revision", "operation")}
     decision["policy_revision"] = policy_revision
     available = {k: v for k, v in FIXTURE["profiles"].items() if k not in unavailable}
-    decision.update(_select(op, request, policy, available, now=now))
+    decision.update(_select(op, request, policy, available, now=now, registry=registry))
     if not valid("decision", decision):
         raise ValueError("invalid fixture decision")
     return decision
@@ -232,28 +258,42 @@ def plan(operation, coding=None):
     return evaluate_request(request, now=150)
 
 
-def replay(number, *, now=150, revoked=(), denied_egress=(), offline=()):
-    """Replay one scenario. Test restrictions can only remove eligibility."""
-    if type(number) is not int or not 1 <= number <= len(FIXTURE["cases"]):
-        raise ValueError("unavailable fixture case")
+def _restricted(request, policy, revision, now, revoked, denied_egress, offline, registry):
     if type(now) is not int or now < 0:
         raise ValueError("invalid fixture clock")
     for group in (revoked, denied_egress, offline):
         if (not isinstance(group, (tuple, list))
                 or any(type(name) is not str or name not in LOCATIONS for name in group)):
             raise ValueError("unknown fixture restriction")
+    if denied_egress:
+        if not _policy_valid(policy):
+            raise ValueError("invalid fixture policy")
+        allowed = [k for k in policy.get("egress", []) if k not in denied_egress]
+        policy = policy | {"egress": allowed}
+        # Keep the test policy label deterministic without returning the permission list.
+        fingerprint = hashlib.sha256(json.dumps(sorted(allowed)).encode()).hexdigest()
+        revision += "-e" + fingerprint[:12]
+    return _decide(request, policy, revision, now=now, unavailable=set(revoked) | set(offline),
+                   registry=registry)
+
+
+def evaluate_directory_request(request, *, now, revoked=(), denied_egress=(), offline=()):
+    """Only the mapped patch operation has a shared-clock exercise."""
+    if request != EXCHANGE["request"] or request != _request("patch"):
+        raise ValueError("unreviewed directory fixture")
+    return _restricted(request, FIXTURE["policy"], "p1-dir", now, revoked, denied_egress,
+                       offline, RegistryFixture.DIRECTORY)
+
+
+def replay(number, *, now=150, revoked=(), denied_egress=(), offline=()):
+    """Replay one scenario. Test restrictions can only remove eligibility."""
+    if type(number) is not int or not 1 <= number <= len(FIXTURE["cases"]):
+        raise ValueError("unavailable fixture case")
     case = FIXTURE["cases"][number - 1]
     request = _request(case["op"])
     if "target" in case:
         request["target"] = case["target"]
     overrides = case.get("policy", {})
-    policy = FIXTURE["policy"] | overrides
     revision = f"p1-c{number}" if overrides else "p1"
-    if denied_egress:
-        if not _policy_valid(policy):
-            raise ValueError("invalid fixture policy")
-        policy["egress"] = [k for k in policy.get("egress", []) if k not in denied_egress]
-        # Keep the test policy label deterministic without returning the permission list.
-        fingerprint = hashlib.sha256(json.dumps(sorted(policy["egress"])).encode()).hexdigest()
-        revision += "-e" + fingerprint[:12]
-    return _decide(request, policy, revision, now=now, unavailable=set(revoked) | set(offline))
+    return _restricted(request, FIXTURE["policy"] | overrides, revision, now, revoked,
+                       denied_egress, offline, RegistryFixture.STANDALONE)

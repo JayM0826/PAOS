@@ -122,7 +122,11 @@ class Directory:
     def placement_request(self, client, directory, ref, revision, operation, *, now=START):
         """Use the one explicit offline mapping. This confers no execution rights."""
         entry = self.describe(client, directory, ref, revision, now=now)
-        if ((directory, ref, revision, operation, entry["listing"], entry["revision"]) != ROW
+        reviewed = planner.EXCHANGE["listing"]
+        check_submission(Client.PUBLISHER, reviewed, now=now)
+        expected = {k: reviewed[k] for k in ("listing", "revision", "operations")}
+        if (snapshot(entry) != snapshot(expected)
+                or (directory, ref, revision, operation, entry["listing"], entry["revision"]) != ROW
                 or operation not in entry["operations"]):
             raise PermissionError("no reviewed operation binding")
         request = {"listing": DESTINATION, "revision": VERSION, "operation": operation}
