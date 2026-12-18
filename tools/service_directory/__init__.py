@@ -66,6 +66,19 @@ class Directory:
         self._pages = {}
         self._invocation_grants = frozenset()  # Neither lookup client has one.
 
+    def withdraw(self, publisher, directory, ref, revision, *, now=START):
+        """Harness supplies the sole reviewed publisher independently of the key."""
+        if (publisher is not Client.PUBLISHER
+                or type(directory) is not str or directory != DIRECTORY
+                or type(ref) is not str or ref != EDITOR
+                or type(revision) is not int or revision != REVISION
+                or type(now) is not int or not START <= now < EXPIRES_AT
+                or (ref, revision) not in self._rows):
+            raise PermissionError("withdrawal unavailable")
+        del self._rows[ref, revision]
+        # Offset continuations belong to the old snapshot, including other clients'.
+        self._pages.clear()
+
     def revoke(self, client):
         self._grants.pop(client, None)
         self._pages.pop(client, None)
@@ -110,7 +123,7 @@ class Directory:
     def describe(self, client, directory, ref, revision, *, now=START):
         allowed = self._allowed(client, now)
         if (directory != DIRECTORY or type(ref) is not str or type(revision) is not int
-                or (ref, revision) not in allowed):
+                or (ref, revision) not in allowed or (ref, revision) not in self._rows):
             raise PermissionError("listing unavailable")
         return deepcopy(self._rows[(ref, revision)][1])
 

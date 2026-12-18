@@ -45,3 +45,9 @@ python -B cts/run.py intelligence
 ```
 
 Expected / 预期结果 · 1 synthetic match, 29 mismatches and 3 ambiguous tables rejected / 1 个虚构匹配，拒绝 29 个不匹配输入和 3 组歧义映射。
+
+## Offline withdrawal / 离线撤回
+
+Run `python -B -m tools.service_directory`. Both clients select cloud, then a personal-domain peer after cloud denial. Blocking both yields `NO_MATCH` for patch because local coding scores 90 against 100 required. Standalone suggest case 3 selects local under the same egress restrictions. It has no directory binding. / 两个客户端先选云端，禁云后本地重选个人域设备。禁止全部外发时，本机编码评分 90 未达补丁要求 100，无匹配。独立建议用例 3 在同样限制下选本机，无目录映射。
+
+After withdrawal both old cursors and both pre-send reviews fail. Only the reader remains visible. Invocation checks deny both clients even before withdrawal. Zero sends by construction, no transport. / 撤回后双方旧游标和发送前复核均被拒，仅阅读器仍可见。撤回前双方也无调用权。无传输路径，零发送。

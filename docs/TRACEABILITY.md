@@ -135,3 +135,9 @@ The [runner](../cts/run.py) now covers parts of 12 definitions including CTS-014
 | G6 · WP-060/062 · [ADR-028](../spec/adr/ADR-028-open-hardware.md) | REQ-038/039/045/089/090 | Live ISO payloads and guest kernel identity in [QEMU](../distribution/README.md), CTS-038/049 partial. The [UEFI review](../hardware/ports/README.md) cannot approve activation or satisfy CTS-100/101. / QEMU 现场核对启动文件和来宾内核版本。UEFI 材料检查无法批准实机激活或完成 CTS-100/101。 |
 
 The [runner](../cts/README.md) still exercises parts of 12 definitions. All 118 system cases and all 10 language evaluations remain `not_run`. / [运行器](../cts/README.md)仍只检查 12 条定义的部分行为。118 项系统验收和 10 项语言评估均保留未运行状态。
+
+## [Withdrawal / 撤回](WP-053-SERVICE-DISCOVERY.md)
+
+Batch 8 candidate from `75d4a43` · G3/G5 WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06 and ADR-029. Partial offline demonstration only. / 第八批候选，仅离线演示部分行为。
+
+Only the independent harness publisher role may withdraw `dir:offline / listing:editor / 1` once per instance. Forged roles, wrong keys and boolean revisions preserve pages. Submission checks cannot restore rows. Client revocation remains independent. No durable ownership or historical order handling. / 每个实例仅允许测试环境独立提供的发布者角色撤下一次指定条目。伪造角色、错误键和布尔版本不改变分页。声明检查不能恢复条目，客户端独立撤权。未实现持久归属或历史订单处理。
