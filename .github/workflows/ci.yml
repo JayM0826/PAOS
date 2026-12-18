@@ -27,6 +27,7 @@ jobs:
       - run: python tools/verify_wp033_proposal.py
       - run: python tools/verify_wp033_directory.py
       - run: python -B -m unittest discover -s tools/app_identity
+      - run: python -B -m unittest discover -s tools -p test_trace_ext4_allocations.py
       - run: python -B -m tools.app_identity
       - run: python -B -m unittest discover -s tools/service_directory
       - run: python -B -m unittest discover -s tools/placement
@@ -200,5 +201,5 @@ jobs:
           path: |
             ${{ runner.temp }}/paos-ext4-allocation-*-${{ matrix.block_size }}.trace
             ${{ runner.temp }}/paos-ext4-allocation-*-${{ matrix.block_size }}.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 30

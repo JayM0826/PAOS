@@ -70,7 +70,10 @@ fi
 printf 'Disposable ext4 image mounted at %s with %s-byte blocks (%s; options: %s)\n' \
   "$mount_dir" "$block_size" "$mount_profile" "$observed_mount_options"
 
-trace_artifact_prefix="$work_parent/paos-ext4-allocation-$mount_profile-$block_size"
+# Keep CI artifact names stable. Local runs retain a fresh private report directory.
+report_dir=${RUNNER_TEMP:-}
+if [[ -z "$report_dir" ]]; then report_dir=$(mktemp -d "$work_parent/paos-ext4-reports.XXXXXX"); fi
+trace_artifact_prefix="$report_dir/paos-ext4-allocation-$mount_profile-$block_size"
 sudo --preserve-env=PATH,HOME,CARGO_HOME,RUSTUP_HOME \
   python3 tools/trace_ext4_allocations.py \
   --mount "$mount_dir" \

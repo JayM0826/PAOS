@@ -6,11 +6,11 @@ import json
 import os
 import platform
 from pathlib import Path
-import pwd
 import re
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import uuid
 
@@ -144,10 +144,12 @@ def serve_phase_markers(listener, stopping, marker_fd, errors):
 
         with connection:
             try:
-                chunks = []
+                connection.settimeout(2)
+                payload = b""
                 while chunk := connection.recv(256):
-                    chunks.append(chunk)
-                payload = b"".join(chunks)
+                    payload += chunk
+                    if len(payload) > 256 or stopping.is_set():
+                        raise RuntimeError("oversized or late ext4 phase marker")
                 marker = payload.decode("ascii")
                 if not PHASE_MARKER.fullmatch(marker):
                     raise RuntimeError("test process sent an invalid ext4 phase marker")
@@ -273,7 +275,39 @@ def summarize_trace(trace, target_device):
     }
 
 
+def drop_privileges(username, uid, gid):
+    """Discard real, effective and saved root IDs before running caller code or writing reports."""
+    if uid <= 0 or gid <= 0:
+        raise RuntimeError("expected an ordinary invoking user and group")
+    os.initgroups(username, gid)
+    os.setresgid(gid, gid, gid)
+    os.setresuid(uid, uid, uid)
+    if os.getresuid() != (uid,) * 3 or os.getresgid() != (gid,) * 3:
+        raise RuntimeError("failed to permanently drop trace supervisor privileges")
+
+
+def save_reports(prefix, trace, summary):
+    """Never resolve the prefix or replace an existing report, including dangling links."""
+    if os.geteuid() == 0:
+        raise RuntimeError("refusing to write reports as root")
+    trace_path = prefix.with_name(prefix.name + ".trace")
+    summary_path = prefix.with_name(prefix.name + ".json")
+    # Check the pair before creating either. Exclusive opens enforce this even on a race.
+    for path in (trace_path, summary_path):
+        if os.path.lexists(path):
+            raise FileExistsError(f"report path already exists: {path}")
+    with (trace_path.open("x", encoding="utf-8") as raw,
+          summary_path.open("x", encoding="utf-8") as report):
+        raw.write(trace)
+        json.dump(summary, report, ensure_ascii=False, indent=2)
+        report.write("\n")
+    print(f"PAOS_EXT4_TRACE_SUMMARY {summary_path}")
+    print(f"PAOS_EXT4_TRACE_RAW {trace_path}")
+
+
 def main():
+    import pwd
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mount", required=True, type=Path)
     parser.add_argument("--mount-profile", required=True, choices=("default", "noatime"))
@@ -289,6 +323,8 @@ def main():
     if not uid_text or not gid_text:
         raise RuntimeError("SUDO_UID and SUDO_GID are required to run tests as the invoking user")
     uid, gid = int(uid_text), int(gid_text)
+    if uid <= 0 or gid <= 0:
+        raise RuntimeError("expected an ordinary invoking user and group")
     user = pwd.getpwuid(uid)
     mount = args.mount.resolve(strict=True)
     if not mount.is_dir():
@@ -303,15 +339,94 @@ def main():
         raise RuntimeError("findmnt returned no mount options for the ext4 fixture")
     if args.mount_profile == "noatime" and "noatime" not in mount_options:
         raise RuntimeError("requested noatime profile is absent from mounted options")
-    artifact_prefix = args.artifact_prefix.resolve()
-    artifact_prefix.parent.mkdir(parents=True, exist_ok=True)
-    trace_path = artifact_prefix.with_name(artifact_prefix.name + ".trace")
-    summary_path = artifact_prefix.with_name(artifact_prefix.name + ".json")
+    # Keep all privileged socket operations in a fresh root-owned directory.
+    # The caller-supplied report path is only used after tracefs cleanup and demotion.
+    with tempfile.TemporaryDirectory(prefix="paos-trace-", dir="/tmp") as private:
+        trace, stats_problems, major, minor, device_filter, marker_errors, returncode = capture(
+            mount, command, user, uid, gid, Path(private) / "markers.sock"
+        )
+    drop_privileges(user.pw_name, uid, gid)
+    os.umask(0o077)
+    observation = summarize_trace(trace, (major, minor))
+    summary = {
+        "schema": "paos-ext4-allocation-observation-v2",
+        "fixture_mount": str(mount),
+        "mount_profile": args.mount_profile,
+        "mount_options": mount_options,
+        "device_major": major,
+        "device_minor": minor,
+        "kernel_event_filter": device_filter,
+        "filesystem_block_bytes": os.statvfs(mount).f_frsize,
+        "kernel_release": platform.release(),
+        "architecture": platform.machine(),
+        "trace_clock": "mono",
+        "buffer_loss": stats_problems,
+        "measurement_scope": (
+            "Observed ext4 block-allocation/free tracepoints on the disposable fixture, "
+            "attributed only to the task that emitted each phase marker and to intervals "
+            "between markers. Allocation-event counts include failed attempts when the "
+            "kernel emits a zero-length event; allocated block totals sum reported lengths. "
+            "Other tasks such as asynchronous writeback are not attributed. These are "
+            "observations, not total filesystem peaks or universal upper bounds."
+        ),
+        **observation,
+    }
+    save_reports(args.artifact_prefix, trace, summary)
 
+    errors = []
+    if returncode:
+        errors.append(f"test command exited with status {returncode}")
+    errors.extend(marker_errors)
+    if stats_problems:
+        errors.append("trace buffer lost events: " + ", ".join(stats_problems))
+    if returncode == 0:
+        if observation["phase_marker_count"] != 63:
+            errors.append(
+                "expected 63 phase trace markers, got "
+                f"{observation['phase_marker_count']}"
+            )
+        if len(observation["intervals"]) != 54:
+            errors.append(
+                f"expected 54 phase intervals, got {len(observation['intervals'])}"
+            )
+        if observation["target_device_allocation_event_count"] == 0:
+            errors.append("no target-device ext4 allocation events were captured")
+        pair_counts = {
+            (item["from_phase"], item["to_phase"]): item["interval_count"]
+            for item in observation["phase_pairs"]
+        }
+        required_interval_counts = {
+            ("reserve-temp-created", "reserve-fallocated"): 5,
+            ("recovery-before-transaction", "recovery-transaction-committed"): 3,
+            ("recovery-before-commit-enospc", "recovery-write-full-rolled-back"): 2,
+            ("degraded-sidecar-marker-verified", "degraded-database-audit-committed"): 2,
+        }
+        for pair, expected_count in required_interval_counts.items():
+            actual_count = pair_counts.get(pair, 0)
+            if actual_count != expected_count:
+                errors.append(
+                    f"expected {expected_count} intervals for {pair}, got {actual_count}"
+                )
+        reserve_window = next(
+            (
+                item
+                for item in observation["phase_pairs"]
+                if (item["from_phase"], item["to_phase"])
+                == ("reserve-temp-created", "reserve-fallocated")
+            ),
+            None,
+        )
+        if reserve_window and reserve_window["gross_allocated_blocks"] == 0:
+            errors.append("the reserve fallocate interval contained no allocation blocks")
+    if errors:
+        raise RuntimeError("; ".join(errors))
+    return 0
+
+
+def capture(mount, command, user, uid, gid, marker_path):
     trace_root, mounted_here = tracefs_root()
     instance = None
     marker_fd = None
-    marker_path = None
     marker_listener = None
     marker_thread = None
     marker_stopping = threading.Event()
@@ -320,13 +435,11 @@ def main():
         instance, marker_fd, major, minor, device_filter = configure_instance(
             trace_root, mount
         )
-        marker_path = artifact_prefix.with_name(
-            f".{artifact_prefix.name}-markers-{os.getpid()}-{uuid.uuid4().hex[:8]}.sock"
-        )
         marker_listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         marker_listener.bind(str(marker_path))
-        os.chown(marker_path, uid, gid)
         os.chmod(marker_path, 0o600)
+        os.chown(marker_path, uid, gid)
+        marker_path.parent.chmod(0o711)
         marker_listener.listen(16)
         marker_listener.settimeout(0.2)
 
@@ -335,16 +448,11 @@ def main():
         env["USER"] = user.pw_name
         env["LOGNAME"] = user.pw_name
 
-        def drop_privileges():
-            os.initgroups(user.pw_name, gid)
-            os.setgid(gid)
-            os.setuid(uid)
-
         process = subprocess.Popen(
             command,
             cwd=Path.cwd(),
             env=env,
-            preexec_fn=drop_privileges,
+            preexec_fn=lambda: drop_privileges(user.pw_name, uid, gid),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
@@ -366,99 +474,14 @@ def main():
         sys.stderr.flush()
         write_control(instance / "tracing_on", "0")
         trace = (instance / "trace").read_text(encoding="ascii", errors="replace")
-        trace_path.write_text(trace, encoding="utf-8")
-        trace_path.chmod(0o644)
         stats_problems = read_trace_stats(instance)
-        observation = summarize_trace(trace, (major, minor))
-        summary = {
-            "schema": "paos-ext4-allocation-observation-v2",
-            "fixture_mount": str(mount),
-            "mount_profile": args.mount_profile,
-            "mount_options": mount_options,
-            "device_major": major,
-            "device_minor": minor,
-            "kernel_event_filter": device_filter,
-            "filesystem_block_bytes": os.statvfs(mount).f_frsize,
-            "kernel_release": platform.release(),
-            "architecture": platform.machine(),
-            "trace_clock": "mono",
-            "buffer_loss": stats_problems,
-            "measurement_scope": (
-                "Observed ext4 block-allocation/free tracepoints on the disposable fixture, "
-                "attributed only to the task that emitted each phase marker and to intervals "
-                "between markers. Allocation-event counts include failed attempts when the "
-                "kernel emits a zero-length event; allocated block totals sum reported lengths. "
-                "Other tasks such as asynchronous writeback are not attributed. These are "
-                "observations, not total filesystem peaks or universal upper bounds."
-            ),
-            **observation,
-        }
-        summary_path.write_text(
-            json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-        summary_path.chmod(0o644)
-        print(f"PAOS_EXT4_TRACE_SUMMARY {summary_path}")
-        print(f"PAOS_EXT4_TRACE_RAW {trace_path}")
-
-        errors = []
-        if process.returncode:
-            errors.append(f"test command exited with status {process.returncode}")
-        errors.extend(marker_errors)
-        if stats_problems:
-            errors.append("trace buffer lost events: " + ", ".join(stats_problems))
-        if process.returncode == 0:
-            if observation["phase_marker_count"] != 63:
-                errors.append(
-                    "expected 63 phase trace markers, got "
-                    f"{observation['phase_marker_count']}"
-                )
-            if len(observation["intervals"]) != 54:
-                errors.append(
-                    f"expected 54 phase intervals, got {len(observation['intervals'])}"
-                )
-            if observation["target_device_allocation_event_count"] == 0:
-                errors.append("no target-device ext4 allocation events were captured")
-            pair_counts = {
-                (item["from_phase"], item["to_phase"]): item["interval_count"]
-                for item in observation["phase_pairs"]
-            }
-            required_interval_counts = {
-                ("reserve-temp-created", "reserve-fallocated"): 5,
-                ("recovery-before-transaction", "recovery-transaction-committed"): 3,
-                ("recovery-before-commit-enospc", "recovery-write-full-rolled-back"): 2,
-                ("degraded-sidecar-marker-verified", "degraded-database-audit-committed"): 2,
-            }
-            for pair, expected_count in required_interval_counts.items():
-                actual_count = pair_counts.get(pair, 0)
-                if actual_count != expected_count:
-                    errors.append(
-                        f"expected {expected_count} intervals for {pair}, got {actual_count}"
-                    )
-            reserve_window = next(
-                (
-                    item
-                    for item in observation["phase_pairs"]
-                    if (item["from_phase"], item["to_phase"])
-                    == ("reserve-temp-created", "reserve-fallocated")
-                ),
-                None,
-            )
-            if reserve_window and reserve_window["gross_allocated_blocks"] == 0:
-                errors.append("the reserve fallocate interval contained no allocation blocks")
-        if errors:
-            raise RuntimeError("; ".join(errors))
-        return 0
+        return trace, stats_problems, major, minor, device_filter, marker_errors, process.returncode
     finally:
         marker_stopping.set()
         if marker_listener is not None:
             marker_listener.close()
         if marker_thread is not None and marker_thread.is_alive():
             marker_thread.join(timeout=5)
-        if marker_path is not None:
-            try:
-                marker_path.unlink()
-            except FileNotFoundError:
-                pass
         if marker_fd is not None:
             os.close(marker_fd)
         if instance is not None:
