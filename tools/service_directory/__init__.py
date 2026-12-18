@@ -19,6 +19,7 @@ DIRECTORY, EDITOR, REVISION, OPERATION, DESTINATION, VERSION = ROW
 CATEGORY = "code.edit"
 EXPIRES_AT = int(EXPIRES.timestamp())
 START = int(NOW.timestamp())
+_OMITTED = object()
 
 
 def check_submission(client, body, *, now=START):
@@ -46,6 +47,16 @@ def _entry(ref, revision, name, declaration):
 class Directory:
     """Fixed in-memory snapshot. Only the harness may narrow the simulated grants."""
 
+    # Standalone snapshots have no clock. A review tracks one time per instance.
+    _last_time = None
+
+    def _time(self, now):
+        if now is _OMITTED:
+            return START if self._last_time is None else self._last_time
+        if type(now) is not int or (self._last_time is not None and now < self._last_time):
+            raise PermissionError("invalid directory time")
+        return now
+
     def __init__(self):
         editor = planner.EXCHANGE["listing"]
         check_submission(Client.PUBLISHER, editor)
@@ -66,15 +77,18 @@ class Directory:
         self._pages = {}
         self._invocation_grants = frozenset()  # Neither lookup client has one.
 
-    def withdraw(self, publisher, directory, ref, revision, *, now=START):
+    def withdraw(self, publisher, directory, ref, revision, *, now=_OMITTED):
         """Harness supplies the sole reviewed publisher independently of the key."""
+        now = self._time(now)
         if (publisher is not Client.PUBLISHER
                 or type(directory) is not str or directory != DIRECTORY
                 or type(ref) is not str or ref != EDITOR
                 or type(revision) is not int or revision != REVISION
-                or type(now) is not int or not START <= now < EXPIRES_AT
+                or not START <= now < EXPIRES_AT
                 or (ref, revision) not in self._rows):
             raise PermissionError("withdrawal unavailable")
+        if self._last_time is not None:
+            self._last_time = now
         del self._rows[ref, revision]
         # Offset continuations belong to the old snapshot, including other clients'.
         self._pages.clear()
@@ -84,12 +98,15 @@ class Directory:
         self._pages.pop(client, None)
 
     def _allowed(self, client, now):
+        now = self._time(now)
+        if self._last_time is not None:
+            self._last_time = now
         if (not isinstance(client, Client) or client not in self._grants
-                or type(now) is not int or not START <= now < EXPIRES_AT):
+                or not START <= now < EXPIRES_AT):
             raise PermissionError("lookup unavailable")
         return self._grants[client]
 
-    def search(self, client, query, *, now=START):
+    def search(self, client, query, *, now=_OMITTED):
         allowed = self._allowed(client, now)
         if (not LOOKUP.is_valid(query) or query["method"] != "service.search"
                 or "params" not in query):
@@ -120,19 +137,20 @@ class Directory:
             raise ValueError("invalid fixture response")
         return response
 
-    def describe(self, client, directory, ref, revision, *, now=START):
+    def describe(self, client, directory, ref, revision, *, now=_OMITTED):
         allowed = self._allowed(client, now)
         if (directory != DIRECTORY or type(ref) is not str or type(revision) is not int
                 or (ref, revision) not in allowed or (ref, revision) not in self._rows):
             raise PermissionError("listing unavailable")
         return deepcopy(self._rows[(ref, revision)][1])
 
-    def check_invocation(self, client, directory, ref, revision, operation, *, now=START):
+    def check_invocation(self, client, directory, ref, revision, operation, *, now=_OMITTED):
         self.describe(client, directory, ref, revision, now=now)
         if (client, directory, ref, revision, operation) not in self._invocation_grants:
             raise PermissionError("no invocation grant")
 
     def _reviewed_entry(self, client, directory, ref, revision, *, now):
+        now = self._time(now)
         entry = self.describe(client, directory, ref, revision, now=now)
         reviewed = planner.EXCHANGE["listing"]
         check_submission(Client.PUBLISHER, reviewed, now=now)
@@ -141,7 +159,7 @@ class Directory:
             raise PermissionError("no reviewed operation binding")
         return entry
 
-    def placement_request(self, client, directory, ref, revision, operation, *, now=START):
+    def placement_request(self, client, directory, ref, revision, operation, *, now=_OMITTED):
         """Use the one explicit offline mapping. This confers no execution rights."""
         entry = self._reviewed_entry(client, directory, ref, revision, now=now)
         if ((directory, ref, revision, operation, entry["listing"], entry["revision"]) != ROW

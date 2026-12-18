@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Batch 9 partial / 第九批局部完成
+
+Batch 9 · `relay/batch-9-3cddaccebd` · `3cddacce` → `f8585f69` · G3/G5 WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06, ADR-029. Partial Windows host demo of rating expiry and publisher withdrawal. / 第九批在 Windows 主机局部演示评级到期与发布者撤回。
+
+At `3cddacce`, selection at +60 returned NO_MATCH but directory description at +59 still succeeded. Now each review shares its clock with its directory. Client and publisher rewind fail. Invalid future withdrawals preserve time and pages. Omitted time follows the review clock and standalone directories retain snapshot behavior. / 基线第 60 秒无匹配后仍能回退到第 59 秒查详情。现每次评审与其目录共享独立时钟，拒绝客户端和发布者回退。无效未来撤回不改变时间或分页。省略时间沿用评审时钟，独立目录保留快照行为。
+
+Windows Python 3.11.7 · `python -B -m unittest discover -s tools/service_directory` passed 29 tests. `python -B -m tools.service_directory` reproduced the `expiry` scenario. / 目录测试 29 项通过，演示复现到期场景。
+
+Both clients shared one review. At +59 both paths returned SELECTED. At +60 required selection returned NO_MATCH and optional comparison returned NO_MODEL while the editor remained visible. Withdrawal that same second denied old cursors, both rechecks, description, invocation checks and mapping. Only the reader remained. Zero sends. / 双客户端共用一次评审，第 59 秒两路均选中，第 60 秒必选无匹配、可选无模型，编辑器仍可见。同秒撤回后旧游标、两路复核、详情、调用检查与映射均被拒，仅阅读器可见，零发送。
+
+VISION and §1 review of the fixture diff found no contract, independent boot, removable profile, identity, grant, revocation, quota, retry or recovery changes. Discovery and selection grant no rights. No dispatch, billing or hardware activation. No gate advancement. / 对照愿景和第 1 章复核差异，契约、独立启动、可移除配置、身份、授权、撤权、配额、重试和恢复均未变。发现与选择不授权，不派发、不计费、不启用硬件，不推进门禁。
+
+Independent review and exact main CI pending. Linux/Rust, QEMU and physical hardware not run here. 118 CTS and 10 evaluations remain not_run. / 独立评审与主线精确版本 CI 待办，未运行 Linux、Rust、模拟器或实机。118 项系统验收与 10 项评估仍未运行。
+
 ## 2026-12-18 · Batch 7 partial / 第七批局部完成
 
 Deadline correction from `9757955` · A Windows Python socket pair with a three-second timeout returned EOF after a two-second delayed close, matching the daemon frame limit. Reinserting probe last raised `unexpected account sequence`. Connect and read now share a one-second monotonic deadline checked again after read. Malformed records retain order and must raise `missing current peer EOF`. Missing records are tested separately. / Windows 套接字模型复现三秒窗口接受两秒延迟关闭，重插探针误触顺序检查。连接前起算一秒，读取后复核时限。异常记录保序并核对 EOF 错误，缺失记录单测。

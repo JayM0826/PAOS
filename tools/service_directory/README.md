@@ -43,3 +43,34 @@ These Python calls are test inputs. Neither client gains permission to invoke th
 Before deployment, review authenticated publisher ownership, effective grants, independent provider evidence, durable publication, withdrawal and settlement. This exercise cannot issue approvals or enable a service.
 
 上线前仍需评审发布者归属认证、有效授权、独立的提供方证据、持久发布、撤回及结算。实验无法签发批准或启用真实服务。
+
+## Batch 9 · Rating expiry / 第九批 · 评级到期
+
+G3/G5 · WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06 · ADR-029
+
+Run from the repository root on the Windows host. / 在 Windows 主机的仓库根目录运行。
+
+```console
+python -B -m tools.service_directory
+python -B -m unittest discover -s tools/service_directory
+```
+
+In `expiry`, both clients share one unrestricted review. Both choices return
+`SELECTED` at +59. At +60 the required operation returns `NO_MATCH` and the
+optional comparison returns `NO_MODEL`. The editor remains visible until
+withdrawal that same second. Both old cursors, rechecks, descriptions,
+invocation checks and mappings then fail. The reader remains visible. Zero sends.
+
+在 `expiry` 中，两个客户端共用一次未附加限制的评审。第 59 秒两种选择均为
+`SELECTED`。第 60 秒必需操作返回 `NO_MATCH`，可选对照返回 `NO_MODEL`。
+编辑器仍可见，直到同秒撤回。此后双方的旧游标、复核、详情、调用检查和映射均被拒绝。
+阅读器仍可见，发送次数为零。
+
+Previously lookup and withdrawal could rewind after selection. Both now reject
+rewind. Invalid withdrawals preserve time and pages. Omitted time uses the
+review clock or the standalone snapshot start. Host fixture only, with no
+grant, dispatch, durable recovery, emulator, hardware or system CTS evidence.
+
+此前选择后可回退查询和撤回时间，现均拒绝回退。无效撤回不改变时间和分页。
+省略时间时使用当前评审时间，独立目录沿用快照起点。仅演示主机离线样例，
+不授权、不派发，未验证持久恢复、模拟器、实机或系统 CTS。
