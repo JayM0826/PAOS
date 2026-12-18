@@ -1,5 +1,23 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Build inputs and plan for batches 15–17 / 构建输入及第十五至十七批计划
+
+[Batch 14 / 第十四批 #166](https://github.com/JayM0826/PAOS/pull/166) merged at `40c7af45`. Main passed [six CI jobs](https://github.com/JayM0826/PAOS/actions/runs/50276338350) and [both QEMU targets](https://github.com/JayM0826/PAOS/actions/runs/50276338107). / 第十四批合并后的主线通过六项常规作业与两项虚拟机启动作业。
+
+Owner mandate under [#145](https://github.com/JayM0826/PAOS/issues/145) covers batches 15–17 only. Fresh integration per batch, versioned shared contracts, up to eight simultaneous specialists, independent review, up to two corrections. Check the 180-minute and 18-call budget at intake, midpoint and delivery including main CI. Continuous mode off. Stop after 17. Only the external instruction and approved plan govern execution. / 所有者仅授权第十五至十七批。每批独立集成，共享版本化契约，最多八名专项人员并行，独立评审，最多两轮修复。每批含主线复验限 180 分钟、18 次调用，立项、中途和交付时核对。持续模式关闭，第十七批后停止。以外部指令和核准计划为准。
+
+| Batch / 批次 | Demonstration and rejection / 演示与拒绝条件 |
+|---|---|
+| 15 · G4/G6 WP-042/060 | On resume preserve an occupied completion snapshot byte-for-byte. Reject before export without a success reply. / 恢复时保留既有完成快照的每个字节，导出前拒绝且不返回成功帧。 |
+| 16 · G3/G6 WP-030/060 | On reboot dispatch only the overdue local task once. Retry is empty and a future task stays blocked. / 再次启动后只执行一次已到期的本地任务，重试为空，未到期任务仍受阻。 |
+| 17 · G3/G6 WP-030/060 | Keep a partly completed plan canceled across boots. Supplying the missing grant cannot restart it or consume another call. / 跨启动保留部分完成计划的取消状态，补齐授权仍无法重启计划或再次扣次。 |
+
+[CI inputs / 构建输入](docs/CI-INPUT-CACHE.md) · `19e39bca` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Verify public Cargo archives against the lock before use. Save only from main. Keep two independent builds and boot both target architectures. Compare verified cache hits separately from wall time and whole-host CPU. / 使用前按锁文件校验公开依赖包，仅主线写入缓存。保留独立双构建和双架构启动。分别统计核验命中、交付耗时与整机 CPU。
+
+On Windows with Rust 1.100.1 at `40c7af45`, two consecutive `cargo build --offline --locked --workspace -j 8 --timings` invocations took 60.18 s with an empty target and 0.22 s reusing it. Binary SHA-256 matched. This local measurement excludes dependency downloads and does not estimate CI savings. Run `python -B -m unittest discover -s tools -p test_paos_input_cache.py` for input rejection tests. Verify CI hits on subsequent runs. / Windows 下使用同一源码和 Rust 1.100.1，首次空目标目录构建 60.18 秒，复用该目录后 0.22 秒。产物摘要一致。本地计时不含下载，不推断 CI 节省。执行上述测试检查异常输入，在后续真实工作流中验证命中。
+
+Review against VISION, architecture §1 and the local contract. CI inputs do not change the independent OS image model, core, removable profiles, rights, quota, retry or revocation. Local simulation only. No external dispatch, physical board claim or gate change. All 118 CTS and 10 language evaluations remain `not_run`. / 对照愿景、架构第 1 章和本地契约。构建输入不改变独立系统镜像、核心、可裁剪配置、权限、配额、重试或撤权。仅本地模拟，无对外派发、实机结论或门槛变更。118 项系统验收和 10 项语言评估仍未运行。
+
 ## 2026-12-18 · Batch 14 partial / 第十四批局部完成
 
 Batch 14 · `relay/batch-14-89c5d59c97` · `89c5d59c` → `39f546bf` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Partial Windows host demonstration of snapshot continuity across two console boots. / 第十四批在 Windows 主机模拟跨两次控制台启动的快照连续性，局部完成。

@@ -4,17 +4,19 @@
 
 [PR #143](https://github.com/JayM0826/PAOS/pull/143) integrated batches 1–5. [PR #144](https://github.com/JayM0826/PAOS/pull/144) integrated #108 and #122 at `a6952e8`. The prior checkpoint reports 11 passing jobs for that revision only. The partial runner covers parts of 12 definitions. All 118 system CTS and 10 language evaluations remain `not_run`. / 前五批已通过 #143 集成，#144 后续纳入 #108 与 #122。旧记录仅报告该提交的 11 个作业通过。局部检查涉及 12 项定义的部分行为，118 项系统验收和 10 项语言评估仍未运行。
 
-Batch 14 · `relay/batch-14-89c5d59c97` · `89c5d59c` → `39f546bf` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Partial Windows host demonstration of snapshot continuity across two console boots. / 第十四批在 Windows 主机模拟跨两次控制台启动的快照连续性，局部完成。
+Owner mandate under [#145](https://github.com/JayM0826/PAOS/issues/145) covers batches 15–17 only. Fresh integration per batch, versioned shared contracts, up to eight simultaneous specialists, independent review, up to two corrections. Check the 180-minute and 18-call budget at intake, midpoint and delivery including main CI. Continuous mode off. Stop after 17. Only the external instruction and approved plan govern execution. / 所有者仅授权第十五至十七批。每批独立集成，共享版本化契约，最多八名专项人员并行，独立评审，最多两轮修复。每批含主线复验限 180 分钟、18 次调用，立项、中途和交付时核对。持续模式关闭，第十七批后停止。以外部指令和核准计划为准。
 
-Correction 1 · With valid plan progress but only four audit records, the guest fixture at `6a1ce32b` left `complete.sqlite` behind. Before export, `snapshot-info` must now report the expected formats, integrity, watermark 5 and matching totals. Missing final or interior records and a wrong watermark stop the fixture without a complete export or success frame. / 第一次修复前，计划进度正常但仅四条审计记录时，模拟访客仍留下完成快照。现导出前核对格式、完整性、水位 5 和统计值。缺末条、中间记录或水位错误时均停止，不生成完成快照或成功帧。
+| Batch / 批次 | Demonstration and rejection / 演示与拒绝条件 |
+|---|---|
+| 15 · G4/G6 WP-042/060 | On resume preserve an occupied completion snapshot byte-for-byte. Reject before export without a success reply. / 恢复时保留既有完成快照的每个字节，导出前拒绝且不返回成功帧。 |
+| 16 · G3/G6 WP-030/060 | On reboot dispatch only the overdue local task once. Retry is empty and a future task stays blocked. / 再次启动后只执行一次已到期的本地任务，重试为空，未到期任务仍受阻。 |
+| 17 · G3/G6 WP-030/060 | Keep a partly completed plan canceled across boots. Supplying the missing grant cannot restart it or consume another call. / 跨启动保留部分完成计划的取消状态，补齐授权仍无法重启计划或再次扣次。 |
 
-Correction 2 · At `9f1ed401`, changing one audit outcome left SQLite integrity intact and count and maximum row ID at 5, yet the guest fixture created `complete.sqlite`. Boot one now saves SHA-256 in a fixed file with umask 077 and no overwrite. On resume a mismatch or missing digest stops export and suppresses snap success. This assumes a trusted local disk. Replacing both files defeats the check. / 第二次修复前，改动一条审计结果后 SQLite 完整性检查通过，条数和最大行号仍为 5，模拟访客却生成了完成快照。现首次启动以 umask 077 在固定位置保存 SHA-256 摘要，禁止覆盖。恢复时摘要不符或缺失均停止导出且不返回成功帧。依赖可信本地磁盘，无法防止两个文件同时被替换。
+[Batch 14 / 第十四批 #166](https://github.com/JayM0826/PAOS/pull/166) merged at `40c7af45`. Main passed [six CI jobs](https://github.com/JayM0826/PAOS/actions/runs/50276338350) and [both QEMU targets](https://github.com/JayM0826/PAOS/actions/runs/50276338107). / 第十四批合并后的主线通过六项常规作业与两项虚拟机启动作业。
 
-Base source inspection showed `snap` fell through to rejection. Synthetic x86_64 and aarch64 records now require one snapshot after each plan step. The second boot rereads the partial plan. Partial → complete passes (audit 5→9), reverse fails (9→5). Active plan status matches before and after each export and comparison sequence. / 基线源码中 snap 默认被拒。双架构模拟记录要求每次启动执行 plan 后取一次快照。第二次重读部分计划，部分到完成通过（审计 5→9），逆序拒绝（9→5），每轮快照操作前后活动计划状态一致。
+[CI inputs / 构建输入](../docs/CI-INPUT-CACHE.md) · `19e39bca` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Verify public Cargo archives against the lock before use. Save only from main. Keep two independent builds and boot both target architectures. Compare verified cache hits separately from wall time and whole-host CPU. / 使用前按锁文件校验公开依赖包，仅主线写入缓存。保留独立双构建和双架构启动。分别统计核验命中、交付耗时与整机 CPU。
 
-Independent re-review, merge and exact main CI pending. Live Rust/BusyBox and ext4 snapshot comparisons on x86_64 and aarch64 QEMU await CI. Physical hardware untested. No gate advanced. All 118 CTS and 10 language evaluations remain `not_run`. / 独立复审、合并及主线精确提交验证待办。双架构 QEMU 下真实 Rust、BusyBox 和 ext4 快照比较待 CI 验证。实机未测，门槛未推进，118 项系统验收与 10 项语言评估仍未运行。
-
-Stop after batch 14. Batch 15 is a proposal only and requires new owner authorization. / 第十四批后停止。第十五批仅为提案，须所有者重新授权。
+**Historical / 历史** · Batch 14 · `relay/batch-14-89c5d59c97` · `89c5d59c` → `39f546bf` · G4/G6 WP-042/060 · REQ-018/034/045 · ADR-021/028. Partial Windows host demonstration of snapshot continuity across two console boots. / 第十四批在 Windows 主机模拟跨两次控制台启动的快照连续性，局部完成。
 
 **Historical / 历史** · Batch 13 · `relay/batch-13-fbafff793a` · `fbafff79` → `59badf45` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host demo of fixed plan recovery across two console boots on one ext4 disk. / 第十三批在 Windows 主机模拟同一 ext4 磁盘跨两次控制台启动恢复固定计划，局部完成。
 
