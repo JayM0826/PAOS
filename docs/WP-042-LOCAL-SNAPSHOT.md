@@ -82,6 +82,20 @@ Assume a trusted local operator and baseline. Comparison leaves the active datab
 
 假设本地操作者和基准快照可信。比较不修改活动库，不重新授权，不恢复或执行快照内容。主机夹具只检查合成证据。x86_64 和 aarch64 的 QEMU 验证待 CI 运行。本地模拟不能证明生产可信性、实机表现、CTS 或关卡通过。
 
+<a id="snap-collision"></a>
+
+### Occupied completion path / 完成快照路径已占用
+
+Run the [offline guest suite](../distribution/README.md) from the repository root with `python -B -m unittest discover -s distribution/qemu -p "test_guest*.py" -v`. Compare the normal exports and both comparison reports above with this host-only simulation under a trusted local operator.
+
+在仓库根目录运行 `python -B -m unittest discover -s distribution/qemu -p "test_guest*.py" -v`。将上面的正常导出和双向比较报告与以下结果对照。此项仅在主机上模拟，假设本地操作者可信。
+
+- Start `console-resume` with a valid `partial.sqlite`, matching `partial.sqlite.sha256` and an occupied `complete.sqlite`. The trace must show `resume-plan plan:console` before `snap` stops the session. The active plan database may advance. Expect one `PAOS_REPLY plan`, no `snap` or `quit` reply and a nonzero exit.
+- Keep all three files private and verify their bytes are unchanged. No new target may appear. Never follow a link to write. Keep the trace too. Shell overwrite protection (`set -C`) can hide an attempted write from a byte check, so require zero `snapshot` and `snapshot-compare` calls on resume.
+
+- 为 `console-resume` 准备有效的 `partial.sqlite`、匹配的 `partial.sqlite.sha256`，并预先占用 `complete.sqlite`。调用记录须显示先执行了 `resume-plan plan:console`，随后 `snap` 终止会话。活动计划库可能已推进。应仅收到一次 `PAOS_REPLY plan`，没有 `snap` 或 `quit` 回复，退出码非零。
+- 私下保留三个文件并逐字节核对原内容，不能出现新目标。禁止跟随链接写入。还须保留调用记录。由于 shell 防覆盖选项（`set -C`）可能阻止写入，仅凭字节不变无法排除写入尝试，因此续跑时 `snapshot` 和 `snapshot-compare` 的调用次数均须为零。
+
 ## Consistency checks / 一致性检查
 
 Export stops before publication if the private copy fails to record its source format, retains `storage.*` metadata, or contains an invalid completed mock receipt. Inspection validates each receipt. In a journaled snapshot it also checks every run, event and daemon binding. The mock result must still be simulated, 25.3 and Celsius. The route must agree with the original creation correlation, including when the caller prepared a run whose ID resembles a direct call.

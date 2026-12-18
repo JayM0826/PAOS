@@ -101,6 +101,22 @@ class GuestSnap(unittest.TestCase):
         digest = hashlib.sha256(b"existing").hexdigest()
         (self.root / "partial.sqlite.sha256").write_bytes(f"{digest}\n".encode())
 
+    def test_existing_complete(self):
+        self.seed_resume()
+        complete = self.root / "complete.sqlite"
+        with complete.open("xb") as stream:
+            stream.write(b"occupied\0snapshot")
+        before = {p: p.read_bytes() for p in self.root.glob("*.sqlite*")}
+
+        self.assert_closed(1)
+
+        read = ["./plan.db plan-status plan:console", "./plan.db status"]
+        self.assertEqual((self.root / "trace").read_text().splitlines(),
+                         read + ["./plan.db grant grant:second 600 1",
+                                 "./plan.db resume-plan plan:console"] + read + ["./plan.db status"])
+        self.assertFalse(complete.is_symlink())
+        self.assertEqual({p: p.read_bytes() for p in self.root.glob("*.sqlite*")}, before)
+
     def test_same_count_audit_mutation(self):
         with sqlite3.connect(self.root / "seed") as db:
             db.execute("CREATE TABLE audit(outcome TEXT)")
