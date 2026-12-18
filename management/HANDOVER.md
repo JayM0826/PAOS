@@ -1,8 +1,8 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-18
-Branch / 分支 · `relay/batch-11-b5161d0bfc`
-Baseline / 基线 · `70bee68860be8d7d29bad948909343cc06d133eb`
+Branch / 分支 · `codex/paos-plan-12-14`
+Baseline / 基线 · `d7889f8fa906212729c70f5770afcba2a2898bca`
 
 ## Scope / 范围
 
@@ -22,13 +22,13 @@ VISION, architecture §1 and contract review · Separate synthetic use and spend
 
 ## Pending and blockers / 遗留与阻塞
 
-Independent review and exact main CI pending. Linux/Rust, QEMU and physical hardware not run here. 118 CTS and 10 evaluations remain not_run. / 独立评审与主线精确版本 CI 待办，未运行 Linux、Rust、模拟器或实机。118 项系统验收与 10 项评估仍未运行。
+Batch 11 · [PR #158](https://github.com/JayM0826/PAOS/pull/158) merged after independent AI review. [Main CI](https://github.com/JayM0826/PAOS/actions/runs/50248718860) passed six jobs at `d7889f8`. No new boot or board result. All 118 CTS and 10 language evaluations remain not_run. / 第十一批经独立 AI 评审后合并，主线该提交六项作业通过。未新增启动或实机结论，118 项系统验收与 10 项语言评估仍未运行。
 
 Deferred separately — proposed ADR-030, same-account transfer, application identity, unknown outcomes, quota and retention, snapshot migration, board readiness, evaluator trust, live AI and dispatch. / 另行处理 ADR-030 提案、同账户转交、应用身份、未知结果、额度与留存、快照迁移、实机准备、评价方信任、真实 AI 和派发。
 
 Durable ownership and order history remain deferred. / 持久归属与历史订单另议。
 
-Batch 12 proposal only · Link offline settlement status to restricted decision history. Owner authorization ends at batch 11. / 第十二批仅提议将离线结算状态关联受限决策历史。所有者授权止于第十一批。
+The owner renewed the mandate for batches 12–14 only. Each batch requires its own fresh intake, independent review, exact merge and main CI. Stop after 14. The local plan and owner instruction govern execution. This record grants no rights. / 项目所有者本次仅授权第十二至十四批。每批重新接收任务、独立评审并核验合并结果和主线 CI，第十四批结束后停止。执行依据为本地计划和所有者指令，本文不授予权限。
 
 ## Resume / 恢复
 
@@ -37,11 +37,11 @@ Follow [memory](README.md) and [batch rules](BATCHES.md). Coordinator replaces b
 ## Next batch / 下一批
 
 - Batch / 批次 · 12
-- Agent limit / 子 Agent 上限 · 1
+- Agent limit / 子 Agent 上限 · 8
 - Milestone / 里程碑 · G3 WP-033B. Show hold and settlement status in restricted offline decision history. / 在受限离线决策历史中展示预留与结算状态。
 - Acceptance / 验收 · Show unknown then settled for one invocation. Reject cross-client reads and mismatched bindings. Replay cannot alter balances. / 同一调用先显示未知再显示已结算。拒绝跨客户端读取和绑定不符，重放不得改变余额。
-- Budget / 预算 · Proposed 180 minutes and 18 calls including one demo, independent review, two repairs and main CI. / 建议 180 分钟、18 次调用，含一次演示、独立评审、两次修复及主线验证。
+- Budget / 预算 · 180 minutes and 18 calls including one demo, independent review, up to two repairs and main CI. / 180 分钟、18 次调用，含一次演示、独立评审、最多两次修复及主线验证。
 - Architecture / 架构 · REQ-103/104. Read-only synthetic history confers no rights. No persistence or dispatch. / 只读模拟历史不授予权限，不持久化或派发。
 - Evidence / 证据 · Compare restricted views and balances before and after receipt replay. Check zero sends. / 对照重放回执前后的受限视图与余额，验证零发送。
-- Blockers / 阻塞 · Owner authorization required beyond batch 11. / 超出第十一批须另获所有者授权。
-- First step / 第一步 · After authorization, coordinator checks ownership and exact main CI before mapping invocation to history. / 获授权后协调方先核对归属与主线精确提交的 CI，再梳理调用与历史的关联。
+- Blockers / 阻塞 · None. / 无。
+- First step / 第一步 · Check ownership and exact main CI, then trace the hold to the original decision. / 核对归属与主线精确提交的 CI，再核对预留与原始决策的关联。

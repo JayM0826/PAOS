@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Delivery plan / 第十二至十四批交付计划
+
+The owner renewed the mandate for batches 12–14 only. Each batch requires its own fresh intake, independent review, exact merge and main CI. Stop after 14. The local plan and owner instruction govern execution. This record grants no rights. / 项目所有者本次仅授权第十二至十四批。每批重新接收任务、独立评审并核验合并结果和主线 CI，第十四批结束后停止。执行依据为本地计划和所有者指令，本文不授予权限。
+
+| Batch / 批次 | Demonstration and negative check / 演示与反例 |
+|---|---|
+| 12 · G3 WP-033B · REQ-103/104 | Connect a simulated reservation to the original restricted decision. Show unknown → settled, deny other clients and prevent repeat charges. / 将模拟预留绑定到原始受限决策，展示未知到已结算的变化，拒绝其他客户端访问并防止重复扣额。 |
+| 13 · G3/G6 WP-030/060 · REQ-010/014/034/038 | Resume a fixed two-step local task on the same QEMU disk. Stop on a missing grant. Verify replay without duplicate quota use. / 在同一虚拟盘上重启并续跑固定两步任务，授权不足时停止，重放不重复扣额。 |
+| 14 · G4/G6 WP-042/060 · REQ-018/034/045 | Compare snapshots of that task across boots. Verify history and reject reverse order without changing the active store. / 跨启动对照同一任务的快照，核对历史、拒绝倒序，保持活动存储不变。 |
+
+BatchRelay v0.3 · Up to eight concurrent agents across roles, disjoint writers, shared context, 180 minutes and 18 model calls per batch including review and at most two repair rounds. Check the budget at intake, midpoint and delivery. Cost unknown. Continuous mode off. / 各角色合计并发最多八个，按范围分写，共享上下文。每批 180 分钟、18 次模型调用，含评审和最多两次返修。启动、中途与交付核对预算。费用未知，持续模式关闭。
+
+Keep the Windows harness, x86_64 and AArch64 guest evidence separate. No live AI, external effects, production identity, recovery authority, releases or gate changes. / 分别记录 Windows 测试环境和两种架构的来宾证据。不启用真实 AI 或外部副作用，不引入生产身份和恢复权限，不发布或推进门槛。
+
 ## 2026-12-18 · Batch 11 partial / 第十一批局部完成
 
 Batch 11 · `relay/batch-11-b5161d0bfc` · `b5161d0b` → `70bee688` · G3 WP-033B · REQ-097/099/102–104 · ADR-027 and ADR-029 §6. Partial Windows host demo of synthetic editor patch consent and budget holds. / 第十一批在 Windows 主机局部演示编辑器补丁的模拟同意与额度预留。
@@ -12,7 +26,7 @@ Fresh directory and placement checks rejected the old cloud approval after peer 
 
 VISION, architecture §1 and contract review · Separate synthetic use and spend consent grants no rights. Only ledger updates are atomic in memory. No authentication, durable intent, production settlement or exactly-once guarantee. Independent boot, removable profiles, identity, grants, revocation and production quota, retry and recovery remain unchanged. No gate advanced. / 对照愿景、架构第 1 章及契约，模拟使用与支出同意分开且不授权。仅账本更新在内存中原子执行，无认证、持久意图、生产结算或恰好一次保证。独立启动、可移除配置、身份、授权、撤权和生产配额、重试与恢复不变，未推进门槛。
 
-Independent review and exact main CI pending. Linux/Rust, QEMU and physical hardware not run here. 118 CTS and 10 evaluations remain not_run. / 独立评审与主线精确版本 CI 待办，未运行 Linux、Rust、模拟器或实机。118 项系统验收与 10 项评估仍未运行。
+Batch 11 · [PR #158](https://github.com/JayM0826/PAOS/pull/158) merged after independent AI review. [Main CI](https://github.com/JayM0826/PAOS/actions/runs/50248718860) passed six jobs at `d7889f8`. No new boot or board result. All 118 CTS and 10 language evaluations remain not_run. / 第十一批经独立 AI 评审后合并，主线该提交六项作业通过。未新增启动或实机结论，118 项系统验收与 10 项语言评估仍未运行。
 
 ## 2026-12-18 · Batch 10 partial / 第十批局部完成
 
