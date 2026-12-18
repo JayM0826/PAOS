@@ -4,7 +4,15 @@
 
 [PR #143](https://github.com/JayM0826/PAOS/pull/143) integrated batches 1–5. [PR #144](https://github.com/JayM0826/PAOS/pull/144) integrated #108 and #122 at `a6952e8`. The prior checkpoint reports 11 passing jobs for that revision only. The partial runner covers parts of 12 definitions. All 118 system CTS and 10 language evaluations remain `not_run`. / 前五批已通过 #143 集成，#144 后续纳入 #108 与 #122。旧记录仅报告该提交的 11 个作业通过。局部检查涉及 12 项定义的部分行为，118 项系统验收和 10 项语言评估仍未运行。
 
-Batch 11 · `relay/batch-11-b5161d0bfc` · `b5161d0b` → `70bee688` · G3 WP-033B · REQ-097/099/102–104 · ADR-027 and ADR-029 §6. Partial Windows host demo of synthetic editor patch consent and budget holds. / 第十一批在 Windows 主机局部演示编辑器补丁的模拟同意与额度预留。
+Batch 12 · `relay/batch-12-12b987aa27` · `fe4dd06c` → `c35ca8db` · G3 WP-033B · REQ-097/099/103–105 · ADR-027/029. Partial Windows host demonstration of restricted offline editor patch history. / 第十二批在 Windows 主机局部演示离线编辑器补丁的受限结算历史。
+
+Windows Python 3.11.7 · `python -B -m unittest discover -s tools/placement` passed 30 and `python -B -m unittest discover -s tools/service_directory` passed 64, including 19 new regressions overall. Retry preserved the first record and handle. Reads exposed no receipt and moved no funds. Another client, ledger, invocation, forged handle and changed binding were rejected. Withdrawal preserved review but denied reuse. / 两套测试分别通过 30 和 64 项，共含新增回归 19 项。重试保留首条记录和句柄，读取不显示回执、不改变余额。拒绝其他客户端、账本、调用、伪造句柄及绑定替换。撤回后可复核但不可复用。
+
+Independent review, merge and exact main CI pending with the coordinator. QEMU and physical hardware untested. No gate advanced. All 118 CTS and 10 language evaluations remain `not_run`. / 独立评审、合并及主线精确提交验证待协调方处理。未测模拟器及实机，未推进门槛，118 项系统验收和 10 项语言评估仍未运行。
+
+Batch 13 proposal only · G3/G6 WP-030/060. Resume a fixed two-step plan across two QEMU console boots on the same ext4 disk. / 第十三批仅提议在同一 ext4 磁盘上跨两次 QEMU 控制台启动恢复固定两步计划。
+
+**Historical / 历史** · Batch 11 · `relay/batch-11-b5161d0bfc` · `b5161d0b` → `70bee688` · G3 WP-033B · REQ-097/099/102–104 · ADR-027 and ADR-029 §6. Partial Windows host demo of synthetic editor patch consent and budget holds. / 第十一批在 Windows 主机局部演示编辑器补丁的模拟同意与额度预留。
 
 Fresh directory and placement checks rejected the old cloud approval after peer reselection. Fresh approval failed at 8999 and held 9000 at 9000. Expiry and withdrawal left zero held. Invocation stayed denied. Zero sends or real charges. / 重新查询目录与调度后，改选个人域使原云端批准失效。重新批准后额度 8999 不足，9000 可足额预留。到期或撤回均无预留，调用仍被拒，零发送、零实际扣费。
 

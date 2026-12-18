@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Batch 12 / 第十二批
+
+Batch 12 · `relay/batch-12-12b987aa27` · `fe4dd06c` → `c35ca8db` · G3 WP-033B · REQ-097/099/103–105 · ADR-027/029. Partial Windows host demonstration of restricted offline editor patch history. / 第十二批在 Windows 主机局部演示离线编辑器补丁的受限结算历史。
+
+`python -B -m tools.service_directory.settlement_demo` · The base viewer showed the decision and ceiling only. For patch-1 the original client now sees HELD → UNKNOWN → SETTLED(4500). From 12000 fictional micro-USD, available/held stayed 6000/6000 through retry and uncertainty, then 7500/0 through receipt replay. No sends or real charges. / 原视图仅展示决策及上限。原客户端现可查看同一调用从预留、未知到结算 4500 的过程。模拟总额 12000 微美元，重试和未知期间可用与预留保持 6000/6000，结算及回执重放后均为 7500/0。零发送、零实际扣费。
+
+Windows Python 3.11.7 · `python -B -m unittest discover -s tools/placement` passed 30 and `python -B -m unittest discover -s tools/service_directory` passed 64, including 19 new regressions overall. Retry preserved the first record and handle. Reads exposed no receipt and moved no funds. Another client, ledger, invocation, forged handle and changed binding were rejected. Withdrawal preserved review but denied reuse. / 两套测试分别通过 30 和 64 项，共含新增回归 19 项。重试保留首条记录和句柄，读取不显示回执、不改变余额。拒绝其他客户端、账本、调用、伪造句柄及绑定替换。撤回后可复核但不可复用。
+
+VISION, architecture §1, contract and ADR review · Single-process synthetic history grants no authority. Independent boot, removable profiles, identity, grants, revocation, quota, retry and recovery rules remain unchanged. No authentication, persistence, dispatch or payment. / 对照愿景、架构第 1 章、契约与决策记录，单进程模拟历史不授权。独立启动、可移除配置、身份、授权、撤权、额度、重试与恢复规则不变。不涉及认证、持久化、派发或支付。
+
+Independent review, merge and exact main CI pending with the coordinator. QEMU and physical hardware untested. No gate advanced. All 118 CTS and 10 language evaluations remain `not_run`. / 独立评审、合并及主线精确提交验证待协调方处理。未测模拟器及实机，未推进门槛，118 项系统验收和 10 项语言评估仍未运行。
+
+Checkpoint budget checked at intake, midpoint and delivery. Four modules, peak three workers, one checkpoint writer. Coordinator tracks totals against 180 minutes and 18 calls, reserving independent review, up to two corrections and main CI. Cost unknown. / 交接启动、中途及交付核对预算。四个模块，峰值三个并行开发会话，一名交接记录编写者。协调方按 180 分钟、18 次调用跟踪总量，预留独立评审、最多两次修复与主线验证。成本未知。
+
 ## 2026-12-18 · Delivery plan / 第十二至十四批交付计划
 
 The owner renewed the mandate for batches 12–14 only. Each batch requires its own fresh intake, independent review, exact merge and main CI. Stop after 14. The local plan and owner instruction govern execution. This record grants no rights. / 项目所有者本次仅授权第十二至十四批。每批重新接收任务、独立评审并核验合并结果和主线 CI，第十四批结束后停止。执行依据为本地计划和所有者指令，本文不授予权限。
