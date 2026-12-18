@@ -6,7 +6,7 @@ ownership last for this ledger's lifetime. No dispatch, billing or persistence.
 仅供离线模拟。结果未知时保留预留，结算后仅退回未用额度。
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 from threading import Lock
 
@@ -27,6 +27,14 @@ class _Entry:
     ceiling: int
     uncertain: bool = False
     settlement: tuple[str, int] | None = None
+    link: object | None = field(default=None, compare=False, repr=False)
+
+
+def _validate_hold(invocation: str, binding: str, ceiling: int) -> None:
+    _identifier(invocation)
+    _money(ceiling)
+    if not ceiling or type(binding) is not str or not re.fullmatch("[0-9a-f]{64}", binding):
+        raise ValueError("invalid ceiling or binding")
 
 
 class Ledger:
@@ -49,22 +57,45 @@ class Ledger:
             return self._held
 
     def hold(self, invocation: str, binding: str, ceiling: int) -> str:
-        _identifier(invocation)
-        _money(ceiling)
-        if not ceiling or type(binding) is not str or not re.fullmatch("[0-9a-f]{64}", binding):
-            raise ValueError("invalid ceiling or binding")
+        self._hold(invocation, binding, ceiling, None)
+        return "HELD"
+
+    def hold_linked(self, invocation: str, binding: str, ceiling: int, link: object) -> object:
+        """Return the first active link. / 返回首次预留的关联对象。"""
+        if link is None:
+            raise ValueError("missing link")
+        return self._hold(invocation, binding, ceiling, link)
+
+    def _hold(self, invocation: str, binding: str, ceiling: int, link: object | None) -> object:
+        _validate_hold(invocation, binding, ceiling)
         with self._lock:
             entry = self._entries.get(invocation)
             if entry is not None:
                 if entry != _Entry(binding, ceiling):
                     raise PermissionError("conflicting or inactive hold")
+                if link is not None and entry.link is None:
+                    raise PermissionError("unlinked hold")
             else:
                 if ceiling > self._available:
                     raise PermissionError("insufficient budget")
-                self._entries[invocation] = _Entry(binding, ceiling)
+                entry = _Entry(binding, ceiling, link=link)
+                self._entries[invocation] = entry
                 self._available -= ceiling
                 self._held += ceiling
-            return "HELD"
+            return entry.link
+
+    def status(self, invocation: str, binding: str, ceiling: int,
+               link: object) -> tuple[str, int | None]:
+        """Read synthetic state without receipts. / 仅读取模拟状态，不返回回执。"""
+        _validate_hold(invocation, binding, ceiling)
+        with self._lock:
+            entry = self._lookup(invocation)
+            if (link is None or entry.link is not link
+                    or entry.binding != binding or entry.ceiling != ceiling):
+                raise PermissionError("invalid hold reference")
+            if entry.settlement is not None:
+                return "SETTLED", entry.settlement[1]
+            return ("UNKNOWN" if entry.uncertain else "HELD"), None
 
     def _lookup(self, invocation: str) -> _Entry:
         entry = self._entries.get(invocation)
