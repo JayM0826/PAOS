@@ -10,6 +10,7 @@ import uuid
 from unittest.mock import Mock, patch
 
 import console_driver as driver
+from test_plan_evidence import plan_pair
 
 
 def status(calls, audit, revoked=0):
@@ -36,9 +37,11 @@ class ConsoleTest(unittest.TestCase):
         replay = dict(saved, replayed=True)
         denied = dict(code="REVOKED", message="Local invocation failed.",
                       retryable=False, correlation_id="corr:client-1800000000000000000")
-        responses = iter([status(0, 1), status(0, 1), queued, saved, task, status(1, 3),
+        stopped, completed = plan_pair()
+        responses = iter([status(0, 1), status(0, 1), queued, saved, task, stopped, status(1, 3),
                           status(1, 3), task, replay, replay, status(1, 5),
-                          dict(grant_id="grant:boot", status="revoked"), denied, denied, status(1, 8, 1)])
+                          dict(grant_id="grant:boot", status="revoked"), denied, denied,
+                          completed, status(1, 8, 1)])
         for phase, steps in driver.SESSIONS:
             lines = [f"PAOS_BOOT_ID {uuid.uuid4()}", f"PAOS_ARCH {arch}",
                      f"PAOS_KERNEL 6-cloud-{suffix}",
@@ -59,6 +62,28 @@ class ConsoleTest(unittest.TestCase):
         for arch in ("x86_64", "aarch64"):
             self.prepare(arch)
             driver.verify_console(arch, self.root)
+
+    def test_plan_exchange_and_tampering(self):
+        for phase, steps in driver.SESSIONS:
+            self.prepare("aarch64")
+            path = self.root / (phase + ".log")
+            lines = path.read_text().splitlines()
+            sent = []
+            driver.exchange(iter(lines), sent.append, phase, steps)
+            self.assertEqual(sent[-6:], [b"plan extra\n", b"pl\0an\n", b"plan\n",
+                                         b"plan\n", b"status\n", b"quit\n"])
+            prefix = "PAOS_REPLY plan "
+            i, = [n for n, line in enumerate(lines) if line.startswith(prefix)]
+            plan = json.loads(lines[i][len(prefix):])
+            plan["totals"]["consumed_calls"] += 1
+            for index, replacement in [(i, prefix + json.dumps(plan)),
+                                       (i - 4, lines[i]), (i - 2, lines[i]),
+                                       (i + 2, "PAOS_REPLY rejected {}")]:
+                with self.subTest(phase=phase, index=index), self.assertRaises(RuntimeError):
+                    copy = lines.copy()
+                    copy[index] = replacement
+                    path.write_text("\n".join(copy))
+                    driver.verify_console("aarch64", self.root)
 
     def test_reject_corruption(self):
         path = self.prepare("x86_64")
@@ -156,7 +181,7 @@ paos-locald() { exit 96; }
     def test_guest_allowlist_and_staging(self):
         root = Path(__file__).parent
         script = (root / "console.sh").read_text()
-        for verb in ("task", "status", "call", "receipt", "revoke", "quit"):
+        for verb in ("task", "status", "call", "receipt", "revoke", "plan", "quit"):
             self.assertIn(verb.encode().hex(), script)
         self.assertIn('as_user /bin/sh /console.sh', (root / "init.sh").read_text())
         self.assertIn('"$root/console.sh"', (root / "stage.sh").read_text())

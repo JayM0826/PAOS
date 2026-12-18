@@ -117,3 +117,29 @@ paos pilot.db resume-plan plan:office
 The writer checks for gaps and mismatched invocation bindings first, then reauthorizes every prior grant and the requested step. It verifies the fixed mock results and committed journals under that same lock. A damaged prefix stops the next step before charging. A revoked grant still returns `REVOKED`. Plan status and the task center use the same receipt checks. A skipped plan insert or cancellation update aborts instead of returning a false acknowledgement. See [plan tests](../crates/paos-core/src/plans.rs).
 
 写入方先检查步骤缺口和调用绑定，再重新验证前序授权与当前步骤的授权。随后在同一写锁内核对固定模拟结果和已提交日志。前序记录损坏时，下一步在扣配额前停止。已撤销的授权仍返回 `REVOKED`。计划状态与任务中心也会核验回执。计划插入或取消更新被跳过时直接中止，避免误报成功。参见[计划测试](../crates/paos-core/src/plans.rs)。
+
+<a id="plan-console"></a>
+
+## Fixed QEMU console plan / QEMU 固定串口计划
+
+G3/G6 · WP-030/060 · REQ-010/014/034/038 · ADR-021/028
+
+Use the [two-boot lab](../distribution/README.md) on x86_64 or aarch64. The optional `plan` command uses the direct local CLI under UID 65534. The trusted fixture alone supplies the following ordered bindings for `paos-local-plan-1`, ID `plan:console`. Each grant permits one simulated call for 600 seconds.
+
+在 x86_64 或 aarch64 上按[双启动实验](../distribution/README.md)操作。可选命令 `plan` 以 UID 65534 直接调用本地 CLI。仅由可信测试程序为 `paos-local-plan-1` 格式的 `plan:console` 提供以下有序绑定，每份授权在 600 秒内允许一次模拟调用。
+
+| Phase / 阶段 | New grant / 新授权 | Invocation / 调用 | confirmed_steps | consumed_calls | completed_invocations |
+| --- | --- | --- | --- | --- | --- |
+| console-first | `grant:first` | `inv:first` | 0 → 1 | 1 | 1 |
+| console-resume | `grant:second` | `inv:second` | 1 → 2 | 2 | 2 |
+
+For each `PAOS_REPLY plan`, compare `before` and `after` (active `plan-status plan:console` around execution), `result` (stdout from `resume-plan plan:console`) and `totals` (subsequent `status` on `/state/paos/plan.db`).
+
+逐次核对 `PAOS_REPLY plan` 中的 `before` 和 `after`（执行前后活动库的 `plan-status plan:console`）、`result`（`resume-plan plan:console` 的标准输出）和 `totals`（随后对 `/state/paos/plan.db` 执行的 `status`）。
+
+1. Initialize the separate store, issue only the first grant and stage once. Expect exit 1, `stopped`, one fresh receipt and `failed.step=2` with `failed.code=PERMISSION_DENIED`. / 初始化独立库，仅发第一份授权，登记一次计划。预期退出码 1、状态 `stopped`、一张新回执，且 `failed.step=2`、`failed.code=PERMISSION_DENIED`。
+2. Reopen the same store and read `before` **before** issuing only the second grant. Keep the stored definition and original first grant. Expect exit 0, `succeeded` and `failed=null`. The first receipt must match boot one except that `replayed` changes from false to true. The second must be newly committed with `replayed=false`. / 重开同一库，**先**读取 `before`，再仅发第二份授权。不重新登记计划或补发第一份授权。预期退出码 0、状态 `succeeded`、`failed=null`。第一张回执仅 `replayed` 从 false 变为 true，其余与首次启动一致。第二张必须是新提交的回执，`replayed=false`。
+
+Reject unexpected state, changed receipts or extra charges. An expired or revoked first grant blocks replay even with one confirmed step. This local mock exercises recovery only. Offline fixtures cannot establish live QEMU results, physical hardware behavior, authenticated access or exactly-once external effects.
+
+状态异常、回执不符或重复扣额均判失败。即使已确认一步，第一份授权过期或撤销仍会阻止重放。本地模拟仅检查恢复行为。离线样例无法证明 QEMU 实跑结果、实机行为、访问身份认证或外部副作用恰好执行一次。

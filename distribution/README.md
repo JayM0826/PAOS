@@ -17,7 +17,17 @@ On a clean native Linux checkout with the build prerequisites below, use an ordi
 1. Enter `task`, `unknown`, `receipt`, `call`, `status`, `quit` in order. Expect queued, rejected, missing, a fresh simulated receipt and one consumed call. The guest powers off and restarts automatically. / 依次输入，预期为排队、拒绝、暂无回执、首次模拟回执和一次扣额。关机后自动再次启动。
 2. Enter `task`, `receipt`, `call`, `revoke`, `call`, `status`, `quit`. Expect success on the saved task, matching replays, revocation, REVOKED and consumed_calls=1. The container discards the disk. / 查看已成功的任务，核对相同回执，撤权后重试应被拒绝且仍只扣一次。退出后丢弃虚拟盘。
 
-Before batch 6 the boots were scripted. The optional console uses the same fixed owner-local daemon route. Receipt inspection retries only a completed invocation and adds an audit event. Unknown words and extra arguments cannot invoke a method. No shell, application authentication or physical target. / 之前仅有脚本启动。可选串口沿用同账户本地守护进程路径，查看回执仅重试已完成调用并增加审计事件。未知词及额外参数不会调用方法。无通用命令行、应用认证或实机操作。
+Before batch 6 the boots were scripted. The original call and receipt commands use the same fixed owner-local daemon route. Receipt inspection retries only a completed invocation and adds an audit event. Unknown words and extra arguments cannot invoke a method. No shell, application authentication or physical target. / 之前仅有脚本启动。原有调用与回执命令沿用同账户本地守护进程路径，查看回执仅重试已完成调用并增加审计事件。未知词及额外参数不会调用方法。无通用命令行、应用认证或实机操作。
+
+### Optional two-boot plan check / 可选双启动计划检查
+
+For the Batch 13 demo, insert `plan` immediately before the final `status` in **both** sequences above. You can still `quit` without running a plan. At UID 65534, only the exact word `plan` (hex `706c616e`) is accepted once per session. Try `plan extra` before it and repeat `plan` afterwards. Both probes must return `PAOS_REPLY rejected null` without changing state. The guest init selects the phase. The console accepts no plan file, path, identifiers, grant command or shell input.
+
+第 13 批演示在上面**两次**启动的最后一条 `status` 前各插入一次 `plan`。也可跳过计划直接 `quit`。来宾以 UID 65534 运行，每次会话只接受一次完整小写单词 `plan`（十六进制 `706c616e`）。先试 `plan extra`，正常执行后再试一次 `plan`，两次探测都应返回 `PAOS_REPLY rejected null` 且状态不变。启动阶段由来宾初始化进程指定，串口不接收计划文件、路径、标识、授权命令或 shell 输入。
+
+Expect one `PAOS_REPLY plan` JSON object per accepted command. On the same ext4 disk, step 2 must stop with `PERMISSION_DENIED` on boot one. Boot two must replay step 1 and charge only step 2. The separate `/state/paos/plan.db` should show one then two consumed calls. Each final `status` still shows one in `/state/paos/pilot.db`. See the [receipt checks](../docs/WP-030-LOCAL-PLANS.md#plan-console). Live evidence is pending on both architectures.
+
+每次接受命令应返回一条带 JSON 对象的 `PAOS_REPLY plan`。共用同一块 ext4 盘，首次启动第二步应因 `PERMISSION_DENIED` 停止。再次启动应重放第一步，仅扣第二步。独立的 `/state/paos/plan.db` 累计扣额应从一次增至两次，两次末尾的 `status` 仍应显示 `/state/paos/pilot.db` 只扣一次。详见[回执核对](../docs/WP-030-LOCAL-PLANS.md#plan-console)。双架构实跑证据待 CI 验证。
 
 Run `python -B -m unittest discover -s distribution/qemu` offline. Existing native CI runs `bash distribution/qemu/build.sh --ci "$PAOS_ARCH"` on x86_64 and aarch64. It sends real serial input through Docker stdin before the earlier suites. Replay new filtered console logs with `python3 -B distribution/qemu/console_driver.py "$arch" "$lab/evidence"`. The original verifier still accepts older archives without console logs. / 离线测试使用合成记录。双架构 CI 在原启动套件前通过容器标准输入发送真实串口命令。上述命令复核新增的过滤日志，旧归档仍由原验证器处理。
 

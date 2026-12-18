@@ -8,21 +8,28 @@ import subprocess
 import sys
 import time
 
+from plan_evidence import check_plan
 from verify import read_boot, require
 
 
 READY = "PAOS_READY 65534"
+PLAN_PROBES = [
+    ("plan extra", "rejected"), ("pl\x00an", "rejected"),
+    ("plan", "plan"), ("plan", "rejected"),
+]
 FIRST = [
     ("status", "status"), ("unknown", "rejected"), ("call extra", "rejected"),
     ("ca\x00ll", "rejected"), ("PAOS_PASS console-first", "rejected"),
     ("call\rextra", "rejected"), ("revoke\r", "rejected"),
     ("receipt", "missing"), ("status", "status"), ("task", "task"),
-    ("call", "receipt"), ("task", "task"), ("status", "status"), ("quit", "quit"),
+    ("call", "receipt"), ("task", "task"), *PLAN_PROBES,
+    ("status", "status"), ("quit", "quit"),
 ]
 RESUME = [
     ("status", "status"), ("task", "task"), ("receipt", "receipt"),
     ("call", "receipt"), ("status", "status"), ("revoke", "revoke"),
-    ("call", "denial"), ("receipt", "denial"), ("status", "status"), ("quit", "quit"),
+    ("call", "denial"), ("receipt", "denial"), *PLAN_PROBES,
+    ("status", "status"), ("quit", "quit"),
 ]
 SESSIONS = (("console-first", FIRST), ("console-resume", RESUME))
 
@@ -67,8 +74,9 @@ def exchange(records, send, phase, steps):
 
 
 def check_state(first, resumed):
-    initial, unchanged, queued, saved, task, charged = first
-    before, restored, inspected, retry, after, revoke, denied, hidden, final = resumed
+    initial, unchanged, queued, saved, task, stopped, charged = first
+    before, restored, inspected, retry, after, revoke, denied, hidden, completed, final = resumed
+    check_plan(stopped, completed)
     require(initial == unchanged and initial["consumed_calls"] == 0
             and initial["completed_invocations"] == 0, "invalid input changed counters")
     require(queued["run_id"] == "run:boot" and queued["run_status"] == "queued"
@@ -106,7 +114,8 @@ def verify_console(arch, evidence):
         sessions.append(values)
     require(len(boots) == 2, "reused boot ID")
     check_state(*sessions)
-    print(f"PASS {arch} console records: rejected malformed input, consumed_calls=1, REVOKED")
+    print(f"PASS {arch} console records: rejected malformed input, consumed_calls=1, REVOKED, "
+          "plan step 2 PERMISSION_DENIED then succeeded, plan calls 1 -> 2")
 
 
 def serial(stream):
