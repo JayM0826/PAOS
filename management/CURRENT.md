@@ -6,6 +6,8 @@
 
 **Batch 7 candidate / 第七批候选** · From `b8bafc8`, [account boot](../distribution/README.md) has synthetic coverage only. Independent review, Linux, both QEMU targets and exact main CI remain pending. [Batch 8](HANDOVER.md) proposes offline withdrawal and pre-send checks. / 基于上述版本，分账户启动仅有合成测试，待独立评审、Linux、双架构模拟和主线精确版本 CI。第八批提议离线撤下服务并在发送前复核。
 
+Correction from `f5e99d0` · Require current-boot pre-handshake EOF and exact Celsius readings. Windows passed 33 offline tests and eight shell syntax checks. Native Rust tests and both QEMU boots pending. / 评审修正要求本次启动握手前 EOF 和精确摄氏读数。Windows 通过 33 项离线测试及八项脚本语法检查，原生 Rust 测试与双架构启动待验。
+
 Batch 6 / 第六批 · Review correction · CR and LF framing are separate. Both denial records reject extra fields. 29 offline tests passed. GitHub QEMU CI awaits review. / 评审修正已分离回车与换行分帧，两次拒绝均禁止额外字段。29 项离线测试通过，双架构模拟 CI 待评审后运行。
 
 | Priority / 优先级 | Next action / 下一步 |

@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-18
 Branch / 分支 · `relay/batch-7-b8bafc8103`
-Baseline / 基线 · `e6de0100e42f5e1847f3a26878f30a06f39f6fcc`
+Baseline / 基线 · `79f7170a56b4c05ec08570bcd73568e416e59c83`
 
 ## Scope / 范围
 
@@ -10,7 +10,9 @@ Batch 7 from `b8bafc8` · G1/G6 WP-011/012/060 REQ-009/012/014/023. One separate
 
 ## Evidence / 证据
 
-[Progress](../PROGRESS.md) and [lab](../distribution/README.md) · Windows passed seven console tests before, 31 offline tests after and eight syntax checks. Synthetic logs only. / Windows 修改前七项串口、修改后三十一项离线测试和八项语法检查通过，仅合成日志。
+[Progress](../PROGRESS.md) and [lab](../distribution/README.md) · Windows passed seven console tests before, 33 offline tests after and eight syntax checks. Synthetic logs only. / Windows 修改前七项串口、修改后三十三项离线测试和八项语法检查通过，仅合成日志。
+
+Correction from `f5e99d0` · Require current-boot pre-handshake EOF and exact Celsius readings. Windows passed 33 offline tests and eight shell syntax checks. Native Rust tests and both QEMU boots pending. / 评审修正要求本次启动握手前 EOF 和精确摄氏读数。Windows 通过 33 项离线测试及八项脚本语法检查，原生 Rust 测试与双架构启动待验。
 
 ## Pending and blockers / 遗留与阻塞
 

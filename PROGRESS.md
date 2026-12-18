@@ -2,6 +2,12 @@
 
 ## 2026-12-18 · Batch 7 partial / 第七批局部完成
 
+Review correction · At `f5e99d0`, calling `accounts.check` with the synthetic fixture accepted a missing unit and, after restoring it, UNAVAILABLE without peer closure evidence. The CI-only probe now checks its credentials, connects without writing and requires EOF on a three-second one-byte read. The immediately following authorized retry must preserve the exact Celsius receipt and counters except for one audit entry. / 评审修正前复现缺单位及补回单位后仅凭握手错误即通过。专用探针核实身份后只连接不发送，三秒内读取一字节须返回 EOF。紧接的授权重试必须保持精确摄氏回执和计数，仅增加一条审计。
+
+Windows after correction · `python -B -m unittest discover -s distribution/qemu` passed 33 including timeout, partial disclosure, missing or stale EOF and incorrect readings. Eight Git Bash `bash -n` checks, `git diff --check` and the four host checks below passed. Handover checked with HEAD substituted in memory only. Native rustc unavailable. Four Rust probe tests, Linux and both real QEMU runs await coordinator review. No physical tests. / 修正后 33 项离线测试通过，含超时、部分泄露、缺失或过期 EOF 及错误读数。八项语法、差异及下列四项主机检查通过。交接仅在内存替换基线复核。无本地 Rust 编译器，四项探针测试、Linux 与双架构模拟待协调方验证，未做实机测试。
+
+Final review · VISION, §1, contract and ADR-024/025 remain compatible. The probe uses only the separate test boot. No new runtime authority, dispatch, gate or CTS changes. Intake, midpoint and delivery within the existing single-demo budget, cost unknown. / 复核愿景、架构首章、契约与决策，探针仅用于专用启动，不增加运行权限、派发或变更门禁与验收。三次预算检查均在单项演示限额内，费用未知。
+
 From `b8bafc810370e094762a7c90f673446fb6f0c1bd` · G1/G6 WP-011/012/060 REQ-009/012/014/023. Batch 6 console used UID 65534. One [new boot](distribution/README.md) models 1101 serving 1102, rejecting 1103 in group 1200, EACCES, one charge across replay and revoked retry. / 第六批串口为单账户，本批新增一次分账户启动，验证同组拒绝、拒读、重试只扣一次及撤权拒绝。
 
 Windows · Before edits, `python -B -m unittest discover -s distribution/qemu -p test_console.py` passed 7. After edits, `python -B -m unittest discover -s distribution/qemu` passed 31 including synthetic dual-target logs, duplicate records, changed receipts, excess charges and false denials. Git Bash `bash -n` passed on eight lab scripts. / 修改前七项串口测试通过，修改后共三十一项通过，含双架构合成日志、重复记录、回执篡改、超扣及伪拒绝。八项脚本语法通过。
