@@ -68,6 +68,24 @@ Linux 模拟后台用 `SO_PEERCRED` 核验建立连接的账户。组成员资�
 
 未来上线须单独评审版本和迁移方案。停止旧写入者，终止会话，单独保留原有模拟路径与记录。不得从旧 UID 授权推断应用身份或把旧回执作为应用权限，须明确重新授权。回退时关闭拟议路径、终止会话并保留记录供检查。应用请求失败后禁止改走 UID 模拟路径。负责人须在实施前批准信任来源、执行检查的位置和兼容方案。
 
+## Offline session lifecycle / 离线会话生命周期
+
+At `85c5930` each example supplied a fresh decision context. Restoring the original writer or clearing the supplied message history could make a rejected connection look usable again. The [serial tests](../../tools/app_identity/test_lifecycle.py) now use one `Trace` across decisions. Its initial state is disconnected. Only a separate positive admission from the fictional test environment can open a new session. Each message receives independent observations of **all** writers, plus a current authority snapshot. The request cannot supply these inputs, reopen a session or reset its history.
+
+在 `85c5930` 中，每个样例都单独提供决策上下文。切回原写入者或清空传入的消息历史，可能使已拒绝的连接看似恢复可用。[连续测试](../../tools/app_identity/test_lifecycle.py)现在用同一条 `Trace` 串联多次决策。初始状态为未连接。仅在虚构测试环境独立给出明确准入结果后才可开启新会话。每条消息都须独立提供**全部**写入者的观察记录和现时授权快照。请求无法提供这些依据、重开会话或重置历史。
+
+| Observation / 观察 | Decision and next state / 决策与后续状态 |
+| --- | --- |
+| Evidence missing, changed process, mixed writers or handoff / 写入依据缺失、进程变更、混写或转交 | `UNAUTHENTICATED`. Retire the session even if the original process returns. / 终止会话，原进程切回也不能恢复。 |
+| Duplicate message ID, even after a denied call / 重用同会话消息 ID，包括此前被拒绝的调用 | `CONFLICT` and close. Retry a logical call with a fresh transport ID. / 返回冲突并关闭。重试逻辑调用须用新消息 ID。 |
+| Receipt access withdrawn / 取消回执读取权限 | `PERMISSION_DENIED`. Keep the session and consume the message ID. / 拒绝披露，保留会话，该消息 ID 已用。 |
+| Grant revoked / 授权已撤销 | Close and remember the domain and grant ID. An eligible caller sees `REVOKED`. An invalid writer learns no grant state. A stale grant copy cannot restore access after reconnect. / 关闭并记住域和授权 ID。身份和范围符合者收到撤权结果，错误写入者无法获知授权状态。重新连接后旧授权副本仍无效。 |
+| Unavailable authority, stale epoch, expiry, explicit close or request limit / 权威状态不可用、纪元过旧、过期、显式关闭或达到请求数上限 | Retire the session. A fresh admission needs a new session ID and current checks. Only an exact authorized retry can yield `WOULD_REPLAY`. / 终止会话。再次准入须使用新会话 ID 并重验当前权限。只有绑定完全一致且仍获准的重试才可模拟重放。 |
+
+Each trace admits at most 16 sessions and retains every accepted session ID. Each session tracks up to 16 message IDs and contributes at most one revocation before closing. Exhaustion stops admission without evicting prior decisions. The session-count bound applies only to this offline exercise. A new trace is a separate experiment. The harness supplies fictional writer observations and current records including prior receipts. It does not authenticate a process, detect descriptor transfer, observe concurrent writes or persist revocations across experiments.
+
+每条轨迹至多接纳 16 个会话，保留所有已接纳会话的 ID。每个会话跟踪至多 16 个消息 ID，记录一项撤权后即关闭。容量用尽时停止准入，保留既有决策。会话总数上限仅适用于离线实验。新建轨迹代表独立实验。测试环境提供虚构的写入者观察和包含历史回执的当前记录。工具不认证进程、不检测真实描述符转交、不观测并发写入，也不跨实验持久化撤权状态。
+
 ## Offline review / 离线复核
 
 ```sh

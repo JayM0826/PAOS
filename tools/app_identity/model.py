@@ -1,6 +1,6 @@
 """ADR-030 offline comparison of fictional records. No credentials, I/O or dispatch."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import re
 
@@ -61,19 +61,25 @@ class Binding:
 
 
 @dataclass(frozen=True)
-class Context:
-    """Hypothetical trusted inputs for ONE decision, never decoded from a request."""
+class Authority:
+    """Independent fixture records for one decision, with no transport state."""
 
-    admitted: Peer | None
-    writer: Peer | None  # independent observation for the complete current message
     current: bool  # authority, session, installation, membership and run checks succeeded
     now: int
     epoch: int
     term: int
     run_task: str
     grant: Grant | None
-    seen: frozenset[str]
     prior: Binding | None  # authoritative lookup by invocation OR scoped key
+
+
+@dataclass(frozen=True)
+class Context(Authority):
+    """One immutable policy check. Only a Trace tracks successive messages."""
+
+    admitted: Peer | None
+    writer: Peer | None
+    seen: frozenset[str]
 
 
 HEADER = {
@@ -190,3 +196,68 @@ def decide(message, *, trusted: Context):
             return "CONFLICT"
         return "WOULD_REPLAY"
     return "WOULD_INVOKE" if grant.calls_remaining else "RESOURCE_EXHAUSTED"
+
+
+class Trace:
+    """One serial, bounded exercise. All peer observations come from the test harness."""
+
+    MAX_SESSIONS = 16  # Offline trace budget, not a daemon setting.
+
+    def __init__(self):
+        self._active: Peer | None = None
+        self._sessions: set[str] = set()
+        self._seen: frozenset[str] = frozenset()
+        self._revoked: set[tuple[str, str]] = set()
+
+    def admit(self, *, peer: Peer, approved: bool) -> bool:
+        """Record a separate admission decision. Receiving a message never admits a peer."""
+        if (self._active is not None or approved is not True or not valid_peer(peer)
+                or peer.session in self._sessions or len(self._sessions) >= self.MAX_SESSIONS):
+            return False
+        self._sessions.add(peer.session)
+        self._active = peer
+        return True
+
+    def close(self):
+        self._active = None
+        self._seen = frozenset()
+
+    def receive(self, message, *, writers: tuple[Peer, ...], authority: Authority) -> str:
+        peer = self._active
+        if peer is None:
+            return "UNAUTHENTICATED"
+        if type(authority) is not Authority:
+            self.close()
+            return "UNAVAILABLE"
+
+        # Learn revocation from the authority even when this frame is rejected.
+        # A revocation closes the session, so at most one is added per admission.
+        grant = authority.grant
+        revoked = False
+        if (type(grant) is Grant and type(grant.scope) is Scope and grant.scope.subject == peer.subject
+                and identifier(grant.scope.grant)):
+            key = (peer.subject.domain, grant.scope.grant)
+            if grant.revoked is True:
+                self._revoked.add(key)
+            if key in self._revoked:
+                revoked = True
+                authority = replace(authority, grant=replace(grant, revoked=True))
+
+        # Check every contributor, including header and payload. Checking only
+        # the first or last writer would miss A -> B -> A within a frame.
+        if (type(writers) is not tuple or not writers
+                or any(not valid_peer(writer) or writer != peer for writer in writers)):
+            self.close()
+            return "UNAUTHENTICATED"
+        context = Context(**vars(authority), admitted=peer, writer=writers[0], seen=self._seen)
+        result = decide(message, trusted=context)
+        message_id = message.get("id") if type(message) is dict else None
+        if (revoked or result in {"UNAUTHENTICATED", "UNAVAILABLE", "REVOKED", "STALE_EPOCH", "EXPIRED"}
+                or not outer_id(message_id) or message_id in self._seen):
+            self.close()
+        else:
+            # A denied call still consumes its transport ID.
+            self._seen = self._seen | {message_id}
+            if len(self._seen) == REQUEST_LIMIT:
+                self.close()
+        return result
