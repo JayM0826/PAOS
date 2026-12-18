@@ -26,6 +26,13 @@ class OfflineTests(unittest.TestCase):
             "after_revocation": "personal_domain",
         })
         self.assertEqual(facts["discovery"]["selection_at_directory_time"], "NO_MATCH")
+        shared = facts["shared_clock"]
+        self.assertEqual(shared["trials"], 9)
+        self.assertEqual(shared["evidence_sha256"],
+                         "85dfdbbfcd7dd1c3cdee81df7e6dd8fcdb26da7919067c65d8b0b416d7adb213")
+        self.assertEqual((shared["initial"], shared["after_withdrawal"]), ("cloud", "personal_domain"))
+        self.assertEqual((shared["remaining_node_offline"], shared["at_expiry"]), ("NO_MATCH", "NO_MATCH"))
+        self.assertTrue(shared["revoked_lookup_denied"] and shared["invocation_denied"])
         public = json.dumps(facts)
         for private in ("listing:", "page:", "provider:", "a-v1-", "endpoint",
                         "publisher", "audience", "authorized", "egress"):
@@ -96,6 +103,19 @@ class OfflineTests(unittest.TestCase):
             with self.subTest(change=change), patch.object(planner, "replay", return_value=selected | change), \
                     self.assertRaises(RuntimeError):
                 offline.check_decision(5, "a-v1-fast")
+
+    def test_reusing_a_winner_or_ignoring_expiry_stops_the_report(self):
+        decide = planner.evaluate_directory_request
+
+        def freeze(request, *, now, **limits):
+            return decide(request, now=min(now, offline.START + 59), **limits)
+
+        with patch.object(planner, "evaluate_directory_request", side_effect=freeze), \
+                self.assertRaisesRegex(RuntimeError, "expired replacement"):
+            offline.check_shared_clock()
+        with patch.object(offline.PlacementReview, "narrow", return_value=None), \
+                self.assertRaisesRegex(RuntimeError, "stale or misbound"):
+            offline.check_shared_clock()
 
     def test_ignoring_directory_time_stops_the_report(self):
         with patch.object(planner, "evaluate_request", return_value=planner.EXCHANGE["decision"]), \

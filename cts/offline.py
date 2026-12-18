@@ -9,6 +9,7 @@ from tools.placement import planner
 from tools.service_directory import (
     CATEGORY, DIRECTORY, EDITOR, REVISION, START, Client, Directory, check_submission,
 )
+from tools.service_directory.selection import PlacementReview
 from tools.verify_linux_quickstart import require
 
 
@@ -204,6 +205,62 @@ def check_discovery():
             "selection_at_directory_time": "NO_MATCH"}
 
 
+def check_shared_clock():
+    """Exercise publication, lookup, eligibility changes and expiry on one timeline."""
+    shared = planner.RegistryFixture.DIRECTORY
+    records = planner.load_evidence(registry=shared)
+    require(set(records) == {"local-v1", "a-v1-fast", "a-v1-high"}, "shared rating set changed")
+    for name, record in records.items():
+        report = record["rating"]
+        expected = {k: sorted(row[k] for row in record["runs"])[0] for k in ("coding", "reasoning")}
+        require((report["issued_at"], report["expires_at"]) == (START, START + 60)
+                and len(record["runs"]) == 3 and report["lower"] == expected
+                and planner.recompute(name, record, now=START, registry=shared) == expected,
+                "invalid shared-clock observations")
+
+    a, b = Client.BUILTIN, Client.THIRD_PARTY
+    review = PlacementReview()
+    cloud, peer = "a-v1-fast", "a-v1-high"
+    expected = planner.EXCHANGE["decision"] | {"policy_revision": "p1-dir"}
+    require(review.select(a, now=START) == review.select(b, now=START) == expected,
+            "unexpected initial shared-clock decision")
+
+    def replacement(client, when):
+        decision = review.select(client, now=when)
+        require(planner.valid("decision", decision)
+                and decision == expected | {"configuration": peer, "max_charge": 9000,
+                                            "policy_revision": decision["policy_revision"]}
+                and decision["policy_revision"] != expected["policy_revision"],
+                "stale or misbound shared-clock decision")
+
+    review.narrow(denied_egress=[cloud])
+    replacement(a, START)
+    replacement(b, START)
+    rejected(PermissionError, review.directory.check_invocation, a,
+             DIRECTORY, EDITOR, REVISION, "patch", now=START)
+    review.directory.revoke(a)
+    rejected(PermissionError, review.select, a, now=START)
+    replacement(b, START + 1)
+    review.narrow(offline=[peer])
+    require(review.select(b, now=START + 1)["result"] == "NO_MATCH", "stale offline endpoint")
+
+    # Isolate rating withdrawal and expiry from transfer and endpoint loss.
+    expiry = PlacementReview()
+    require(expiry.select(a, now=START) == expected, "expected initial selection")
+    expiry.narrow(revoked=[cloud])
+    peer_expected = expected | {"configuration": peer, "max_charge": 9000}
+    require(expiry.select(a, now=START + 1) == expiry.select(b, now=START + 59) == peer_expected,
+            "rating withdrawal lost across clients")
+    require(expiry.select(b, now=START + 60)["result"] == "NO_MATCH", "expired replacement")
+    rejected(ValueError, expiry.select, a, now=START + 59)
+    raw = json.dumps(records, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    return {"trials": 9, "evidence_sha256": hashlib.sha256(raw).hexdigest(),
+            "initial": "cloud", "after_withdrawal": "personal_domain",
+            "remaining_node_offline": "NO_MATCH", "at_expiry": "NO_MATCH",
+            "revoked_lookup_denied": True, "invocation_denied": True}
+
+
 def exercise():
     return {"simulation_only": True, "ratings": check_ratings(), "selection": check_selection(),
-            "publication": check_publication(), "discovery": check_discovery()}
+            "publication": check_publication(), "discovery": check_discovery(),
+            "shared_clock": check_shared_clock()}
