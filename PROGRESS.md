@@ -1,5 +1,25 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · [Batch 5 / 第五批 #142](https://github.com/JayM0826/PAOS/issues/142)
+
+[Integration review / 集成评审](management/INTEGRATION-REVIEW.md) · [Reproduce / 复现](management/HANDOVER.md) · [Requirements / 需求](docs/TRACEABILITY.md). From [#141](https://github.com/JayM0826/PAOS/pull/141) `85c5930` against main `6c895e7`. The four earlier drafts had 58 successful jobs across 15 workflows at intake. See #142 for the final push and PR revisions. / 本批从第四批候选继续，直接对照主线。接手时前四份草稿共 15 条工作流、58 个作业通过。最终推送与 PR 受测版本见 #142。
+
+**Development CI / 研发验证** · `ea3e064` · [Linux and ext4 6/6](https://github.com/JayM0826/PAOS/actions/runs/50192705184) · [QEMU 2/2](https://github.com/JayM0826/PAOS/actions/runs/50192705012). On each Linux architecture, 118 Rust tests passed and six were ignored. The pilot charged one mock quota unit across 100 replays and denied a revoked grant. Independent downloads matched GitHub's archive hashes. Both boot archives replayed and rejected seven altered records each. CI compared actual kernel, initramfs and EFI bytes. The archives contain records and logs only. Verified six ext4 traces covering 1/2/4 KiB blocks with default mounts and `noatime`.
+
+两个 Linux 架构各通过 118 项 Rust 测试、忽略 6 项。100 次重放只消耗一次模拟配额，撤权后拒绝调用。独立下载的归档摘要与 GitHub 记录一致。两份启动归档回放成功，每份均拒绝 7 组篡改。CI 核验了实际内核、初始文件系统和 EFI 字节，归档只能复核记录与日志。另核对三种块大小、两种挂载配置共 6 份 ext4 记录。
+
+| Work / 工作 | Findings and evidence / 发现与证据 |
+|---|---|
+| WP-002/011 | 23 offline tests. An inherited or mixed writer closes the session. Reconnection needs fresh admission and cannot undo a revoked grant. Linux still verifies accounts. / 23 项离线测试。继承连接或混写使会话失效，重连须重新准入，不能恢复已撤销授权。Linux 仍按账户识别。 |
+| WP-012/030/042 | Reproduced skipped writes, duplicate event keys, false simulated results, a lost daemon binding turning into direct replay and legacy labels hiding journals. Regressions now reject the damage. Exercised 12 skipped degradation and recovery writes. Four CLI fault cases reopened unchanged, then retried and replayed with one charge. Reopening restored the append-only trigger, so fixture repair repeats the isolated fault setup. / 复现并修复漏写、重复事件字段、模拟标志被改、后台绑定丢失后误走直接重放及旧标签掩盖日志。另覆盖 12 种降级与恢复漏写。四种命令行注入重开后状态不变，重试和重放只扣一次。重开会恢复只追加触发器，修复测试样本时复用隔离注入步骤。 |
+| WP-012 · [Measurements / 测量](docs/PILOT-001.md) | Windows debug sample at `ea3e064`. First/last page medians in µs and one export in ms were 3295/4022 and 244 for 1 run, 3118/2576 and 522 for 100 runs. No wall-clock threshold. In a separate SQLite 3.43.1 probe, seven rows took 275 VM steps with or without 10,000 other rows. A synthetic 10,000-row target took 280,079 steps. / Windows 调试构建分别测 1 次和 100 次运行，记录首尾页中位数与单次导出耗时，不设时间门槛。独立 SQLite 探针中，目标 7 行时增加 1 万行其他记录仍为 275 步，单流合成 1 万行时为 280,079 步。 |
+| WP-033A/B, WP-053A | Confirmed the nine original trials still expire. Nine separate fictional observations enable selection during a 60-second directory window. Cross-checked 6,400 standalone decisions and 512 combinations of cumulative restrictions. Six injected stale or misbound `NO_MATCH` results exposed a weak status-only assertion. The full decision is now checked. / 原九轮观测仍按时失效。另九轮模拟观测仅在目录的 60 秒窗口内可选。交叉核对 6,400 次独立决策和 512 组累积限制。原先只核对状态会漏掉六组残留或错绑字段，现已比对完整结果。 |
+| WP-060/062 | [UEFI worksheet](hardware/ports/nuc11-review.json) returned the expected exit 1, 36 gaps, `blocked` and no activation. No hardware or media access beyond synthetic test files. / UEFI 样表按预期退出 1，列出 36 项缺口，保持阻塞且禁止激活。仅使用离线样例文件，没有实机探测或介质写入。 |
+
+**Local checks / 本地验证** · Windows GNU Rust/Cargo 1.100.1 at `ea3e064` passed formatting, locked build, 88 tests and Clippy with warnings denied. Two tests were ignored. At `ea2d4c5`, Python 3.11.7 passed 11 validation scripts, 121 unit tests, README pagination and clean intelligence reporting. Six shell scripts passed syntax checks. The Windows and Linux intelligence observations matched. / Windows 通过格式、锁定构建、88 项测试及严格 Clippy，忽略 2 项。文档检查点通过 11 个校验脚本、121 项 Python 测试、README 分页和干净检出报告，6 份脚本语法合格。Windows 与 Linux 的智能调度观察结果一致。
+
+**Limits / 边界** · No production application identity, live model or provider, real payment, physical power-loss test, board approval or release. The 118 Rust tests per Linux architecture are separate from the 118 formal system CTS. All 118 CTS and 10 language evaluations remain `not_run`. / 未实现生产应用身份，未接入真实模型、供应商或支付，未做实机断电、板卡批准或发布。各 Linux 架构的 118 项 Rust 测试与 118 项系统验收分开计数。全部系统验收和 10 项语言评估均未运行。
+
 ## 2026-12-18 · [Batch 4 / 第四批 #140](https://github.com/JayM0826/PAOS/issues/140)
 
 Base [#139](https://github.com/JayM0826/PAOS/pull/139) at `5fa4120`. [Integration history / 集成历史](management/INTEGRATION-REVIEW.md) · [Reproduction / 复现](management/HANDOVER.md) · [Requirements / 需求](docs/TRACEABILITY.md). Check #140 for the final branch and PR checks. / 基线为第三批评审分支，最终分支和 PR 按 #140 所列受测提交核对。
