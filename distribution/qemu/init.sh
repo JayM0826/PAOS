@@ -609,13 +609,14 @@ if [ "$phase" = slot-a ]; then
 fi
 
 case $phase in
-    first|cut-after-commit|slot-seed)
+    first|cut-after-commit|slot-seed|console-first)
         busybox mkdir /state/paos
         busybox chown 65534:65534 /state/paos
         as_user paos "$db" init
         as_user paos-locald prepare "$db" run:boot
         as_user paos "$db" grant grant:boot 600 1
         ;;
+    console-resume) test -s "$db" ;;
     recovery|recover-after-cut|slot-write-recovered|slot-recovered|slot-confirm|slot-default)
         status=$(as_user paos "$db" status)
         emit before "$status"
@@ -631,6 +632,10 @@ fi
 start_daemon
 
 case $phase in
+    console-first|console-resume)
+        busybox stty raw -echo icrnl opost onlcr
+        as_user /bin/sh /console.sh
+        ;;
     first|recovery|cut-after-commit|recover-after-cut|slot-seed)
         receipt=$(call)
         emit receipt "$receipt"

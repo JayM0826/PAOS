@@ -1,5 +1,18 @@
 # PAOS independent boot lab
 
+## Optional serial demonstration / 可选串口演示
+
+On a clean native Linux checkout with the build prerequisites below, use an ordinary account and a terminal. Run `bash distribution/qemu/build.sh --console`. This builds the normal image and directly boots its kernel and initramfs twice with one disposable 64 MiB ext4 disk. Each boot has 180 seconds. Wait for `PAOS_READY 65534` before each command. Input is case-sensitive with no echo or editing. Enter one word per line.
+
+在干净的原生 Linux 检出中按下文准备构建条件，用普通账户在终端执行上述命令。构建正常镜像后，直接启动内核与初始文件系统两次，共用一块临时 64 MiB 虚拟盘。每次限时 180 秒。每条命令前等待上述提示。每行一个小写单词，无回显或编辑。
+
+1. Enter `task`, `unknown`, `receipt`, `call`, `status`, `quit` in order. Expect queued, rejected, missing, a fresh simulated receipt and one consumed call. The guest powers off and restarts automatically. / 依次输入，预期为排队、拒绝、暂无回执、首次模拟回执和一次扣额。关机后自动再次启动。
+2. Enter `task`, `receipt`, `call`, `revoke`, `call`, `status`, `quit`. Expect success on the saved task, matching replays, revocation, REVOKED and consumed_calls=1. The container discards the disk. / 查看已成功的任务，核对相同回执，撤权后重试应被拒绝且仍只扣一次。退出后丢弃虚拟盘。
+
+Before batch 6 the boots were scripted. The optional console uses the same fixed owner-local daemon route. Receipt inspection retries only a completed invocation and adds an audit event. Unknown words and extra arguments cannot invoke a method. No shell, application authentication or physical target. / 之前仅有脚本启动。可选串口沿用同账户本地守护进程路径，查看回执仅重试已完成调用并增加审计事件。未知词及额外参数不会调用方法。无通用命令行、应用认证或实机操作。
+
+Run `python -B -m unittest discover -s distribution/qemu` offline. Existing native CI runs `bash distribution/qemu/build.sh --ci "$PAOS_ARCH"` on x86_64 and aarch64. It sends real serial input through Docker stdin before the earlier suites. Replay new filtered console logs with `python3 -B distribution/qemu/console_driver.py "$arch" "$lab/evidence"`. The original verifier still accepts older archives without console logs. / 离线测试使用合成记录。双架构 CI 在原启动套件前通过容器标准输入发送真实串口命令。上述命令复核新增的过滤日志，旧归档仍由原验证器处理。
+
 ## Build a local QEMU ISO without booting a guest
 
 On native x86_64 or aarch64 GNU/Linux, use a clean, reviewed checkout and an ordinary account with access to a local Docker engine of the same architecture through a Unix socket. Install the pinned Rust toolchain, a C compiler, glibc tools, util-linux (`setpriv`), Bash, Git, jq and Python 3.11+. From the repository root run

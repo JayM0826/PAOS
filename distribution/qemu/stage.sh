@@ -13,6 +13,7 @@ if [[ -n $legacy_revision ]]; then
     printf '%s\n' "$legacy_revision" > "$root/paos-legacy-revision"
 else
     install -m 0755 "$bin_dir/paos-locald" "$root/bin/"
+    install -m 0644 "$fixture/console.sh" "$root/console.sh"
     programs+=("$root/bin/paos-locald")
 fi
 install -m 0755 "$(command -v setpriv)" "$root/bin/setpriv"

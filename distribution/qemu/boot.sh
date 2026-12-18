@@ -4,8 +4,8 @@ umask 022
 export LC_ALL=C TZ=UTC
 : "${SOURCE_DATE_EPOCH:?Set SOURCE_DATE_EPOCH to the source commit timestamp}"
 
-if [[ $# != 1 || ( $1 != --build-only && $1 != --boot-existing ) ]]; then
-    printf 'Expected --build-only or --boot-existing inside the disposable builder\n' >&2
+if [[ $# != 1 || ( $1 != --build-only && $1 != --boot-existing && $1 != --console ) ]]; then
+    printf 'Expected --build-only, --console or --boot-existing inside the disposable builder\n' >&2
     exit 2
 fi
 phase=$1
@@ -201,6 +201,25 @@ if [[ $phase == --build-only ]]; then
     printf 'machine=%s\nconsole=%s\nmemory_mib=%s\n' "$machine" "$console" "$memory_mib" \
         > "$evidence/target-runtime.txt"
     cp "$initramfs" /images/initramfs.cpio.gz
+    exit 0
+fi
+
+if [[ $phase == --console ]]; then
+    test -s "$evidence/build-image.json"
+    mkdir "$scratch/first"
+    cp /images/initramfs.cpio.gz "$initramfs"
+    write_inputs > "$scratch/console-inputs.txt"
+    cmp "$evidence/inputs.txt" "$scratch/console-inputs.txt"
+    disk=$scratch/console.ext4
+    truncate -s 64M "$disk"
+    mkfs.ext4 -q -F "$disk"
+    for session in console-first console-resume; do
+        timeout --foreground -k 5s 180s "$emulator" -machine "$machine" "${cpu[@]}" \
+            -accel tcg -m "$memory_mib" -display none -serial stdio -monitor none \
+            -nic none -no-reboot -kernel "$kernel" -initrd "$initramfs" \
+            -append "console=$console quiet loglevel=3 rdinit=/init panic=-1 paos.phase=$session" \
+            -drive "file=$disk,format=raw,if=virtio,cache=none"
+    done
     exit 0
 fi
 

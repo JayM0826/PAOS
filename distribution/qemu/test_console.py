@@ -1,0 +1,104 @@
+"""Offline synthetic records, no emulator."""
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import uuid
+from unittest.mock import Mock, patch
+
+import console_driver as driver
+
+
+def status(calls, audit, revoked=0):
+    return dict(consumed_calls=calls, completed_invocations=calls,
+                audit_records=audit, revoked_grants=revoked)
+
+
+class ConsoleTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        (self.root / "target.json").write_bytes(b"{}")
+
+    def prepare(self, arch):
+        firmware, suffix = ("pc", "amd64") if arch == "x86_64" else ("none", "arm64")
+        (self.root / "inputs.txt").write_text(
+            f"Boot payloads: paos-lab-image-2\nGuest kernel: 6-cloud-{suffix}\n")
+        task = dict(run_id="run:boot", invocation_id="inv:boot", run_status="succeeded",
+                    invocation_status="succeeded")
+        queued = dict(run_id="run:boot", invocation_id=None, run_status="queued")
+        saved = dict(run_id="run:boot", invocation_id="inv:boot", replayed=False,
+                     result=dict(simulated=True, temperature=25.3))
+        replay = dict(saved, replayed=True)
+        denied = dict(code="REVOKED")
+        responses = iter([status(0, 1), status(0, 1), queued, saved, task, status(1, 3),
+                          status(1, 3), task, replay, replay, status(1, 5),
+                          dict(grant_id="grant:boot", status="revoked"), denied, denied, status(1, 8, 1)])
+        for phase, steps in driver.SESSIONS:
+            lines = [f"PAOS_BOOT_ID {uuid.uuid4()}", f"PAOS_ARCH {arch}",
+                     f"PAOS_KERNEL 6-cloud-{suffix}",
+                     "PAOS_TARGET_SHA256 " + hashlib.sha256(b"{}").hexdigest(),
+                     f"PAOS_FIRMWARE {firmware}"]
+            for _, kind in steps:
+                if kind in ("missing", "rejected", "quit"):
+                    value = None
+                else:
+                    last = value = next(responses)
+                lines.extend([driver.READY, f"PAOS_REPLY {kind} " + json.dumps(value)])
+            lines.extend(["PAOS_JSON after " + json.dumps(last), "PAOS_PASS " + phase])
+            path = self.root / (phase + ".log")
+            path.write_text("\n".join(lines))
+        return path
+
+    def test_both_targets(self):
+        for arch in ("x86_64", "aarch64"):
+            self.prepare(arch)
+            driver.verify_console(arch, self.root)
+
+    def test_reject_corruption(self):
+        path = self.prepare("x86_64")
+        original = path.read_text()
+        boot = (self.root / "console-first.log").read_text().splitlines()[0]
+        for old, new in [(original.splitlines()[0], boot), ("25.3", "99"),
+                         ("REVOKED", "UNAVAILABLE"), ('"replayed": true', '"replayed": false'),
+                         ('"consumed_calls": 1', '"consumed_calls": 2'),
+                         (driver.READY, driver.READY + "\n" + driver.READY),
+                         (driver.READY, "PAOS_READY 0"), ("PAOS_PASS", "echo PAOS_PASS")]:
+            with self.subTest(new=new), self.assertRaises(RuntimeError):
+                path.write_text(original.replace(old, new, 1))
+                driver.verify_console("x86_64", self.root)
+
+    def test_no_send_before_ready(self):
+        self.prepare("x86_64")
+        lines = (self.root / "console-first.log").read_text().splitlines()
+        sent = []
+        with self.assertRaises(RuntimeError):
+            driver.exchange(iter(lines[:5] + ["call"]), sent.append, "console-first", driver.FIRST)
+        self.assertEqual(sent, [])
+        driver.exchange(iter(lines), sent.append, "console-first", driver.FIRST)
+        self.assertIn(b"ca\0ll\n", sent)
+        self.assertEqual(sent[-1], b"quit\n")
+
+    def test_serial_framing_and_deadline(self):
+        stream = Mock()
+        with patch.object(driver.select, "select", return_value=([stream], [], [])), \
+                patch.object(driver.os, "read", side_effect=[
+                    b"noise\r\nPAOS_RE", b"ADY 65534\r\n", b"echo PAOS_PASS console-first\n"]):
+            records = driver.serial(stream)
+            self.assertEqual(next(records), driver.READY)
+            with self.assertRaises(RuntimeError):
+                next(records)
+        with patch.object(driver.select, "select", return_value=([], [], [])):
+            with self.assertRaises(TimeoutError):
+                next(driver.serial(stream))
+
+    def test_guest_allowlist_and_staging(self):
+        root = Path(__file__).parent
+        script = (root / "console.sh").read_text()
+        for verb in ("task", "status", "call", "receipt", "revoke", "quit"):
+            self.assertIn(verb.encode().hex(), script)
+        self.assertIn('as_user /bin/sh /console.sh', (root / "init.sh").read_text())
+        self.assertIn('"$root/console.sh"', (root / "stage.sh").read_text())
+        self.assertNotIn("eval", script)
