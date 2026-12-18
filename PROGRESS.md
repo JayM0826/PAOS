@@ -800,3 +800,23 @@ QEMU 10.0.13 使用 Debian 6.12.121 云内核和 BusyBox initramfs 两次启动 
 | WP-002 本地方法 | 已起草[签发、撤权与调用方法](docs/WP-002-LOCAL-METHOD-REVIEW.md)。7 个候选载荷正例与 21 个反例已通过结构校验。另有两组虚构调用交换通过，11 组不匹配交换按预期拒绝。[Linux 本地传输提案](docs/WP-002-LOCAL-TRANSPORT-PROPOSAL.md)和权限语义已获准用于首个模拟调用切片。其余方法的权限仍待评审。[评审任务](https://github.com/JayM0826/PAOS/issues/2) |
 
 Ubuntu 24.04 上提交 `795582e` 的两项工作均通过，包含四项 Python 和四项 Cargo 检查。[Linux 实测记录](https://github.com/JayM0826/PAOS/actions/runs/48077457128)。89 项完整系统 CTS 和 10 项语言评估均仍为 `not_run`。G0、G1 仍在推进。后续包含服务和操作者身份隔离、组件生命周期及恢复、跨内核验证与可启动镜像。[Actions](https://github.com/JayM0826/PAOS/actions) · [路线图](ROADMAP.md) · [验证命令](VALIDATION.txt)
+
+## 2026-12-18 · Offline withdrawal / 离线撤回
+
+Batch 8 candidate from `75d4a43` · G3/G5 WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06 and ADR-029. Partial offline demonstration only. / 第八批候选，仅离线演示部分行为。
+
+Only the independent harness publisher role may withdraw `dir:offline / listing:editor / 1` once per instance. Forged roles, wrong keys and boolean revisions preserve pages. Submission checks cannot restore rows. Client revocation remains independent. No durable ownership or historical order handling. / 每个实例仅允许测试环境独立提供的发布者角色撤下一次指定条目。伪造角色、错误键和布尔版本不改变分页。声明检查不能恢复条目，客户端独立撤权。未实现持久归属或历史订单处理。
+
+Run `python -B -m tools.service_directory`. Both clients select cloud, then a personal-domain peer after cloud denial. Blocking both yields `NO_MATCH` for patch because local coding scores 90 against 100 required. Standalone suggest case 3 selects local under the same egress restrictions. It has no directory binding. / 两个客户端先选云端，禁云后本地重选个人域设备。禁止全部外发时，本机编码评分 90 未达补丁要求 100，无匹配。独立建议用例 3 在同样限制下选本机，无目录映射。
+
+After withdrawal both old cursors and both pre-send reviews fail. Only the reader remains visible. Invocation checks deny both clients even before withdrawal. Zero sends by construction, no transport. / 撤回后双方旧游标和发送前复核均被拒，仅阅读器仍可见。撤回前双方也无调用权。无传输路径，零发送。
+
+Windows host · `python -B -m unittest discover -s tools/service_directory` passed 18 before (no withdrawal), 22 after. Repeat with `-s tools/placement` for 19 passes. / Windows 主机修改前无撤回接口，目录测试由 18 增至 22 项，调度 19 项均通过。
+
+Passed with `python -B` / 以下离线检查通过 · `spec/validate.py`, `tools/verify_pilot.py`, `tools/verify_layout.py`, `tools/verify_bilingual.py`, `tools/verify_wp033_directory.py`, `tools/verify_wp033_proposal.py`, `tools/verify_wp053_proposal.py`.
+
+Intake, midpoint and delivery within 180 minutes. One writer and demo. Review and main CI reserved for coordinator. Cost unknown. / 启动、中途和交付均在 180 分钟内，单人写入，一次演示，预留协调方评审和主线验证。费用未知。
+
+VISION and §1 review · No authority transfer or changes to boot, removable profiles, quota, retry, recovery or canonical contracts. / 愿景和第 1 章复核未发现权限转移，启动、可移除配置、额度、重试、恢复及规范契约不变。
+
+Independent review and exact main CI pending. Linux/Rust, QEMU and physical hardware not run here. 118 CTS and 10 evaluations remain not_run. / 独立评审与主线精确版本 CI 待办，未运行 Linux、Rust、模拟器或实机。118 项系统验收与 10 项评估仍未运行。
