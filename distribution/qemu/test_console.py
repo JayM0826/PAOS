@@ -10,6 +10,7 @@ import uuid
 from unittest.mock import Mock, patch
 
 import console_driver as driver
+from test_due_evidence import due_pair
 from test_plan_evidence import plan_pair
 from test_snapshot_evidence import snapshot_pair
 
@@ -38,13 +39,14 @@ class ConsoleTest(unittest.TestCase):
         replay = dict(saved, replayed=True)
         denied = dict(code="REVOKED", message="Local invocation failed.",
                       retryable=False, correlation_id="corr:client-1800000000000000000")
+        staged, dispatched = due_pair()
         stopped, completed = plan_pair()
         partial, comparisons = snapshot_pair(stopped, completed)
-        responses = iter([status(0, 1), status(0, 1), queued, saved, task, stopped, partial,
-                          status(1, 3),
+        responses = iter([status(0, 1), status(0, 1), queued, saved, task, staged,
+                          stopped, partial, status(1, 3),
                           status(1, 3), task, replay, replay, status(1, 5),
                           dict(grant_id="grant:boot", status="revoked"), denied, denied,
-                          completed, comparisons, status(1, 8, 1)])
+                          dispatched, completed, comparisons, status(1, 8, 1)])
         for phase, steps in driver.SESSIONS:
             lines = [f"PAOS_BOOT_ID {uuid.uuid4()}", f"PAOS_ARCH {arch}",
                      f"PAOS_KERNEL 6-cloud-{suffix}",
@@ -65,6 +67,36 @@ class ConsoleTest(unittest.TestCase):
         for arch in ("x86_64", "aarch64"):
             self.prepare(arch)
             driver.verify_console(arch, self.root)
+
+    def test_due_exchange_and_tampering(self):
+        prefix = "PAOS_REPLY due "
+        for arch in ("x86_64", "aarch64"):
+            for phase, steps in driver.SESSIONS:
+                self.prepare(arch)
+                path = self.root / (phase + ".log")
+                lines = path.read_text().splitlines()
+                sent = []
+                driver.exchange(iter(lines), sent.append, phase, steps)
+                self.assertEqual(sent[-15:-11], [
+                    b"due extra\n", b"du\0e\n", b"due\n", b"due\n"])
+                i, = [n for n, line in enumerate(lines) if line.startswith(prefix)]
+                due = json.loads(lines[i][len(prefix):])
+                if phase == "console-first":
+                    due["totals"]["consumed_calls"] = False
+                else:
+                    due["retry"]["plans"] = due["run"]["plans"]
+                variants = [lines[:i] + [prefix + json.dumps(due)] + lines[i + 1:],
+                            lines[:i] + [lines[i].ljust(65536)] + lines[i + 1:]]
+                for j in (i - 4, i - 2, i, i + 2):
+                    variants.append(lines[:j - 1] + lines[j + 1:])
+                    if j != i:
+                        self.assertEqual(lines[j], "PAOS_REPLY rejected null")
+                        variants.append(lines[:j] + [lines[i]] + lines[j + 1:])
+                for case, records in enumerate(variants):
+                    with self.subTest(arch=arch, phase=phase, case=case), \
+                            self.assertRaises(RuntimeError):
+                        path.write_text("\n".join(records))
+                        driver.verify_console(arch, self.root)
 
     def test_plan_exchange_and_tampering(self):
         for phase, steps in driver.SESSIONS:
@@ -207,8 +239,8 @@ paos-locald() { exit 96; }
     def test_guest_allowlist_and_staging(self):
         root = Path(__file__).parent
         script = (root / "console.sh").read_text()
-        for verb in ("task", "status", "call", "receipt", "revoke", "plan", "snap", "quit"):
+        for verb in ("task", "status", "call", "receipt", "revoke", "due", "plan", "snap", "quit"):
             self.assertIn(verb.encode().hex(), script)
         self.assertIn('as_user /bin/sh /console.sh', (root / "init.sh").read_text())
         self.assertIn('"$root/console.sh"', (root / "stage.sh").read_text())
-        self.assertNotIn("eval", script)
+        self.assertNotIn("eval", script.replace('field "$1" evaluated_at_utc ', ""))
