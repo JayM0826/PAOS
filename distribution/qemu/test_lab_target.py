@@ -446,6 +446,30 @@ class LabTargetTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "archived lab summary"):
                 verify.verify(evidence, "aarch64")
 
+    def test_grub_selection_must_be_unique_exact_and_before_linux(self):
+        evidence, _, target_hash = self.make_evidence("x86_64")
+        for phase, tag, expected, wrong in (
+            ("uefi-first", "PAOS_GRUB_BOOT", "efi", "pc"),
+            ("first", "PAOS_GRUB_BOOT", "pc", "efi"),
+            ("slot-confirm", "PAOS_SLOT", "B", "A"),
+        ):
+            log = evidence / f"{phase}.log"
+            firmware = "efi" if phase == "uefi-first" else "pc"
+            guest = ("PAOS_BOOT_ID 12345678-1234-1234-1234-123456789abc\n"
+                     f"PAOS_ARCH x86_64\nPAOS_TARGET_SHA256 {target_hash}\n"
+                     f"PAOS_KERNEL 6.12-cloud-amd64\nPAOS_FIRMWARE {firmware}\n"
+                     f"PAOS_PASS {phase.removeprefix('uefi-')}\n")
+            marker = f"{tag} {expected}\n"
+            log.write_text(marker + guest, encoding="utf-8")
+            verify.read_boot(log, phase, set(), arch="x86_64")
+            for altered in (guest, guest + marker, "prefix " + marker + guest,
+                            f"{tag} {expected}wrong\n" + guest, marker * 2 + guest,
+                            f"{tag} {wrong}\n" + marker + guest, marker + guest + marker):
+                with self.subTest(phase=phase, altered=altered):
+                    log.write_text(altered, encoding="utf-8")
+                    with self.assertRaisesRegex(RuntimeError, "GRUB"):
+                        verify.read_boot(log, phase, set(), arch="x86_64")
+
     def test_guest_log_requires_one_matching_target_digest(self):
         for arch in RECIPES:
             evidence, _, target_hash = self.make_evidence(arch)

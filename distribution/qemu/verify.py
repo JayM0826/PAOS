@@ -131,17 +131,20 @@ def read_boot(path, phase, expected_records, *, arch, interrupted=False):
         == [f"PAOS_FIRMWARE {firmware}"],
         f"{phase}: Linux did not detect the expected firmware",
     )
-    if guest_phase in {"first", "recovery"}:
+
+    def require_grub_marker(tag, value):
+        markers = [(i, line) for i, line in enumerate(lines) if line.startswith(tag + " ")]
         require(
-            any(f"PAOS_GRUB_BOOT {firmware}" in line for line in lines[:boot_lines[0]]),
-            f"{phase}: missing {firmware} GRUB output before Linux boot",
+            len(markers) == 1 and markers[0][0] < boot_lines[0]
+            and markers[0][1] == f"{tag} {value}",
+            f"{phase}: expected one exact GRUB marker {tag} {value} before Linux boot",
         )
+
+    if guest_phase in {"first", "recovery"}:
+        require_grub_marker("PAOS_GRUB_BOOT", firmware)
     if phase.startswith("slot-"):
         slot = "B" if phase in {"slot-b", "slot-confirm", "slot-default"} else "A"
-        require(
-            any(f"PAOS_SLOT {slot}" in line for line in lines[:boot_lines[0]]),
-            f"{phase}: GRUB did not select slot {slot}",
-        )
+        require_grub_marker("PAOS_SLOT", slot)
     boot_id = uuid.UUID(lines[boot_lines[0]].split()[1])
     records = {}
     for line in lines:
