@@ -225,12 +225,15 @@ def check_shared_clock():
     require(review.select(a, now=START) == review.select(b, now=START) == expected,
             "unexpected initial shared-clock decision")
 
+    remaining = hashlib.sha256(json.dumps([peer]).encode()).hexdigest()[:12]
+    revised = "p1-dir-e" + remaining
+    no_match = planner.EXCHANGE["request"] | {"result": "NO_MATCH", "policy_revision": "p1-dir"}
+
     def replacement(client, when):
         decision = review.select(client, now=when)
         require(planner.valid("decision", decision)
                 and decision == expected | {"configuration": peer, "max_charge": 9000,
-                                            "policy_revision": decision["policy_revision"]}
-                and decision["policy_revision"] != expected["policy_revision"],
+                                            "policy_revision": revised},
                 "stale or misbound shared-clock decision")
 
     review.narrow(denied_egress=[cloud])
@@ -242,7 +245,8 @@ def check_shared_clock():
     rejected(PermissionError, review.select, a, now=START)
     replacement(b, START + 1)
     review.narrow(offline=[peer])
-    require(review.select(b, now=START + 1)["result"] == "NO_MATCH", "stale offline endpoint")
+    require(review.select(b, now=START + 1) == no_match | {"policy_revision": revised},
+            "stale offline endpoint")
 
     # Isolate rating withdrawal and expiry from transfer and endpoint loss.
     expiry = PlacementReview()
@@ -251,7 +255,7 @@ def check_shared_clock():
     peer_expected = expected | {"configuration": peer, "max_charge": 9000}
     require(expiry.select(a, now=START + 1) == expiry.select(b, now=START + 59) == peer_expected,
             "rating withdrawal lost across clients")
-    require(expiry.select(b, now=START + 60)["result"] == "NO_MATCH", "expired replacement")
+    require(expiry.select(b, now=START + 60) == no_match, "expired replacement")
     rejected(ValueError, expiry.select, a, now=START + 59)
     raw = json.dumps(records, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
     return {"trials": 9, "evidence_sha256": hashlib.sha256(raw).hexdigest(),

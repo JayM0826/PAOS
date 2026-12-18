@@ -117,6 +117,22 @@ class OfflineTests(unittest.TestCase):
                 self.assertRaisesRegex(RuntimeError, "stale or misbound"):
             offline.check_shared_clock()
 
+    def test_no_match_must_not_retain_a_winner_price_or_wrong_revision(self):
+        select = offline.PlacementReview.select
+        for at_expiry in (True, False):
+            for stale in ({"configuration": "a-v1-fast", "max_charge": 6000},
+                          {"operation": "open"}, {"policy_revision": "stale"}):
+                def retain(review, client, *, now):
+                    result = select(review, client, now=now)
+                    if result["result"] == "NO_MATCH" and (now == offline.START + 60) == at_expiry:
+                        return result | stale
+                    return result
+
+                with self.subTest(at_expiry=at_expiry, stale=stale), \
+                        patch.object(offline.PlacementReview, "select", retain), \
+                        self.assertRaises(RuntimeError):
+                    offline.check_shared_clock()
+
     def test_ignoring_directory_time_stops_the_report(self):
         with patch.object(planner, "evaluate_request", return_value=planner.EXCHANGE["decision"]), \
                 self.assertRaisesRegex(RuntimeError, "expired rating"):
