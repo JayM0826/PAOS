@@ -94,3 +94,34 @@ Zero sends. The combined test report simulates separate views without authentica
 改选个人域 `a-v1-high`（9000）。撤回后两条记录复核均为 `MATCH`，跨客户端查看和当前
 查询均被拒绝。外发限制变更或样例引用缺失时返回 `UNVERIFIABLE`。零发送。
 汇总报告模拟独立视图，不认证用户。
+
+## Offline patch preflight / 离线补丁预留
+
+G3 WP-033B · REQ-097/099/102–104 · ADR-027/029 · Partial Windows host demo / Windows 主机局部演示
+
+The fixture supplies independent use and spend consent. Reserve rechecks the
+directory and placement. Losing either consent or revoking access blocks a hold.
+
+样例分别提供使用和支出同意。预留前复核目录与选址，缺少任一同意或撤销访问权均拒绝预留。
+
+Run from the repository root / 在仓库根目录运行
+
+```text
+python -B -m tools.service_directory.preflight_demo
+python -B -m unittest tools.service_directory.test_preflight_demo tools.service_directory.test_preflight tools.placement.test_reservation
+```
+
+Read each pair as available and held micro-USD. Concurrent ledger calls and a
+cloud retry move (12000, 0) to (6000, 6000) just once. Unknown outcome blocks
+retry and keeps the hold. A synthetic 4500 receipt releases 1500. Replaying it
+leaves (7500, 0). In a separate review, blocking cloud egress invalidates approval.
+Fresh peer consent fails at 8999 and holds 9000 at 9000 on independent ledgers.
+Expired evidence and withdrawal each leave (6000, 0). Invocation stays denied.
+Zero sends and real charges. No authentication, durable intent or distributed
+exactly-once guarantee. Concurrency covers only the in-memory ledger.
+
+数值依次为可用、预留（微美元）。并发预留及云端重试只使 (12000, 0) 变为 (6000, 6000) 一次。
+结果未知时拒绝重试并保留额度。模拟回执结算 4500，释放 1500，重放后仍为 (7500, 0)。
+另一场景禁止云端外发后原批准失效。改选个人域并重新批准后，两个独立账本分别在预算 8999 时拒绝、
+9000 时全额预留。证据过期和撤回各自保持 (6000, 0)。调用仍被拒绝，零发送、零实际扣费。
+并发仅覆盖内存账本，无认证、持久意图或分布式恰好一次保证。
