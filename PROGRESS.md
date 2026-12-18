@@ -1,5 +1,15 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Batch 7 partial / 第七批局部完成
+
+From `b8bafc810370e094762a7c90f673446fb6f0c1bd` · G1/G6 WP-011/012/060 REQ-009/012/014/023. Batch 6 console used UID 65534. One [new boot](distribution/README.md) models 1101 serving 1102, rejecting 1103 in group 1200, EACCES, one charge across replay and revoked retry. / 第六批串口为单账户，本批新增一次分账户启动，验证同组拒绝、拒读、重试只扣一次及撤权拒绝。
+
+Windows · Before edits, `python -B -m unittest discover -s distribution/qemu -p test_console.py` passed 7. After edits, `python -B -m unittest discover -s distribution/qemu` passed 31 including synthetic dual-target logs, duplicate records, changed receipts, excess charges and false denials. Git Bash `bash -n` passed on eight lab scripts. / 修改前七项串口测试通过，修改后共三十一项通过，含双架构合成日志、重复记录、回执篡改、超扣及伪拒绝。八项脚本语法通过。
+
+VISION, architecture §1, contract and ADR-024/025 reviewed. Reuse clean_boot and read_boot. No changes to Core, recovery, optional hardware, archive requirements or formal gates. No application authentication, external effects or physical tests. Linux/Rust, Docker, both QEMU boots and main CI await coordinator review. Intake, midpoint and delivery within 180 minutes, one writer, no agents, review and main verification reserved, cost unknown. / 已复核愿景、架构首章、契约和决策，复用启动与解析逻辑。核心、恢复、可选硬件、归档和门禁不变。无应用认证、外部副作用或实机测试。Linux、容器、双架构模拟与主线 CI 待协调方核验。三次预算检查在限时内，单人无子代理，保留评审与主线复验，费用未知。
+
+Host checks · `python -B` with `spec/validate.py`, `tools/verify_layout.py`, `tools/verify_bilingual.py` and `tools/verify_pilot.py` passed individually. Batch 8 parsed using the base SHA in memory. Coordinator replaces the marker before `python -B tools/verify_handover.py`. / 规范、布局、双语和独立原型检查分别通过。第八批摘要以基线提交在内存解析，协调方替换标记后正式验证交接。
+
 ## 2026-12-18 · Batch 6 restricted serial candidate / 第六批受限串口候选
 
 Review correction on `256231a9c2453d11c40798c3d8712e33f6b8de93` · Before editing, an offline ICRNL model split malformed input into valid call and revoke verbs, and the actual verifier accepted REVOKED with receipt and result. After correction, the same discovery command below passed 29 tests. Git Bash ran the real parser with stubbed utilities and rejected both malformed frames per mode before quit. Both denials require the four typed daemon fields. All seven QEMU shell files passed `bash -n`. / 修改前主机模型复现回车转换导致误调用及撤权，验证器也接受携带回执和结果的拒绝。修正后下述命令通过 29 项测试。Git Bash 使用替代工具运行实际解析循环，两种模式各拒绝两条畸形输入后退出。两次拒绝严格限定守护进程四个字段及类型。七个脚本语法通过。
