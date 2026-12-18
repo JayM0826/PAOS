@@ -2,7 +2,8 @@ use super::{
     audit_event, check_pilot_version, db, valid_pilot_run_id, Core, DB_BUSY_TIMEOUT, DB_VERSION,
 };
 use paos_types::{valid_id, Code, Reading, Result, ACTOR, DOMAIN, ISSUER, TASK};
-use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, Row, TransactionBehavior};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -21,7 +22,7 @@ pub(super) const INVALID_STREAM: &str = "
     OR (s.last_sequence>0 AND max(e.event_type) FILTER (WHERE e.sequence=1) <>
         CASE WHEN s.history_complete=1 THEN 'run.created' ELSE 'run.state_changed' END)";
 
-/// Look up an existing stream in the caller's read or write transaction.
+/// Check structural invariants during an in-progress write.
 /// A missing or inconsistent head must never be interpreted as sequence zero.
 pub(super) fn checked_stream_head(conn: &Connection, source_id: &str) -> Result<(i64, bool)> {
     db(conn.query_row(
@@ -36,6 +37,216 @@ pub(super) fn checked_stream_head(conn: &Connection, source_id: &str) -> Result<
         params![DOMAIN, source_id],
         |row| Ok((row.get(0)?, row.get(1)?)),
     ))
+}
+
+// Only committed reads use this projection. During a write, run state can
+// legitimately lead its journal until the final event has been appended.
+pub(super) const RUN_OWNERS: &str = "
+    SELECT r.domain_id,r.id,r.status,i.id,
+           i.run_id IS NULL OR (i.id IS NOT NULL AND i.domain_id=r.domain_id
+                                AND i.task_id=r.task_id AND i.actor_id=?1 AND i.status='succeeded')
+    FROM runs r LEFT JOIN invocations i ON i.run_id=r.id";
+
+pub(super) struct RunOwner {
+    domain: String,
+    id: String,
+    status: String,
+    invocation: Option<String>,
+    consistent: bool,
+}
+
+impl RunOwner {
+    pub(super) fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            domain: row.get(0)?,
+            id: row.get(1)?,
+            status: row.get(2)?,
+            invocation: row.get(3)?,
+            consistent: row.get(4)?,
+        })
+    }
+
+    fn source(&self) -> String {
+        super::lifecycle_event_reference("run", &format!("{}\0{}", self.domain, self.id))
+    }
+}
+
+// Parse the original text, not a Value that has already collapsed duplicate
+// JSON keys. These are exactly the four payload shapes emitted by pilot-3.
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Body {
+    Created {
+        status: String,
+    },
+    Changed {
+        from: String,
+        to: String,
+    },
+    Call {
+        invocation_id: String,
+        status: String,
+    },
+    Progress {
+        invocation_id: String,
+        from: String,
+        to: String,
+    },
+}
+
+fn matches_event(owner: &RunOwner, step: i64, kind: &str, correlation: &str, raw: &str) -> bool {
+    let Ok(body) = serde_json::from_str::<Body>(raw) else {
+        return false;
+    };
+    let run_ref = || super::lifecycle_correlation_reference(&owner.id);
+    let call = owner.invocation.as_deref();
+    let call_matches =
+        || call.is_some_and(|id| correlation == super::lifecycle_correlation_reference(id));
+    match (step, kind, body) {
+        (1, "run.created", Body::Created { status }) => {
+            status == "queued"
+                && (correlation == run_ref()
+                    || (owner.id.strip_prefix("run:") == call && call_matches()))
+        }
+        (2, "run.state_changed", Body::Changed { from, to }) => {
+            from == "queued"
+                && match to.as_str() {
+                    "canceled" => call.is_none() && correlation == run_ref(),
+                    "running" => call_matches(),
+                    _ => false,
+                }
+        }
+        (
+            3,
+            "invocation.created",
+            Body::Call {
+                invocation_id,
+                status,
+            },
+        ) => status == "pending" && Some(invocation_id.as_str()) == call && call_matches(),
+        (
+            4..=6,
+            "invocation.state_changed",
+            Body::Progress {
+                invocation_id,
+                from,
+                to,
+            },
+        ) => {
+            Some(invocation_id.as_str()) == call
+                && call_matches()
+                && matches!(
+                    (step, from.as_str(), to.as_str()),
+                    (4, "pending", "authorized")
+                        | (5, "authorized", "dispatching")
+                        | (6, "dispatching", "succeeded")
+                )
+        }
+        (7, "run.state_changed", Body::Changed { from, to }) => {
+            from == "running" && to == "succeeded" && call_matches()
+        }
+        _ => false,
+    }
+}
+
+pub(super) struct CheckedEvents {
+    pub(super) matches_run: bool,
+    pub(super) matches_events: bool,
+    high_water: i64,
+    complete: bool,
+    page: Vec<Value>,
+}
+
+// One indexed traversal per run. Snapshots pass a zero page size and retain
+// no events. Active readers validate skipped rows and the suffix as well.
+pub(super) fn committed_events(
+    conn: &Connection,
+    owner: &RunOwner,
+    after: i64,
+    limit: usize,
+) -> Result<Option<CheckedEvents>> {
+    let source = owner.source();
+    let mut query = db(conn.prepare_cached(
+        "SELECT s.last_sequence,s.history_complete,e.id,e.sequence,e.event_type,
+                e.occurred_at,e.correlation_id,e.payload_json
+         FROM event_streams s LEFT JOIN lifecycle_events e
+           ON e.domain_id=s.domain_id AND e.source_id=s.source_id
+         WHERE s.domain_id=?1 AND s.source_id=?2 ORDER BY e.sequence",
+    ))?;
+    let mut rows = db(query.query(params![owner.domain, source]))?;
+    let Some(first) = db(rows.next())? else {
+        return Ok(None);
+    };
+    let high_water: i64 = db(first.get(0))?;
+    let complete = match db(first.get::<_, i64>(1))? {
+        0 => false,
+        1 => true,
+        _ => return Err(Code::Internal),
+    };
+    let mut row = first;
+    let mut seen = 0_i64;
+    let mut page = Vec::with_capacity(limit);
+    let mut matches_events = true;
+    while let Some(seq) = db(row.get::<_, Option<i64>>(3))? {
+        seen = seen.checked_add(1).ok_or(Code::Internal)?;
+        // Borrow the row while validating. In particular, check the payload
+        // size before allocating a copy of an untrusted text field.
+        let field = |column: usize| {
+            db(row.get_ref(column))?
+                .as_str()
+                .map_err(|_| Code::Internal)
+        };
+        let id = field(2)?;
+        let kind = field(4)?;
+        let time = field(5)?;
+        let correlation = field(6)?;
+        let raw = field(7)?;
+        let step = seq
+            .checked_add(i64::from(!complete))
+            .ok_or(Code::Internal)?;
+        if seq != seen
+            || id != super::lifecycle_event_id(&owner.domain, &source, seq)
+            || (kind == "run.created") != (step == 1)
+            || (!complete && seq == 1 && kind != "run.state_changed")
+        {
+            return Err(Code::Internal);
+        }
+        let payload = super::validate_lifecycle_event_fields(kind, time, correlation, raw)?;
+        matches_events &= matches_event(owner, step, kind, correlation, raw);
+        if seq > after && page.len() < limit {
+            page.push(json!({
+                "kind":"event", "schema_version":"0.1", "id":id, "domain_id":owner.domain,
+                "source_id":source, "event_type":kind, "sequence":seq, "occurred_at":time,
+                "correlation_id":correlation, "payload":payload,
+            }));
+        }
+        let Some(next) = db(rows.next())? else { break };
+        row = next;
+    }
+    if high_water != seen || (complete && seen == 0) {
+        return Err(Code::Internal);
+    }
+    // A pre-journal run can migrate in any existing state with no recorded
+    // events. Once it changes, only the creation record is absent.
+    let matches_run = (!complete && seen == 0)
+        || (owner.consistent
+            && valid_pilot_run_id(&owner.id)
+            && owner.invocation.as_deref().is_none_or(valid_id)
+            && matches!(
+                (
+                    owner.status.as_str(),
+                    owner.invocation.is_some(),
+                    seen + i64::from(!complete)
+                ),
+                ("queued", false, 1) | ("canceled", false, 2) | ("succeeded", true, 7)
+            ));
+    Ok(Some(CheckedEvents {
+        matches_run,
+        matches_events,
+        high_water,
+        complete,
+        page,
+    }))
 }
 
 struct Invocation {
@@ -117,102 +328,34 @@ impl Core {
         if version != DB_VERSION {
             return Err(Code::VersionMismatch);
         }
-        let exists: bool = db(tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM runs WHERE id=?1 AND domain_id=?2 AND task_id=?3)",
-            params![run_id, DOMAIN, TASK],
-            |row| row.get(0),
-        ))?;
-        if !exists {
-            return Err(Code::NotFound);
-        }
-        let has_journal: bool = db(tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='lifecycle_events')",
-            [],
-            |row| row.get(0),
-        ))?;
-        if !has_journal {
+        let owner = db(tx
+            .query_row(
+                &format!("{RUN_OWNERS} WHERE r.id=?2 AND r.domain_id=?3 AND r.task_id=?4"),
+                params![ACTOR, run_id, DOMAIN, TASK],
+                RunOwner::from_row,
+            )
+            .optional())?
+        .ok_or(Code::NotFound)?;
+        if !super::snapshot::has_table(&tx, "event_streams")?
+            || !super::snapshot::has_table(&tx, "lifecycle_events")?
+        {
             return Err(Code::Internal);
         }
-        let source_id = super::lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"));
-        let (high_water, history_complete) = checked_stream_head(&tx, &source_id)?;
+        let source_id = owner.source();
+        let checked = committed_events(&tx, &owner, after_sequence, usize::from(limit))?
+            .ok_or(Code::Internal)?;
+        if !checked.matches_run || !checked.matches_events {
+            return Err(Code::Internal);
+        }
+        let high_water = checked.high_water;
+        let history_complete = checked.complete;
         if after_sequence > high_water {
             return Err(Code::InvalidArgument);
         }
-        let mut rows = {
-            let mut statement = db(tx.prepare(
-                "SELECT id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json
-                 FROM lifecycle_events WHERE domain_id=?1 AND source_id=?2 AND sequence>?3
-                 ORDER BY sequence LIMIT ?4",
-            ))?;
-            let rows = db(statement.query_map(
-                params![DOMAIN, source_id, after_sequence, i64::from(limit) + 1],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, i64>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, String>(5)?,
-                        row.get::<_, String>(6)?,
-                        row.get::<_, String>(7)?,
-                    ))
-                },
-            ))?;
-            db(rows.collect::<rusqlite::Result<Vec<_>>>())?
-        };
-        let page_len = usize::from(limit);
-        let has_more = rows.len() > page_len;
-        rows.truncate(page_len);
-        let mut expected = after_sequence.checked_add(1).ok_or(Code::InvalidArgument)?;
-        let mut events = Vec::with_capacity(rows.len());
-        for (
-            id,
-            domain_id,
-            source_id,
-            sequence,
-            event_type,
-            occurred_at,
-            correlation_id,
-            payload_json,
-        ) in rows
-        {
-            if sequence != expected
-                || domain_id != DOMAIN
-                || source_id
-                    != super::lifecycle_event_reference("run", &format!("{DOMAIN}\0{run_id}"))
-                || id != super::lifecycle_event_id(&domain_id, &source_id, sequence)
-            {
-                return Err(Code::Internal);
-            }
-            expected = expected.checked_add(1).ok_or(Code::Internal)?;
-            let payload = super::validate_lifecycle_event_fields(
-                &event_type,
-                &occurred_at,
-                &correlation_id,
-                &payload_json,
-            )?;
-            events.push(json!({
-                "kind":"event",
-                "schema_version":"0.1",
-                "id":id,
-                "domain_id":domain_id,
-                "source_id":source_id,
-                "event_type":event_type,
-                "sequence":sequence,
-                "occurred_at":occurred_at,
-                "correlation_id":correlation_id,
-                "payload":payload,
-            }));
-        }
-        if after_sequence < high_water && events.is_empty() {
-            return Err(Code::Internal);
-        }
-        let next_cursor = if has_more {
-            events.last().map(|event| event["sequence"].clone())
-        } else {
-            None
-        };
+        let events = checked.page;
+        let next_cursor = events.last().and_then(|event| {
+            (event["sequence"].as_i64()? < high_water).then(|| event["sequence"].clone())
+        });
         db(tx.commit())?;
         Ok(json!({
             "mode":"LOCAL_SIMULATION_ONLY",

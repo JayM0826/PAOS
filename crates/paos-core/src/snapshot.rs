@@ -1,4 +1,4 @@
-use super::history::INVALID_STREAM;
+use super::history::{committed_events, RunOwner, INVALID_STREAM, RUN_OWNERS};
 use super::{db, open_pilot_read_only, status_counts, Core, DB_BUSY_TIMEOUT, DB_VERSION};
 use paos_types::{transition, Code, Result};
 use rusqlite::{
@@ -123,8 +123,8 @@ impl Core {
     pub fn inspect_snapshot(path: impl AsRef<Path>) -> Result<Value> {
         let mut conn = open_snapshot_reader(path)?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
-        let format = validate_snapshot(&tx)?;
-        if format == SNAPSHOT_VERSION && !run_stream_coverage(&tx)? {
+        let (format, journal) = validate_snapshot(&tx)?;
+        if !journal.runs || !journal.events {
             return Err(Code::Internal);
         }
         let source_format = db(tx
@@ -156,8 +156,8 @@ impl Core {
         let mut candidate = open_snapshot_reader(candidate)?;
         let prior = db(baseline.transaction_with_behavior(TransactionBehavior::Deferred))?;
         let next = db(candidate.transaction_with_behavior(TransactionBehavior::Deferred))?;
-        let prior_format = validate_snapshot(&prior)?;
-        let next_format = validate_snapshot(&next)?;
+        let (prior_format, prior_journal) = validate_snapshot(&prior)?;
+        let (next_format, next_journal) = validate_snapshot(&next)?;
         let audit = retained_rows::<i64>(
             &prior, &next,
             "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome FROM audit ORDER BY seq",
@@ -202,8 +202,8 @@ impl Core {
                     && before.get_ref(1)? == after.get_ref(1)?
                     && before.get_ref(2)? == after.get_ref(2)?)
             },
-        )? && run_stream_coverage(&prior)?
-            && run_stream_coverage(&next)?;
+        )? && prior_journal.runs
+            && next_journal.runs;
         let receipts = retained_rows::<String>(
             &prior,
             &next,
@@ -253,7 +253,7 @@ impl Core {
             "SELECT id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json
              FROM lifecycle_events ORDER BY id",
             same_row,
-        )?;
+        )? && prior_journal.events && next_journal.events;
         // Snapshot v1 never recorded lifecycle events. If it already contained runs,
         // a v2 candidate can preserve run rows but cannot prove the missing event prefix.
         let prior_run_count: i64 =
@@ -368,11 +368,16 @@ pub(super) fn snapshot_format(conn: &Connection) -> Result<&'static str> {
     Ok(format)
 }
 
-fn validate_snapshot(conn: &Connection) -> Result<&'static str> {
+struct JournalChecks {
+    runs: bool,
+    events: bool,
+}
+
+fn validate_snapshot(conn: &Connection) -> Result<(&'static str, JournalChecks)> {
     let format = snapshot_format(conn)?;
     validate_snapshot_integrity(conn)?;
-    validate_event_journal(conn, format == SNAPSHOT_VERSION)?;
-    Ok(format)
+    let journal = validate_event_journal(conn, format == SNAPSHOT_VERSION)?;
+    Ok((format, journal))
 }
 
 pub(super) fn validate_snapshot_integrity(conn: &Connection) -> Result<()> {
@@ -383,14 +388,14 @@ pub(super) fn validate_snapshot_integrity(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
-    let streams = has_table(conn, "event_streams")?;
-    let events = has_table(conn, "lifecycle_events")?;
-    if streams != required || events != required {
-        return Err(Code::Internal);
-    }
+fn validate_event_journal(conn: &Connection, required: bool) -> Result<JournalChecks> {
+    // snapshot_format already checked the presence of both tables.
+    let mut checks = JournalChecks {
+        runs: true,
+        events: true,
+    };
     if !required {
-        return Ok(());
+        return Ok(checks);
     }
     let invalid_stream: bool = db(conn.query_row(
         &format!(
@@ -413,45 +418,6 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
     if invalid_stream {
         return Err(Code::Internal);
     }
-    {
-        let mut statement = db(conn.prepare(
-            "SELECT id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json
-             FROM lifecycle_events ORDER BY domain_id,source_id,sequence",
-        ))?;
-        let rows = db(statement.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)?,
-                row.get::<_, String>(4)?,
-                row.get::<_, String>(5)?,
-                row.get::<_, String>(6)?,
-                row.get::<_, String>(7)?,
-            ))
-        }))?;
-        for row in rows {
-            let (
-                id,
-                domain_id,
-                source_id,
-                sequence,
-                event_type,
-                occurred_at,
-                correlation_id,
-                payload_json,
-            ) = db(row)?;
-            if id != super::lifecycle_event_id(&domain_id, &source_id, sequence) {
-                return Err(Code::Internal);
-            }
-            super::validate_lifecycle_event_fields(
-                &event_type,
-                &occurred_at,
-                &correlation_id,
-                &payload_json,
-            )?;
-        }
-    }
     let foreign_key_violation: bool = db(conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)",
         [],
@@ -460,36 +426,24 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<()> {
     if foreign_key_violation {
         return Err(Code::Internal);
     }
-    Ok(())
-}
-
-fn run_stream_coverage(conn: &Connection) -> Result<bool> {
-    if !has_table(conn, "event_streams")? {
-        return Ok(true);
-    }
-    let mut statement = db(conn.prepare("SELECT domain_id,id FROM runs ORDER BY domain_id,id"))?;
-    let runs = db(statement.query_map([], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-    }))?;
-    let runs = db(runs.collect::<rusqlite::Result<Vec<_>>>())?;
-    let run_count = i64::try_from(runs.len()).map_err(|_| Code::Internal)?;
-    let stream_count: i64 =
+    // Preserve comparison diagnostics for missing runs or changed payloads,
+    // even when both snapshots contain the same damage. Inspection and export
+    // require both checks. Keep just one owner and one event in memory.
+    let mut statement = db(conn.prepare(RUN_OWNERS))?;
+    let runs = db(statement.query_map([paos_types::ACTOR], RunOwner::from_row))?;
+    let mut stream_count: i64 =
         db(conn.query_row("SELECT count(*) FROM event_streams", [], |row| row.get(0)))?;
-    if run_count != stream_count {
-        return Ok(false);
-    }
-    for (domain_id, run_id) in runs {
-        let source_id = super::lifecycle_event_reference("run", &format!("{domain_id}\0{run_id}"));
-        let stream_exists: bool = db(conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM event_streams WHERE domain_id=?1 AND source_id=?2)",
-            rusqlite::params![domain_id, source_id],
-            |row| row.get(0),
-        ))?;
-        if !stream_exists {
-            return Ok(false);
+    for owner in runs {
+        if let Some(stream) = committed_events(conn, &db(owner)?, 0, 0)? {
+            stream_count -= 1;
+            checks.runs &= stream.matches_run;
+            checks.events &= stream.matches_events;
+        } else {
+            checks.runs = false;
         }
     }
-    Ok(true)
+    checks.runs &= stream_count == 0;
+    Ok(checks)
 }
 
 fn audit_watermark(conn: &Connection) -> Result<i64> {
