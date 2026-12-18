@@ -72,6 +72,31 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(self.send("unknown", (self.peer,), replace(self.first, current=False)), "UNAVAILABLE")
         self.assertEqual(self.send("back", (self.peer,), self.first), "UNAUTHENTICATED")
 
+    def test_rejected_frame_cannot_mask_expiry_or_stale_generation(self):
+        stale_frame = self.message | {"sent_at": "2023-10-01T00:00:00Z"}
+        expired = replace(self.first, grant=replace(self.first.grant, expires=self.first.now))
+        for name, authority in (("expiry", expired), ("epoch", replace(self.first, epoch=2)),
+                                ("term", replace(self.first, term=2))):
+            with self.subTest(name=name):
+                self.trace = Trace()
+                self.assertTrue(self.trace.admit(peer=self.peer, approved=True))
+                # The transport error takes precedence without preserving the admission.
+                self.assertEqual(self.trace.receive(stale_frame, writers=(self.peer,), authority=authority),
+                                 "INVALID_ARGUMENT")
+                self.assertEqual(self.send("new", (self.peer,), self.first), "UNAUTHENTICATED")
+                self.assertFalse(self.trace.admit(peer=self.peer, approved=True))
+                self.assertTrue(self.trace.admit(peer=self.next_peer, approved=True))
+                self.assertEqual(self.send("retry", (self.next_peer,), self.retry), "WOULD_REPLAY")
+
+    def test_stale_frame_alone_consumes_its_id_without_retiring_the_session(self):
+        self.assertTrue(self.trace.admit(peer=self.peer, approved=True))
+        stale_frame = self.message | {"sent_at": "2023-10-01T00:00:00Z"}
+        self.assertEqual(self.trace.receive(stale_frame, writers=(self.peer,), authority=self.first),
+                         "INVALID_ARGUMENT")
+        self.assertEqual(self.send("new", (self.peer,), self.first), "WOULD_INVOKE")
+        self.assertEqual(self.trace.receive(self.message, writers=(self.peer,), authority=self.retry),
+                         "CONFLICT")
+
     def test_handoff_cannot_hide_revocation_or_disclose_grant_state(self):
         self.assertTrue(self.trace.admit(peer=self.peer, approved=True))
         revoked = replace(self.retry, grant=replace(self.retry.grant, revoked=True))

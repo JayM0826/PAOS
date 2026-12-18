@@ -122,6 +122,19 @@ def valid_generation(scope):
     return type(scope) is Scope and all(type(n) is int and n > 0 for n in (scope.epoch, scope.term))
 
 
+def _grant_lifetime_error(grant: Grant, authority: Authority) -> str | None:
+    scope = grant.scope
+    if (not valid_generation(scope) or type(authority.epoch) is not int or type(authority.term) is not int
+            or (scope.epoch, scope.term) != (authority.epoch, authority.term)):
+        return "STALE_EPOCH"
+    if type(authority.now) is not int or authority.now < 0:
+        return "UNAVAILABLE"
+    if (type(grant.not_before) is not int or type(grant.expires) is not int
+            or not 0 <= grant.not_before <= authority.now < grant.expires):
+        return "EXPIRED"
+    return None
+
+
 def decide(message, *, trusted: Context):
     """Only the whole-second WP-002 Celsius fixture. A result never grants authority."""
     if type(trusted) is not Context or not valid_peer(trusted.admitted) or not valid_peer(trusted.writer):
@@ -177,12 +190,9 @@ def decide(message, *, trusted: Context):
         return "REVOKED"
     if grant.may_invoke is not True:
         return "PERMISSION_DENIED"
-    if (not valid_generation(scope) or type(trusted.epoch) is not int or type(trusted.term) is not int
-            or (scope.epoch, scope.term) != (trusted.epoch, trusted.term)):
-        return "STALE_EPOCH"
-    if (type(grant.not_before) is not int or type(grant.expires) is not int
-            or not 0 <= grant.not_before <= trusted.now < grant.expires):
-        return "EXPIRED"
+    lifetime_error = _grant_lifetime_error(grant, trusted)
+    if lifetime_error:
+        return lifetime_error
     if type(grant.calls_remaining) is not int or not 0 <= grant.calls_remaining <= 100:
         return "RESOURCE_EXHAUSTED"
 
@@ -230,17 +240,18 @@ class Trace:
             self.close()
             return "UNAVAILABLE"
 
-        # Learn revocation from the authority even when this frame is rejected.
-        # A revocation closes the session, so at most one is added per admission.
+        # Retire on authority changes even when a transport error takes
+        # precedence in the reply. Only revocation persists across admissions.
         grant = authority.grant
-        revoked = False
+        retire = False
         if (type(grant) is Grant and type(grant.scope) is Scope and grant.scope.subject == peer.subject
                 and identifier(grant.scope.grant)):
+            retire = _grant_lifetime_error(grant, authority) is not None
             key = (peer.subject.domain, grant.scope.grant)
             if grant.revoked is True:
                 self._revoked.add(key)
             if key in self._revoked:
-                revoked = True
+                retire = True
                 authority = replace(authority, grant=replace(grant, revoked=True))
 
         # Check every contributor, including header and payload. Checking only
@@ -252,7 +263,7 @@ class Trace:
         context = Context(**vars(authority), admitted=peer, writer=writers[0], seen=self._seen)
         result = decide(message, trusted=context)
         message_id = message.get("id") if type(message) is dict else None
-        if (revoked or result in {"UNAUTHENTICATED", "UNAVAILABLE", "REVOKED", "STALE_EPOCH", "EXPIRED"}
+        if (retire or result in {"UNAUTHENTICATED", "UNAVAILABLE", "REVOKED", "STALE_EPOCH", "EXPIRED"}
                 or not outer_id(message_id) or message_id in self._seen):
             self.close()
         else:
