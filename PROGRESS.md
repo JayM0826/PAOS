@@ -1,5 +1,23 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Cancellation across boots / 跨启动取消状态
+
+Batch 17 · `relay/batch-17-cbb3f61f96` · `cbb3f61f` → `51351859` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host simulation. Step 2 lacked permission. After two cancellations the reboot fixture added the missing grant. Due selection stayed empty, manual resume returned `CONFLICT`, and one confirmed step and one charged call remained. / 第十七批 Windows 主机局部模拟。第二步缺少授权，两次取消后模拟重启并补齐授权。到期选择为空，手动恢复返回冲突，仍只确认一步、扣次一次。
+
+Correction 1 · At `00718b1b`, a hard link to any of `cancel.db`, `cancel.db-wal` or `cancel.db-shm` allowed seven mock CLI calls per resume. The guest now requires each existing file to be regular with one link. All three cases stopped before any CLI call, with no reply and unchanged targets. / 首次修复。原版恢复时数据库、预写日志或共享内存文件任一存在硬链接仍会调用模拟命令七次。现要求已有文件为单链接普通文件。三种情况均在调用前停止，无回复，目标内容未变。
+
+18 focused tests passed including second-charge rejection. Windows skipped one symlink test for lack of privilege. Independent re-review, merge, main CI and x86_64/aarch64 QEMU pending. Hardware untested. Stop after 17 pending new owner authorization. / 专项测试通过 18 项，含拒绝重复扣次。Windows 权限不足跳过一项符号链接测试。独立复审、合并、主线 CI 与双架构虚拟机验证待办。实机未测。第十七批后停止，等待所有者重新授权。
+
+Guest regression / 访客回归 · `python -B -m unittest discover -s distribution/qemu -p "test_guest_cancel.py"` · 6 passed, 1 skipped / 通过 6 项，跳过 1 项
+
+Before repair only, 99 passed and 4 skipped / 仅修复前全套结果，通过 99 项，跳过 4 项 · `python -B -m unittest discover -s distribution/qemu` · 223.816 s · x86_64/aarch64 synthetic records / 双架构模拟记录
+
+Host demo, 12 passed / 主机演示，12 项通过 · `python -B -m unittest discover -s distribution/qemu -p "test_cancel*.py"`. The prior due demo covered overdue and future plans. The new fixed `cancel` probe checks both sessions and archived replies. Grants rise from 1 to 2 and audit records from 6 to 7. Runs and completed invocations stay at 1. / 原到期演示覆盖已到期和未来计划。新增固定取消探测覆盖两次会话和归档回执。授权从 1 增至 2，审计从 6 增至 7，运行和已完成调用均保持 1。
+
+VISION, §1, contract and ADR review · Local simulation only. Independent boot, removable profiles, identity, grants, revocation, quota, retry and recovery rules unchanged. No external effects or gate advancement. 118 CTS and 10 language evaluations remain `not_run`. / 愿景、第 1 章、契约及架构决策复核。仅本地模拟，独立启动、可裁剪配置、身份、授权、撤权、配额、重试与恢复规则不变。无外部操作或门禁推进。118 项系统验收和 10 项语言评估仍未运行。
+
+Six modules, cap eight agents, 180 minutes and 18 calls including independent review, up to two repairs and main CI. Total usage and cost unknown. / 六个模块，最多八名专项人员，180 分钟、18 次调用，含独立评审、最多两轮修复与主线复验。总用量与成本未知。
+
 ## 2026-12-18 · Overdue dispatch / 到期派发
 
 Batch 16 · `relay/batch-16-8ecea0a004` · `8ecea0a0` → `d4d18dc1` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host demo. Boot one staged two plans. Boot two dispatched only the overdue plan once, returned an empty retry and denied the future plan with `UNAVAILABLE`. / 第十六批 Windows 主机局部演示。首次启动暂存两个计划，第二次仅派发到期计划一次，重试为空，未来计划仍被拒绝。
