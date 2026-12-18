@@ -4,8 +4,7 @@ umask 077
 PATH=/bin
 export PATH
 
-# PID 1 mounts guest filesystems. Every PAOS command runs as the same ordinary
-# guest account used for the existing local mock.
+# PID 1 mounts guest filesystems. PAOS runs under ordinary guest UIDs.
 mount_system() {
     busybox mount -t proc proc /proc
     busybox mount -t sysfs sysfs /sys
@@ -536,6 +535,13 @@ if [ "$phase" = slot-write-cut ]; then
     exit 1
 fi
 mount_state
+if [ "$phase" = accounts ]; then
+    . /accounts.sh
+    busybox sync
+    busybox umount /state
+    printf 'PAOS_PASS accounts\n'
+    exit 0
+fi
 db=/state/paos/pilot.db
 socket=/state/paos/paos.sock
 

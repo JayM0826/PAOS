@@ -136,6 +136,7 @@ if "$ci"; then
     "${container[@]}" --mount "type=bind,source=$work/legacy,target=/legacy,readonly" \
         --mount "type=bind,source=$work/probe,target=/probe,readonly" \
         --mount "type=bind,source=$lab/images,target=/images,readonly" "$builder" --boot-existing
+    python3 -B "$fixture/accounts.py" "$PAOS_ARCH" "$evidence"
     python3 -B "$fixture/verify.py" "$evidence" "$PAOS_ARCH" --database-upgrade --migration-cut \
         --invocation-cut --iso "$iso" | tee "$evidence/result.txt"
     verify_checkout

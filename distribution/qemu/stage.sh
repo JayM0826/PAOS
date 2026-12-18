@@ -14,6 +14,7 @@ if [[ -n $legacy_revision ]]; then
 else
     install -m 0755 "$bin_dir/paos-locald" "$root/bin/"
     install -m 0644 "$fixture/console.sh" "$root/console.sh"
+    install -m 0644 "$fixture/accounts.sh" "$root/accounts.sh"
     programs+=("$root/bin/paos-locald")
 fi
 install -m 0755 "$(command -v setpriv)" "$root/bin/setpriv"

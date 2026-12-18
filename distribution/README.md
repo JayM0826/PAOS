@@ -1,5 +1,11 @@
 # PAOS independent boot lab
 
+## Separate accounts / 分账户
+
+On each matching native runner, `bash distribution/qemu/build.sh --ci x86_64` or `bash distribution/qemu/build.sh --ci aarch64` adds one direct boot on a fresh 64 MiB ext4 disk. PID 1 fixes service UID 1101, allowed UID 1102 and other UID 1103. Both callers have GID 1200. Before and after the exercise, check socket directory/socket 2710/0620, private directory/database 0700/0600 and an actual EACCES read. No console commands select accounts. / 两种原生运行器各新增一次独立虚拟盘直启。初始化进程固定服务、获准及其他账户，两调用方同组。演示前后检查上述目录、套接字与数据库权限，并实际验证拒读。串口不能选账户。
+
+Replay the serial checks with `python -B distribution/qemu/accounts.py ARCH EVIDENCE_DIR` beside the original inputs and target manifest. Expect wrong server PERMISSION_DENIED, wrong caller handshake UNAVAILABLE between successful calls, equal replay except its flag, one charge and completion, then REVOKED without a receipt. The handshake error alone cannot identify the cause. ADR-024 checks connection identity only. ADR-025 remains local. / 使用原始输入、目标清单和 accounts.log 复核。错误服务身份被拒，同组错误账户在两次成功调用之间握手失败。重放仅标志改变，扣额和完成各一次，撤权后拒绝且不返回回执。单独的握手错误无法证明原因，仅验证本地连接身份。
+
 ## Optional serial demonstration / 可选串口演示
 
 On a clean native Linux checkout with the build prerequisites below, use an ordinary account and a terminal. Run `bash distribution/qemu/build.sh --console`. This builds the normal image and directly boots its kernel and initramfs twice with one disposable 64 MiB ext4 disk. Each boot has 180 seconds. Wait for `PAOS_READY 65534` before each command. Input is case-sensitive with no echo or editing. Enter one word per line. Interactive `--console` uses a Docker TTY and CR-only Enter. Use a terminal that sends CR, without pasting line endings. Automated `--ci` uses a pipe and LF-only frames. The guest disables CR/LF translation. The other byte invalidates the entire frame. In particular, automated `call<CR>extra<LF>` and `revoke<CR><LF>` must each produce one rejection before the unchanged initial status. Both post-revocation errors must contain only the fixed code and message, boolean false retryability and a client correlation ID.

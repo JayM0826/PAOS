@@ -239,7 +239,8 @@ uefi_disk=$scratch/uefi-state.ext4
 cut_disk=$scratch/power-cut.ext4
 full_disk=$scratch/full-storage.ext4
 reserve_disk=$scratch/ext4-reserve-storage.ext4
-state_disks=("$uefi_disk" "$cut_disk" "$full_disk" "$reserve_disk")
+accounts_disk=$scratch/accounts.ext4
+state_disks=("$accounts_disk" "$uefi_disk" "$cut_disk" "$full_disk" "$reserve_disk")
 if [[ -n $probe_stage ]]; then
     reserve_transaction_disk=$scratch/ext4-reserve-transaction.ext4
     reserve_commit_disk=$scratch/ext4-reserve-commit.ext4
@@ -289,6 +290,8 @@ clean_boot() {
     grep -Fxq "PAOS_PASS ${phase#uefi-}" <(tr -d '\r' < "$evidence/$phase.log")
     record_disk "$phase" "$image"
 }
+
+clean_boot accounts "$accounts_disk" "${direct[@]}" -append "$cmdline paos.phase=accounts"
 
 hard_stop() {
     local phase=$1 image=$2 marker=$3
