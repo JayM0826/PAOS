@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-18
 Branch / 分支 · `codex/batch-management-handoff`
-Baseline / 基线 · `a6952e8305b7f87c8e61564afb9c6ad7f67e4bfe`
+Baseline / 基线 · `b33f8f50b8e5cc67cc8112520317d427e7d34e71`
 
 ## Scope / 范围
 
@@ -27,7 +27,7 @@ The [main priorities](CURRENT.md) still apply. No session launcher is enabled. A
 
 ## Resume / 恢复
 
-Follow the [resume protocol](README.md). On clean main run `python -B tools/batch_brief.py --batch 6 --check-main`. Verify the returned revision against GitHub, its CI and active tasks. A preview alone cannot start work. For an existing batch use the recorded task branch instead. / 遵循恢复流程。在干净主线执行以上命令，核对 GitHub 对应提交、CI 与活动任务。预览不启动研发。批内恢复沿用原任务分支。
+Follow the [resume protocol](README.md). At handover `git diff --stat b33f8f5..HEAD` covers CURRENT, HANDOVER and PROGRESS. On clean main run `python -B tools/batch_brief.py --batch 6 --check-main`. Verify the returned revision against GitHub, its CI and active tasks. A preview alone cannot start work. Resume an existing batch on its recorded branch. / 遵循恢复流程。交接时相对基线只改动当前优先级、交接和进度三份记录。在干净主线执行以上命令，核对 GitHub 对应提交、CI 与活动任务。预览不启动研发。批内恢复沿用原任务分支。
 
 ## Next batch / 下一批
 
