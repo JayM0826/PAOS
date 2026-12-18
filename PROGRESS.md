@@ -1,4 +1,19 @@
 # PAOS development evidence and remaining work
+## CI action dependency pins, 2026-12-12
+
+All external actions referenced by `.github/workflows/` now use full commit SHAs: `actions/checkout` v7.0.1 (`3d3c42e5aac5ba805825da76410c181273ba90b1`), `actions/setup-python` v7.1.0 (`6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`), and `actions/setup-node` v7.2.0 (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`). The existing `actions/upload-artifact` v7.0.2 pin remains unchanged. The selected upstream release commits are verified on GitHub, and their tag targets were checked directly against the official action repositories. All three PR workflows passed: [spec and Rust pilot CI](https://github.com/JayM0826/PAOS/actions/runs/49008819032), [QEMU boot lab on x86_64 and ARM64](https://github.com/JayM0826/PAOS/actions/runs/49008818956), and [Micro sensor bench builds](https://github.com/JayM0826/PAOS/actions/runs/49008819119). This records locked workflow dependencies for REQ-073. It does not pin the hosted runner image or change PAOS runtime behavior; all 89 canonical system CTS remain `not_run`. [PR #108](https://github.com/JayM0826/PAOS/pull/108)
+
+## CI 工作流依赖固定，2026-12-12
+
+`.github/workflows/` 中引用的外部 Actions 现在全部采用完整提交 SHA：`actions/checkout` v7.0.1（`3d3c42e5aac5ba805825da76410c181273ba90b1`）、`actions/setup-python` v7.1.0（`6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`）和 `actions/setup-node` v7.2.0（`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`）。现有 `actions/upload-artifact` v7.0.2 固定版本保持不变。GitHub 将所选上游发布提交标记为已验证；其标签目标也已直接对照官方 Action 仓库核实。PR 三条工作流全部通过：[规范与 Rust 试点 CI](https://github.com/JayM0826/PAOS/actions/runs/49008819032)、[x86_64 与 ARM64 QEMU 启动实验](https://github.com/JayM0826/PAOS/actions/runs/49008818956)、[Micro 传感器构建](https://github.com/JayM0826/PAOS/actions/runs/49008819119)。这是 REQ-073 工作流依赖锁定证据；没有固定托管 runner 镜像，也不改变 PAOS 运行逻辑；89 项规范系统 CTS 仍全部为 `not_run`。[PR #108](https://github.com/JayM0826/PAOS/pull/108)
+
+## WP-060 Action-pin revalidation after main sync, 2026-12-15
+
+After synchronizing [PR #108](https://github.com/JayM0826/PAOS/pull/108) with `main` at `a9ed1b8`, code/workflow head `9402d61` preserves the current separate-account and ext4 CI jobs. All 16 external `uses:` references across the three workflows point to full 40-character commit SHAs. Each selected SHA was checked against its official action release tag with `git ls-remote`. Push Rust/spec/pilot CI [#49454010379](https://github.com/JayM0826/PAOS/actions/runs/49454010379) and QEMU [#49454010289](https://github.com/JayM0826/PAOS/actions/runs/49454010289) passed. PR Rust/spec/pilot [#49454013809](https://github.com/JayM0826/PAOS/actions/runs/49454013809), dual-architecture QEMU [#49454013816](https://github.com/JayM0826/PAOS/actions/runs/49454013816), and Micro host/ESP-IDF/Zephyr checks [#49454013829](https://github.com/JayM0826/PAOS/actions/runs/49454013829) passed. These validate the current workflows and pinned actions; all 89 canonical CTS remain `not_run`.
+
+## WP-060 主线同步后的 Action 固定版本复核，2026-12-15
+
+[PR #108](https://github.com/JayM0826/PAOS/pull/108) 已同步至 `main` 的 `a9ed1b8`。代码/工作流头部 `9402d61` 保留了当前的分账户后台和 ext4 CI 任务。三个工作流的 16 处外部 `uses:` 均固定为完整 40 位提交 SHA；每个 SHA 均用 `git ls-remote` 对照官方 Action 发布标签核验。推送 Rust/规范/原型 CI [#49454010379](https://github.com/JayM0826/PAOS/actions/runs/49454010379) 与 QEMU [#49454010289](https://github.com/JayM0826/PAOS/actions/runs/49454010289) 均通过。PR Rust/规范/原型 [#49454013809](https://github.com/JayM0826/PAOS/actions/runs/49454013809)、双架构 QEMU [#49454013816](https://github.com/JayM0826/PAOS/actions/runs/49454013816) 及 Micro 主机/ESP-IDF/Zephyr 检查 [#49454013829](https://github.com/JayM0826/PAOS/actions/runs/49454013829) 均通过。这证明当前工作流与 Action 固定引用通过检查；89 项规范 CTS 仍全部为 `not_run`。
 
 ## 2026-12-18 · [Integration review / 集成复核 #143](https://github.com/JayM0826/PAOS/pull/143)
 

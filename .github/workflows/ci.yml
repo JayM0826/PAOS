@@ -9,10 +9,10 @@ jobs:
   spec-and-pilot-oracle:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - run: python -m pip install -r spec/requirements.txt
@@ -59,7 +59,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Toolchain / 工具链
@@ -103,7 +103,8 @@ jobs:
           trap 'rm -f -- "$public_bin/paos" "$public_bin/paos-locald"; rmdir "$public_bin"' EXIT
           install -m 0755 target/debug/paos target/debug/paos-locald "$public_bin/"
           sudo --preserve-env=PATH -- bash tools/verify_two_account_daemon.sh "$public_bin"
-      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: 5afe9c6d8f441269bc3c197099b3279987e5dfaa
           path: legacy-pilot
@@ -115,7 +116,7 @@ jobs:
           legacy="$RUNNER_TEMP/paos-legacy-target"
           cargo build --manifest-path legacy-pilot/Cargo.toml --locked --package paos-cli --target-dir "$legacy"
           python3 -B tools/verify_legacy_database.py "$legacy/debug/paos" target/debug
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Type-check the optional TypeScript assistant
@@ -178,7 +179,7 @@ jobs:
     env:
       PAOS_EXT4_BLOCK_SIZE: ${{ matrix.block_size }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Toolchain / 工具链
