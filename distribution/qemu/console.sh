@@ -153,6 +153,125 @@ run_snap() {
     reply snap "{\"before\":$live,\"after\":$final,\"partial\":$partial$extra}"
 }
 
+# Preserve stdout on fd 3. Every stderr byte (even NUL or LF) adds a
+# character before the exit code, so only a silent, expected exit matches.
+due_cli() {
+    expected=$1
+    shift
+    result=$(
+        {
+            rc=0
+            paos "$db" "$@" 2>&1 >&3 || rc=$?
+            printf '%s' "$rc"
+        } | busybox tr -c '0-9' x
+    ) || return 1
+    test "$result" = "$expected"
+} 3>&1
+
+stage_due() {
+    due_cli 0 grant "grant:$1" 600 1 >/dev/null
+    (set -C; printf '{"format":"paos-local-plan-1","plan_id":"plan:%s","not_before_utc":%s,"steps":[{"grant_id":"grant:%s","invocation_id":"inv:%s"}]}\n' \
+        "$1" "$2" "$1" "$1" > "$3")
+    due_cli 0 stage-plan "$3" >/dev/null
+    busybox rm "$3"
+}
+
+check_due_plan() {
+    field "$1" mode '"LOCAL_SIMULATION_ONLY"'
+    field "$1" format '"paos-local-plan-1"'
+    field "$1" source '"active"'
+    field "$1" plan_id "\"plan:$2\""
+    field "$1" not_before_utc "$3"
+    field "$1" definition_sha256 "\"$4\""
+    field "$1" canceled false
+    field "$1" step_count 1
+    field "$1" confirmed_steps "$5"
+    field "$1" next_step "$6"
+    field "$1" grant_id "\"grant:$2\""
+    field "$1" invocation_id "\"inv:$2\""
+    printf '%s' "$1" | busybox tr -d ' \n' | busybox grep -Fq \
+        "\"steps\":[{\"grant_id\":\"grant:$2\",\"invocation_id\":\"inv:$2\"}]"
+}
+
+read_due() {
+    due=$(due_cli 0 plan-status plan:due)
+    future=$(due_cli 0 plan-status plan:future)
+    totals=$(due_cli 0 status)
+    check_due_plan "$due" due 1 a484cf315212054cc3554b3d4e53aa686835aec0c3de2fa9705e03bed0dc0e91 "$1" "$2"
+    check_due_plan "$future" future 4102444800 3be8b277b428e6f40fe72d98f8c02ed9d9edb8168e2a97170ad036abc2583dd6 0 1
+    field "$totals" mode '"LOCAL_SIMULATION_ONLY"'
+    field "$totals" grants 2
+    field "$totals" revoked_grants 0
+    field "$totals" consumed_calls "$1"
+    field "$totals" completed_invocations "$1"
+    field "$totals" runs "$1"
+    field "$totals" audit_records "$3"
+    triple="{\"due\":$due,\"future\":$future,\"totals\":$totals}"
+}
+
+check_dispatch() {
+    field "$1" mode '"LOCAL_SIMULATION_ONLY"'
+    field "$1" status '"succeeded"'
+    field "$1" next_cursor null
+    field "$1" evaluated_at_utc '[1-9][0-9]*'
+}
+
+# Keep the pilot and snapshot variables isolated.
+run_due() (
+    db=/state/paos/due.db
+    for path in "$db" "$db-journal" "$db-wal" "$db-shm"; do
+        test ! -L "$path"
+    done
+    case "$1" in
+        console-first)
+            for path in "$db" "$db-journal" "$db-wal" "$db-shm" /state/paos/due.json /state/paos/future.json; do
+                test ! -L "$path"
+                test ! -e "$path"
+            done
+            due_cli 0 init >/dev/null
+            stage_due due 1 /state/paos/due.json
+            stage_due future 4102444800 /state/paos/future.json
+            ;;
+        console-resume)
+            test -f "$db"
+            test -s "$db"
+            ;;
+        *) exit 1 ;;
+    esac
+    read_due 0 1 4
+    if [ "$1" = console-first ]; then
+        reply due "$triple"
+        exit 0
+    fi
+    before=$triple
+    initial_future=$future
+    run=$(due_cli 0 run-due 2)
+    check_dispatch "$run"
+    field "$run" plan_id '"plan:due"'
+    field "$run" failed null
+    field "$run" invocation_id '"inv:due"'
+    field "$run" run_id '"run:inv:due"'
+    field "$run" replayed false
+    test "$(printf '%s\n' "$run" | busybox grep -c '"plan_id":')" = 1
+    test "$(printf '%s\n' "$run" | busybox grep -c '"replayed":')" = 1
+    retry=$(due_cli 0 run-due 2)
+    check_dispatch "$retry"
+    field "$retry" plans '\[\]'
+    denied=$(due_cli 1 resume-plan plan:future)
+    field "$denied" mode '"LOCAL_SIMULATION_ONLY"'
+    field "$denied" plan_id '"plan:future"'
+    field "$denied" status '"stopped"'
+    field "$denied" completed '\[\]'
+    field "$denied" step 1
+    field "$denied" code '"UNAVAILABLE"'
+    field "$denied" invocation_id '"inv:future"'
+    field "$denied" grant_id '"grant:future"'
+    read_due 1 null 6
+    test "$initial_future" = "$future"
+    reply due "{\"before\":$before,\"run\":$run,\"retry\":$retry,\"denied\":$denied,\"after\":$triple}"
+)
+
+due_used=0
 plan_used=0
 snap_ready=0
 case "$1" in
@@ -163,7 +282,7 @@ esac
 
 # Compare raw bytes. Shell read can silently discard NUL or interpret escapes.
 # Drain oversized frames through the selected delimiter without accepting a valid suffix.
-printf 'Commands (no echo): task status call receipt revoke plan snap quit\n'
+printf 'Commands (no echo): task status call receipt revoke due plan snap quit\n'
 while :; do
     printf 'PAOS_READY 65534\n'
     frame=
@@ -174,6 +293,14 @@ while :; do
         if [ "${#frame}" -le 14 ]; then frame=$frame$byte; fi
     done
     case "$frame" in
+        647565)
+            if [ "$due_used" -eq 1 ]; then
+                reply rejected null
+                continue
+            fi
+            due_used=1
+            run_due "$2" 2>/dev/null
+            ;;
         706c616e)
             if [ "$plan_used" -eq 1 ]; then
                 reply rejected null

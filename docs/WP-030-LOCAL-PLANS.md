@@ -143,3 +143,43 @@ For each `PAOS_REPLY plan`, compare `before` and `after` (active `plan-status pl
 Reject unexpected state, changed receipts or extra charges. An expired or revoked first grant blocks replay even with one confirmed step. This local mock exercises recovery only. Offline fixtures cannot establish live QEMU results, physical hardware behavior, authenticated access or exactly-once external effects.
 
 状态异常、回执不符或重复扣额均判失败。即使已确认一步，第一份授权过期或撤销仍会阻止重放。本地模拟仅检查恢复行为。离线样例无法证明 QEMU 实跑结果、实机行为、访问身份认证或外部副作用恰好执行一次。
+
+<a id="due-evidence"></a>
+
+## Overdue work across two boots / 跨启动派发到期任务
+
+[Batch 16 demo / 第 16 批演示](../distribution/README.md#due-console) · G3/G6 · WP-030/060 · REQ-010/014/034/038 · ADR-021/028
+
+On boot one, `due` initializes a fresh `/state/paos/due.db` separate from `pilot.db` and `plan.db`. For each row the fixture issues a one-call grant for 600 seconds and stages a fixed one-step manifest. It dispatches nothing. The console supplies no paths, IDs or times. Reject links and never overwrite manifests.
+
+首次启动时，`due` 新建独立于 `pilot.db` 和 `plan.db` 的 `/state/paos/due.db`。测试程序按表逐行签发有效期 600 秒、限用一次的授权并登记固定单步清单，不派发任务。串口不提供路径、标识或时间。拒绝链接，不覆盖清单。
+
+| Plan / 计划 | `not_before_utc` | Invocation / 调用 | Grant / 授权 |
+|---|---:|---|---|
+| `plan:due` | 1 | `inv:due` | `grant:due` |
+| `plan:future` | 4102444800 | `inv:future` | `grant:future` |
+
+Use the guest's real UTC clock in Unix seconds. Both scans require integer `1 <= evaluated_at_utc < 4102444800` (before 2100-01-01 UTC). The first plan is already due on boot one. Reboot while grants remain valid, without sleeping or advancing the clock. The operator triggers both scans through one `due` command on boot two. This local CLI simulation uses neither a scheduler daemon nor `watch-due`.
+
+使用来宾实际 UTC 时钟，单位为 Unix 秒。两次扫描的 `evaluated_at_utc` 均须为上述范围内的整数（早于 2100 年 1 月 1 日 UTC）。首次启动时第一项已到期。在授权有效期内重启，无需等待或调钟。操作者在第二次启动时输入一次 `due` 触发两次扫描。本地 CLI 模拟不使用调度守护进程或 `watch-due`。
+
+Compare the two `PAOS_REPLY due` objects. Boot one returns exactly `{due,future,totals}`, the two active plan statuses and database status. Boot two returns exactly `{before,run,retry,denied,after}`. Both `before` and `after` use the first object's shape. Before dispatch the guest must check IDs, definition hashes, step bindings, progress and totals. Stop on mismatch without issuing new grants or restaging.
+
+核对两条 `PAOS_REPLY due`。首次仅返回 `{due,future,totals}`，即两份活动库计划状态和数据库统计。第二次仅返回 `{before,run,retry,denied,after}`，其中前后状态沿用首次结构。派发前来宾须核对标识、定义摘要、步骤绑定、进度及统计。不符即停止，不补发授权或重新登记。
+
+| Field / 字段 | Required CLI result / 必须满足的 CLI 结果 |
+|---|---|
+| `run` | `run-due 2` → exit 0, `succeeded`, only / 仅 `plan:due`, `replayed=false`, `next_cursor=null` |
+| `retry` | `run-due 2` → exit 0, `succeeded`, `plans=[]`, `next_cursor=null` |
+| `denied` | `resume-plan plan:future` → exit 1, `stopped`, `completed=[]`, step / 步骤 1 `UNAVAILABLE` (`inv:future`, `grant:future`) |
+
+Keep raw stdout JSON even for the expected denial. Unexpected exit codes or stderr fail the check. On the host, `due_evidence.check_due(first, resumed)` checks exact JSON types and values, including `LOCAL_SIMULATION_ONLY`, active `paos-local-plan-1` definitions and `before == first`. Reject any change to the future status. Both plans stay uncanceled. Only the due plan advances from `confirmed_steps=0`, `next_step=1` to `confirmed_steps=1`, `next_step=null`.
+
+即使预期被拒也保留标准输出的原始 JSON。退出码异常或标准错误有输出均判失败。主机核对 JSON 类型与值，包括模拟模式、活动库计划格式以及 `before` 与首次回复完全相等。未到期计划状态有任何变化均判失败。两项均未取消，仅到期计划的确认步数从 0 变为 1，下一步从 1 变为 null。
+
+| `totals` | First and / 首次及 `before` | `after` |
+|---|---:|---:|
+| `grants` | 2 | 2 |
+| `revoked_grants` | 0 | 0 |
+| `audit_records` | 4 | 6 |
+| `consumed_calls`, `runs`, `completed_invocations` (each / 各项) | 0 | 1 |

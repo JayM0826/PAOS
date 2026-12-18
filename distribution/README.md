@@ -10,6 +10,8 @@ Only `--ci` compiles and tests the native Rust probe. The account boot appends t
 
 ## Optional serial demonstration / 可选串口演示
 
+Fixed commands / 固定命令 · `task` `status` `call` `receipt` `revoke` [`due`](#due-console) `plan` `snap` `quit`
+
 On a clean native Linux checkout with the build prerequisites below, use an ordinary account and a terminal. Run `bash distribution/qemu/build.sh --console`. This builds the normal image and directly boots its kernel and initramfs twice with one disposable 64 MiB ext4 disk. Each boot has 180 seconds. Wait for `PAOS_READY 65534` before each command. Input is case-sensitive with no echo or editing. Enter one word per line. Interactive `--console` uses a Docker TTY and CR-only Enter. Use a terminal that sends CR, without pasting line endings. Automated `--ci` uses a pipe and LF-only frames. The guest disables CR/LF translation. The other byte invalidates the entire frame. In particular, automated `call<CR>extra<LF>` and `revoke<CR><LF>` must each produce one rejection before the unchanged initial status. Both post-revocation errors must contain only the fixed code and message, boolean false retryability and a client correlation ID.
 
 在干净的原生 Linux 检出中按下文准备构建条件，用普通账户在终端执行上述命令。构建正常镜像后，直接启动内核与初始文件系统两次，共用一块临时 64 MiB 虚拟盘。每次限时 180 秒。每条命令前等待上述提示。每行一个小写单词，无回显或编辑。交互模式使用 Docker 终端，仅以 CR 回车结束，请使用发送 CR 的终端，不粘贴换行。自动测试使用管道，仅以 LF 结束。来宾禁用回车换行转换，另一种字节使整帧无效。上述两条畸形命令应各拒绝一次，初始状态不变。撤权后两次错误只允许固定代码、固定消息、布尔值 false 重试标记及客户端关联编号。
@@ -54,6 +56,27 @@ python -B -m unittest discover -s distribution/qemu -p "test_guest*.py" -v
 Compare the normal two boots above with a resume fixture that already has `complete.sqlite`. Expect only the `plan` reply, then a nonzero exit. Keep the files and [check the call trace](../docs/WP-042-LOCAL-SNAPSHOT.md#snap-collision) to verify that no export was attempted.
 
 将上面的正常两次启动与预置 `complete.sqlite` 的续跑夹具对照。续跑时应仅收到 `plan` 回复，随后以非零状态退出。保留文件并[核对调用记录](../docs/WP-042-LOCAL-SNAPSHOT.md#snap-collision)，确认没有尝试导出。
+
+<a id="due-console"></a>
+
+### Batch 16 · Dispatch after reboot / 第 16 批 · 重启后派发
+
+Run `bash distribution/qemu/build.sh --console` once. Follow the terminal rules above and enter each word separately. On **both boots**, insert `due` before `plan` in the snapshot demo. Keep the same disk until the second shutdown.
+
+运行一次 `bash distribution/qemu/build.sh --console`，按上文终端规则逐词输入。在快照演示的**两次启动**中都在 `plan` 前加入 `due`，共用同一块盘直至第二次关机。
+
+| Boot / 启动 | Input in order / 依次输入 | Expected `PAOS_REPLY due` / 预期结果 |
+|---|---|---|
+| `console-first` | `task` `unknown` `receipt` `call` `due` `plan` `snap` `status` `quit` | Stage two plans, run neither / 登记两项，均不执行 |
+| `console-resume` | `task` `receipt` `call` `revoke` `call` `due` `plan` `snap` `status` `quit` | Run only `plan:due` once, retry empty, deny `plan:future` / 仅执行一次到期计划，重试为空，未到期计划仍被拒 |
+
+At UID 65534 each boot accepts exactly one lowercase `due` (hex `647565`). The automated regression sends `due extra`, a NUL inside the word, `due`, then `due` again immediately before the plan probes. Only the third input may succeed. Each other input must return `PAOS_REPLY rejected null` without changing state. Check the [two replies](../docs/WP-030-LOCAL-PLANS.md#due-evidence) against `/state/paos/due.db` totals. The plan and snapshot checks remain separate and final pilot `status` still shows one consumed call per boot.
+
+UID 65534 每次启动只接受一次完整小写 `due`（十六进制 `647565`）。自动回归在计划探测前依次发送 `due extra`、词中含 NUL 的命令、`due`、再次发送 `due`。仅第三条可成功，其余各条须返回 `PAOS_REPLY rejected null` 且不改变状态。按独立库 `/state/paos/due.db` 的计数[核对两次回复](../docs/WP-030-LOCAL-PLANS.md#due-evidence)。原计划与快照单独检查，两次末尾的试点 `status` 均应显示累计扣额一次。
+
+Focused offline test / 离线专项测试 · `python -B -m unittest discover -s distribution/qemu -p test_due_evidence.py`
+
+Require a nonzero test count. Live x86_64 and aarch64 QEMU checks remain pending in CI. / 测试数须大于零。两种架构的 QEMU 实跑均待 CI 验证。
 
 ## Build a local QEMU ISO without booting a guest
 
