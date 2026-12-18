@@ -121,3 +121,17 @@ Reports are linked from [#138](https://github.com/JayM0826/PAOS/issues/138). The
 | G6 · WP-060/062 · [Build / 构建](../distribution/README.md) · [Candidates / 候选](../hardware/ports/WP-062-first-board-review.md) · ADR-028 | REQ-038/039/045/089/090 | CTS-038/049 partial. Recheck the live ISO, EFI region, initramfs and archive. No physical CTS-100/101 evidence or board approval. / 局部核验现场 ISO、EFI 区域、初始文件系统与归档。没有 CTS-100/101 实机证据或板卡批准。 |
 
 The [runner](../cts/run.py) now covers parts of 12 definitions including CTS-014. All 118 catalog entries remain `not_run`. / [运行器](../cts/run.py)现已覆盖包括 CTS-014 在内的 12 个条目的部分行为。全部 118 项系统验收仍未运行。
+
+## Batch 5 evidence boundaries / 第五批证据边界
+
+[Issue #142 / 任务](https://github.com/JayM0826/PAOS/issues/142) · [Integration review / 集成评审](../management/INTEGRATION-REVIEW.md) · [Evidence / 证据](../PROGRESS.md)
+
+| Work / 工作 | Requirements / 需求 | Evidence and limits / 证据与限制 |
+|---|---|---|
+| G0/G1 · WP-002/011 · [ADR-030](../spec/adr/ADR-030-application-identity.md) | REQ-009/012/014/023/034 | [Offline session tests](../tools/app_identity/test_lifecycle.py) reject mixed writers, transferred sessions and revoked grants. CTS-014 still covers a Linux account and one mock. / 离线测试拒绝混合发送者、转交会话与已撤销授权。CTS-014 局部证据仍仅涉及 Linux 账户和固定模拟能力。 |
+| G1/G4 · WP-012/042 · [ADR-021](../spec/adr/ADR-021-local-pilot.md) | REQ-018/034/045 | [Journal and receipt checks](../crates/paos-core/tests/journal_integrity.rs), [recovery](../crates/paos-core/src/storage.rs) and [scale probes](PILOT-001.md). CTS-049 partial. A trusted source and stopped old writers are still needed. / 检查日志与回执、恢复写入和不同规模下的开销。CTS-049 仅有局部证据，仍须信任来源并停止旧写入者。 |
+| G3 · WP-030 · [Plans / 计划](WP-030-LOCAL-PLANS.md) | REQ-010/012/014/017/034 | No advancement after a damaged receipt or journal. Prior grants are checked first. No external effects. / 前序回执或日志损坏会阻止推进。先重验授权，未接入外部执行。 |
+| G3/G5 · WP-033A/B, WP-053A · [ADR-027](../spec/adr/ADR-027-service-discovery.md) · [ADR-029](../spec/adr/ADR-029-intelligence.md) | REQ-013/031/070/094–102 | [Separate rating sets and directory checks](WP-033-DIRECTORY-BINDING.md). CTS-104–107/110/112/113/117/118 partial. Simulated re-selection and revocation confer no invocation right. / 分离两组评级并核对目录。九项局部证据只覆盖模拟重选与撤权等行为，选型不授予调用权限。 |
+| G6 · WP-060/062 · [ADR-028](../spec/adr/ADR-028-open-hardware.md) | REQ-038/039/045/089/090 | Live ISO payloads and guest kernel identity in [QEMU](../distribution/README.md), CTS-038/049 partial. The [UEFI review](../hardware/ports/README.md) cannot approve activation or satisfy CTS-100/101. / QEMU 现场核对启动文件和来宾内核版本。UEFI 材料检查无法批准实机激活或完成 CTS-100/101。 |
+
+The [runner](../cts/README.md) still exercises parts of 12 definitions. All 118 system cases and all 10 language evaluations remain `not_run`. / [运行器](../cts/README.md)仍只检查 12 条定义的部分行为。118 项系统验收和 10 项语言评估均保留未运行状态。

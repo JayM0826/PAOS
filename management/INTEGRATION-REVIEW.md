@@ -1,17 +1,34 @@
 # G0/G1 integration review / G0/G1 集成评审
 
-2026-12-18 · [Batch 4 / 第四批 #140](https://github.com/JayM0826/PAOS/issues/140) · [Evidence / 证据](../PROGRESS.md) · [Requirement map / 需求映射](../docs/TRACEABILITY.md)
+[Batch 5 / 第五批 #142](https://github.com/JayM0826/PAOS/issues/142) · 2026-12-18 · [Evidence / 证据](../PROGRESS.md) · [Requirements / 需求](../docs/TRACEABILITY.md)
 
-Review the branches in dependency order. The recorded main commit was [6c895e7](https://github.com/JayM0826/PAOS/commit/6c895e7). All three earlier integration PRs were open drafts without submitted GitHub reviews at intake. Confirm their current heads and reviews before deciding. Git ancestry describes included commits. A later edit can still alter their behavior.
+**Review the [whole candidate](https://github.com/JayM0826/PAOS/compare/6c895e7...codex/batch5-g1-integration) against main, then inspect the [batch 5 changes](https://github.com/JayM0826/PAOS/compare/85c5930...codex/batch5-g1-integration) separately.** The candidate descends from #141 and targets main directly. The four earlier PRs retain their bases. At intake all four were open drafts with no submitted reviews. Recheck the heads before any decision.
 
-按依赖顺序评审各分支。接手时主线为上述提交，前三份集成 PR 均为开放草稿，尚无正式 GitHub 评审。决策前重新核对各分支当前提交和评审记录。Git 祖先关系说明已纳入哪些提交，后续改动仍可能改变其行为。
+**先对照主线看[整体候选](https://github.com/JayM0826/PAOS/compare/6c895e7...codex/batch5-g1-integration)，再单独看[第五批增量](https://github.com/JayM0826/PAOS/compare/85c5930...codex/batch5-g1-integration)。** 候选继承 #141 的提交历史，评审直接面向主线。前四份 PR 的基线保持原样。接手时四份 PR 都是开放草稿，尚无正式评审。决策前请再次核对各分支的最新提交。
 
 | Review in order / 评审顺序 | Compared revisions / 对比范围 | Decision / 待决内容 |
 |---|---|---|
 | [#132](https://github.com/JayM0826/PAOS/pull/132) | `6c895e7..8c01eed` | Confirm independent system targets, v0.5 intelligence requirements and the development role of hosted tests. / 确认独立系统目标、v0.5 智能需求和宿主测试的研发定位。 |
 | [#137](https://github.com/JayM0826/PAOS/pull/137) | `8c01eed..3c294a3` | Review account admission, ordered plan authorization, journal migration and reserved capacity together. / 联合评审账户准入、计划顺序与授权、日志迁移和预留空间。 |
 | [#139](https://github.com/JayM0826/PAOS/pull/139) | `3c294a3..5fa4120` | Review inherited sessions (`28cfaf8`), stream read integrity (`c74a95a`), image checks, offline selection and partial evidence. / 评审继承连接、日志读取完整性、镜像核验、离线选型和局部证据。 |
-| [Fourth batch / 第四批](HANDOVER.md) | `5fa4120..codex/batch4-g1-readiness` | Check writer rollback, plan isolation, proposed application identity, offline re-selection, directory visibility and image provenance. / 复核写入回滚、计划隔离、应用身份提案、离线重选、目录可见性与镜像来源。 |
+| [#141](https://github.com/JayM0826/PAOS/pull/141) | `5fa4120..85c5930` | Check writer rollback, plan isolation, proposed application identity, offline re-selection, directory visibility and image provenance. / 复核写入回滚、计划隔离、应用身份提案、离线重选、目录可见性与镜像来源。 |
+| [Batch 5 / 第五批](https://github.com/JayM0826/PAOS/issues/142) | `85c5930..codex/batch5-g1-integration` | Recheck receipt ownership, skipped writes, the offline directory clock, ISO file contents and the blocked PC packet. / 检查回执归属、跳过写入、离线目录时钟、镜像内文件与仍阻塞的 PC 材料。 |
+
+## Evidence at intake / 接手时的证据
+
+Main `6c895e7` was an ancestor of `85c5930`. The complete difference was **338 commits and 126 files**. Counts below include merged history. File counts overlap. GitHub returned 15 completed workflows with 58 successful jobs at the four recorded heads. Each link shows passed jobs over jobs reported. The #132 push returned one workflow. Its PR ran both.
+
+主线 `6c895e7` 是第四批提交 `85c5930` 的祖先，整体相差 **338 个提交、126 个文件**。下表提交数含合并历史，文件数有重叠。GitHub 在四个记录版本共返回 15 条已完成工作流，58 个作业全部通过。链接标注通过数与作业总数。#132 的推送只返回一条工作流，其 PR 有两条。
+
+| PR | Commits / 提交 | Files / 文件 | Push / 推送 | PR / 合并测试 |
+|---|---:|---:|---|---|
+| #132 | 8 | 74 | [4/4](https://github.com/JayM0826/PAOS/actions/runs/50116452630) | [4/4](https://github.com/JayM0826/PAOS/actions/runs/50116472017) [2/2](https://github.com/JayM0826/PAOS/actions/runs/50116471504) |
+| #137 | 308 | 47 | [6/6](https://github.com/JayM0826/PAOS/actions/runs/50124554212) [2/2](https://github.com/JayM0826/PAOS/actions/runs/50124554189) | [6/6](https://github.com/JayM0826/PAOS/actions/runs/50124625629) [2/2](https://github.com/JayM0826/PAOS/actions/runs/50124625623) |
+| #139 | 10 | 29 | [6/6](https://github.com/JayM0826/PAOS/actions/runs/50177682594) [2/2](https://github.com/JayM0826/PAOS/actions/runs/50177682632) | [6/6](https://github.com/JayM0826/PAOS/actions/runs/50177690097) [2/2](https://github.com/JayM0826/PAOS/actions/runs/50177690203) |
+| #141 | 12 | 44 | [6/6](https://github.com/JayM0826/PAOS/actions/runs/50185142910) [2/2](https://github.com/JayM0826/PAOS/actions/runs/50185142886) | [6/6](https://github.com/JayM0826/PAOS/actions/runs/50185258463) [2/2](https://github.com/JayM0826/PAOS/actions/runs/50185258403) |
+
+- #137 adds `time` parsing for event timestamps and Linux `nix` features for ext4 allocation, locks, filesystem checks and effective UID. Inspect [Core dependencies](../crates/paos-core/Cargo.toml) and the [lockfile](../Cargo.lock) together. Batch 5 keeps the same dependencies and pilot schema. / 第二批加入事件时间解析及 Linux 文件预留、锁、文件系统和有效用户检查所需的依赖。结合依赖声明和锁文件评审。第五批沿用原依赖与试点数据库结构。
+- [Linux](../.github/workflows/ci.yml) and [QEMU](../.github/workflows/qemu-boot.yml) jobs request read access to repository contents and disable persisted checkout credentials. Review the build scripts and upload paths with their workflows. Only the live job has ISO bytes. / 两条工作流仅申请仓库内容读取权限，检出时禁用凭据持久化。结合工作流评审构建脚本与归档路径，只有现场作业持有 ISO 字节。
 
 ## Overlapping changes / 重叠变更
 
@@ -33,17 +50,19 @@ These exact heads were ancestors of both `3c294a3` and `5fa4120`. Inspect the co
 ## Recheck / 重新核对
 
 ```sh
-git ls-remote --heads origin main codex/v05-native-intelligence codex/batch2-g1-platform codex/batch3-g1-conformance codex/batch4-g1-readiness
-git merge-base --is-ancestor 3c294a3 5fa4120
-git diff --stat 3c294a3..5fa4120
-git diff --stat 31d23e2..5fa4120
-git diff --stat 5fa4120..codex/batch4-g1-readiness
+git ls-remote --heads origin main codex/v05-native-intelligence codex/batch2-g1-platform codex/batch3-g1-conformance codex/batch4-g1-readiness codex/batch5-g1-integration
+git rev-list --left-right --count 6c895e7...85c5930
+git diff --shortstat 6c895e7..85c5930
 git log --first-parent --oneline 8c01eed..3c294a3
+git diff 8c01eed..3c294a3 -- Cargo.lock crates/paos-core/Cargo.toml
+git diff 6c895e7..HEAD -- .github/workflows
+git diff --stat 85c5930..HEAD
+git diff --check 6c895e7..HEAD
 ```
 
-Use `git merge-base --is-ancestor HEAD_TO_TEST 3c294a3` with each recorded SHA. Exit 0 means included, 1 means outside the history. Other errors require checking repository depth and object availability. The full third batch changed 29 files. Its final checkpoint after `31d23e2` changed only three records.
+Use a full checkout of the candidate. Check each recorded SHA with `git merge-base --is-ancestor HEAD_TO_TEST 3c294a3` and repeat against `HEAD`. Exit 0 means included, 1 outside the history. Other errors require checking the checkout and object availability.
 
-将每个记录的提交代入 `HEAD_TO_TEST` 核对。退出码 0 表示已纳入，1 表示不在祖先链内，其他错误须排查检出深度和提交是否存在。第三批完整差异涉及 29 个文件，其中最后一次交接仅涉及三份记录。
+在完整检出的候选分支上，将每个记录的提交代入 `HEAD_TO_TEST`，分别核对第二批和当前候选。退出码 0 表示已纳入，1 表示不在祖先链内，其他错误须检查检出深度与提交是否存在。
 
 ## Owner decisions / 负责人决策
 

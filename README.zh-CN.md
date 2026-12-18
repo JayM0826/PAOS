@@ -37,9 +37,9 @@ PAOS 的愿景是让每个人都能自主掌控自己的计算环境，让它随
 
 [智能等级评价](spec/zh/PAOS-Architecture-v0.5-zh.md#s41) · [自动调度](spec/zh/PAOS-Architecture-v0.5-zh.md#s42) · [服务声明](spec/zh/PAOS-Architecture-v0.5-zh.md#s43) · [接口协议](spec/adr/ADR-029-intelligence.md#zh) · [消息示例](spec/proposals/wp-033-exchange.json)
 
-[离线调度原型](tools/placement/README.md#zh)用九轮模拟观测复算三项配置的评级，并在 [25 个场景](spec/proposals/wp-033-intelligence.json)中比较合格方案。[服务目录实验](tools/service_directory/README.md)检查五种智能需求声明，并对比内置与第三方客户端在同等权限下能发现的服务。
+[离线调度原型](tools/placement/README.md#zh)在 [25 个场景](spec/proposals/wp-033-intelligence.json)中比较三项模拟配置。[服务目录](tools/service_directory/README.md)检查操作声明智能需求的五种方式。内置与第三方客户端获得同等权限后，能发现相同的服务。
 
-安装[规范检查依赖](spec/requirements.txt)后，运行 `python -B cts/run.py intelligence`。在传输权限实验中，调度器先选择个人域设备，获得外发许可后才选用云端模型，撤权后重新选择个人域设备。所有输入均为模拟数据。真实评价、发布、模型执行和预算预留仍待实现。
+安装[规范检查依赖](spec/requirements.txt)后，运行 `python -B cts/run.py intelligence`。在一项模拟实验中，编辑器请求修改代码。撤销向云端传输数据的许可后，调度器改选个人计算域内的设备。该设备也离线后，结果为 `NO_MATCH`。真实评价、发布、派发和预算预留仍待实现。
 
 ## 本地原型与设备验证
 
@@ -49,9 +49,9 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 
 ## 当前里程碑：G1 本地信任边界
 
-[第四批研发](https://github.com/JayM0826/PAOS/issues/140)在追加事件前检查已有的生命周期日志，保护命名计划的执行顺序，并将[镜像构建](distribution/README.md)与启动恢复实验分开。Linux 后台仍按连接账户识别调用方，[应用身份方案](spec/adr/ADR-030-application-identity.md)处于离线提案评审阶段。
+[第五批研发](https://github.com/JayM0826/PAOS/issues/142)在复用回执或推进计划前核对调用来源和已提交的历史，并为存储写入中断和异常快照提供[可复现测试](docs/PILOT-001.md)。Linux 后台仍按连接账户识别调用方。[应用身份提案](spec/adr/ADR-030-application-identity.md)离线验证了混合发送、连接转交和重新准入。
 
-[局部检查](cts/README.md)现已覆盖 12 个验收条目的部分行为。全部 118 项系统验收仍为 `not_run`。[首批硬件评审](hardware/ports/WP-062-first-board-review.md)列出了实机启动与恢复仍需满足的条件。
+[镜像构建器](distribution/README.md)核对最终 ISO 内的内核和初始文件系统。[PC 候选评审](hardware/ports/README.md)在实机测试前列明启动与恢复证据缺口。[局部检查](cts/README.md)覆盖 12 个验收条目的部分行为，全部 118 项系统验收仍为 `not_run`。待审变更范围见[集成评审](management/INTEGRATION-REVIEW.md)。
 
 当前预 Alpha 版本运行的是已批准的首个 Linux 后台切片：通过本地 Unix 套接字核验操作系统报告的 UID；Core 每次调用都重新检查当前授权；后台只派发固定模拟能力。启动防护会拒绝权限过宽的数据库或目录，并保留被普通文件占用的套接字路径（[PR #95](https://github.com/JayM0826/PAOS/pull/95)）。本地传输失败会返回结构化错误，并提示使用相同调用 ID 和幂等键安全重试（[PR #97](https://github.com/JayM0826/PAOS/pull/97)）；权限、参数和资源错误会保留对应的 PAOS 规范错误码及可重试属性（[PR #99](https://github.com/JayM0826/PAOS/pull/99)）。相同 UID 下的进程在默认配置中仍共享一个本地主体。可选的 Linux 模拟分账户已通过 [PR #115](https://github.com/JayM0826/PAOS/pull/115) 实现。该配置只用于本地模拟；后台账户和 root 仍在信任边界内，单账户配置仍为默认。这只是 G1 的一个步骤，不是完整操作系统。118 项系统验收和 10 项语言评估仍全部为 `not_run`；进度详见[路线图](ROADMAP.md)和[开发证据](PROGRESS.md)。
 
