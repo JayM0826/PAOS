@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-18
 Branch / 分支 · `relay/batch-8-75d4a43b38`
-Baseline / 基线 · `772f4f523b7c5f80ac8fe268016c1815ab75270c`
+Baseline / 基线 · `05bea959cb936459e073584271cbed01cb7c158a`
 
 ## Scope / 范围
 
@@ -12,9 +12,9 @@ Intake, midpoint and delivery within 180 minutes. One writer and demo. Review an
 
 ## Evidence / 证据
 
-[Progress / 进度](../PROGRESS.md) · Windows host · `python -B -m unittest discover -s tools/service_directory` passed 18 before (no withdrawal), 22 after. Repeat with `-s tools/placement` for 19 passes. / Windows 主机修改前无撤回接口，目录测试由 18 增至 22 项，调度 19 项均通过。
+[Progress / 进度](../PROGRESS.md) · Windows rerun of checks 7–11 · All exited 0. Directory 25, placement 19, app identity 25, synthetic QEMU log tests 34. Linux CI pending. / Windows 复跑第 7 至 11 项均返回 0，目录 25、调度 19、应用身份 25、模拟日志 34 项通过，Linux CI 待验。
 
-Run `python -B -m tools.service_directory`. Both clients select cloud, then a personal-domain peer after cloud denial. Blocking both yields `NO_MATCH` for patch because local coding scores 90 against 100 required. Standalone suggest case 3 selects local under the same egress restrictions. It has no directory binding. / 两个客户端先选云端，禁云后本地重选个人域设备。禁止全部外发时，本机编码评分 90 未达补丁要求 100，无匹配。独立建议用例 3 在同样限制下选本机，无目录映射。
+Correction to `e6efe17` · The zero-cost standalone suggestion started local. Run `python -B -m tools.service_directory` for the new `synthetic_directory_suggest` comparison. Both clients move from cloud to this device when egress closes and lose access after withdrawal. Patch still goes cloud → personal domain → NO_MATCH at coding floor 100. / 修正原独立建议因零成本直接选本机而缺少重选的问题。运行上述命令，新增的目录建议对比中双方禁外发后均从云端转到本机，撤回后均被拒。补丁编码门槛仍为 100，依次选择云端、个人域、无匹配。
 
 After withdrawal both old cursors and both pre-send reviews fail. Only the reader remains visible. Invocation checks deny both clients even before withdrawal. Zero sends by construction, no transport. / 撤回后双方旧游标和发送前复核均被拒，仅阅读器仍可见。撤回前双方也无调用权。无传输路径，零发送。
 
