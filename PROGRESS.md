@@ -1,5 +1,21 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Batch 10 partial / 第十批局部完成
+
+Batch 10 · `relay/batch-10-fd34c8e84b` · `fd34c8e8` → `ca40486f` · G3/G5 WP-033B/053A · REQ-101–105 · ADR-027/029. Partial Windows host demo of restricted editor patch history. / 第十批在 Windows 主机局部演示编辑器补丁决策历史的受限复核。
+
+Windows Python 3.11.7 · `python -B -m unittest discover -s tools/service_directory` passed 40 tests including 29 unchanged cases rerun separately and 11 new regressions. `python -B -m tools.service_directory.audit_demo` reproduced both choices. / 在集成版本单独复跑原有 29 项，再含新增 11 项共 40 项通过。演示复现两种选择。
+
+Correction 1 after `380c376c` · Separate reads could hide missing or corrupt evidence for an unselected candidate. Capture and replay now validate the planner's single registry read per operation. Sequential changes to local-v1 reject bad capture or yield UNVERIFIABLE on replay. The temporary loader replacement is limited to this synchronous simulation. / 第一次修复前，分次读取可能漏检未选候选的缺失或损坏证据。现记录和复核均校验规划器当次唯一读取的数据。连续变更 local-v1 时，异常数据导致拒绝记录或复核无法验证。临时替换加载函数仅用于同步模拟。
+
+Both clients selected cloud a-v1-fast (ceiling 6000), then personal domain a-v1-high (9000) when cloud egress closed. After withdrawal all four replays returned MATCH. Current lookup stayed denied before and after replay. Cross-client viewing failed. Changed egress or missing fixture returned UNVERIFIABLE. Zero sends. / 两个客户端均先选云端（上限 6000），禁云端外发后改选个人域（9000）。撤回后四次复核均匹配，复核前后当前查询均被拒，跨客户端不可见。外发限制变化或样本缺失均无法验证，零发送。
+
+VISION, architecture §1 and contract review · Synthetic client checks and pinned inputs establish reproducibility only. No authentication, durable audit, new rights, invocation or billing. Independent boot, removable profiles, identity, grants, revocation, quota, retry and recovery unchanged. / 对照愿景、架构第 1 章及契约，模拟客户端与固定输入仅验证可复现性。无认证、持久审计、新授权、调用或计费。独立启动、可移除硬件配置、身份、授权、撤权、配额、重试与恢复均不变。
+
+Checkpoint budget checked at intake, midpoint and delivery. One writer, no subagents. Within 180 minutes and 18 calls reserve independent re-review, one remaining repair and main CI. Coordinator tracks totals. Cost unknown. / 交接启动、中途、交付核对预算，单人无子代理。180 分钟和 18 次调用内预留独立复审、剩余一次修复及主线验证。协调方跟踪总量，成本未知。
+
+Independent review and exact main CI pending. Linux/Rust, QEMU and physical hardware not run here. 118 CTS and 10 evaluations remain not_run. / 独立评审与主线精确版本 CI 待办，未运行 Linux、Rust、模拟器或实机。118 项系统验收与 10 项评估仍未运行。
+
 ## 2026-12-18 · Batch 9 partial / 第九批局部完成
 
 Batch 9 · `relay/batch-9-3cddaccebd` · `3cddacce` → `f8585f69` · G3/G5 WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06, ADR-029. Partial Windows host demo of rating expiry and publisher withdrawal. / 第九批在 Windows 主机局部演示评级到期与发布者撤回。

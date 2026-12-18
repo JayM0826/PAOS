@@ -4,13 +4,19 @@
 
 [PR #143](https://github.com/JayM0826/PAOS/pull/143) integrated batches 1–5. [PR #144](https://github.com/JayM0826/PAOS/pull/144) integrated #108 and #122 at `a6952e8`. The prior checkpoint reports 11 passing jobs for that revision only. The partial runner covers parts of 12 definitions. All 118 system CTS and 10 language evaluations remain `not_run`. / 前五批已通过 #143 集成，#144 后续纳入 #108 与 #122。旧记录仅报告该提交的 11 个作业通过。局部检查涉及 12 项定义的部分行为，118 项系统验收和 10 项语言评估仍未运行。
 
-Batch 9 · `relay/batch-9-3cddaccebd` · `3cddacce` → `f8585f69` · G3/G5 WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06, ADR-029. Partial Windows host demo of rating expiry and publisher withdrawal. / 第九批在 Windows 主机局部演示评级到期与发布者撤回。
+Batch 10 · `relay/batch-10-fd34c8e84b` · `fd34c8e8` → `ca40486f` · G3/G5 WP-033B/053A · REQ-101–105 · ADR-027/029. Partial Windows host demo of restricted editor patch history. / 第十批在 Windows 主机局部演示编辑器补丁决策历史的受限复核。
 
-Both clients shared one review. At +59 both paths returned SELECTED. At +60 required selection returned NO_MATCH and optional comparison returned NO_MODEL while the editor remained visible. Withdrawal that same second denied old cursors, both rechecks, description, invocation checks and mapping. Only the reader remained. Zero sends. / 双客户端共用一次评审，第 59 秒两路均选中，第 60 秒必选无匹配、可选无模型，编辑器仍可见。同秒撤回后旧游标、两路复核、详情、调用检查与映射均被拒，仅阅读器可见，零发送。
+Correction 1 after `380c376c` · Separate reads could hide missing or corrupt evidence for an unselected candidate. Capture and replay now validate the planner's single registry read per operation. Sequential changes to local-v1 reject bad capture or yield UNVERIFIABLE on replay. The temporary loader replacement is limited to this synchronous simulation. / 第一次修复前，分次读取可能漏检未选候选的缺失或损坏证据。现记录和复核均校验规划器当次唯一读取的数据。连续变更 local-v1 时，异常数据导致拒绝记录或复核无法验证。临时替换加载函数仅用于同步模拟。
 
-Batch 10 proposal only · Reproduce restricted decision history offline, separately from current authorization. / 第十批仅提议离线复现受限决策历史，与当前授权分离。
+Both clients selected cloud a-v1-fast (ceiling 6000), then personal domain a-v1-high (9000) when cloud egress closed. After withdrawal all four replays returned MATCH. Current lookup stayed denied before and after replay. Cross-client viewing failed. Changed egress or missing fixture returned UNVERIFIABLE. Zero sends. / 两个客户端均先选云端（上限 6000），禁云端外发后改选个人域（9000）。撤回后四次复核均匹配，复核前后当前查询均被拒，跨客户端不可见。外发限制变化或样本缺失均无法验证，零发送。
+
+Batch 11 proposal only · G3 WP-033B offline consent and bounded holds. / 第十一批仅提议离线模拟同意与有限额度预留。
 
 Independent review and exact main CI pending. Linux/Rust, QEMU and physical hardware not run here. 118 CTS and 10 evaluations remain not_run. / 独立评审与主线精确版本 CI 待办，未运行 Linux、Rust、模拟器或实机。118 项系统验收与 10 项评估仍未运行。
+
+**Historical / 历史** · Batch 9 · `relay/batch-9-3cddaccebd` · `3cddacce` → `f8585f69` · G3/G5 WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06, ADR-029. Partial Windows host demo of rating expiry and publisher withdrawal. / 第九批在 Windows 主机局部演示评级到期与发布者撤回。
+
+Both clients shared one review. At +59 both paths returned SELECTED. At +60 required selection returned NO_MATCH and optional comparison returned NO_MODEL while the editor remained visible. Withdrawal that same second denied old cursors, both rechecks, description, invocation checks and mapping. Only the reader remained. Zero sends. / 双客户端共用一次评审，第 59 秒两路均选中，第 60 秒必选无匹配、可选无模型，编辑器仍可见。同秒撤回后旧游标、两路复核、详情、调用检查与映射均被拒，仅阅读器可见，零发送。
 
 **Historical / 历史** · Batch 8 candidate from `75d4a43` · G3/G5 WP-053A/033B · REQ-009/033/034/101/102 · ADR-027 SD-01/06 and ADR-029. Partial offline demonstration only. / 第八批候选，仅离线演示部分行为。
 

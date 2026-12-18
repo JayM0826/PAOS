@@ -57,3 +57,22 @@ After withdrawal both old cursors and both pre-send reviews fail. Only the reade
 Correction to `e6efe17` · The zero-cost standalone suggestion started local. Run `python -B -m tools.service_directory` for the new `synthetic_directory_suggest` comparison. Both clients move from cloud to this device when egress closes and lose access after withdrawal. Patch still goes cloud → personal domain → NO_MATCH at coding floor 100. / 修正原独立建议因零成本直接选本机而缺少重选的问题。运行上述命令，新增的目录建议对比中双方禁外发后均从云端转到本机，撤回后均被拒。补丁编码门槛仍为 100，依次选择云端、个人域、无匹配。
 
 Only the harness compares editor revision 1 (dev-tools r3) suggest, coding minimum 90. Local upfront cost and ceiling are fixed at 4000 fictional units for both decisions, cloud estimate 3000, cap 9000. No real cost. Only egress narrows. Each call checks visibility, expiry and the full declaration before recomputing shared-clock ratings at the same instant. Revocation, altered declarations and clock rewind fail closed. The patch-only mapping, base pricing, grants and evidence remain unchanged. Zero sends. / 仅测试环境对比编辑器版本 1（dev-tools r3）的建议操作，编码下限 90。两次本机预估费用与上限均为虚构的 4000 单位，云端预估 3000，预算 9000，不产生实际费用。仅收紧外发，每次先检查可见性、有效期与完整声明，再按同一时刻重算评分。拒绝撤权、声明篡改和时间回退。补丁专用映射、基础定价、授权与证据不变，零发送。
+
+## Historical review / 历史复核
+
+G3/G5 · WP-033B/053A · ADR-027/029 · REQ-101–105 (partial / 部分覆盖)
+
+Run `python -B -m tools.service_directory.audit_demo` from the repository root.
+The editor patch keeps its coding minimum of 100. Blocking cloud transfer excludes
+the fast choice and the device falls below the minimum. Both lookup clients reproduce
+cloud (6000) and personal-domain (9000) ceilings from retained restrictions, time
+and pinned fixture inputs. Only the original client sees the sanitized choice.
+Withdrawal denies fresh selection before and after replay. A removed fixture reference
+or edited restriction gives `UNVERIFIABLE`. A checksum detects drift without proving
+authenticity. Host simulation only, with no durable audit, grant, invocation, dispatch or billing.
+
+在仓库根目录运行上述命令。编辑器补丁的编码门槛保持 100。禁止向云端传输后快速方案
+被排除，本机未达门槛。两个查询客户端均可依据保留的限制、时间和固定样例输入复现云端
+（上限 6000）与个人域（上限 9000）的选择。仅原客户端可查看脱敏结果。撤回后，复核
+前后均拒绝当前选择。删除样例引用或修改限制均返回 `UNVERIFIABLE`。校验和可发现
+变更，不能证明真实性。仅限主机模拟，无持久审计、授权、调用、派发或计费。

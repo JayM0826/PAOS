@@ -74,3 +74,23 @@ grant, dispatch, durable recovery, emulator, hardware or system CTS evidence.
 此前选择后可回退查询和撤回时间，现均拒绝回退。无效撤回不改变时间和分页。
 省略时间时使用当前评审时间，独立目录沿用快照起点。仅演示主机离线样例，
 不授权、不派发，未验证持久恢复、模拟器、实机或系统 CTS。
+
+## Patch history / 补丁决策历史
+
+From the repository root / 在仓库根目录运行
+
+```text
+python -B -m tools.service_directory.audit_demo
+python -B -m unittest tools.service_directory.test_audit_demo
+```
+
+For both fictional clients the economy rule selects cloud `a-v1-fast` (ceiling 6000).
+Blocking cloud egress at the same instant leaves personal-domain `a-v1-high` (9000).
+After withdrawal both records replay as `MATCH`. The other viewer and current lookup
+remain denied. Changed egress or a missing fixture reference yields `UNVERIFIABLE`.
+Zero sends. The combined test report simulates separate views without authenticating users.
+
+两个虚构客户端按经济策略选择云端 `a-v1-fast`（上限 6000），同一时刻禁止向云端外发后
+改选个人域 `a-v1-high`（9000）。撤回后两条记录复核均为 `MATCH`，跨客户端查看和当前
+查询均被拒绝。外发限制变更或样例引用缺失时返回 `UNVERIFIABLE`。零发送。
+汇总报告模拟独立视图，不认证用户。
