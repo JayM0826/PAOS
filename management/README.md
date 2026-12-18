@@ -4,6 +4,8 @@ Start with [current priorities](CURRENT.md), [handover](HANDOVER.md) and the [mo
 
 从[当前优先级](CURRENT.md)、[工作交接](HANDOVER.md)和[模块导航](MODULES.md)开始，遵循[仓库规则](../AGENTS.md)。会话压缩、重启或更换模型后依据这些记录恢复工作。记录本身不授予权限。
 
+The [batch and session rules](BATCHES.md) govern milestones, budgets, architecture review and automatic briefs across the project, batch and specialist sessions. / [批次与会话规则](BATCHES.md)统一规定管理、集成和专项三层会话的产品里程碑、预算、架构评审与自动摘要。
+
 ## Where facts belong / 信息归属
 
 | Record / 记录 | Source of truth / 权威来源 |
@@ -30,11 +32,14 @@ git diff --stat
 git diff --cached --stat
 git ls-remote --heads origin main
 python tools/verify_handover.py
+python -B tools/batch_brief.py
 ```
 
 Pick one unblocked task within the current authorization. Read its relevant requirements, implementation and tests. If the snapshot is stale, record the discrepancy and resolve it from primary evidence. Architecture conflicts go to an ADR with alternatives, consequences and migration. Preserve earlier decisions until superseded.
 
 在当前授权范围内选择一项无阻塞任务，阅读关联需求、实现和测试。快照过期时记录差异，按原始证据修正。架构冲突通过 ADR 记录备选方案、影响和迁移路径。旧决定保留到被明确替代。
+
+At a batch boundary, run `python -B tools/batch_brief.py --batch N --check-main` on main with the intended batch number in place of N. Resolve drift before proceeding. For a mid-batch resume, keep the existing branch and inspect its uncommitted work. / 新批次启动前在主线上运行上述命令，将 N 换成目标批次号，核清差异后再继续。批内恢复则保留原分支并检查未提交工作。
 
 ## Review and merge / 评审与合并
 

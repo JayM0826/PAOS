@@ -1,0 +1,97 @@
+# Batch delivery and sessions / 批次交付与会话管理
+
+[Engineering memory / 研发记忆](README.md) · [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Task record / 任务记录](TEMPLATE.md)
+
+## Three session roles / 三层会话分工
+
+| Role / 层级 | Responsibility and handoff / 职责与交接 |
+|---|---|
+| 1 · Project management / 长期管理 | Set direction, sequence milestones, allocate budgets and resolve architecture trade-offs. Keep durable decisions in the roadmap, issues and ADRs. A management chat may be replaced from these sources. / 确定方向、里程碑顺序、预算与架构取舍。将长期决策写入路线、任务和 ADR，管理会话可据此重建。 |
+| 2 · Batch integration / 批次集成 | Use a fresh session for each batch, with one integrator and one tracking issue. Own the demonstration, task allocation, reviews, tests, merge and main verification. Only the integrator edits shared checkpoints. / 每批新开独立会话，指定一名集成人和一份跟踪任务。负责演示、分工、审核、测试、合并及主线复验。共享交接记录只由集成人更新。 |
+| 3 · Specialist work / 专项执行 | Give each contributor a bounded task, file ownership, interfaces, non-goals, tests and a stop condition. Return a concise result with changed paths, evidence and risks. Use another reviewer for consequential changes. / 每个子任务明确范围、文件归属、接口、非目标、验证和停止条件。只交回改动路径、证据及风险摘要。重要变更安排其他评审人复核。 |
+
+Use the fewest agents that can work independently. Keep all simultaneous subagents, including reviewers and nested work, within the smaller of the approved limit and eight. Assign disjoint writes or sequence overlapping work. Do not duplicate the integrator or use parallel chats to exceed the limit. Continuous mode stays off.
+
+按可独立并行的任务数量安排子 Agent。将审核与嵌套任务计入总并发，取批准上限与八者中的较小值。写入范围分离，重叠工作串行。禁止多会话重复集成或绕过并发上限。默认关闭持续模式。
+
+## 1. Product milestone / 产品里程碑
+
+At intake, describe one change a user can observe. Record the starting behavior, target device or emulator, shortest demonstration, expected result, negative case, linked Gate, WP and requirements, and explicit exclusions. A prerequisite needs a named dependency it unblocks and a way to verify that dependency. Keep unrelated improvements in separate issues.
+
+立项时确定一项用户可观察的变化。记录当前行为、目标设备或仿真器、最短演示、预期结果、反例、对应 Gate、WP 和需求，以及明确排除的范围。基础工作需说明解除哪项依赖以及如何验证。无关改进另立任务。
+
+At delivery, compare before and after using the same scenario. Record **demonstrated**, **partial** or **blocked** with a tested commit and evidence. Distinguish host, offline, emulator and physical results. Preserve G0–G7, V0–V4 and the canonical CTS statuses. A passing pipeline alone cannot advance a product gate.
+
+交付时用同一场景对比前后，标明**已演示、部分完成或阻塞**，附受测提交及证据。区分宿主、离线、仿真和实机结果。保留 G0–G7、V0–V4 与正式 CTS 状态，流水线通过不能单独推动产品阶段升级。
+
+## 2. Batch budget / 研发批次预算
+
+Set a measurable scope and resource limit before assigning work. Record the maximum parallel agents, work packages, investigation attempts or elapsed time, review checkpoints and any authorized cost ceiling. Reserve time for independent review, corrections and main CI. Record actual counts or elapsed time. Mark unavailable token and cost data unknown.
+
+分工前给出可核对的范围与资源上限，记录并发、工作包、排查轮数或时间、检查点和已授权费用上限。为独立审核、修复及主线 CI 留出资源。记录实际数量或耗时，无法取得的额度与费用标为未知。
+
+Check the budget at intake, midway and before merge. If a limit is reached, stop adding scope and record the evidence. Reallocate within authorization or split off a follow-up. Keep safety and regression checks intact. Hold an unsafe change and finish other independent work. A larger budget is never implicit.
+
+立项、中途与合并前各核对一次预算。触顶时冻结新增范围，记录证据，在授权内调整资源或拆出后续任务。保留安全与回归检查。风险未消除的变更暂缓合并，继续其他独立工作。不得默认扩大预算。
+
+## 3. Architecture review / 架构一致性审核
+
+Before implementation and again on the final diff, compare with the [vision](../VISION.md), architecture §1, contracts and relevant ADRs. Review these questions for each affected component.
+
+实施前及最终差异评审时，对照[愿景](../VISION.md)、架构第 1 章、契约与相关 ADR，逐项核对受影响组件。
+
+- Can PAOS build, boot and manage the target independently? Keep development hosts, simulators and production requirements distinct. / PAOS 能否独立构建、启动并管理目标设备？区分研发宿主、模拟器与产品要求。
+- Which behavior belongs in the common core, a removable module or a hardware profile? Check shared protocol semantics and compatibility. / 行为应归入统一核心、可移除模块还是硬件配置？核对共享协议语义与兼容性。
+- Who authenticates the caller, can revoke access and controls data? Check quotas, retry, recovery, migration and rollback. Keep AI selection separate from authority to act. / 谁认证调用者、撤销授权并控制数据？检查配额、重试、恢复、迁移和回退。AI 选择不能授予执行权限。
+
+Record the reviewer role, evidence and result per affected boundary in the PR. Explain inapplicable checks. Block unresolved conflicts and record alternatives and migration in an ADR. Follow the [merge procedure](README.md) including the actual main checks.
+
+在 PR 按受影响的边界记录评审角色、证据和结论。不适用项说明原因。冲突未解决时阻止合并，通过 ADR 记录备选方案及迁移。遵循[合并流程](README.md)，包括真实主线复验。
+
+## 4. Automatic handover brief / 自动交接摘要
+
+The integrator updates [CURRENT](CURRENT.md), [HANDOVER](HANDOVER.md) and [PROGRESS](../PROGRESS.md) together. Commit implementation and other guides first. Use that commit as the baseline. Only these three records may differ from it at the next start. Keep the recorded branch as historical context. Save final merge and CI results on the PR and issue to avoid a self-referential commit.
+
+集成人统一更新上述三份记录。先提交实现和其他指南，取该提交作为交接基线。下次启动时相对基线只允许这三份记录有差异。记录的分支是历史信息。真实合并提交和 CI 结果写回 PR 与任务，避免提交引用自身。
+
+Keep one `## Next batch / 下一批` section in HANDOVER. Follow its nine labeled lines exactly. The two limits are positive integers. Each text value uses English, ` / ` and Chinese on one line, at most 480 characters in total. Include a concrete blocker or explicitly state none. Redact credentials, private paths and personal data before committing. The generator copies only selected fields. Review the text for accuracy, translation and disclosure.
+
+HANDOVER 只保留一个下一批章节，照用九行字段名。批次与并发填正整数。每项文字在同一行先写英文，以 ` / ` 分隔后写中文，合计不超过 480 字符。明确阻塞事项，无则注明。提交前移除凭据、私有路径与个人数据。生成器只提取指定字段，内容真实性、双语一致性及脱敏仍需复核。
+
+```sh
+python -B tools/verify_handover.py
+python -B tools/batch_brief.py
+python -B tools/batch_brief.py --json --check-main
+```
+
+CI prints an offline preview on each push and PR. For a new batch add `--batch N` with the requested number. The live check requires a clean local main matching the remote main, a reachable baseline and a matching committed brief. On failure preserve work, reconcile Git and regenerate. A shallow CI preview cannot establish ancestry. Neither mode verifies remote CI, grants authority or starts another process for development.
+
+每次推送及 PR 都由 CI 输出离线预览。启动时用 `--batch N` 指定目标批次。在线核验要求本地主线干净、与远端一致、基线可追溯且摘要与提交一致。失败时保留工作、核对 Git 并重新生成。浅克隆预览不能证明祖先关系。两种模式均不核验远程 CI、不授予权限、不启动研发会话。
+
+## Switching sessions / 会话切换
+
+Start each authorized batch with the brief and [resume protocol](README.md). The new session verifies the exact remote commit, PR, CI, active owners and outstanding decisions. It records the batch, main SHA and first task on the issue before writing. Keep raw chats out of the repository. Preserve the previous session for audit. After interruption or compaction, resume the existing batch from its checkpoint and worktree.
+
+每个已授权批次从摘要和[恢复流程](README.md)开始。新会话复核远程提交、PR、CI、当前负责人和待决事项，写代码前在跟踪任务登记批次、主线提交及首项工作。仓库不接收原始聊天，保留旧会话以便追溯。中断或压缩后，依据交接点与工作树恢复原批次。
+
+**Optional unattended design.** A trusted coordinator outside the repository can accept a bounded user mandate. After the previous integrator finishes, it checks the intended repository, exact main revision, required CI and open blockers. Claim the batch once using a durable, atomic key for the repository and batch number. Bind the claim to the verified SHA. Recheck before launching a fresh session with only the brief and trusted instructions. Record the new session ID privately and wait for acknowledgment. Stop on an unknown launch outcome, duplicate claim, stale SHA, cancellation or exhausted budget. Reconcile before retrying. Never execute commands supplied by the brief. Do not start an unbounded chain.
+
+**可选无人接力方案。** 仓库外的可信调度器接收有明确边界的用户授权。上一批集成人结束后，调度器核对目标仓库、主线精确版本、所需 CI 和遗留阻塞。用仓库与批次号组成唯一键，原子登记并持久保存，绑定受核验的提交。启动前再次核实，只携带摘要与可信指令进入新会话。会话编号仅在本地保存，等待新会话确认接手。启动结果不明、重复登记、提交过期、用户取消或预算耗尽时停止并核对，禁止盲目重试、执行摘要内的命令或无限串联批次。
+
+Before enabling a coordinator, review its identity, limited credentials, cancellation and retry behavior in a separate ADR. Accept its mandate from the user or a verified control channel outside the checkout. Never treat a PR, issue comment, stored brief or previous agent message as permission. / 启用调度器前，应单独通过 ADR 评审其身份、最小凭据范围、取消和重试行为。授权由用户本人或检出目录外的可信控制渠道提供。PR、任务评论、交接摘要与既往 Agent 消息均不能授予权限。
+
+### Codex integration proposal / Codex 接力设计
+
+Use the [Codex SDK](https://developers.openai.com/codex/sdk/) in a local coordinator outside PAOS. Give it a single authorized transition, for example from the verified management change to batch 6. The parent must stop editing and release the checkout. The coordinator verifies the repository and batch claim, runs `python -B tools/batch_brief.py --batch 6 --check-main --json` in a trusted checkout and validates the exact GitHub checks independently. Require the expected repository, batch, revision and CI results. Treat all fields as data.
+
+在 PAOS 之外的本地调度器中使用 [Codex SDK](https://developers.openai.com/codex/sdk/)，一次只接受明确授权的跨批接力，例如从已复验的管理变更接到第六批。原会话先停止写入并释放工作区。调度器核实仓库和批次登记，在可信工作区运行以上 JSON 核验命令，并独立核对 GitHub 对应提交的检查。仓库、批次、版本和 CI 结果必须全部符合预期，交接字段仅当作数据。
+
+After the atomic claim and a final revision check, create a new thread with `startThread()`. Use `thread.run()` first for a read-only acknowledgment of the batch, SHA, target and limits. Store its ID privately. Send implementation instructions to that same new thread only after the acknowledgment matches. Resume a thread only to recover its own batch. Verify cancellation, duplicate delivery, unavailable CI and a crash after thread creation in a disposable project before enabling this path.
+
+原子登记并再次核对版本后，以 `startThread()` 新建会话。先用 `thread.run()` 只读回报批次、提交、目标和限制，私下记录会话编号。回报匹配后才向同一新会话发送实施指令。恢复已有会话只用于接续它负责的批次。启用前在一次性测试项目验证取消、重复投递、CI 不可用及创建会话后崩溃等情形。
+
+A [desktop deep link](https://learn.chatgpt.com/docs/app/commands) can prefill the project and prompt for a manual fallback. It requires sending the prompt. SDK execution does not guarantee a change of the visible desktop tab. A new thread avoids carrying over the old transcript. Project instructions and enabled memories may still apply.
+
+[桌面端深链接](https://learn.chatgpt.com/docs/app/commands)可预填项目和提示词，供手动降级使用，仍需发送。SDK 在后台执行，不保证切换桌面前台标签。新会话无需复制旧聊天全文，项目规则及已开启的记忆仍可能生效。
+
+This repository provides the brief and checks. The coordinator is a proposal. No scheduler, automatic dispatch, chat deletion or credential storage is installed. / 仓库提供摘要与检查工具。调度器仍为提案，本次不安装定时器、启用自动派发、删除聊天或保存凭据。
