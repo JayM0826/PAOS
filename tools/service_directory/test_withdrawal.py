@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from tools.placement import planner
 from tools.service_directory import (
-    DIRECTORY, EDITOR, EXPIRES_AT, OPERATION, REVISION, START, Client, check_submission,
+    DIRECTORY, EDITOR, EXPIRES_AT, OPERATION, REVISION, START, Client, Directory, check_submission,
 )
 from tools.service_directory.__main__ import demo
 from tools.service_directory.selection import PlacementReview
@@ -72,6 +72,71 @@ class WithdrawalTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.store.search(a, search())
         self.store.describe(b, DIRECTORY, "listing:reader", 2)
+
+    def test_invalid_future_withdrawals_preserve_clock_and_continuations(self):
+        for actor, revision in ((CLIENTS[0], REVISION), (Client.PUBLISHER, True),
+                                (Client.PUBLISHER, REVISION + 1)):
+            with self.assertRaises(PermissionError):
+                self.store.withdraw(actor, DIRECTORY, EDITOR, revision, now=START + 61)
+        for client in CLIENTS:
+            self.assertEqual(self.review.select(client, now=START)["result"], "SELECTED")
+            self.assertEqual(self.store.search(client, self.pages[client])["result"]
+                             ["items"][0]["listing_ref"], "listing:reader")
+
+    def test_shared_clock_in_both_directions(self):
+        a, b = CLIENTS
+        for name, args in (
+            ("search", (a, search())),
+            ("describe", (a, *KEY)),
+            ("placement_request", (a, *KEY, OPERATION)),
+            ("check_invocation", (a, *KEY, OPERATION)),
+            ("withdraw", (Client.PUBLISHER, *KEY)),
+        ):
+            with self.subTest(operation=name):
+                review = PlacementReview()
+                action = getattr(review.directory, name)
+                review.select(b, now=START + 59)
+                for bad in (True, None, START):
+                    with self.assertRaises(PermissionError):
+                        action(*args, now=bad)
+                if name == "check_invocation":
+                    with self.assertRaises(PermissionError):
+                        action(*args, now=START + 60)
+                else:
+                    action(*args, now=START + 60)
+                with self.assertRaises(ValueError):
+                    review.synthetic_suggest(b, now=START + 59)
+                review.directory.describe(b, DIRECTORY, "listing:reader", 2)
+                self.assertEqual(self.review.select(b, now=START)["result"], "SELECTED")
+
+    def test_omitted_time_and_standalone_compatibility(self):
+        client = CLIENTS[0]
+        standalone = Directory()
+        for store in (standalone, self.store):
+            store.describe(client, *KEY, now=START + 60)
+            store.placement_request(client, *KEY, OPERATION)
+        standalone.describe(client, *KEY, now=START)
+        self.store.withdraw(Client.PUBLISHER, *KEY)
+        with self.assertRaises(PermissionError):
+            self.store.search(client, search(), now=START)
+        self.store.describe(client, DIRECTORY, "listing:reader", 2)
+
+    def test_expiry_demo(self):
+        result = demo()["expiry"]
+        self.assertNotIn("page:", str(result))
+        self.assertEqual(result["sends"], 0)
+        self.assertEqual(result["publisher_rewind"], "denied")
+        for client in CLIENTS:
+            self.assertEqual(result["clients"][client.name], {
+                "at_59": "SELECTED", "optional_59": "SELECTED",
+                "at_60": "NO_MATCH", "optional_60": "NO_MODEL",
+                "visible": planner.EXCHANGE["listing"]["listing"], "rewind": "denied",
+                "after_withdrawal": {
+                    "cursor": "denied", "recheck": "denied", "optional": "denied",
+                    "describe": "denied", "invoke": "denied", "mapping": "denied",
+                    "remaining": ["listing:reader"],
+                },
+            })
 
     def test_demo(self):
         result = demo()

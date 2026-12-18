@@ -1,7 +1,7 @@
 """Narrow a fictional placement over time. No provider or invocation path."""
 
 from tools.placement import planner
-from tools.service_directory import DIRECTORY, EDITOR, OPERATION, REVISION, Directory
+from tools.service_directory import DIRECTORY, EDITOR, OPERATION, REVISION, START, Directory
 
 
 class PlacementReview:
@@ -9,7 +9,7 @@ class PlacementReview:
 
     def __init__(self):
         self.directory = Directory()
-        self._last_time = -1
+        self.directory._last_time = START
         self._unavailable = set()
         self._no_transfer = set()
 
@@ -24,9 +24,9 @@ class PlacementReview:
         self._no_transfer.update(denied_egress)
 
     def _advance(self, now):
-        if type(now) is not int or now < 0 or now < self._last_time:
+        if type(now) is not int or now < self.directory._last_time:
             raise ValueError("invalid or decreasing fixture clock")
-        self._last_time = now
+        self.directory._last_time = now
 
     def select(self, client, *, now):
         """Read the binding and ratings again, even when the clock has not advanced."""
