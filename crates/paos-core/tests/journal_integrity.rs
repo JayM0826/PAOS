@@ -270,6 +270,151 @@ fn snapshot_cannot_publish_if_source_or_storage_sanitization_was_skipped() {
 }
 
 #[test]
+fn route_owns_the_creation_correlation_even_for_identical_derived_run_ids() {
+    for local in [false, true] {
+        let f = Fixture::new();
+        let mut core = Core::open_existing(f.active()).unwrap();
+        let request = Request::demo("abc", "grant:test");
+        let run = "run:abc";
+        if local {
+            core.prepare_local_run(run).unwrap();
+        }
+        let invoke = |core: &mut Core| {
+            if local {
+                core.invoke_local(&request, run, DEMO_INSTANCE, "key:abc", 102)
+            } else {
+                core.invoke_demo(&request, 102)
+            }
+        };
+        assert!(!invoke(&mut core).unwrap().replayed);
+        assert!(invoke(&mut core).unwrap().replayed);
+        let page = core.read_run_events(run, 0, 3).unwrap();
+        let source = page["source_id"].as_str().unwrap();
+        let direct = page["events"][2]["correlation_id"].as_str().unwrap();
+        assert_ne!(direct, run);
+        assert_eq!(
+            page["events"][0]["correlation_id"],
+            if local { run } else { direct }
+        );
+        drop(core);
+        let sql = format!(
+            "UPDATE lifecycle_events SET correlation_id='{}' WHERE sequence=1 AND source_id='{source}'",
+            if local { direct } else { run }
+        );
+        damage(&f.active(), &sql);
+        f.assert_rejected(run, 7);
+        let mut core = Core::open_existing(f.active()).unwrap();
+        assert_eq!(invoke(&mut core), Err(Code::Internal));
+    }
+}
+
+#[test]
+fn lost_daemon_binding_does_not_convert_a_journaled_call_into_a_direct_replay() {
+    let f = Fixture::new();
+    let mut core = Core::open_existing(f.active()).unwrap();
+    let request = Request::demo("abc", "grant:test");
+    core.prepare_local_run("run:abc").unwrap();
+    core.invoke_local(&request, "run:abc", DEMO_INSTANCE, "key:abc", 102)
+        .unwrap();
+    drop(core);
+    let conn = Connection::open(f.active()).unwrap();
+    assert_eq!(
+        conn.execute(
+            "DELETE FROM local_invocation_bindings WHERE invocation_id='abc'",
+            []
+        )
+        .unwrap(),
+        1
+    );
+    drop(conn);
+    let mut core = Core::open_existing(f.active()).unwrap();
+    let before = core.status().unwrap();
+    assert_eq!(core.invoke_demo(&request, 103), Err(Code::Internal));
+    assert_eq!(core.status().unwrap(), before);
+    drop(core);
+    f.assert_rejected("run:abc", 7);
+}
+
+#[test]
+fn a_changed_daemon_instance_argument_digest_or_invalid_key_cannot_be_exported() {
+    for changed in [
+        "instance_id='instance:other'",
+        "arguments_digest='sha256:bad'",
+        "idempotency_key=''",
+    ] {
+        let f = Fixture::new();
+        let mut core = Core::open_existing(f.active()).unwrap();
+        let request = Request::demo("inv:later", "grant:test");
+        core.invoke_local(&request, "run:other", DEMO_INSTANCE, "key:later", 102)
+            .unwrap();
+        drop(core);
+        let snapshot = f.snapshot();
+        for path in [&f.active(), &snapshot] {
+            let conn = Connection::open(path).unwrap();
+            assert_eq!(conn.execute(&format!("UPDATE local_invocation_bindings SET {changed} WHERE invocation_id='inv:later'"), []).unwrap(), 1);
+        }
+        f.assert_rejected("run:other", 7);
+        assert_eq!(Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+        let comparison = Core::compare_snapshots(&snapshot, &snapshot).unwrap();
+        assert_eq!(comparison["continuous"], false);
+        assert_eq!(comparison["checks"]["replay_bindings"], false);
+    }
+}
+
+#[test]
+fn legacy_label_must_not_hide_a_populated_journal_from_readers() {
+    for version in ["pilot-1", "pilot-2"] {
+        let f = Fixture::new();
+        let mut core = Core::open_existing(f.active()).unwrap();
+        let steps = [paos_core::LocalPlanStep {
+            invocation_id: "inv:one".into(),
+            grant_id: "grant:test".into(),
+        }];
+        core.bind_local_plan("plan:old", &steps, 102).unwrap();
+        drop(core);
+        let conn = Connection::open(f.active()).unwrap();
+        assert_eq!(
+            conn.execute(
+                "UPDATE metadata SET value=?1 WHERE key='version'",
+                [version]
+            )
+            .unwrap(),
+            1
+        );
+        drop(conn);
+        let read = || Core::read_run_history(f.active(), "run:inv:one", 0, 1);
+        let plan = || Core::read_local_plan_status(f.active(), "plan:old");
+        assert_eq!(read(), Err(Code::Internal));
+        assert_eq!(plan(), Err(Code::Internal));
+        assert_eq!(
+            Core::read_task_center(f.active(), None),
+            Err(Code::Internal)
+        );
+        // A real pre-journal file can still serve its committed history and
+        // later migrate without inventing creation events.
+        Connection::open(f.active())
+            .unwrap()
+            .execute_batch(
+                "PRAGMA foreign_keys=OFF; DROP TABLE lifecycle_events; DROP TABLE event_streams;",
+            )
+            .unwrap();
+        assert_eq!(read().unwrap()["source"], "active");
+        assert_eq!(plan().unwrap()["confirmed_steps"], 1);
+        let mut migrated = Core::open_existing(f.active()).unwrap();
+        assert!(
+            migrated
+                .invoke_demo(&Request::demo("inv:one", "grant:test"), 103)
+                .unwrap()
+                .replayed
+        );
+        assert_eq!(
+            migrated.read_run_events("run:inv:one", 0, 1).unwrap()["high_water"],
+            0
+        );
+    }
+}
+
+#[test]
 fn migrated_empty_history_stays_readable_and_later_transitions_are_checked() {
     let fixture = Fixture::new();
     Connection::open(fixture.active())

@@ -124,7 +124,7 @@ impl Core {
         let mut conn = open_snapshot_reader(path)?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
         let (format, journal) = validate_snapshot(&tx)?;
-        if !journal.runs || !journal.events || !journal.receipts {
+        if !journal.runs || !journal.events || !journal.receipts || !journal.bindings {
             return Err(Code::Internal);
         }
         let source_format = db(tx
@@ -221,7 +221,8 @@ impl Core {
             "SELECT invocation_id,domain_id,actor_id,idempotency_key,instance_id,arguments_digest
              FROM local_invocation_bindings ORDER BY invocation_id",
             same_row,
-        )?;
+        )? && prior_journal.bindings
+            && next_journal.bindings;
         let plans = retained_optional_table(
             &prior,
             &next,
@@ -384,6 +385,7 @@ struct JournalChecks {
     runs: bool,
     events: bool,
     receipts: bool,
+    bindings: bool,
 }
 
 fn validate_snapshot(conn: &Connection) -> Result<(&'static str, JournalChecks)> {
@@ -424,6 +426,7 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<JournalCh
         runs: true,
         events: true,
         receipts: valid_receipts(conn)?,
+        bindings: true,
     };
     if !required {
         return Ok(checks);
@@ -459,7 +462,7 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<JournalCh
     }
     // Preserve comparison diagnostics for missing runs or changed payloads,
     // even when both snapshots contain the same damage. Inspection and export
-    // require both checks. Keep just one owner and one event in memory.
+    // require all checks. Keep just one owner and one event in memory.
     let mut statement = db(conn.prepare(RUN_OWNERS))?;
     let runs = db(statement.query_map([paos_types::ACTOR], RunOwner::from_row))?;
     let mut stream_count: i64 =
@@ -469,6 +472,7 @@ fn validate_event_journal(conn: &Connection, required: bool) -> Result<JournalCh
             stream_count -= 1;
             checks.runs &= stream.matches_run;
             checks.events &= stream.matches_events;
+            checks.bindings &= stream.matches_binding;
         } else {
             checks.runs = false;
         }

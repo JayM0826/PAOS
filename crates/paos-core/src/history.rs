@@ -44,8 +44,11 @@ pub(super) fn checked_stream_head(conn: &Connection, source_id: &str) -> Result<
 pub(super) const RUN_OWNERS: &str = "
     SELECT r.domain_id,r.id,r.status,i.id,
            i.run_id IS NULL OR (i.id IS NOT NULL AND i.domain_id=r.domain_id
-                                AND i.task_id=r.task_id AND i.actor_id=?1 AND i.status='succeeded')
-    FROM runs r LEFT JOIN invocations i ON i.run_id=r.id";
+                                AND i.task_id=r.task_id AND i.actor_id=?1 AND i.status='succeeded'),
+           b.invocation_id IS NOT NULL, b.domain_id=i.domain_id AND b.actor_id=i.actor_id,
+           b.instance_id,b.arguments_digest,b.idempotency_key
+    FROM runs r LEFT JOIN invocations i ON i.run_id=r.id
+    LEFT JOIN local_invocation_bindings b ON b.invocation_id=i.id";
 
 pub(super) struct RunOwner {
     domain: String,
@@ -53,16 +56,26 @@ pub(super) struct RunOwner {
     status: String,
     invocation: Option<String>,
     consistent: bool,
+    daemon: bool,
+    binding_valid: bool,
 }
 
 impl RunOwner {
     pub(super) fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        let daemon = row.get::<_, bool>(5)?;
+        let binding_valid = !daemon
+            || (row.get::<_, bool>(6)?
+                && row.get::<_, String>(7)? == super::DEMO_INSTANCE
+                && row.get::<_, String>(8)? == super::demo_arguments_digest()
+                && valid_id(&row.get::<_, String>(9)?));
         Ok(Self {
             domain: row.get(0)?,
             id: row.get(1)?,
             status: row.get(2)?,
             invocation: row.get(3)?,
             consistent: row.get(4)?,
+            daemon,
+            binding_valid,
         })
     }
 
@@ -152,6 +165,7 @@ fn matches_event(owner: &RunOwner, step: i64, kind: &str, correlation: &str, raw
 pub(super) struct CheckedEvents {
     pub(super) matches_run: bool,
     pub(super) matches_events: bool,
+    pub(super) matches_binding: bool,
     high_water: i64,
     complete: bool,
     page: Vec<Value>,
@@ -193,6 +207,14 @@ pub(super) fn committed_events(
     let mut seen = 0_i64;
     let mut page = Vec::with_capacity(limit);
     let mut matches_events = true;
+    // A direct call owns its derived run. A daemon call uses an explicitly
+    // prepared run, even if the two IDs would be identical.
+    let mut matches_binding = owner.binding_valid
+        && (owner.daemon
+            || owner
+                .invocation
+                .as_deref()
+                .is_none_or(|id| owner.id.strip_prefix("run:") == Some(id)));
     while let Some(seq) = db(row.get::<_, Option<i64>>(3))? {
         if seen == high_water {
             return Err(Code::Internal);
@@ -222,6 +244,12 @@ pub(super) fn committed_events(
         }
         let payload = super::validate_lifecycle_event_fields(kind, time, correlation, raw)?;
         matches_events &= matches_event(owner, step, kind, correlation, raw);
+        if step == 1 {
+            if let Some(invocation) = &owner.invocation {
+                let origin = if owner.daemon { &owner.id } else { invocation };
+                matches_binding &= correlation == super::lifecycle_correlation_reference(origin);
+            }
+        }
         if seq > after && page.len() < limit {
             page.push(json!({
                 "kind":"event", "schema_version":"0.1", "id":id, "domain_id":owner.domain,
@@ -257,6 +285,7 @@ pub(super) fn committed_events(
     Ok(Some(CheckedEvents {
         matches_run,
         matches_events,
+        matches_binding,
         high_water,
         complete,
         page,
@@ -278,7 +307,7 @@ fn checked_run_events(
         .optional())?
     .ok_or(Code::NotFound)?;
     let checked = committed_events(conn, &owner, after, limit)?.ok_or(Code::Internal)?;
-    if !checked.matches_run || !checked.matches_events {
+    if !checked.matches_run || !checked.matches_events || !checked.matches_binding {
         return Err(Code::Internal);
     }
     Ok((owner.source(), checked))
@@ -507,7 +536,24 @@ pub(super) fn history_reader(path: impl AsRef<Path>) -> Result<Connection> {
 
 pub(super) fn history_source(conn: &Connection) -> Result<&'static str> {
     match check_pilot_version(conn, false, DB_VERSION) {
-        Ok(_) => Ok("active"),
+        Ok(_) => {
+            // A legacy label must not silence evidence that a migration has
+            // already populated the journal. The migration writer rejects it too.
+            if !journal_required(conn)? {
+                for table in ["event_streams", "lifecycle_events"] {
+                    if super::snapshot::has_table(conn, table)?
+                        && db(conn.query_row(
+                            &format!("SELECT EXISTS(SELECT 1 FROM {table})"),
+                            [],
+                            |row| row.get::<_, bool>(0),
+                        ))?
+                    {
+                        return Err(Code::Internal);
+                    }
+                }
+            }
+            Ok("active")
+        }
         Err(Code::VersionMismatch) => {
             super::snapshot::snapshot_format(conn)?;
             Ok("snapshot")

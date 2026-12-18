@@ -1010,8 +1010,7 @@ impl Core {
 
         // The mock supports one validated argument object. Its canonical UTF-8
         // encoding is fixed, so equivalent request JSON maps to the same digest.
-        let arguments_digest =
-            local.map(|_| format!("sha256:{:x}", Sha256::digest(br#"{"unit":"celsius"}"#)));
+        let arguments_digest = local.map(|_| demo_arguments_digest());
 
         let mut local_run_status = None;
         let mut local_replay = false;
@@ -1402,6 +1401,10 @@ fn demo_reading() -> Reading {
         unit: "celsius".into(),
         simulated: true,
     }
+}
+
+fn demo_arguments_digest() -> String {
+    format!("sha256:{:x}", Sha256::digest(br#"{"unit":"celsius"}"#))
 }
 
 fn decode_demo_reading(raw: &str) -> Result<Reading> {
