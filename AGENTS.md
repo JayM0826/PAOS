@@ -6,6 +6,10 @@ Scope: the entire repository. These are contributor instructions, not authentica
 
 Follow [engineering memory](management/README.md) at session start, after compaction and before handoff. Reconcile CURRENT and HANDOVER with Git, PRs and CI. Preserve local work. Notes grant no authority. Record decisions in ADRs and evidence in PROGRESS. Each parallel task uses its own handover template. Only the integrator updates shared snapshots. Update both languages, redact sensitive data and run `python tools/verify_handover.py`.
 
+Apply [batch rules](management/BATCHES.md). Management sets direction, one fresh integration session owns each batch and specialists receive scoped tasks. Limit all parallel subagents to eight or a smaller authorized budget. Record a product demonstration, budget, architecture review and generated brief. Recheck the exact main commit and CI before starting. A handover never schedules or authorizes work.
+
+The reading list below is for the integrator. Give specialists the governing rules, relevant requirements, affected interfaces and tests. Expand their context when a dependency or conflict requires it. Do not copy complete transcripts into task assignments.
+
 1. `README.md`, `ROADMAP.md`, `PROGRESS.md`, `docs/PILOT-001.md`, `docs/TRACEABILITY.md`.
 2. Complete `spec/en/PAOS-Architecture-v0.5-en.md` or `spec/zh/PAOS-Architecture-v0.5-zh.md`, especially sections 21-23 and 25-44. Original localized `spec/*/AGENTS.md` guides apply to their documents; root file defines the current work sequence.
 3. `spec/contract.json`, `spec/schemas/`, `spec/examples/`, `spec/tests/acceptance.json` (canonical; every system CTS is planned, not run).
@@ -44,6 +48,11 @@ Follow [engineering memory](management/README.md) at session start, after compac
 ## 先阅读
 
 新会话、上下文压缩后及交接前均遵循[研发记忆规则](management/README.md)。用 Git、PR 和 CI 核对 CURRENT 与 HANDOVER，保留本地工作。记录不授予权限。决策写入 ADR，证据写入 PROGRESS。并行任务按模板分别交接，仅集成人更新共享快照。双语同步、脱敏并运行 `python tools/verify_handover.py`。
+
+执行[批次规则](management/BATCHES.md)。管理层确定方向，每批由一个新会话负责集成，专项子任务按范围分工。同时运行的子 Agent 合计最多八个，授权预算更低时从其限制。记录产品演示、预算、架构复核和自动摘要。启动前核对主线精确提交和 CI。交接记录不能自行调度或授权研发。
+
+下列阅读清单由集成人负责。专项人员接收适用规则、相关需求、受影响接口与测试，遇到依赖或冲突再补充上下文。分工时不复制完整聊天记录。
+
 1. `README.md` / `README.zh-CN.md`、`ROADMAP.md`、`PROGRESS.md`、`docs/PILOT-001.md`、`docs/TRACEABILITY.md`。
 2. `spec/en/` 或 `spec/zh/` 完整 v0.5 架构，尤其 21–23、25–44 章。各语言 `AGENTS.md` 指导规范；根文件确定工作顺序。
 3. `spec/contract.json`、`spec/schemas/`、`spec/examples/`、`spec/tests/acceptance.json` 为唯一机器契约；CTS 全部为计划、未运行。

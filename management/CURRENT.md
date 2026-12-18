@@ -1,12 +1,14 @@
 # Current priorities / 当前优先级
 
-2026-12-18 · [Batch 5 / 第五批 #142](https://github.com/JayM0826/PAOS/issues/142) · [Handover / 交接](HANDOVER.md) · [Evidence / 证据](../PROGRESS.md) · [Integration review / 集成评审](INTEGRATION-REVIEW.md)
+2026-12-18 · [Management / 研发管理 #145](https://github.com/JayM0826/PAOS/issues/145) · [Handover / 交接](HANDOVER.md) · [Evidence / 证据](../PROGRESS.md) · [Batch rules / 批次规则](BATCHES.md)
 
-[PR #143](https://github.com/JayM0826/PAOS/pull/143) merged the first five batches at `41318b2`. See [#105](https://github.com/JayM0826/PAOS/issues/105) for the follow-up on #108 and #122. The partial runner covers parts of 12 definitions. All 118 system CTS and 10 language evaluations remain `not_run`. / 前五批已通过 #143 合入主线。后续 #108 和 #122 的验证记录见 #105。局部检查涵盖 12 项定义的部分行为，118 项系统验收及 10 项语言评估均未运行。
+[PR #143](https://github.com/JayM0826/PAOS/pull/143) integrated batches 1–5. [PR #144](https://github.com/JayM0826/PAOS/pull/144) integrated #108 and #122 at `a6952e8`. All 11 jobs on that main revision passed. The partial runner covers parts of 12 definitions. All 118 system CTS and 10 language evaluations remain `not_run`. / 前五批已通过 #143 集成，#144 后续纳入 #108 与 #122。该主线提交的 11 个作业全部通过。局部检查涉及 12 项定义的部分行为，118 项系统验收和 10 项语言评估仍未运行。
+
+**Batch 6 proposal / 第六批提案** · Demonstrate a restricted QEMU serial console for inspecting a local task, testing one-charge replay after reboot and enforcing revocation. See the [brief](HANDOVER.md) for scope and budget. The proposal does not start work. / 拟演示受限的 QEMU 串口控制台，检查本地任务、重启后重试不重复扣额、撤权后拒绝重放。范围与预算见交接摘要。提案不触发启动。
 
 | Priority / 优先级 | Next action / 下一步 |
 |---|---|
-| P0 · G0/G1 | Check the latest CI and [remaining proposals](INTEGRATION-REVIEW.md). Align WP-002 retries with WP-012 recovery before any dispatch. / 核对主线 CI 与剩余提案，派发前统一 WP-002 重试规则与 WP-012 恢复语义。 |
+| P0 · G0/G1 | Recheck [independent proposals](INTEGRATION-REVIEW.md) against the latest main. #108 and #122 are integrated. Align WP-002 retries with WP-012 recovery before any external dispatch. / 按最新主线重新核对独立提案，#108 和 #122 已纳入。外部派发前先统一 WP-002 重试规则与 WP-012 恢复语义。 |
 | P0 · WP-002/011 | Review [ADR-030](../spec/adr/ADR-030-application-identity.md). Identify trustworthy per-message sender evidence and process lifetime guarantees. The [offline sessions](../tools/app_identity/) show expected rejection behavior. Linux still verifies only the connecting account. / 评审逐消息发送者证据与进程存续保证。离线会话仅演示预期拒绝行为，Linux 仍只核验连接账户。 |
 | P1 · WP-012/030/042 | Review prior authorization, route binding, migration with writers stopped and [recovery diagnostics](../docs/WP-042-LOCAL-SNAPSHOT.md). Measure snapshot cost on larger independent histories. Keep [#126](https://github.com/JayM0826/PAOS/pull/126) separate pending decisions on unknown outcomes, quota and retention. / 核对前序授权、入口绑定、停写迁移和恢复诊断，继续测量更大规模多运行快照。结果不明、配额和留存方案决策前单独评审 #126。 |
 | P1 · WP-060/062 | Use the [PC review](../hardware/ports/README.md) to collect a real board revision, firmware policy, driver and independent recovery evidence. The worksheet is blocked. Review the ARM64 board separately. [Images](../distribution/README.md) remain QEMU-only. / 补齐真实板卡修订、固件策略、驱动与独立恢复证据。PC 样表仍阻塞，ARM64 板卡另行评审，镜像仅限 QEMU。 |

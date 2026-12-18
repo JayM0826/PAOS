@@ -1,12 +1,18 @@
-# Codex first development session
+# Starting a PAOS session in Codex
 
 **Returning sessions** — Follow [the resume protocol](../management/README.md). Read CURRENT, HANDOVER and MODULES, check Git and CI, then continue the authorized task. The first-session example below describes the original pilot baseline.
 
-Copy the prompt below into Codex **with this repository root as the workspace**. The complete spec and shared JSON contracts are already included; don't give the agent only a PDF or the high-level product story.
+**New batch** · Start in the project directory with the authorized batch number. Follow [the three session roles](../management/BATCHES.md). For batch 6 run `python -B tools/batch_brief.py --batch 6 --check-main` and confirm the reviewed merge, CI at that exact revision and the absence of another integrator. On failure reconcile before writing. A same-batch restart uses its task record and original branch.
 
-For ongoing PAOS development, follow the [review and merge procedure](../management/README.md). The integrator coordinates specialist reviews, resolves blockers, records tests and checks main after merging. / 后续研发遵循[评审与合并流程](../management/README.md)。集成人组织专项审核、解决阻塞、记录测试并复验合并后的主线。
+Open the repository root. The integrator follows the [review and merge procedure](../management/README.md) for authorized development. Use the current batch brief if the example below has expired.
 
-## Prompt
+## Batch 6 example for a fresh session
+
+```text
+Start PAOS batch 6 from the project root. Read AGENTS.md and management/README.md, then run python -B tools/batch_brief.py --batch 6 --check-main. Verify the exact main CI, open PRs and task ownership. Preserve local work. Resolve drift or an existing claim before starting. Deliver the QEMU console milestone within the budget in management/HANDOVER.md. Keep continuous mode off and use at most eight concurrent subagents including reviewers. Implement, independently review, test, record, push, merge when checks pass and verify main. Update the bilingual handover, then stop after batch 6.
+```
+
+## Historical pilot prompt for WP-001 and WP-010 only
 
 You are the PAOS core developer. Read `AGENTS.md`, `README.md`, `ROADMAP.md`, `PROGRESS.md`, `docs/PILOT-001.md`, `docs/TRACEABILITY.md`, the complete architecture in `spec/en/` or `spec/zh/`, `spec/contract.json`, `spec/schemas/`, and `spec/tests/acceptance.json`, `spec/language-matrix.json`, `spec/language-evaluation.json`, and ADR-022.
 
@@ -21,7 +27,7 @@ Your initial scope is WP-001 and WP-010 (G0/G1 local pilot stabilization). Do no
 
 Deliver only a reviewable, tested baseline and the next implementation plan. Preserve the Rust pilot; do not install Python/TypeScript production runtimes or change language solely to run a benchmark. The first objective is a reliable local core that works with no LLM, not a demo that simply calls a model.
 
-## Follow-up prompts
+## Historical follow-up prompts
 
 - **WP-002**: generate proposed per-method IDL and DTO conversions from the canonical schemas; include errors, actor/domain/target, input/output, version, concurrency, timeout, replay and authorization rules. Write ADR and contract tests. Stop before production protocol changes without review.
 - **WP-011**: after ADR approval, implement a separate trusted daemon and authenticated local IPC; prove peer credentials cannot be spoofed; no untrusted caller can issue arbitrary grants. Keep CLI a client, not the authority. Add negative tests and isolation evidence.
@@ -32,13 +38,21 @@ Deliver only a reviewable, tested baseline and the next implementation plan. Pre
 
 ---
 
-# Codex 第一次开发会话（中文）
+# 在 Codex 中启动 PAOS 会话
 
 **恢复已有项目** — 遵循[恢复流程](../management/README.md)。读取 CURRENT、HANDOVER 和 MODULES，核对 Git 与 CI 实况，再继续已授权任务。下方首次会话示例描述原始试点基线。
 
-在 Codex 中打开**本仓库根目录**，复制下面的指令。规范与机器契约已经包含，不要只交给 Agent 产品故事或 PDF。
+**新批次** · 在项目目录按授权批次启动，遵循[三层会话分工](../management/BATCHES.md)。第六批执行 `python -B tools/batch_brief.py --batch 6 --check-main`，确认受审合并、该提交的 CI 及没有其他集成人占用。失败时先核对差异再写入。批内重启沿用任务记录与原分支。
 
-## 提示词
+打开仓库根目录。集成人依照[评审与合并流程](../management/README.md)完成授权范围内的研发。若下列示例已过期，使用当前批次交接摘要。
+
+## 第六批新会话示例
+
+```text
+启动 PAOS 第六批研发。读取 AGENTS.md 和 management/README.md，执行 python -B tools/batch_brief.py --batch 6 --check-main。核对该主线提交的 CI、开放 PR 和任务归属，保留本地工作，核清差异与重复接手风险。按 management/HANDOVER.md 的预算完成 QEMU 串口控制台演示。不开持续模式，含评审在内最多并行 8 个子 Agent。负责实现、独立审核、测试、记录、推送、检查通过后合并及主线复验，更新双语交接后结束本批。
+```
+
+## 历史试点提示词，仅供 WP-001 与 WP-010 参考
 
 你是 PAOS 核心开发工程师。阅读 `AGENTS.md`、README、ROADMAP、PROGRESS、`docs/PILOT-001.md`、`docs/TRACEABILITY.md`、`spec/en/` 或 `spec/zh/` 完整架构、contract、schemas、acceptance、language-matrix、language-evaluation 和 ADR-022。
 
@@ -53,7 +67,7 @@ Deliver only a reviewable, tested baseline and the next implementation plan. Pre
 
 仅交付可审查、已测试基线与下一步计划。保留 Rust pilot，不为基准测试预装生产 Python/TS 或改语言。第一目标是无需 LLM 的可靠本地核心，不是仅调用模型的 demo。
 
-## 后续提示
+## 历史后续提示
 - WP-002：依据共享 Schema 提议逐方法 IDL 与 DTO 转换，覆盖错误、主体/域/目标、输入输出、版本、并发、超时、重放、授权；ADR 与契约测试，生产协议变更先审查。
 - WP-011：ADR 通过后独立可信 daemon 和认证 IPC；证明对端不可伪造、不可信调用者不能签任意 Grant；CLI 是客户端而非权威，增加负向与隔离证据。
 - WP-013：IDL 冻结后实现部署/卸载 journal、依赖和最后提供者保护、排空/撤权、资产保留、中断恢复；只装受控模拟包。

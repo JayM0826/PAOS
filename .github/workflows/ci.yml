@@ -20,7 +20,10 @@ jobs:
       - run: python tools/verify_pilot.py
       - run: python tools/verify_layout.py
       - run: python tools/verify_bilingual.py
-      - run: python tools/verify_handover.py
+      - run: python -B tools/verify_handover.py
+      - run: python -B -m unittest discover -s tools -p test_batch_brief.py
+      - name: Preview the next batch handover / 生成下一批交接预览
+        run: python -B tools/batch_brief.py
       - run: python tools/verify_wp002_proposal.py
       - run: python tools/verify_wp002_envelopes.py
       - run: python tools/verify_wp053_proposal.py

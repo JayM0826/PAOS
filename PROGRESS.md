@@ -1,5 +1,14 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · [Batch management and handover / 研发管理与会话交接 #145](https://github.com/JayM0826/PAOS/issues/145)
+
+**Engineering demonstration / 研发流程演示** · From `a6952e8`, `fa35c3d` adds [three session roles, product milestones, budgets and architecture review](management/BATCHES.md). `b33f8f5` generates the [batch 6 brief](management/HANDOVER.md) from nine bilingual fields plus Git context. Previously the checker only inspected the handover structure and local links. Now CI previews the brief and tests rejection cases. / 本次明确三层会话职责、产品里程碑、预算和架构审核。原检查只核验交接结构与本地链接，现从九个字段和 Git 状态生成第六批摘要，CI 自动预览并检查拒绝路径。
+
+- [Local commands / 复现命令](management/HANDOVER.md) · Windows, Python 3.11.7 and Git 2.24.1. All 15 tests passed. Preview selected batch 6 with eight as the ceiling. Batch 5 and live intake on a topic branch each exited 2. / Windows 环境下 15 项测试通过。预览识别第六批与并发上限八。请求第五批或在开发分支执行主线核验均按预期以 2 退出。
+- Independent review reproduced acceptance of a leading-space path and a branch switch at the same commit during remote lookup. Rechecks now preserve exact paths and require clean main before and after the lookup. Tests also cover renamed files, duplicate headings, dirty state, unavailable and shifted remotes and unrelated history. / 独立审核复现前导空格路径及远端查询期间切换同提交分支的误判。现按原路径核验，并在查询前后确认主线干净。另覆盖重命名、重复标题、本地改动、远端不可达或已变化、历史分叉等情形。
+- Scope / 范围 · One management change. Local execution, documentation and independent review stayed below eight simultaneous subagents. Exact cost is unknown. Product behavior, system gates and canonical tests are unchanged. The optional external coordinator was neither installed nor run. / 本次只交付一项管理改进，工具、文档与独立复核的子 Agent 并发低于八，实际费用未知。产品行为、系统阶段和正式验收未改变，未安装或运行外部调度器。
+- Record candidate and actual main checks on [#145](https://github.com/JayM0826/PAOS/issues/145) and its PR. Preserve the previous checkpoint at [#144](https://github.com/JayM0826/PAOS/blob/a6952e8/management/HANDOVER.md). / 候选及实际主线的检验记录见 #145 与关联 PR，保留 #144 交接快照。
+
 ## 2026-12-18 · [CI pins / 工作流依赖 #108](https://github.com/JayM0826/PAOS/pull/108) · [Micro #122](https://github.com/JayM0826/PAOS/pull/122)
 
 [Review #143](https://github.com/JayM0826/PAOS/pull/143) merged as `41318b2`. Both parents, the tested merge and the actual main tree were checked. [Push Linux](https://github.com/JayM0826/PAOS/actions/runs/50197840128), [push boot](https://github.com/JayM0826/PAOS/actions/runs/50197840191), [PR Linux](https://github.com/JayM0826/PAOS/actions/runs/50197843247) and [PR boot](https://github.com/JayM0826/PAOS/actions/runs/50197843177) passed 16 jobs. All 16 evidence archives were replayed. [Main Linux](https://github.com/JayM0826/PAOS/actions/runs/50199037898) and [main boot](https://github.com/JayM0826/PAOS/actions/runs/50199037822) are tracked on #142. / 已核对主线合并提交的双亲和受测文件树。分支与预合并的 16 个作业通过，16 份归档均复验。主线检查记录见 #142。
