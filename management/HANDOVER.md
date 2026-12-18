@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-18
 Branch / 分支 · `relay/batch-7-b8bafc8103`
-Baseline / 基线 · `79f7170a56b4c05ec08570bcd73568e416e59c83`
+Baseline / 基线 · `c7ce9e1266fe34e12c892da67ac1ae8376b91793`
 
 ## Scope / 范围
 
@@ -10,9 +10,9 @@ Batch 7 from `b8bafc8` · G1/G6 WP-011/012/060 REQ-009/012/014/023. One separate
 
 ## Evidence / 证据
 
-[Progress](../PROGRESS.md) and [lab](../distribution/README.md) · Windows passed seven console tests before, 33 offline tests after and eight syntax checks. Synthetic logs only. / Windows 修改前七项串口、修改后三十三项离线测试和八项语法检查通过，仅合成日志。
+[Progress](../PROGRESS.md) and [lab](../distribution/README.md) · Windows passed seven console tests before, 34 offline tests after and eight syntax checks. Synthetic logs only. / Windows 修改前七项串口、修改后三十四项离线测试和八项语法检查通过，仅合成日志。
 
-Correction from `f5e99d0` · Require current-boot pre-handshake EOF and exact Celsius readings. Windows passed 33 offline tests and eight shell syntax checks. Native Rust tests and both QEMU boots pending. / 评审修正要求本次启动握手前 EOF 和精确摄氏读数。Windows 通过 33 项离线测试及八项脚本语法检查，原生 Rust 测试与双架构启动待验。
+Correction from `9757955` · Connect and EOF share one second. Ordered negative tests verify the exact failure. Windows passed 34 offline tests and eight syntax checks. Six Rust tests and both QEMU boots pending. / 连接与 EOF 共用一秒，负例保持记录顺序并核对具体错误。Windows 通过 34 项离线测试及八项语法检查，六项 Rust 测试与双架构模拟待验。
 
 ## Pending and blockers / 遗留与阻塞
 
