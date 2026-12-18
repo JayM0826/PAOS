@@ -1,0 +1,50 @@
+{
+  "kind": "reference-design",
+  "id": "paos-one",
+  "revision": "concept-1",
+  "arch": "aarch64",
+  "status": "design-only",
+  "target": {
+    "form": "desktop",
+    "power": "external",
+    "ram_gb": 8,
+    "storage_gb": 256
+  },
+  "selection": {
+    "module_revision": null,
+    "carrier_revision": null,
+    "bsp_revision": null,
+    "boot_path": null,
+    "storage_layout": null
+  },
+  "parts": {
+    "carrier": {
+      "depends_on": [],
+      "requires": ["connector-fit", "enclosure-fit", "power-budget", "thermal-budget"]
+    },
+    "compute": {
+      "depends_on": ["carrier"],
+      "requires": ["replaceable-module", "driver-maintenance", "owner-boot-keys", "timed-wake"]
+    },
+    "storage": {
+      "depends_on": ["compute"],
+      "requires": ["local-persistence", "independent-recovery", "inactive-slot", "rollback-check"]
+    },
+    "display": {
+      "depends_on": ["compute"],
+      "requires": ["trusted-action-display", "visible-trust-state"]
+    },
+    "controls": {
+      "depends_on": ["compute", "display"],
+      "requires": ["physical-confirm", "independent-cancel", "independent-stop"]
+    },
+    "microphone": {
+      "depends_on": ["controls"],
+      "requires": ["physical-capture-cutoff", "independent-indicator"]
+    },
+    "sensor": {
+      "depends_on": ["compute"],
+      "requires": ["read-only", "disconnect-handling", "fresh-authorization"]
+    }
+  }
+}

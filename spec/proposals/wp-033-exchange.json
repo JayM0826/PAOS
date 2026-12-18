@@ -1,0 +1,80 @@
+{
+  "rating": {
+    "configuration": "a-v1-fast",
+    "model_revision": "a-v1",
+    "quantization": "int8",
+    "runtime": "rt-1",
+    "hardware": "board-1",
+    "settings_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "standard": "fixture-v1",
+    "dataset_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "protocol": "min-of-three",
+    "repeats": 3,
+    "lower": {
+      "coding": 100,
+      "reasoning": 80
+    },
+    "evaluator": "lab-1",
+    "evidence": "E2",
+    "issued_at": 100,
+    "expires_at": 200
+  },
+  "listing": {
+    "listing": "dev-tools",
+    "revision": "r3",
+    "publisher": "dev",
+    "audience": "team",
+    "operations": {
+      "open": {
+        "dependency": "none"
+      },
+      "suggest": {
+        "dependency": "optional",
+        "standard": "fixture-v1",
+        "minimum": {
+          "coding": 90
+        },
+        "fallback": "deterministic"
+      },
+      "patch": {
+        "dependency": "required",
+        "standard": "fixture-v1",
+        "minimum": {
+          "coding": 100,
+          "reasoning": 80
+        }
+      },
+      "plan": {
+        "dependency": "dynamic",
+        "standard": "fixture-v1",
+        "minimum": {
+          "coding": 90
+        },
+        "maximum": {
+          "coding": 115
+        }
+      },
+      "hosted": {
+        "dependency": "embedded",
+        "provider": "vendor-z",
+        "data": "source-text",
+        "max_charge": 2000
+      }
+    }
+  },
+  "request": {
+    "listing": "dev-tools",
+    "revision": "r3",
+    "operation": "patch"
+  },
+  "decision": {
+    "listing": "dev-tools",
+    "revision": "r3",
+    "operation": "patch",
+    "policy_revision": "p1",
+    "result": "SELECTED",
+    "configuration": "a-v1-fast",
+    "max_charge": 6000,
+    "reason": "economy"
+  }
+}

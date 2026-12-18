@@ -1,19 +1,33 @@
 # PAOS engineering roadmap
 
-The canonical Gate numbering is **G0-G7** (v0.4 section 22), product Gates V0-V4 (section 30). The tasks below are implementation work packages, not new Gates or promises of delivery dates.
+The canonical Gate numbering is **G0-G7** (v0.5 section 22), product Gates V0-V4 (section 30). The tasks below are implementation work packages, not new Gates or promises of delivery dates.
 
-**v0.4 hardware track.** Keep G1 local authorization and recovery in progress. In parallel, bind the two virtual boot targets to recorded image inputs under G6. Select the first ARM64 evaluation carrier under WP-062 only after documenting drivers, power, serviceable boot and recovery. WP-070 advances to physical suspend, wake, privacy and consent measurements. [PAOS ONE](hardware/README.md) · [Decision and migration](spec/adr/ADR-028-open-hardware.md)
+**v0.5 hardware track.** Deliver independently bootable PAOS images or firmware for existing equipment. The G1 Linux pilot and G6 QEMU runs provide development evidence only. WP-062 tests direct boot and recovery on existing PCs and off-the-shelf boards. WP-070 measures power, wake, privacy and trusted controls on those devices. Focus on our own integrated device once independent builders reproduce the task and recovery on both families and measurements justify custom hardware. Maintain existing ports as the project grows. [Porting plan and PAOS ONE](hardware/README.md) · [Decision and migration](spec/adr/ADR-028-open-hardware.md)
 
 | Gate | Work package | Exit evidence | Current status |
 | --- | --- | --- | --- |
 | G0 | WP-000 verify bilingual spec; WP-001 Rust baseline & lock; WP-002 DTO/IDL/ADR/security review; WP-003 language evaluation design | Reproducible build, typed input/output, authorization matrix, reviewed risk and tests | Partial: Windows and Ubuntu Rust baseline passes; local method shapes checked, transport review and gate evidence open |
-| G1 | WP-010 local mock; WP-011 daemon/authenticated IPC; WP-012 authority/registry/journal/outbox; WP-013 component lifecycle & quotas | Trusted local capability dispatch, positive and negative tests, persistence/recovery, safe component removal, no LLM needed | PILOT-001 passes; Ubuntu x86_64/ARM64 CI exercises the Linux mock daemon, startup guards, structured client transport errors and canonical OS error classification ([PR #95](https://github.com/JayM0826/PAOS/pull/95), [PR #97](https://github.com/JayM0826/PAOS/pull/97), [PR #99](https://github.com/JayM0826/PAOS/pull/99)). Component lifecycle, independent identities and full system CTS remain open. |
+| G1 | WP-010 local mock; WP-011 daemon/authenticated IPC; WP-012 authority/registry/journal/outbox; WP-013 component lifecycle & quotas | Trusted local capability dispatch, positive and negative tests, persistence/recovery, safe component removal, no LLM needed | [PILOT-001](docs/PILOT-001.md) uses Linux account identity for local mock calls. [Batch 5](https://github.com/JayM0826/PAOS/issues/142) checks committed event ownership, fixed receipts and rollback of skipped writes. Stop old writers for pilot-3 migration. Review the [integrated storage changes](management/INTEGRATION-REVIEW.md), [application identity](spec/adr/ADR-030-application-identity.md), [outbox proposal](https://github.com/JayM0826/PAOS/pull/126) and [component removal](https://github.com/JayM0826/PAOS/pull/14) separately. Real app isolation, production reserve sizing, physical power loss and CTS-049 remain open. [Earlier CI records](https://github.com/JayM0826/PAOS/blob/85c5930/ROADMAP.md) cover earlier revisions. |
 | G2 | WP-020 Micro SDK and two ports; WP-021 device auth, transport & replay; WP-022 platform CTS | Same Micro Profile on ESP-IDF/FreeRTOS and Zephyr, behavior/safety evidence | [Shared C temperature result on both benches](profiles/micro/README.md); device auth and Micro CTS pending |
-| G3 | WP-030 Harness A/B; WP-031 model interface/egress; WP-032 runtime install & sandboxed Python; WP-033 Compute Manager | Replaceable Harness, bounded execution, sandbox escape tests, no secret access | [WP-030 offline clients and saved-plan scheduling](docs/WP-030-LOCAL-PLANS.md); independent Harness identity and isolation pending |
+| G3 | WP-030 Harness A/B; WP-031 model interface/egress; WP-032 runtime install & sandboxed Python; WP-033 Compute Manager (WP-033A/B) | Replaceable Harness, bounded execution, sandbox escape tests, no secret access | [WP-030 offline clients and saved-plan scheduling](docs/WP-030-LOCAL-PLANS.md); independent Harness identity and isolation pending |
 | G4 | WP-040 second Full & sync; WP-041 leases/fencing; WP-042 backup & device recovery | Recovery with distinct keys, partition/revocation and durable task ownership | [Local pilot snapshot export and inspection](docs/WP-042-LOCAL-SNAPSHOT.md); device recovery and sync planned |
-| G5 | WP-050 family policy & sharing; WP-051 signed package distribution/removal & mock transactions; WP-052 open communication; [WP-053 service discovery](spec/adr/ADR-027-service-discovery.md) | Domain isolation, multi-approval, mock unknown-outcome reconciliation, community-compatible software, independent clients with equivalent discovery rights | WP-053 draft, behavior tests pending |
-| G6 | WP-060 independent QEMU image; WP-061 rootfs/init/update; WP-062 ARM board | Independent boot, failure rollback, reproducible image, security review | [Dual-architecture boot, x86_64 BIOS fallback and trial confirmation verified in QEMU](distribution/README.md). The container builder pins its Debian base digest and package snapshot; host runner versions are recorded. G6 remains in progress. |
+| G5 | WP-050 family policy & sharing; WP-051 signed package distribution/removal & mock transactions; WP-052 open communication; [WP-053 service discovery](spec/adr/ADR-027-service-discovery.md) + WP-053A | Domain isolation, multi-approval, mock unknown-outcome reconciliation, community-compatible software, independent clients with equivalent discovery rights | WP-053 draft and [offline client comparison](tools/service_directory/README.md). Independently implemented clients and authenticated publication remain open. |
+| G6 | WP-060 independent QEMU image; WP-061 rootfs/init/update; WP-062 existing x86_64 PCs and ARM64 boards | Independent boot, failure rollback, reproducible image, security review | [QEMU](distribution/README.md) covers x86_64 and ARM64 boots, embedded kernel and initramfs checks and x86_64 BIOS fallback. The [first UEFI review packet](hardware/ports/README.md) is blocked. Direct hardware evidence and recovery approval remain open. |
 | G7 | WP-070 BSP/suspend/resume; WP-071 PAD tiers/benchmarks; WP-072 production hardening/community/release | Measured power/compute/storage, pilot user feedback, safety and compliance before product claims | Planned |
+
+### v0.5 review scope
+
+[§40](spec/en/PAOS-Architecture-v0.5-en.md#s40) ties G2 and G6 to target-specific builds with shared Profile behavior. Under G3 and G5, §§41–44 cover model evaluation, service declarations, routing and evidence. All 118 system cases for the 105 requirements remain `not_run`.
+
+### v0.5 intelligence milestones
+
+[ADR-029](spec/adr/ADR-029-intelligence.md) · [Exchange](spec/proposals/wp-033-exchange.json) · [Traceability](docs/TRACEABILITY.md). The [offline prototype](tools/placement/README.md) recomputes three fictional ratings and reselects after transfer permission changes. The [directory exercise](tools/service_directory/README.md) checks five declaration modes and discovery parity. An independent set of fictional ratings exercises one directory clock, withdrawal, re-selection and expiry without changing the original expired exchange. The live runtime still needs reviewed evidence sources, identity binding, durable grants, reservations, revocation and reconciliation.
+
+| Work package | Deliverable and dependency | Exit evidence |
+|---|---|---|
+| G3 · WP-033A | Freeze a rating standard and reproducible evaluator before comparing configurations. | REQ-094–096 · CTS-104–107. Independent replay matches each dimension. Reject expired or incompatible results. |
+| G3 · WP-033B | Use A plus WP-011/012 identity and recovery. Implement eligibility, deterministic ranking, reservations and a restricted decision log. | REQ-031, 097–099, 103–105 · CTS-108–111, 116, 118. Compare local, personal-domain and cloud options under one policy. Reproduce decisions, block revoked transfers and reconcile retries without double charges. |
+| G5 · WP-053A | Integrate the operation map with WP-053 and WP-033B. Review publisher identity and revision changes under WP-002. | REQ-013, 070, 100–102 · CTS-112–115, 117 (SD-01). Built-in and third-party clients see identical permitted metadata under equal grants. Verify independent revocation and denial of invocation through discovery alone. |
 
 ## First issues in priority order
 
@@ -30,6 +44,8 @@ The canonical Gate numbering is **G0-G7** (v0.4 section 22), product Gates V0-V4
 
 ## Product progression
 
+PAOS spans hardware classes. CTS-071 separates Profile conformance from product readiness. A long-term alternative to Android and iOS is a goal for the mobile line.
+
 V0: specification and local core; V1: assistant device prototype with independent boot, replaceable Harness, optional Python and dual Micro ports; V2: validated PAD product; V3: personal transaction main-device candidate; V4: general-purpose platform with mature open ecosystem. Price/value tiers remain independent of system Profile and security baseline. No production claims without measurements and review.
 
 ## Language rollout
@@ -40,20 +56,34 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 
 # PAOS 研发路线图（中文）
 
-**v0.4 硬件方向。** 继续完善 G1 本地授权和恢复，同时在 G6 关联两种虚拟启动目标与镜像输入。WP-062 先核对驱动、供电、可维护启动及恢复方案，再选首块 ARM64 评估底板。WP-070 实测休眠、唤醒、隐私与授权控制。[PAOS ONE](hardware/README.md#zh) · [决策与迁移](spec/adr/ADR-028-open-hardware.md#zh)
+**v0.5 硬件方向。** 为现有硬件交付能独立启动的 PAOS 系统镜像或固件。G1 Linux 原型与 G6 QEMU 运行仅作开发验证。WP-062 在现有电脑和市售板卡上验证直接启动和恢复。WP-070 在实机上测量功耗、唤醒、隐私和可信控制。独立团队能在两类设备上复现任务与恢复、实测瓶颈值得定制硬件解决后，再把重心转向自有整机。现有设备继续维护。[适配计划与 PAOS ONE](hardware/README.md#zh) · [决策与迁移](spec/adr/ADR-028-open-hardware.md#zh)
 
-沿用 v0.4 §22 G0–G7、§30 V0–V4；WP 是实施任务，不是新 Gate 或工期承诺。
+沿用 v0.5 §22 G0–G7、§30 V0–V4；WP 是实施任务，不是新 Gate 或工期承诺。
 
 | Gate | 工作包 | 退出证据 | 当前状态 |
 |---|---|---|---|
 | G0 | WP-000 双语规范；001 Rust/锁定；002 DTO/IDL/ADR/安全审查；003 语言评估 | 可复现构建、类型化输入输出、授权矩阵、审查风险与测试 | 部分；Windows 与 Ubuntu Rust 基线通过，候选方法结构已校验，传输评审及门槛证据待补 |
-| G1 | 010 模拟；011 daemon/认证 IPC；012 权限/注册/journal/outbox；013 组件/配额 | 可信本地派发、正负测试、持久恢复、卸载，无需 LLM | PILOT-001 已通过；Ubuntu x86_64/ARM64 CI 覆盖 Linux 模拟后台、启动防护、结构化客户端传输错误及操作系统错误码分类（[PR #95](https://github.com/JayM0826/PAOS/pull/95)、[PR #97](https://github.com/JayM0826/PAOS/pull/97)、[PR #99](https://github.com/JayM0826/PAOS/pull/99)）。组件生命周期、独立身份和完整系统 CTS 仍待完成 |
+| G1 | WP-010 本地模拟；WP-011 后台/认证 IPC；WP-012 权限/注册/日志/outbox；WP-013 组件生命周期与配额 | 可信本地能力分发、正反向测试、持久化/恢复、安全移除组件；无需 LLM | [PILOT-001](docs/PILOT-001.md)以 Linux 账户身份执行本地模拟调用。[第五批](https://github.com/JayM0826/PAOS/issues/142)检查已提交事件归属、固定回执与写入被跳过时的回滚。迁移到 pilot-3 期间须停止旧写入者。分别评审[已集成的存储变更](management/INTEGRATION-REVIEW.md)、[应用身份](spec/adr/ADR-030-application-identity.md)、[外部执行意图提案](https://github.com/JayM0826/PAOS/pull/126)和[组件移除](https://github.com/JayM0826/PAOS/pull/14)。真实应用隔离、生产预留空间定量、实物断电与 CTS-049 待完成。[早期 CI 记录](https://github.com/JayM0826/PAOS/blob/85c5930/ROADMAP.md)对应当时版本。 |
 | G2 | 020 Micro SDK/两个端口；021 认证/传输/防重放；022 平台 CTS | ESP-IDF/FreeRTOS 与 Zephyr 同规格行为、安全证据 | [两个台架共用 C 温度结果](profiles/micro/README.md)；设备认证及 Micro CTS 待做 |
-| G3 | 030 Harness A/B；031 模型/外发；032 运行时安装/Python 沙箱；033 计算管理 | Harness 可替换、有限额执行、逃逸测试、无秘密访问 | [WP-030 离线客户端及已保存计划调度](docs/WP-030-LOCAL-PLANS.md)；独立 Harness 身份和隔离待做 |
+| G3 | 030 Harness A/B；031 模型/外发；032 运行时安装/Python 沙箱；033 计算管理（WP-033A/B） | Harness 可替换、有限额执行、逃逸测试、无秘密访问 | [WP-030 离线客户端及已保存计划调度](docs/WP-030-LOCAL-PLANS.md)；独立 Harness 身份和隔离待做 |
 | G4 | 040 第二 Full/同步；041 租约/fencing；042 备份/恢复 | 独立密钥恢复、分区/撤权、持久任务归属 | [本地试点快照导出和检查](docs/WP-042-LOCAL-SNAPSHOT.md)；设备恢复及同步待做 |
-| G5 | 050 家庭策略/共享；051 签名分发/卸载/模拟交易；052 开放通信；[053 服务发现](spec/adr/ADR-027-service-discovery.md#zh) | 域隔离、多方审批、未知交易对账、社区兼容、独立客户端同权查询 | WP-053 已起草，行为测试待执行 |
-| G6 | 060 独立 QEMU；061 rootfs/init/更新；062 ARM 板 | 独立启动、失败回滚、可复现镜像、安全审查 | [QEMU 已验证双架构独立启动、x86_64 BIOS 失败回退与健康槽确认](distribution/README.md)。容器构建器固定了 Debian 基础镜像摘要和软件包快照；宿主 runner 版本另行记录。G6 仍在进行。 |
+| G5 | 050 家庭策略/共享；051 签名分发/卸载/模拟交易；052 开放通信；[053 服务发现](spec/adr/ADR-027-service-discovery.md#zh) + WP-053A | 域隔离、多方审批、未知交易对账、社区兼容、独立客户端同权查询 | WP-053 草案已有[离线客户端对比](tools/service_directory/README.md)。独立实现的客户端与发布认证仍待完成。 |
+| G6 | 060 独立 QEMU；061 rootfs/init/更新；062 现有 x86_64 电脑和 ARM64 板卡 | 独立启动、失败回滚、可复现镜像、安全审查 | [QEMU](distribution/README.md)覆盖 x86_64 和 ARM64 启动、内嵌内核和初始文件系统核验及 x86_64 BIOS 回退。[首台 UEFI 候选材料](hardware/ports/README.md)仍处于阻塞状态，待取得实机证据并批准恢复方案。 |
 | G7 | 070 BSP/休眠唤醒；071 PAD 分档/基准；072 生产加固/社区/发布 | 功耗/计算/存储实测、用户反馈、安全及合规 | 计划 |
+
+### v0.5 评审范围
+
+[第 40 章](spec/zh/PAOS-Architecture-v0.5-zh.md#s40)把 G2、G6 的设备构建与共享运行规格关联起来。G3 和 G5 按第 41–44 章设计模型评价、服务声明、调度及证据。105 条需求对应的 118 项系统验收用例均为 `not_run`。
+
+### v0.5 原生智能里程碑
+
+[ADR-029](spec/adr/ADR-029-intelligence.md#zh) · [交互示例](spec/proposals/wp-033-exchange.json) · [验收映射](docs/TRACEABILITY.md)。[离线原型](tools/placement/README.md#zh)复算三份模拟评级，传输权限变化后重新选择。[目录实验](tools/service_directory/README.md)检查五种声明和同权发现。另用独立模拟评级在同一目录时钟下检查撤权、重选与过期，原交互样例仍按时失效。实际运行仍需评审证据来源、身份绑定、持久授权、额度预留、撤权与核对机制。
+
+| 工作包 | 交付物与依赖 | 通过条件 |
+|---|---|---|
+| G3 · WP-033A | 比较模型配置前先冻结评价标准，实现可复现的评价工具。 | REQ-094–096 · CTS-104–107。独立复算各维一致，拒绝过期或不兼容的结果。 |
+| G3 · WP-033B | 依赖 A 和 WP-011/012 的身份与恢复机制。实现资格筛选、确定性排序、预算预留和受限决策日志。 | REQ-031、097–099、103–105 · CTS-108–111、116、118。统一评估本机、个人域内其他设备和云端方案。可复算选择，阻止已撤权的外发，重试对账不重复扣费。 |
+| G5 · WP-053A | 将操作声明接入 WP-053 和 WP-033B，由 WP-002 评审发布者身份与版本变更。 | REQ-013、070、100–102 · CTS-112–115、117（SD-01）。内置与第三方客户端同权时可见元数据一致。验证单独撤权互不影响，均不能凭发现权直接调用。 |
 
 ## 优先任务
 | ID | 任务 | 完成条件 | 负责角色 |
@@ -66,6 +96,8 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 | WP-012 | G1 注册/权限/任务/事件日志、恢复/outbox | 崩溃/失败测试，审查前无外部副作用 | Core |
 | WP-013 | 组件 manifest/deployment/卸载 journal | 依赖/最后提供者保护、保留资产、中断恢复 | 组件 |
 | WP-020 | FreeRTOS/Zephyr 最小协议 | 两目标共享 Micro CTS，内存与行为证据 | 平台 |
+
+PAOS 面向多种硬件。CTS-071 区分运行规格合规性和产品成熟度。替代 Android 和 iOS 是移动产品线的长期目标。
 
 V0 规范/本地核心；V1 独立启动助理机原型、可换 Harness、可选 Python、双 Micro；V2 实测 PAD；V3 事务主终端候选；V4 通用开放平台。价格与规格、安全独立，实测与审查前不宣称生产可用。
 

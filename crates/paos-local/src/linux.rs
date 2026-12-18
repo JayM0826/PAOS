@@ -61,8 +61,8 @@ pub(crate) fn run() -> AnyResult<ExitCode> {
             serve_split(
                 Path::new(db),
                 Path::new(socket),
-                parse_uid(client_uid)?,
-                parse_gid(socket_gid)?,
+                parse_account_id(client_uid)?,
+                parse_account_id(socket_gid)?,
             )?;
         }
         [cmd, socket, grant, run, invocation, key] if cmd == "call" => {
@@ -77,8 +77,8 @@ pub(crate) fn run() -> AnyResult<ExitCode> {
                 run,
                 invocation,
                 key,
-                parse_uid(server_uid)?,
-                parse_gid(socket_gid)?,
+                parse_account_id(server_uid)?,
+                parse_account_id(socket_gid)?,
             );
         }
         _ => return Err(Code::InvalidArgument.into()),
@@ -86,12 +86,13 @@ pub(crate) fn run() -> AnyResult<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn parse_uid(value: &str) -> AnyResult<u32> {
-    value.parse().map_err(|_| Code::InvalidArgument.into())
-}
-
-fn parse_gid(value: &str) -> AnyResult<u32> {
-    value.parse().map_err(|_| Code::InvalidArgument.into())
+fn parse_account_id(value: &str) -> Result<u32, Code> {
+    // Rust's unsigned parser also accepts a leading '+'. Account options
+    // take decimal digits only, including zero padding from launch scripts.
+    if !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(Code::InvalidArgument);
+    }
+    value.parse().map_err(|_| Code::InvalidArgument)
 }
 
 fn unprivileged_uid() -> AnyResult<u32> {
@@ -200,7 +201,6 @@ struct Shared {
     core: Mutex<Core>,
     stopping: AtomicBool,
     response_seq: AtomicU64,
-    peer_uid: u32,
 }
 
 struct Session {
@@ -225,7 +225,12 @@ fn serve_split(db: &Path, socket: &Path, client_uid: u32, socket_gid: u32) -> An
 }
 
 fn validate_account_pair(service_uid: u32, client_uid: u32, socket_gid: u32) -> AnyResult<()> {
-    if service_uid == 0 || client_uid == 0 || service_uid == client_uid || socket_gid == 0 {
+    // Neither root nor the all-ones UID/GID sentinel can identify a pilot account.
+    if service_uid == client_uid
+        || [service_uid, client_uid, socket_gid]
+            .into_iter()
+            .any(|id| id == 0 || id == u32::MAX)
+    {
         return Err(Code::InvalidArgument.into());
     }
     Ok(())
@@ -243,7 +248,6 @@ fn serve_checked(
         core: Mutex::new(Core::open_for_local_daemon(db)?),
         stopping: AtomicBool::new(false),
         response_seq: AtomicU64::new(1),
-        peer_uid,
     });
     let on_signal = Arc::clone(&shared);
     ctrlc::set_handler(move || on_signal.stopping.store(true, Ordering::Relaxed))?;
@@ -278,15 +282,9 @@ fn serve_checked(
         retire_finished(&mut sessions);
         match listener.accept() {
             Ok((stream, _)) if sessions.len() < SESSION_LIMIT => {
-                let shutdown_stream = stream.try_clone()?;
-                let shared = Arc::clone(&shared);
-                let worker = thread::Builder::new().spawn(move || {
-                    let _ = session(stream, &shared);
-                })?;
-                sessions.push(Session {
-                    stream: shutdown_stream,
-                    worker,
-                });
+                if let Some(session) = start_session(stream, peer_uid, &shared)? {
+                    sessions.push(session);
+                }
             }
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
@@ -326,6 +324,27 @@ fn serve_checked(
     } else {
         Err(Code::Unavailable.into())
     }
+}
+
+fn start_session(
+    stream: UnixStream,
+    peer_uid: u32,
+    shared: &Arc<Shared>,
+) -> io::Result<Option<Session>> {
+    // The socket group can include other UIDs. Reject a mismatch or unavailable
+    // credentials before cloning the descriptor or allocating a worker and slot.
+    if verify_peer(&stream, peer_uid).is_err() {
+        return Ok(None);
+    }
+    let shutdown_stream = stream.try_clone()?;
+    let shared = Arc::clone(shared);
+    let worker = thread::Builder::new().spawn(move || {
+        let _ = session(stream, &shared);
+    })?;
+    Ok(Some(Session {
+        stream: shutdown_stream,
+        worker,
+    }))
 }
 
 fn retire_finished(sessions: &mut Vec<Session>) {
@@ -383,7 +402,6 @@ fn audit_transport_rejection(
 
 fn session(stream: UnixStream, shared: &Shared) -> AnyResult<()> {
     stream.set_nonblocking(false)?;
-    verify_peer(&stream, shared.peer_uid)?;
     let expires = Instant::now() + LIFETIME;
     let hello = read_frame(&stream, Instant::now() + FRAME_TIME)?;
     let ack = protocol::accept_hello(&hello)?;
@@ -888,11 +906,65 @@ mod tests {
     }
 
     #[test]
-    fn separate_account_profile_rejects_root_equal_ids_and_root_group() {
+    fn wrong_peer_uid_is_closed_without_a_session_before_handshake() {
+        let shared = Arc::new(Shared {
+            core: Mutex::new(Core::open(":memory:").unwrap()),
+            stopping: AtomicBool::new(false),
+            response_seq: AtomicU64::new(1),
+        });
+        let uid = geteuid().as_raw();
+        for _ in 0..SESSION_LIMIT {
+            let (mut client, peer) = UnixStream::pair().unwrap();
+            assert!(start_session(peer, uid ^ 1, &shared).unwrap().is_none());
+            // EOF must be immediate even when the client has sent no hello.
+            client.set_nonblocking(true).unwrap();
+            assert_eq!(client.read(&mut [0]).unwrap(), 0);
+        }
+
+        let (client, peer) = UnixStream::pair().unwrap();
+        let admitted = start_session(peer, uid, &shared).unwrap().unwrap();
+        let hello = json!({
+            "kind": "hello", "profile": PROFILE, "protocol_version": "0.1",
+            "required_features": ["capability.invoke"]
+        });
+        let deadline = Instant::now() + FRAME_TIME;
+        write_frame(&client, &serde_json::to_vec(&hello).unwrap(), deadline).unwrap();
+        protocol::verify_ack(&read_frame(&client, deadline).unwrap()).unwrap();
+        drop(client);
+        admitted.worker.join().unwrap();
+    }
+
+    #[test]
+    fn account_options_accept_only_unsigned_decimal_digits() {
+        assert_eq!(parse_account_id("001002"), Ok(1002));
+        assert_eq!(parse_account_id("4294967294"), Ok(u32::MAX - 1));
+        for value in [
+            "",
+            "+1001",
+            "-1",
+            " 1001",
+            "1001 ",
+            "1_001",
+            "0x10",
+            "１２",
+            "4294967296",
+        ] {
+            assert_eq!(
+                parse_account_id(value),
+                Err(Code::InvalidArgument),
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn separate_account_profile_rejects_reserved_ids_and_equal_uids() {
         assert!(validate_account_pair(1000, 1001, 1002).is_ok());
-        assert!(validate_account_pair(0, 1001, 1002).is_err());
-        assert!(validate_account_pair(1000, 0, 1002).is_err());
         assert!(validate_account_pair(1000, 1000, 1002).is_err());
-        assert!(validate_account_pair(1000, 1001, 0).is_err());
+        for reserved in [0, u32::MAX] {
+            assert!(validate_account_pair(reserved, 1001, 1002).is_err());
+            assert!(validate_account_pair(1000, reserved, 1002).is_err());
+            assert!(validate_account_pair(1000, 1001, reserved).is_err());
+        }
     }
 }

@@ -1,3 +1,24 @@
+=== 2026-12-17 PAOS v0.5 architecture draft / 架构草案 ===
+
+Windows · offline validation / 离线验证
+    python spec/validate.py
+    python tools/verify_bilingual.py
+    python tools/verify_layout.py
+    python tools/verify_pilot.py
+    python tools/verify_wp002_proposal.py
+    python tools/verify_wp002_envelopes.py
+    python tools/verify_wp053_proposal.py
+    python tools/verify_wp033_proposal.py
+
+44 chapters, 105 requirements, 118 matched acceptance translations. All CTS not_run.
+44 章、105 条需求、118 项验收译文一致。系统验收均未执行。
+4 draft bodies, 25 fictional selections and 11 invalid declarations plus boundary checks.
+4 种草案消息体、25 个模拟选择、11 个非法声明及边界检查。
+SD-01 compared synthetic results only. No independent clients or runtime grants were exercised.
+SD-01 仅比对模拟结果，未运行独立客户端或实际授权流程。
+No live evaluation, dispatch, billing, physical boot or Rust execution in this review.
+本轮未执行真实评级、派发、支付、实机启动或 Rust 代码。
+
 === 2026-12-17 PAOS v0.4 architecture draft / 架构草案 ===
 
 Windows x86_64, Python 3.11.7, jsonschema 4.23.0. Exit 0 / 全部通过

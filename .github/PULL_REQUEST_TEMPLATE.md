@@ -9,6 +9,7 @@
 ## Tests actually run (commands, toolchain, platform and result)
 
 ## Tests not run / blockers / risks
+- [ ] Record remaining work and next action using `management/TEMPLATE.md`.
 
 - [ ] No claimed full CTS without evidence.
 - [ ] No unreviewed security downgrade, secret, private data or unsafe external effect.
@@ -23,6 +24,7 @@
 ## 安全、授权、数据所有权、兼容、迁移
 ## 实际执行的测试（命令、工具链、平台、结果）
 ## 未执行测试、阻塞及风险
+- [ ] 按 `management/TEMPLATE.md` 记录遗留工作及下一步。
 - [ ] 没有无证据声称完整 CTS 通过。
 - [ ] 无未经审查的安全降级、秘密、私人数据或不安全副作用。
 - [ ] 双语规范与共享契约一致。

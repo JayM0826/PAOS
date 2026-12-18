@@ -1,4 +1,4 @@
-# PAOS v0.4 · 101 项验收规范中英对照 | Bilingual acceptance cases
+# PAOS v0.5 · 118 项验收规范中英对照 | Bilingual acceptance cases
 
 唯一机器契约 / Canonical contract: `spec/tests/acceptance.json`. 全部 `not_run`；翻译不是执行证据。All cases are planned, not executed. 原测试注：CTS-001–045 需运行中的参考实现，CTS-046–073 需运行实现或审查证据；以原 JSON 为准。
 
@@ -703,13 +703,13 @@ REQ: REQ-060 · Status / 状态: `not_run`
 | Note / 说明 | Specification-level acceptance case; requires a running implementation or review evidence. | 规范级验收；需要可运行实现或审查证据。 |
 
 ## CTS-071 · roadmap
-REQ: REQ-061 · Status / 状态: `not_run`
+REQ: REQ-042, REQ-061 · Status / 状态: `not_run`
 
 | Field / 字段 | English | 中文 |
 |---|---|---|
-| Setup / 前提 | Assistant prototype without mature cellular/payment ecosystem. | 助理机原型无成熟蜂窝/支付生态。 |
-| Action / 操作 | Assess V1 vs V3/V4 gate. | 评估 V1 对 V3/V4。 |
-| Expected / 预期 | Pass only supported stage; long-term platform goal retained without overclaim. | 仅通过支持阶段；保留长期目标，不夸大。 |
+| Setup / 前提 | A V1 assistant prototype and a desktop port have no cellular or mobile payment evidence. | V1 助理机原型和桌面移植均无蜂窝通信或移动支付证据。 |
+| Action / 操作 | Review the desktop port against its Profile and evaluate a separate claim to replace a primary phone. | 按桌面设备的运行规格评审移植，另行评估替代主力手机的主张。 |
+| Expected / 预期 | Require applicable port tests only for desktop conformance. Keep the V1 assessment separate. Reject the unsupported mobile replacement claim. | 桌面合规只要求适用的移植测试，V1 单独评估。拒绝缺乏证据的移动替代主张。 |
 | Note / 说明 | Specification-level acceptance case; requires a running implementation or review evidence. | 规范级验收；需要可运行实现或审查证据。 |
 
 ## CTS-072 · benchmark
@@ -881,7 +881,7 @@ REQ: REQ-079, REQ-005, REQ-043, REQ-066 · Status / 状态: `not_run`
 
 | Field / 字段 | English | 中文 |
 |---|---|---|
-| Setup / 前提 | Two Full candidates use different boards with the same Core interfaces. An Edge device shares one processor model. | 两台 Full 候选机使用不同主板，实现相同的核心接口。另有一台 Edge 设备采用与其中一台相同的处理器。 |
+| Setup / 前提 | An existing x86_64 PC and an off-the-shelf ARM64 board are Full candidates with the same Core interfaces. An Edge device shares one processor model. Neither candidate requires PAOS ONE hardware. | 一台现有 x86_64 电脑和一块市售 ARM64 板卡作为 Full 候选机，实现相同的核心接口。另有一台 Edge 设备采用与其中一台相同的处理器。两台候选机均无需 PAOS ONE 硬件。 |
 | Action / 操作 | Verify the board support code uses the platform interfaces. Run the same local task on both Full boards, retry after restart, revoke access and retry again. Request an undeclared Full feature on Edge. | 核对板级代码是否使用平台接口。在两台 Full 候选机上执行相同的本地任务，重启后重试，撤权后再次尝试。在 Edge 上请求未声明的 Full 特性。 |
 | Expected / 预期 | Each Full board retains one receipt and one quota charge and denies the revoked retry. Edge reports the unsupported feature. No board-specific code takes over policy decisions. Processor model and price confer no rights. | 每台 Full 候选机只保留一份回执且只扣一次额度，撤权后拒绝重试。Edge 明确报告不支持。板级代码不接管策略裁决，处理器型号和价格均不带来额外权限。 |
 
@@ -971,15 +971,168 @@ REQ: REQ-089, REQ-046, REQ-060, REQ-068 · Status / 状态: `not_run`
 
 | Field / 字段 | English | 中文 |
 |---|---|---|
-| Setup / 前提 | A reference device and independent variant claim the same profile. Only the variant advertises an optional extension. | 参考设备与第三方变体声明相同的运行规格，仅变体声明一项可选扩展。 |
-| Action / 操作 | Run identical mandatory vectors on both and positive and negative tests for each declared feature. Request the absent feature on the reference device. Repeat affected tests after a variant revision disables a required interface. | 两台设备执行相同的必选用例，对各自声明的特性运行正反测试。向参考设备请求缺失的特性。变体修订版停用一个必需接口后重测受影响的功能。 |
-| Expected / 预期 | Both face identical mandatory criteria. The absent optional feature returns UNSUPPORTED. Failure of a declared extension blocks its claim. A changed revision cannot inherit a passing result with a required interface missing. | 两者适用相同必选标准。缺失的可选特性返回 UNSUPPORTED。声明的扩展未通过时不得宣称支持。变体修订版缺少必需接口，不能沿用原通过结论。 |
+| Setup / 前提 | An existing device and a third-party port target the same Profile. Only the port advertises an optional extension. Run the same suite on the reference design when it becomes available. | 一台市售设备与一个第三方移植版本声明相同的运行规格，只有移植版本声明一项可选扩展。自有参考整机可用后再对它执行相同的测试。 |
+| Action / 操作 | Run mandatory vectors and positive and negative feature tests per target. Request the missing extension on the existing device. Repeat affected tests after a port revision disables a required interface. | 每个目标分别执行必选用例和已声明特性的正反测试。在市售设备上请求缺失的扩展。移植版本停用一个必需接口后复测受影响的功能。 |
+| Expected / 预期 | Evaluate each port independently against identical mandatory criteria. Missing optional features return UNSUPPORTED. A failed extension loses its claim. A revision missing a required interface cannot inherit a pass. No port depends on reference hardware availability. | 按相同的必选标准独立评估每个移植。缺失的可选特性返回 UNSUPPORTED。扩展未通过不得宣称支持。缺少必需接口的修订版不能沿用原通过结论。任何移植均无需等待参考整机上市。 |
 
 ## CTS-101 · prototype_evidence
 REQ: REQ-090, REQ-039, REQ-061, REQ-063, REQ-078 · Status / 状态: `not_run`
 
 | Field / 字段 | English | 中文 |
 |---|---|---|
-| Setup / 前提 | A review packet contains a manifest check, QEMU run, bench report and physical target with revision-specific evidence gaps. | 评审材料含清单检查、QEMU 运行记录、台架报告以及某修订版实物目标缺失的证据项。 |
-| Action / 操作 | Map boot, trusted input, suspend, resume, update interruption and recovery records to WP-062, WP-070 and the applicable product milestones. Attempt to promote simulation to a physical pass or transfer a bench result to an untested revision. | 将启动、可信输入、休眠、唤醒、更新中断及恢复记录映射到 WP-062、WP-070 和适用产品里程碑。尝试将模拟结果记为实物通过，或把台架结论套用到未测修订版。 |
-| Expected / 预期 | Each result names its target, revision, method and limitations. Static and simulated results retain their scope. Missing physical checks remain not_run and block the corresponding claims. G0–G7 and V0–V4 retain their original meaning. | 每项结果标明目标、修订版、方法和限制。静态与模拟结果仅在原范围内有效。缺少的实物检查保持 not_run，阻止对应声明。G0–G7 与 V0–V4 的原义不变。 |
+| Setup / 前提 | A review packet contains a manifest check, a hosted Linux run, a QEMU run, an independent PC boot log and a board report with revision-specific gaps. | 评审材料含清单检查、Linux 宿主系统内运行记录、QEMU 运行记录、电脑独立启动日志及某修订版存在证据缺口的板卡报告。 |
+| Action / 操作 | Map boot, trusted input, suspend, resume, update interruption and recovery records to WP-062, WP-070 and the applicable product milestones. Try claiming independent boot from a hosted run, a physical pass from simulation, Full or product acceptance from boot alone and another revision from a bench report. | 将启动、可信输入、休眠、唤醒、更新中断及恢复记录映射到 WP-062、WP-070 和适用产品里程碑。尝试用宿主运行证明独立启动、用仿真证明实机通过、仅凭启动宣称 Full 或整机合格，或将台架结论套用到另一修订版。 |
+| Expected / 预期 | Reject all four overclaims. Record the exact target, revision, method and limits. Missing physical checks stay not_run and block the corresponding claims. G0–G7 and V0–V4 retain their original meaning. | 拒绝四种越界声明。逐项记录确切目标、修订版、方法和限制。缺少的实物检查保持 not_run，阻止对应声明。G0–G7 与 V0–V4 的原义不变。 |
+
+## CTS-102 · target.build
+REQ: REQ-091, REQ-092 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | Two boards share a Profile. | 两块板使用同一运行规格。 |
+| Action / 操作 | Build both, then remove mandatory authorization. | 分别构建，再移除必需授权模块。 |
+| Expected / 预期 | Bind each digest to its board and reject the unsafe build. | 摘要绑定各自板卡，拒绝不安全构建。 |
+
+## CTS-103 · target.boot
+REQ: REQ-092, REQ-093 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A native image and a hosted pilot are available. | 已有原生镜像与宿主原型。 |
+| Action / 操作 | Boot without a host and replay offline revocation checks. | 无宿主启动并重放离线撤权检查。 |
+| Expected / 预期 | Only the independent boot with matching behavior qualifies for this check. | 仅独立启动且行为一致的结果通过本项检查。 |
+
+## CTS-104 · intelligence.rating
+REQ: REQ-094, REQ-095 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | Two evaluators have the same frozen suite and configuration. | 两位评价者使用相同冻结题集与配置。 |
+| Action / 操作 | Reproduce the vector and change quantization. | 复算各维成绩，再更换量化方式。 |
+| Expected / 预期 | Check each lower bound against the published rule. Reject reuse on the new configuration. | 按公开规则核对各维下界，拒绝在新配置复用成绩。 |
+
+## CTS-105 · intelligence.rating
+REQ: REQ-094, REQ-095 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A high overall score lacks reasoning data. | 高总分记录缺推理维度。 |
+| Action / 操作 | Request reasoning and try another standard version. | 请求推理能力并尝试另一版标准。 |
+| Expected / 预期 | Neither the aggregate nor the other standard satisfies the request. | 总分和不同版本均不能满足需求。 |
+
+## CTS-106 · intelligence.rating
+REQ: REQ-096 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | An E1 claim and independent E3 report coexist. | 自述 E1 与独立复现 E3 并存。 |
+| Action / 操作 | Require E3, revoke the report and retry after expiry. | 要求 E3，撤销报告并于过期后重试。 |
+| Expected / 预期 | Only the valid E3 record qualifies. Neither revocation nor expiry permits reuse. | 仅有效 E3 合格，撤销或到期后均不可复用。 |
+
+## CTS-107 · intelligence.rating
+REQ: REQ-095, REQ-096 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A trusted report is available. | 已有可信报告。 |
+| Action / 操作 | Alter the dataset digest, then substitute the issuer. | 分别篡改数据集摘要、替换签发者。 |
+| Expected / 预期 | Reject both changes and retain a reviewable reason. | 两次均拒绝，保留可审核原因。 |
+
+## CTS-108 · intelligence.scheduling
+REQ: REQ-097, REQ-098 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | Two eligible plans tie on price. | 两个方案同价。 |
+| Action / 操作 | Reverse registry order, then remove egress permission from the preferred remote plan. | 颠倒注册顺序，再撤销首选远端方案的外发许可。 |
+| Expected / 预期 | Same tie winner before revocation. No data reaches the excluded endpoint. | 撤销前选择稳定，撤销后该端点收不到数据。 |
+
+## CTS-109 · intelligence.scheduling
+REQ: REQ-097 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A pinned plan has a 6000 micro-USD ceiling. | 指定方案最高收费 6000 微美元。 |
+| Action / 操作 | Try budgets of 6000 and 5999, then remove the grant. | 分别设置预算 6000、5999，再撤销授权。 |
+| Expected / 预期 | Only the first authorized attempt qualifies. No silent substitution. | 仅首次已授权请求合格，不得暗中替换。 |
+
+## CTS-110 · intelligence.scheduling
+REQ: REQ-098, REQ-100 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | No eligible model is available. | 没有合格模型。 |
+| Action / 操作 | Try required, optional with deterministic fallback and a dynamic target above its bound. | 依次尝试必需、带确定性降级的可选和越界的动态需求。 |
+| Expected / 预期 | Return NO_MATCH, NO_MODEL and INVALID_TARGET respectively without dispatch. | 分别返回 NO_MATCH、NO_MODEL、INVALID_TARGET，均不派发模型。 |
+
+## CTS-111 · intelligence.scheduling
+REQ: REQ-099 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | Two requests compete for one reservation. | 两个请求争用一份预算。 |
+| Action / 操作 | Race dispatch, interrupt the winner after send and retry. Separately revoke before send. | 并发派发，发送后中断胜者并重试，另测发送前撤权。 |
+| Expected / 预期 | One reservation wins. Reconcile before retry without double charging. Pre-send revocation blocks dispatch. | 仅一次预留成功，重试先核对且不重复计费。发送前撤权则阻止派发。 |
+
+## CTS-112 · service.intelligence
+REQ: REQ-100 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A publisher submits all five modes. | 发布者提交五种模式。 |
+| Action / 操作 | Validate each, then omit a mode, mix fields or invert bounds. | 逐项验证，再删除模式、混用字段或颠倒上下限。 |
+| Expected / 预期 | Accept the valid declarations only. Reject the whole malformed revision. | 仅接受合法声明，非法版本整体拒绝。 |
+
+## CTS-113 · service.intelligence
+REQ: REQ-101 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A private revision is approved for a narrow audience. | 私有版本仅获小范围批准。 |
+| Action / 操作 | Change a threshold or audience and try publishing with old approval. | 修改门槛或受众后沿用旧批准发布。 |
+| Expected / 预期 | Require fresh review. Unauthorized discovery reveals no listing or thresholds. | 须重新审核，未授权查询看不到条目或门槛。 |
+
+## CTS-114 · service.intelligence
+REQ: REQ-101, REQ-102 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A legacy listing lacks declarations and a newer one is visible. | 旧条目缺声明，新条目可见。 |
+| Action / 操作 | Select the legacy entry and invoke the new one with discovery permission alone. | 选择旧条目，另仅凭发现权调用新条目。 |
+| Expected / 预期 | Block both. Neither missing data nor visibility grants execution. | 两次均阻止，缺失信息或可见性均不授予执行权。 |
+
+## CTS-115 · service.intelligence
+REQ: REQ-099, REQ-102 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | An embedded service discloses provider, data class and ceiling. | 内嵌服务披露供应商、数据类别与费用上限。 |
+| Action / 操作 | Change provider after selection or withhold payment or egress permission. | 选择后更换供应商，或分别不授予支付、外发权限。 |
+| Expected / 预期 | Require separate review and reject each unauthorized action without upload or charge. | 需单独审核，逐项拒绝未授权操作，不上传、不扣费。 |
+
+## CTS-116 · intelligence.audit
+REQ: REQ-103, REQ-104, REQ-105 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A settled decision has a restricted snapshot. | 已结算决策保有受限快照。 |
+| Action / 操作 | Replay offline, try cross-domain access, then expire the snapshot. | 离线复算、跨域访问，再使快照过期。 |
+| Expected / 预期 | Match the original choice and settlement without model calls or sensitive content. Deny other domains and mark expired inputs unverifiable. | 无需调用模型或读取敏感内容即可核对原选择与结算。拒绝跨域，过期输入标为无法验证。 |
+
+## CTS-117 · service.discovery_parity
+REQ: REQ-013, REQ-070, REQ-101, REQ-102 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | An independent third-party client and a built-in client have equal discovery and description permissions, no invocation grants and a fixed directory snapshot with two visible revisions and one hidden entry. | 独立第三方客户端与内置客户端具有相同的发现和详情读取权，均无调用权。固定目录快照含两个可见条目版本和一个隐藏条目。 |
+| Action / 操作 | Run the same query, collect every page and describe the visible results. Compare by listing ID and revision. Attempt invocation from both clients. Revoke only the third-party discovery and description grants, then repeat the queries. | 使用相同条件查询，收集所有分页并读取可见条目详情。按条目标识和版本比对。双方尝试调用。仅撤销第三方客户端的发现和详情读取权，再次查询。 |
+| Expected / 预期 | Both initially see exactly the two permitted revisions with identical source, verification state and permitted operation requirements. Ignore page order, cursors and UI ranking. Neither sees the hidden entry or can invoke. After revocation only the built-in client retains access. | 起初双方仅看到两个获准版本，来源、核验状态和获准披露的操作需求一致。忽略分页顺序、游标和界面排序。双方均看不到隐藏条目且无法调用。撤权后仅内置客户端保留访问权。 |
+
+## CTS-118 · intelligence.placement
+REQ: REQ-031, REQ-097, REQ-098, REQ-099 · Status / 状态: `not_run`
+
+| Field / 字段 | English | 中文 |
+|---|---|---|
+| Setup / 前提 | A required operation has qualifying on-device, personal-domain and cloud plans in descending cost order. All fit the budget. Initially only the personal-domain endpoint has a transfer grant. | 必需推理操作有本机、个人域内另一设备和云端三个合格方案，成本依次降低，均在预算内。起初只有域内端点获准接收数据。 |
+| Action / 操作 | Run local-first, then economy. Take the local model offline and enforce local-only. Pin the unapproved cloud plan. Explicitly authorize cloud transfer, select under economy and revoke it before dispatch. | 先按本机优先，再按经济模式选择。本机模型离线后限制为仅本机。随后指定未获准的云端方案。明确授权云端传输后以经济模式选择，并在派发前撤权。 |
+| Expected / 预期 | Local-first selects the device and economy selects the authorized peer. Local-only and the unauthorized pin each yield NO_MATCH. Cloud becomes eligible only with explicit permission. Revocation invalidates the decision before send, with no upload or charge. Re-evaluate remaining eligible plans. | 本机优先选本机，经济模式选已授权的域内设备。仅本机和未授权的指定云端均返回 NO_MATCH。云端仅在明确授权后才有资格入选。派发前撤权使原决策失效，不上传、不扣费，重新评估其余合格方案。 |

@@ -1,9 +1,9 @@
 {
   "spec_id": "PAOS-ARCH",
   "status": "proposed",
-  "version": "0.4.0-draft",
+  "version": "0.5.0-draft",
   "schema_version": "0.1",
-  "note": "Design-level semantic catalog. v0.4 adds hardware and software co-design and open hardware requirements. Core 0.1 and component 0.2 schemas, method catalog, wire behavior and grants are unchanged. No executable policy or hardware qualification.",
+  "note": "Draft semantic catalog. Intelligence declarations and selection are design contracts only. No change to the 134 methods, core 0.1 or component 0.2 wire formats or grants.",
   "protocol_families": [
     "identity_authority",
     "capability",
@@ -717,8 +717,8 @@
     {
       "id": "REQ-042",
       "section": "25",
-      "zh": "产品 MUST 以高性价比个人助理机为切入点，以独立通用移动平台替代 Android/iOS 为长期目标；不得把低价或娱乐性能设为产品定义。每阶段主张须以实际用户事务、成本和成熟度验证。",
-      "en": "The product MUST enter as a value-for-money personal assistant device, with an independent general-purpose mobile platform capable of replacing Android/iOS as the long-term goal. Neither low price nor entertainment performance defines the product. Claims at each stage require actual task, cost and maturity evidence."
+      "zh": "PAOS MUST 以统一的系统架构支持不同类别的设备。首款产品是高性价比个人助理机。移动产品线的长期目标是提供可替代 Android 和 iOS 的独立平台。每项产品定位 MUST 以真实任务、总体成本和成熟度证据为依据。",
+      "en": "PAOS MUST support a common system architecture across device classes. The first product is a value-for-money personal assistant device. The mobile product line aims to offer an independent alternative to Android and iOS. Each product claim MUST be supported by evidence of real tasks, total cost and readiness."
     },
     {
       "id": "REQ-043",
@@ -831,8 +831,8 @@
     {
       "id": "REQ-061",
       "section": "30",
-      "zh": "产品路线 MUST 分阶段验证助理机、事务主终端和通用平台；不能以终局目标阻塞初期切入，也不能以初期裁剪永久限制生态。",
-      "en": "The product roadmap MUST validate assistant, primary transaction terminal and general-purpose platform in stages. The destination must not block initial entry, nor may early scope permanently restrict the ecosystem."
+      "zh": "路线图 MUST 区分平台合规性与产品成熟度。分阶段验证个人助理机、主终端和通用平台。移动产品的验收条件 MUST NOT 阻碍无关硬件的移植。首发范围 MUST NOT 永久限制生态。",
+      "en": "The roadmap MUST distinguish platform conformance from product readiness. Validate the assistant device, primary terminal and general-purpose platform in stages. Mobile readiness criteria MUST NOT block unrelated hardware ports. Launch scope MUST NOT permanently restrict the ecosystem."
     },
     {
       "id": "REQ-062",
@@ -999,14 +999,104 @@
     {
       "id": "REQ-089",
       "section": "39",
-      "zh": "参考设计与第三方变体 MUST 执行同一套适用的运行规格测试，并对每项声明的特性执行正向和负向测试。结果仅适用于受测的板卡修订版、固件、镜像和配置。依赖变化后须重新评估并复测受影响的项目，再更新兼容性声明。",
-      "en": "Reference and third-party variants MUST run the same applicable Profile tests and positive and negative tests for each declared feature. Scope results to the tested board revision, firmware, image and configuration. Reassess changed dependencies and rerun affected tests before renewing a compatibility claim."
+      "zh": "现有设备、参考设计与第三方变体 MUST 执行同一套适用的运行规格测试，并对每项声明的特性执行正向和负向测试。结果仅适用于受测的板卡修订版、固件、镜像和配置。依赖变化后须重新评估并复测受影响的项目，再更新兼容性声明。",
+      "en": "Existing devices, reference designs and third-party variants MUST run the same applicable Profile tests and positive and negative tests for each declared feature. Scope results to the tested board revision, firmware, image and configuration. Reassess changed dependencies and rerun affected tests before renewing a compatibility claim."
     },
     {
       "id": "REQ-090",
       "section": "39",
-      "zh": "样机验收 MUST 区分静态检查、仿真、实物板卡测量与整机测试。在 G6 和 G7 下记录实际目标的可复核证据，覆盖启动、可信输入、休眠唤醒、更新中断和恢复。未执行的用例保持 `not_run`。仿真结果 MUST NOT 用作实物硬件通过验收的依据。",
-      "en": "Prototype acceptance MUST separate static checks, emulation, physical board measurements and integrated product tests. Under G6 and G7, record reproducible evidence for the actual target, including boot, trusted input, suspend and resume, update interruption and recovery. Keep unexecuted cases at `not_run`. Simulated results MUST NOT qualify physical hardware."
+      "zh": "硬件验收 MUST 区分静态检查、宿主系统内运行、仿真、实机独立启动、实物板卡测量与整机测试。宿主系统内运行 MUST NOT 作为独立启动的证据。仅凭启动成功 MUST NOT 宣称通过运行规格或整机验收。在 G6 和 G7 下记录实际目标的可复核证据，覆盖启动、可信输入、休眠唤醒、更新中断和恢复。未执行的用例保持 `not_run`。仿真结果 MUST NOT 用作实物硬件通过验收的依据。",
+      "en": "Hardware acceptance MUST separate static checks, hosted software runs, emulation, independent physical boot, board measurements and integrated product tests. Hosted runs MUST NOT qualify independent boot. Boot alone MUST NOT qualify a Profile or product. Under G6 and G7, record reproducible evidence for the actual target, including boot, trusted input, suspend and resume, update interruption and recovery. Keep unexecuted cases at `not_run`. Simulated results MUST NOT qualify physical hardware."
+    },
+    {
+      "id": "REQ-091",
+      "section": "40",
+      "zh": "每次构建 MUST 将目标修订版、内核、驱动、选用组件和运行规格绑定至镜像或固件摘要。",
+      "en": "Each build MUST bind a target revision, kernel, drivers, selected components and Profile to an image or firmware digest."
+    },
+    {
+      "id": "REQ-092",
+      "section": "40",
+      "zh": "裁剪 MUST 保留运行规格要求的全部检查，包括本地授权、撤权与安全离线行为。依赖未满足时 MUST 阻止构建。",
+      "en": "Trimming MUST preserve all mandatory Profile checks, including local authorization, revocation and safe offline behavior. Unsatisfied dependencies MUST block the build."
+    },
+    {
+      "id": "REQ-093",
+      "section": "40",
+      "zh": "独立移植 MUST 无需宿主操作系统即可启动，并通过同一套适用的契约测试。精简实现 MAY 共享行为而不共享二进制文件。",
+      "en": "Independent ports MUST boot without a host OS and pass the same applicable contract tests. A smaller implementation MAY share behavior without sharing binaries."
+    },
+    {
+      "id": "REQ-094",
+      "section": "41",
+      "zh": "评价 MUST 将测试标准版本、维度、模型修订版、量化方式、运行时、硬件和推理设置绑定至同一配置。不同标准的分数 MUST NOT 直接比较。",
+      "en": "Ratings MUST bind a versioned test standard, dimensions, model revision, quantization, runtime, hardware and inference settings to one configuration. Scores across standards MUST NOT be compared."
+    },
+    {
+      "id": "REQ-095",
+      "section": "41",
+      "zh": "评价者 MUST 记录数据集摘要、抽样方法、重复次数、各维下界、评价者身份、证据等级及有效期。MUST NOT 用总分推算缺失维度。",
+      "en": "Evaluators MUST record the dataset digest, sampling protocol, repeat count, per-dimension lower bounds, evaluator identity, evidence tier and expiry. Missing dimensions MUST NOT be inferred from a composite score."
+    },
+    {
+      "id": "REQ-096",
+      "section": "41",
+      "zh": "注册表 MUST 校验证据来源，配置变化、过期或撤销后使证据失效，复用前重新评价。供应商自述 MUST NOT 视为独立验证。",
+      "en": "The registry MUST verify provenance, invalidate changed, expired or revoked evidence and require fresh evaluation before reuse. A provider claim alone MUST NOT establish independent verification."
+    },
+    {
+      "id": "REQ-097",
+      "section": "42",
+      "zh": "调度器 MUST 对本机、个人域内其他设备和云端的模型执行统一的准入规则。排序前核验任务授权、允许的执行位置、针对目的地的数据传输许可、可用性、标准兼容性、证据门槛、各维阈值及最坏情况下的预算。域成员身份、指定模型和任务复杂度 MUST NOT 绕过检查。",
+      "en": "The scheduler MUST apply the same eligibility rules to on-device models, models on other personal-domain devices and cloud models. Before ranking, check the task grant, allowed locations, destination-specific data transfer permission, availability, compatible standard, evidence floor, per-dimension thresholds and worst-case budget. Domain membership, pinning and task complexity MUST NOT bypass these checks."
+    },
+    {
+      "id": "REQ-098",
+      "section": "42",
+      "zh": "调度器 MUST 按有效策略对合格方案确定性排序，记录策略版本和原因。MUST NOT 默认优先云端或在降级时扩大权限。无合格方案时，必需推理 MUST 停止。只有声明了可选降级路径才可在匹配失败后无模型继续。",
+      "en": "The scheduler MUST rank eligible plans deterministically under the effective policy and record its version and reason. It MUST NOT prefer the cloud by default or expand permissions on fallback. With no eligible plan, required inference MUST stop. Only an explicitly declared optional fallback may continue without a model."
+    },
+    {
+      "id": "REQ-099",
+      "section": "42",
+      "zh": "派发在产生外部影响前 MUST 复核授权、评价证据与服务版本并原子预留最高费用。重试 MUST 复用调用绑定，在新增扣费前核对未知结果。",
+      "en": "Dispatch MUST recheck grants, evidence and listing revision and atomically reserve the maximum cost before an effect. Retries MUST reuse the invocation binding and reconcile unknown outcomes before new charges."
+    },
+    {
+      "id": "REQ-100",
+      "section": "43",
+      "zh": "每个发布的操作 MUST 声明且仅声明一种智能依赖模式并通过严格校验。缺失或未知声明 MUST NOT 默认为无需智能。",
+      "en": "Each published operation MUST declare exactly one dependency mode and pass strict validation. Missing or unknown declarations MUST NOT silently mean no intelligence required."
+    },
+    {
+      "id": "REQ-101",
+      "section": "43",
+      "zh": "注册和发布 MUST 将发布者、操作、需求及受众绑定到不可变的服务版本。变更须重新审核。目录快照、查询条件和有效权限相同时，内置与第三方客户端 MUST 获得相同的可见候选集合、来源信息和获准披露的操作需求。双方均不得获得隐藏元数据。",
+      "en": "Registration and publication MUST bind publisher, operations, requirements and audience to an immutable listing revision. Changes require fresh review. For the same directory snapshot, query and effective permissions, built-in and third-party clients MUST receive the same visible candidate set, provenance and permitted operation requirements. Neither may receive hidden metadata."
+    },
+    {
+      "id": "REQ-102",
+      "section": "43",
+      "zh": "声明、发现结果或调度选择 MUST NOT 授予执行、支付或数据传输权限。内嵌智能在调用前 MUST 单独审核供应商、数据及费用。",
+      "en": "A declaration, discovery result or selection MUST NOT confer execution, payment or data transfer rights. Embedded intelligence MUST undergo separate provider, data and cost review before invocation."
+    },
+    {
+      "id": "REQ-103",
+      "section": "44",
+      "zh": "决策记录 MUST 绑定调用、条目版本、评价引用、策略版本、原因、费用上限和结算状态。",
+      "en": "A decision record MUST bind the invocation, listing revision, rating reference, policy revision, reason, ceiling and settlement status."
+    },
+    {
+      "id": "REQ-104",
+      "section": "44",
+      "zh": "审计访问 MUST 按域和角色限定。决策记录 MUST 排除提示词、凭据与用户原始文档。",
+      "en": "Audit access MUST be scoped by domain and role. Decision records MUST exclude prompts, credentials and raw user documents."
+    },
+    {
+      "id": "REQ-105",
+      "section": "44",
+      "zh": "审核者 MUST 能使用留存的授权元数据和版本化规则复算选择结果，无需调用模型。缺少输入时 MUST 报告无法验证。",
+      "en": "Reviewers MUST be able to reproduce selection from retained authorized metadata and the versioned rule without invoking a model. Missing inputs MUST be reported as unverifiable."
     }
   ],
   "extension_schema_version": "0.2",
@@ -1117,7 +1207,7 @@
   ],
   "product_strategy": {
     "entry": "value_for_money_personal_assistant_device",
-    "destination": "independent_general_purpose_mobile_platform_capable_of_replacing_android_and_ios",
+    "destination": "open_user_controlled_cross_device_ai_native_operating_system",
     "non_goals_at_launch": [
       "universal_legacy_app_compatibility",
       "gaming_performance",
@@ -1177,7 +1267,8 @@
       "V2",
       "V3",
       "V4"
-    ]
+    ],
+    "mobile_goal": "independent_general_purpose_mobile_platform_capable_of_replacing_android_and_ios"
   },
   "extension_record_kinds": [
     "component_manifest",
@@ -1320,7 +1411,7 @@
     "reference_micro": "C",
     "reference_harness": "Python first, TypeScript second",
     "reference_ui": "TypeScript ordinary UI; independent reviewed trusted path for consent and emergency stop",
-    "canonical_idl": "ADR-012 remains open. No wire freeze in v0.4.",
+    "canonical_idl": "ADR-012 remains open. No wire freeze in v0.5.",
     "untrusted_native_in_core": false,
     "gate_ids": [
       "G0",
@@ -1352,6 +1443,40 @@
     "mandatory_supplier": false,
     "manifest_grants_authority": false,
     "physical_evidence_required": true,
-    "owner_selected_boot_keys": true
+    "owner_selected_boot_keys": true,
+    "current_priority": "existing_hardware_ports",
+    "initial_physical_targets": [
+      "x86_64_pc",
+      "arm64_board"
+    ],
+    "long_term_goal": "open_integrated_device",
+    "custom_hardware_required_for_port": false
+  },
+  "intelligence_strategy": {
+    "adr": "ADR-029",
+    "status": "proposed",
+    "work_packages": [
+      "WP-033A",
+      "WP-033B",
+      "WP-053A"
+    ],
+    "schema": "proposals/wp-033-intelligence.schema.json",
+    "fixtures": "proposals/wp-033-intelligence.json",
+    "declaration_grants_authority": false,
+    "dispatch_enabled": false,
+    "placement": {
+      "locations": [
+        "local",
+        "personal_domain",
+        "cloud"
+      ],
+      "allowed_locations_source": "trusted_policy",
+      "default_remote_access": false,
+      "require_destination_grant_for_nonlocal": true,
+      "ranking": [
+        "economy",
+        "local_first"
+      ]
+    }
   }
 }

@@ -109,16 +109,16 @@ obj=copy.deepcopy(byid['msg:temp-01']);obj['raw_secret']='bad';negative.append(o
 for obj in negative: check(not v.is_valid(obj),'invalid structural record accepted')
 print(f'PASS {len(negative)} negative structural schema cases')
 # Packaged document requirement traceability and coverage.
-check(contract['version']=='0.4.0-draft' and acceptance['version']=='0.4','architecture and acceptance versions')
+check(contract['version']=='0.5.0-draft' and acceptance['version']=='0.5','architecture and acceptance versions')
 check(contract['schema_version']=='0.1' and contract['extension_schema_version']=='0.2','runtime schema versions')
 req=[x['id'] for x in contract['requirements']]
-check(req==[f'REQ-{i:03}' for i in range(1,91)],'requirement sequence')
-sections=[f'{i:02}' for i in range(1,40)]
+check(req==[f'REQ-{i:03}' for i in range(1,106)],'requirement sequence')
+sections=[f'{i:02}' for i in range(1,45)]
 if (P/'en').is_dir() or (P/'zh').is_dir():
-    paths=[P/lang/f'PAOS-Architecture-v0.4-{lang}.md' for lang in ('en','zh')]
+    paths=[P/lang/f'PAOS-Architecture-v0.5-{lang}.md' for lang in ('en','zh')]
     check(all(p.is_file() for p in paths),'both localized docs required in monorepo')
 else:
-    paths=list(P.glob('PAOS-Architecture-v0.4-*.md'))
+    paths=list(P.glob('PAOS-Architecture-v0.5-*.md'))
     check(len(paths)==1,'one localized document in standalone package')
 for docpath in paths:
     lang=docpath.stem.rsplit('-',1)[1]
@@ -139,15 +139,36 @@ for docpath in paths:
     for item,(number,marker,body) in zip(contract['requirements'],clauses):
         check(item['section']==number,f'{lang} section drift for {marker}')
         check(item[lang]==body,f'{lang} requirement text drift for {marker}')
-check([t['id'] for t in tests]==[f'CTS-{i:03}' for i in range(1,102)],'CTS sequence')
+check([t['id'] for t in tests]==[f'CTS-{i:03}' for i in range(1,119)],'CTS sequence')
 for t in tests:
     check(t['requirements'] and len(set(t['requirements']))==len(t['requirements']),t['id']+' requirement IDs')
     check(all(t[k].strip() for k in ('area','setup','action','expected')),t['id']+' incomplete acceptance case')
 # v0.4 adds three requirements per chapter and a matching case for each,
 # beginning with REQ-079 in section 36 and CTS-090.
-for offset,(item,case) in enumerate(zip(contract['requirements'][78:],tests[89:])):
+for offset,(item,case) in enumerate(zip(contract['requirements'][78:90],tests[89:101])):
     check(item['section']==str(36+offset//3),item['id']+' hardware section')
     check(item['id'] in case['requirements'],case['id']+' missing hardware requirement')
+for i in range(5):
+    check(all(r['section']==str(40+i) for r in contract['requirements'][90+3*i:93+3*i]),
+          'v0.5 chapter grouping')
+check([t['area'] for t in tests[101:103]]==['target.build','target.boot']
+      and tests[115]['area']=='intelligence.audit','v0.5 builds and audit mapping')
+for i,area in enumerate(('intelligence.rating','intelligence.scheduling','service.intelligence')):
+    group=tests[103+i*4:107+i*4]
+    check(all(t['area']==area for t in group),area+' CTS grouping')
+    check({r['id'] for r in contract['requirements'][93+i*3:96+i*3]} <=
+          {key for t in group for key in t['requirements']},area+' coverage')
+for number,area,expected in [
+    (71, 'roadmap', {'REQ-042','REQ-061'}),
+    (117, 'service.discovery_parity', {'REQ-013','REQ-070','REQ-101','REQ-102'}),
+    (118, 'intelligence.placement', {'REQ-031','REQ-097','REQ-098','REQ-099'}),
+]:
+    case=tests[number-1]
+    check(case['area']==area and expected <= set(case['requirements']),case['id']+' scope')
+product=contract['product_strategy']
+check(product['destination']=='open_user_controlled_cross_device_ai_native_operating_system'
+      and product['mobile_goal']=='independent_general_purpose_mobile_platform_capable_of_replacing_android_and_ios',
+      'platform vision and mobile goal')
 coverage=Counter(r for t in tests for r in t['requirements']);check(set(coverage)==set(req),'test requirement coverage')
 check(all(t['status']=='not_run' for t in tests),'misrepresented system test status')
 for k,machine in contract['state_machines'].items():
@@ -210,7 +231,10 @@ hardware=contract['hardware_strategy']
 check(hardware['adr']=='ADR-028' and hardware['status']=='proposed'
       and hardware['reference_design']=='PAOS ONE'
       and hardware['work_packages']==['WP-062','WP-070'],'hardware strategy scope')
-for key in ('mandatory_supplier','manifest_grants_authority'):
+check(hardware['current_priority']=='existing_hardware_ports'
+      and hardware['initial_physical_targets']==['x86_64_pc','arm64_board']
+      and hardware['long_term_goal']=='open_integrated_device','hardware rollout order')
+for key in ('mandatory_supplier','manifest_grants_authority','custom_hardware_required_for_port'):
     check(hardware[key] is False,'hardware strategy drift '+key)
 for key in ('physical_evidence_required','owner_selected_boot_keys','reference_only'):
     check(hardware[key] is True,'hardware strategy drift '+key)

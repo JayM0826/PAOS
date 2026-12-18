@@ -250,12 +250,14 @@ dependencies = [
 name = "paos-core"
 version = "0.1.0"
 dependencies = [
+ "nix",
  "paos-policy",
  "paos-types",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2",
+ "time",
 ]
 
 [[package]]

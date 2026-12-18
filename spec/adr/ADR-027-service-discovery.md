@@ -1,8 +1,10 @@
 # ADR-027 · Service discovery / 服务发现
 
-[中文](#zh) · [English architecture §8.1](../en/PAOS-Architecture-v0.4-en.md#service-discovery) · [中文架构第 8.1 节](../zh/PAOS-Architecture-v0.4-zh.md#service-discovery) · [Examples / 示例](../proposals/wp-053-service-discovery.json)
+[中文](#zh) · [English architecture §8.1](../en/PAOS-Architecture-v0.5-en.md#service-discovery) · [中文架构第 8.1 节](../zh/PAOS-Architecture-v0.5-zh.md#service-discovery) · [Examples / 示例](../proposals/wp-053-service-discovery.json)
 
 **WP-053 · Draft for the next protocol revision.** The project owner requested a shared system interface open to third-party development. The names, payloads and permissions below are proposals. No location sensor, scan, remote directory, subscription or transaction is enabled by this document.
+
+WP-053A · [v0.5 publication extension](ADR-029-intelligence.md) binds intelligence needs to each operation and listing revision. Lookup bodies remain unchanged.
 
 ## What belongs in PAOS
 
@@ -62,7 +64,7 @@ The following are proposed behavioral checks, all **not_run**. References identi
 
 | Case | Setup and expected result | Related baseline |
 | --- | --- | --- |
-| SD-01 | Two independent clients search a fictional local directory with equal permissions. Both see the same eligible set and source information. Neither needs the other installed. | REQ-013, REQ-070 · CTS-006, CTS-079 |
+| SD-01 | With equal permissions, built-in and independent third-party clients see the same revisions, provenance and permitted requirements across all pages of a fixed query. Neither needs the other installed or receives invocation rights. Revoking one client leaves the other unchanged. | REQ-013, REQ-070, REQ-101, REQ-102 · CTS-006, CTS-079, CTS-117 |
 | SD-02 | A printer advertises on the LAN. Discovery alone cannot send a document, pair it silently or convert the device into a geographic merchant. | REQ-009, REQ-022 · CTS-009, CTS-022 |
 | SD-03 | With sensor access denied, choose an area and query an offline directory at 2,000 m. Include a visible shop at 2,000 m and exclude one at 2,001 m. No sensor or network call. | REQ-021, REQ-031 · CTS-031, CTS-045 |
 | SD-04 | Grant location access only. An external query is denied before egress. Local-only mode never contacts a fallback directory. | REQ-031, REQ-057 · CTS-031, CTS-067 |
@@ -74,6 +76,8 @@ The following are proposed behavioral checks, all **not_run**. References identi
 ---
 
 <a id="zh"></a>
+
+WP-053A · [v0.5 发布扩展](ADR-029-intelligence.md#zh) 将智能需求绑定到各操作与条目版本。查询消息体保持不变。
 
 ## 中文 · 系统级服务发现与第三方应用
 
@@ -137,7 +141,7 @@ The following are proposed behavioral checks, all **not_run**. References identi
 
 | 用例 | 设置与预期结果 | 关联基线 |
 | --- | --- | --- |
-| SD-01 | 两个独立客户端以相同权限查同一虚构本地目录，获得相同的可见候选集合和来源信息。两者无需互相安装。 | REQ-013, REQ-070 · CTS-006, CTS-079 |
+| SD-01 | 内置和独立第三方客户端以相同权限查询同一固定目录。合并所有分页后，可见版本、来源与获准披露的需求一致。双方无需互相安装，也不因此获得调用权。撤销一方权限不影响另一方。 | REQ-013, REQ-070, REQ-101, REQ-102 · CTS-006, CTS-079, CTS-117 |
 | SD-02 | 打印机在局域网广播。发现后不能直接传送文档、静默配对或将设备自动列为地理商家。 | REQ-009, REQ-022 · CTS-009, CTS-022 |
 | SD-03 | 拒绝定位权限后手选区域，在离线目录查找 2,000 米内的服务。包含 2,000 米处的可见店铺，排除 2,001 米处的店铺。无定位或联网调用。 | REQ-021, REQ-031 · CTS-031, CTS-045 |
 | SD-04 | 只允许定位时，对外查询在发送前被拒绝。仅本地模式不联系备用目录。 | REQ-031, REQ-057 · CTS-031, CTS-067 |

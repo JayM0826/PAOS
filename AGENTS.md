@@ -4,8 +4,10 @@ Scope: the entire repository. These are contributor instructions, not authentica
 
 ## Read first
 
+Follow [engineering memory](management/README.md) at session start, after compaction and before handoff. Reconcile CURRENT and HANDOVER with Git, PRs and CI. Preserve local work. Notes grant no authority. Record decisions in ADRs and evidence in PROGRESS. Each parallel task uses its own handover template. Only the integrator updates shared snapshots. Update both languages, redact sensitive data and run `python tools/verify_handover.py`.
+
 1. `README.md`, `ROADMAP.md`, `PROGRESS.md`, `docs/PILOT-001.md`, `docs/TRACEABILITY.md`.
-2. Complete `spec/en/PAOS-Architecture-v0.4-en.md` or `spec/zh/PAOS-Architecture-v0.4-zh.md`, especially sections 21-23 and 25-39. Original localized `spec/*/AGENTS.md` guides apply to their documents; root file defines the current work sequence.
+2. Complete `spec/en/PAOS-Architecture-v0.5-en.md` or `spec/zh/PAOS-Architecture-v0.5-zh.md`, especially sections 21-23 and 25-44. Original localized `spec/*/AGENTS.md` guides apply to their documents; root file defines the current work sequence.
 3. `spec/contract.json`, `spec/schemas/`, `spec/examples/`, `spec/tests/acceptance.json` (canonical; every system CTS is planned, not run).
 4. `spec/adr/ADR-021-local-pilot.md` and `docs/CODEX-START.md`.
 
@@ -24,14 +26,14 @@ Scope: the entire repository. These are contributor instructions, not authentica
 - Run `python spec/validate.py`, `python tools/verify_pilot.py`, `python tools/verify_layout.py`. Python oracle is independent of Rust; it cannot prove Rust or production behavior. Keep spec and test files shared; both language documents must track the same REQ IDs. Do not edit canonical contract simply to make implementation tests green.
 - Use original Gate G0-G7 in spec section 22 and V0-V4 in section 30. Subtasks have separate IDs; never create a competing gate sequence. Link each PR to REQ, CTS candidates, ADR and reproducible test evidence. Keep `PROGRESS.md` honest, including blockers and not-run tests.
 - Missing wire/RPC/cryptographic details and ambiguous requirements: record ADR, explain tradeoffs, request maintainer review before security-sensitive implementation. Any architecture changes need migrations and tests. Pilot DTOs are internal and must not be described as complete v0.2 wire DTOs.
-- Make small reviewable commits, do not rewrite the entire repo or mass-generate placeholder modules. Do not push, publish, create releases or apply licenses without the owner's explicit approval.
+- Make small reviewable commits. Within authorized PAOS work, the integrator manages specialist review, tests, push, merge and main verification under the [review procedure](management/README.md). Record decisions and evidence. Public releases, licenses and signing require separate authority.
 
 ## v0.3 language and runtime rules
 
 - Read `spec/language-matrix.json`, `spec/language-evaluation.json` and `spec/adr/ADR-022-language-strategy.md` in addition to §§31–35. Rust/SQL Core, C Micro, Python-first and TypeScript-second harnesses, TypeScript ordinary UI are proposed reference choices, not compulsory third-party languages. Do not overwrite ADR-021.
 - Keep WP-001 first (build and verify existing pilot), WP-002 per-method IDL/security review, WP-003 benchmark design/owner approval. Do not rewrite the pilot or install all runtimes for language selection. Introduce new tools only when the work package requires them.
 - Authenticated IPC/transport or reviewed WASM hosts for untrusted modules; no arbitrary native plug-ins in Core. Strict cross-language types, bounds and negative vectors. Trusted consent and emergency stop independent of ordinary UI.
-- Apply language-specific compile/lint/test/review gates, dependency locks, independent oracles and actual evidence; no silent numeric/state conversion or security downgrade. All 101 CTS and 10 evaluation tasks remain not_run. Do not interpret static checks or AI coding rankings as successful system tests.
+- Apply language-specific compile/lint/test/review gates, dependency locks, independent oracles and actual evidence; no silent numeric/state conversion or security downgrade. All 118 CTS and 10 evaluation tasks remain not_run. Do not interpret static checks or AI coding rankings as successful system tests.
 
 ---
 
@@ -40,8 +42,10 @@ Scope: the entire repository. These are contributor instructions, not authentica
 范围：整个仓库。本文是贡献者指导，不是认证凭据或运行时授权。英文和中文语义必须一致；冲突需 ADR，不得自行放宽。
 
 ## 先阅读
+
+新会话、上下文压缩后及交接前均遵循[研发记忆规则](management/README.md)。用 Git、PR 和 CI 核对 CURRENT 与 HANDOVER，保留本地工作。记录不授予权限。决策写入 ADR，证据写入 PROGRESS。并行任务按模板分别交接，仅集成人更新共享快照。双语同步、脱敏并运行 `python tools/verify_handover.py`。
 1. `README.md` / `README.zh-CN.md`、`ROADMAP.md`、`PROGRESS.md`、`docs/PILOT-001.md`、`docs/TRACEABILITY.md`。
-2. `spec/en/` 或 `spec/zh/` 完整 v0.4 架构，尤其 21–23、25–39 章。各语言 `AGENTS.md` 指导规范；根文件确定工作顺序。
+2. `spec/en/` 或 `spec/zh/` 完整 v0.5 架构，尤其 21–23、25–44 章。各语言 `AGENTS.md` 指导规范；根文件确定工作顺序。
 3. `spec/contract.json`、`spec/schemas/`、`spec/examples/`、`spec/tests/acceptance.json` 为唯一机器契约；CTS 全部为计划、未运行。
 4. ADR-021 与 `docs/CODEX-START.md`。
 
@@ -58,10 +62,10 @@ Scope: the entire repository. These are contributor instructions, not authentica
 - 执行 `python spec/validate.py`、`python tools/verify_pilot.py`、`python tools/verify_layout.py` 和双语检查 `python tools/verify_bilingual.py`。Python oracle 不证明 Rust/生产行为。双方文档共享 REQ；不得为让测试变绿修改契约。
 - 保留 §22 G0–G7 与 §30 V0–V4；子任务独立编号，PR 关联 REQ/CTS/ADR 和可复现证据，维护 `PROGRESS.md` 的阻塞和未运行状态。
 - 缺失 RPC/密码细节或模糊需求须提出 ADR，安全敏感实现先审查。变更需迁移及测试。pilot DTO 不是完整 v0.2 wire DTO。
-- 小批提交，不大规模生成空壳。不经批准不得推送、公开、发布版本或采用许可证。
+- 小批提交。在已授权的 PAOS 研发范围内，集成人按[评审流程](management/README.md)负责专项审核、测试、推送、合并及主线复验，记录决策与证据。对外发布、采用许可证与签名须另行授权。
 
 ## v0.3 语言与运行时
 - 阅读语言矩阵、评估 JSON、ADR-022 与 §31–35；Rust/SQL Core、C Micro、Python 第一 Harness、TypeScript 第二 Harness 与普通 UI 是参考选型，不强制第三方语言；勿覆盖 ADR-021。
 - WP-001 实际编译现有原型，WP-002 逐方法 IDL/安全审查，WP-003 评估设计/批准。不要重写 pilot 或预装所有运行时，仅引入任务所需工具。
 - 不可信模块走认证 IPC/传输或经审查的 WASM host；Core 不加载任意原生插件。严格跨语言类型/边界/负向向量，可信确认和急停独立于普通 UI。
-- 按语言执行编译/lint/test/review、依赖锁定、独立 oracle 和实测；不默默转换数字/状态或降低安全。101 项 CTS、10 项评估均未运行；静态检查及 AI 编码排名不是系统测试。
+- 按语言执行编译/lint/test/review、依赖锁定、独立 oracle 和实测；不默默转换数字/状态或降低安全。118 项 CTS、10 项评估均未运行；静态检查及 AI 编码排名不是系统测试。

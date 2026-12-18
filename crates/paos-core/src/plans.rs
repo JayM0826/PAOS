@@ -1,4 +1,4 @@
-use super::{audit, db, history, require_demo_operator, Core};
+use super::{audit, db, history, require_demo_operator, require_one, Core, TrackedTransaction};
 use paos_types::{valid_id, Code, Request, Result, DOMAIN, ISSUER};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -124,13 +124,13 @@ pub(super) fn retain_plan(before: &str, after: &str) -> bool {
         && (!before.is_canceled() || after.is_canceled())
 }
 
-pub(super) fn verify_plan_step(
+pub(super) fn verified_plan_prefix(
     conn: &Connection,
     id: &str,
     index: usize,
     req: &Request,
     now: i64,
-) -> Result<()> {
+) -> Result<Vec<LocalPlanStep>> {
     let definition = saved_definition(conn, id)?.ok_or(Code::NotFound)?;
     let plan = saved_plan(&definition)?;
     let step = plan.steps().get(index).ok_or(Code::Conflict)?;
@@ -140,7 +140,14 @@ pub(super) fn verify_plan_step(
     if plan.not_before_utc().is_some_and(|due| now < due) {
         return Err(Code::Unavailable);
     }
-    Ok(())
+    // Reject gaps before considering authorization, preserving the existing
+    // conflict semantics. Inspect results only after grant checks in invoke.
+    if index > 0 && bound_count(conn, &plan.steps()[..index])? != index {
+        return Err(Code::Conflict);
+    }
+    let mut prefix = plan.into_steps();
+    prefix.truncate(index);
+    Ok(prefix)
 }
 
 impl Core {
@@ -164,9 +171,11 @@ impl Core {
             return Err(Code::InvalidArgument);
         }
         validate_local_plan(steps)?;
-        let tx = db(self
+        let _admission = self.write_admission()?;
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
+        Core::verify_write_profile(&self.storage, &tx)?;
         require_demo_operator(&tx)?;
         let existing = saved_definition(&tx, id)?;
         match existing {
@@ -184,7 +193,7 @@ impl Core {
                     None => serde_json::to_string(steps),
                 }
                 .map_err(|_| Code::Internal)?;
-                db(tx.execute(
+                require_one(tx.execute(
                     "INSERT INTO local_plans VALUES (?1,?2)",
                     params![id, definition],
                 ))?;
@@ -199,9 +208,11 @@ impl Core {
         if !valid_id(id) || now < 0 {
             return Err(Code::InvalidArgument);
         }
-        let tx = db(self
+        let _admission = self.write_admission()?;
+        let tx = TrackedTransaction::new(db(self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate))?;
+            .transaction_with_behavior(TransactionBehavior::Immediate))?);
+        Core::verify_write_profile(&self.storage, &tx)?;
         require_demo_operator(&tx)?;
         let definition = saved_definition(&tx, id)?.ok_or(Code::NotFound)?;
         let plan = saved_plan(&definition)?;
@@ -227,7 +238,7 @@ impl Core {
                 SavedPlan::Canceled { .. } => return Err(Code::Internal),
             };
             let canceled = serde_json::to_string(&canceled).map_err(|_| Code::Internal)?;
-            db(tx.execute(
+            require_one(tx.execute(
                 "UPDATE local_plans SET definition=?1 WHERE id=?2",
                 params![canceled, id],
             ))?;
@@ -382,9 +393,33 @@ fn plan_summary(conn: &Connection, id: &str, plan: &SavedPlan) -> Result<Value> 
     }))
 }
 
+pub(super) fn check_bound_steps(conn: &Connection, steps: &[LocalPlanStep]) -> Result<()> {
+    if steps.is_empty() {
+        return Ok(());
+    }
+    let journal = history::journal_required(conn)?;
+    let mut results = db(conn.prepare("SELECT result_json FROM invocations WHERE id=?1"))?;
+    for step in steps {
+        let raw: String = db(results.query_row([&step.invocation_id], |row| row.get(0)))?;
+        super::decode_demo_reading(&raw)?;
+        if journal {
+            history::require_committed_run(conn, &format!("run:{}", step.invocation_id))?;
+        }
+    }
+    Ok(())
+}
+
 fn confirmed_count(conn: &Connection, steps: &[LocalPlanStep]) -> Result<usize> {
+    let count = bound_count(conn, steps)?;
+    check_bound_steps(conn, &steps[..count])?;
+    Ok(count)
+}
+
+fn bound_count(conn: &Connection, steps: &[LocalPlanStep]) -> Result<usize> {
     let mut confirmed_steps = 0;
     {
+        // A daemon-bound receipt can have the same derived run ID as a
+        // named step. It cannot confirm a step on the direct CLI route.
         let mut check = db(conn.prepare(
                 "SELECT EXISTS(SELECT 1 FROM invocations i JOIN runs r ON r.id=i.run_id
                  WHERE i.id=?1 AND i.grant_id=?2 AND i.domain_id=?3 AND i.actor_id=?4
@@ -421,6 +456,94 @@ mod tests {
     use super::*;
 
     #[test]
+    fn corrupted_prefix_cannot_unlock_a_named_step() {
+        for fault in [
+            "UPDATE invocations SET result_json=replace(result_json,'true','false')",
+            "DROP TRIGGER lifecycle_events_no_update;
+             UPDATE lifecycle_events SET correlation_id='inv:next' WHERE sequence=3",
+        ] {
+            let mut core = Core::open(":memory:").unwrap();
+            core.bootstrap_demo().unwrap();
+            core.issue_demo_grant("grant:both", 100, 30, 2).unwrap();
+            let first = Request::demo("inv:first", "grant:both");
+            let next = Request::demo("inv:next", "grant:both");
+            let steps = [&first, &next].map(|r| LocalPlanStep {
+                invocation_id: r.id.clone(),
+                grant_id: r.grant_id.clone(),
+            });
+            core.bind_local_plan("plan:two", &steps, 100).unwrap();
+            core.invoke(&first, None, Some(("plan:two", 0)), || Ok(101))
+                .unwrap();
+            core.conn.execute_batch(fault).unwrap();
+            let before = core.status().unwrap();
+            assert_eq!(
+                core.invoke(&next, None, Some(("plan:two", 1)), || Ok(102)),
+                Err(Code::Internal)
+            );
+            assert_eq!(core.status().unwrap(), before);
+            assert_eq!(confirmed_count(&core.conn, &steps), Err(Code::Internal));
+            core.revoke_demo_grant("grant:both", 103).unwrap();
+            assert_eq!(
+                core.invoke(&next, None, Some(("plan:two", 1)), || Ok(104)),
+                Err(Code::Revoked)
+            );
+        }
+    }
+
+    #[test]
+    fn prior_grants_must_still_allow_replay_before_advancing_a_named_plan() {
+        for (revoke, expected) in [(false, Code::Expired), (true, Code::Revoked)] {
+            let mut core = Core::open(":memory:").unwrap();
+            core.bootstrap_demo().unwrap();
+            core.issue_demo_grant("grant:first", 100, 10, 1).unwrap();
+            core.issue_demo_grant("grant:next", 100, 60, 2).unwrap();
+            let first = Request::demo("inv:first", "grant:first");
+            let next = Request::demo("inv:next", "grant:next");
+            let last = Request::demo("inv:last", "grant:next");
+            let steps = [&first, &next, &last].map(|r| LocalPlanStep {
+                invocation_id: r.id.clone(),
+                grant_id: r.grant_id.clone(),
+            });
+            core.bind_local_plan("plan:prior", &steps, 100).unwrap();
+            let step = |i| Some(("plan:prior", i));
+            core.invoke(&first, None, step(0), || Ok(101)).unwrap();
+            core.invoke(&next, None, step(1), || Ok(102)).unwrap();
+            let now = if revoke {
+                core.revoke_demo_grant("grant:first", 103).unwrap();
+                104
+            } else {
+                110
+            };
+            let before = core.status().unwrap();
+            // A direct Core caller must not bypass the CLI's earlier replay checks.
+            for (index, request) in [(2, &last), (1, &next)] {
+                assert_eq!(
+                    core.invoke(request, None, step(index), || Ok(now)),
+                    Err(expected)
+                );
+                let audited: bool = core
+                    .conn
+                    .query_row(
+                        "SELECT request_id=?1 AND action='invocation.deny' AND outcome=?2
+                     FROM audit ORDER BY seq DESC LIMIT 1",
+                        params![request.id, expected.as_str()],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                assert!(audited);
+            }
+            let after = core.status().unwrap();
+            for key in ["runs", "completed_invocations", "consumed_calls"] {
+                assert_eq!(before[key], after[key]);
+            }
+            assert_eq!(
+                after["audit_records"],
+                before["audit_records"].as_u64().unwrap() + 2
+            );
+        }
+    }
+
+    #[test]
     fn timed_plan_accepts_only_at_or_after_utc_start_with_current_grants() {
         let mut core = Core::open(":memory:").unwrap();
         core.bootstrap_demo().unwrap();
@@ -454,5 +577,57 @@ mod tests {
             Err(Code::Expired)
         ));
         assert_eq!(core.status().unwrap()["consumed_calls"], 1);
+    }
+
+    #[test]
+    fn daemon_bound_receipt_does_not_advance_named_plan_but_normal_plan_does() {
+        let mut core = Core::open(":memory:").unwrap();
+        core.bootstrap_demo().unwrap();
+        core.issue_demo_grant("grant:daemon", 100, 4, 1).unwrap();
+        core.issue_demo_grant("grant:plan", 100, 4, 1).unwrap();
+        let daemon_request = Request::demo("inv:daemon", "grant:daemon");
+        core.prepare_local_run("run:inv:daemon").unwrap();
+        core.invoke_local(
+            &daemon_request,
+            "run:inv:daemon",
+            crate::DEMO_INSTANCE,
+            "key:daemon",
+            101,
+        )
+        .unwrap();
+
+        let plan_request = Request::demo("inv:plan", "grant:plan");
+        let steps = [
+            LocalPlanStep {
+                invocation_id: daemon_request.id.clone(),
+                grant_id: daemon_request.grant_id.clone(),
+            },
+            LocalPlanStep {
+                invocation_id: plan_request.id.clone(),
+                grant_id: plan_request.grant_id.clone(),
+            },
+        ];
+        core.bind_local_plan("plan:binding", &steps, 100).unwrap();
+        assert_eq!(confirmed_count(&core.conn, &steps).unwrap(), 0);
+        let before = core.status().unwrap();
+        assert_eq!(
+            core.invoke(&plan_request, None, Some(("plan:binding", 1)), || Ok(102)),
+            Err(Code::Conflict)
+        );
+        assert_eq!(core.status().unwrap(), before);
+
+        let normal = [LocalPlanStep {
+            invocation_id: plan_request.id.clone(),
+            grant_id: plan_request.grant_id.clone(),
+        }];
+        core.bind_local_plan("plan:normal", &normal, 100).unwrap();
+        assert!(
+            !core
+                .invoke(&plan_request, None, Some(("plan:normal", 0)), || Ok(102))
+                .unwrap()
+                .replayed
+        );
+        assert_eq!(confirmed_count(&core.conn, &normal).unwrap(), 1);
+        assert_eq!(core.status().unwrap()["consumed_calls"], 2);
     }
 }

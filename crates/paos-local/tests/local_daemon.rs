@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 use nix::sys::signal::{kill, Signal};
+use nix::sys::socket::{getsockopt, sockopt};
 use nix::unistd::Pid;
 use paos_core::Core;
 use rusqlite::Connection;
@@ -9,6 +10,7 @@ use serde_json::{json, Value};
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::Shutdown;
+use std::os::fd::AsFd;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
@@ -531,6 +533,80 @@ fn established_session_rechecks_grant_after_revocation() {
     assert_eq!(second_reply["body"]["error"]["retryable"], false);
     assert_eq!(fixture.status()["completed_invocations"], 1);
     assert_eq!(fixture.status()["consumed_calls"], 1);
+}
+
+#[test]
+fn same_uid_child_inherits_the_session_but_revocation_still_applies() {
+    const CHILD_PHASE: &str = "PAOS_TEST_INHERITED_SOCKET_PHASE";
+    if let Ok(phase) = std::env::var(CHILD_PHASE) {
+        // The test harness receives only the connected socket on stdin. Use
+        // the existing session directly, without connecting or sending hello.
+        let mut stream = UnixStream::from(io::stdin().as_fd().try_clone_to_owned().unwrap());
+        let server = getsockopt(&stream, sockopt::PeerCredentials).unwrap();
+        assert_eq!(server.uid(), nix::unistd::geteuid().as_raw());
+        let replay = match phase.as_str() {
+            "replay" => true,
+            "revoked" => false,
+            _ => panic!("unexpected inherited socket test phase"),
+        };
+        let message = request(&format!("msg:inherited-{phase}"));
+        send(&mut stream, &message);
+        let reply = receive(&mut stream).unwrap();
+        assert_reply_matches(&message, &reply);
+        if replay {
+            let receipt = &reply["body"]["result"];
+            assert_eq!(receipt["replayed"], true);
+            assert_eq!(receipt["run_id"], RUN_ID);
+            assert_eq!(receipt["invocation_id"], message["body"]["invocation_id"]);
+        } else {
+            assert_eq!(reply["body"]["error"]["code"], "REVOKED");
+            assert!(reply["body"].get("result").is_none());
+        }
+        return;
+    }
+
+    let fixture = Fixture::start();
+    let mut stream = fixture.connect();
+    let first = request("msg:parent");
+    send(&mut stream, &first);
+    let reply = receive(&mut stream).unwrap();
+    assert_reply_matches(&first, &reply);
+    assert_eq!(reply["body"]["result"]["replayed"], false);
+
+    let hand_off = |phase: &str| {
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "same_uid_child_inherits_the_session_but_revocation_still_applies",
+            ])
+            .env(CHILD_PHASE, phase)
+            .stdin(Stdio::from(stream.as_fd().try_clone_to_owned().unwrap()))
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success(),
+            "{phase}: {}{}",
+            String::from_utf8_lossy(&child.stdout),
+            String::from_utf8_lossy(&child.stderr)
+        );
+    };
+    hand_off("replay");
+    Core::open_existing(&fixture.db)
+        .unwrap()
+        .revoke_demo_grant(GRANT_ID, now())
+        .unwrap();
+    hand_off("revoked");
+
+    let status = fixture.status();
+    assert_eq!(status["completed_invocations"], 1);
+    assert_eq!(status["consumed_calls"], 1);
+    let audit = Core::read_audit_page(&fixture.db, 0, 10).unwrap();
+    let events = audit["events"].as_array().unwrap();
+    assert_eq!(events.len(), 6);
+    assert_eq!(events[3]["action"], "invocation.replay");
+    assert_eq!(events[4]["action"], "grant.revoke");
+    assert_eq!(events[5]["action"], "invocation.deny");
+    assert_eq!(events[5]["outcome"], "REVOKED");
 }
 
 #[test]

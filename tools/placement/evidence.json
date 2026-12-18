@@ -1,0 +1,77 @@
+{
+  "local-v1": {
+    "endpoint": "device:editor",
+    "rating": {
+      "configuration": "local-v1",
+      "model_revision": "local-v1",
+      "quantization": "int4",
+      "runtime": "rt-2",
+      "hardware": "board-2",
+      "settings_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "standard": "fixture-v1",
+      "dataset_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "protocol": "min-of-three",
+      "repeats": 3,
+      "lower": {"coding": 90, "reasoning": 95},
+      "evaluator": "lab-2",
+      "evidence": "E3",
+      "issued_at": 100,
+      "expires_at": 200
+    },
+    "runs": [
+      {"coding": 90, "reasoning": 99},
+      {"coding": 94, "reasoning": 95},
+      {"coding": 92, "reasoning": 98}
+    ]
+  },
+  "a-v1-high": {
+    "endpoint": "peer:workstation",
+    "rating": {
+      "configuration": "a-v1-high",
+      "model_revision": "a-v1",
+      "quantization": "fp16",
+      "runtime": "rt-1",
+      "hardware": "board-3",
+      "settings_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "standard": "fixture-v1",
+      "dataset_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "protocol": "min-of-three",
+      "repeats": 3,
+      "lower": {"coding": 115, "reasoning": 85},
+      "evaluator": "lab-3",
+      "evidence": "E3",
+      "issued_at": 100,
+      "expires_at": 200
+    },
+    "runs": [
+      {"coding": 118, "reasoning": 87},
+      {"coding": 116, "reasoning": 85},
+      {"coding": 115, "reasoning": 86}
+    ]
+  },
+  "a-v1-fast": {
+    "endpoint": "cloud:editor",
+    "rating": {
+      "configuration": "a-v1-fast",
+      "model_revision": "a-v1",
+      "quantization": "int8",
+      "runtime": "rt-1",
+      "hardware": "board-1",
+      "settings_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "standard": "fixture-v1",
+      "dataset_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "protocol": "min-of-three",
+      "repeats": 3,
+      "lower": {"coding": 100, "reasoning": 80},
+      "evaluator": "lab-1",
+      "evidence": "E2",
+      "issued_at": 100,
+      "expires_at": 200
+    },
+    "runs": [
+      {"coding": 105, "reasoning": 80},
+      {"coding": 100, "reasoning": 84},
+      {"coding": 102, "reasoning": 81}
+    ]
+  }
+}

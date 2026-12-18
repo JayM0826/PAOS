@@ -1,5 +1,34 @@
 # PAOS independent boot lab
 
+## Build a local QEMU ISO without booting a guest
+
+On native x86_64 or aarch64 GNU/Linux, use a clean, reviewed checkout and an ordinary account with access to a local Docker engine of the same architecture through a Unix socket. Install the pinned Rust toolchain, a C compiler, glibc tools, util-linux (`setpriv`), Bash, Git, jq and Python 3.11+. From the repository root run
+
+~~~sh
+bash distribution/qemu/build.sh
+~~~
+
+The script derives the target and source revision locally. It prints a new private lab path under `TMPDIR` or `/tmp`. Choose an absolute, writable local directory that permits execution and Docker mounts. Spaces are supported. Avoid commas, double quotes and control characters. Fetching dependencies and building the pinned container require network access. ISO packaging uses a network-disabled container under the caller's UID, with all capabilities dropped. The builder uses an image ID without assigning a local tag.
+
+After a successful exit, keep `images/paos-ARCH.iso`, `images/initramfs.cpio.gz` and `evidence/` together. Temporary compilation trees are removed on exit. Ignore partial outputs after a failure. To recheck the files, set `lab` to the printed directory and run
+
+~~~sh
+arch=$(uname -m)
+python3 -B distribution/qemu/verify.py "$lab/evidence" "$arch" --build-only --iso "$lab/images/paos-$arch.iso"
+~~~
+
+`evidence/build-image.json` records the build stage with `guest_boot: not_run`. No VM or fault test runs in this mode. Use these experimental images in QEMU only. They have no physical installation or release approval.
+
+The script rejects builder overrides via `BUILDX_BUILDER` or `BUILDKIT_HOST`. It rechecks the source revision and working tree before publishing the build record and at the end of the CI lab. The [partial boot check](../cts/README.md) reads the ISO, its kernel, initramfs and EFI regions and the adjacent initramfs again before replaying the archive. Keep the checkout unchanged throughout the experiment.
+
+## Boot and recovery evidence
+
+The builder uses [xorriso](https://manpages.debian.org/trixie/xorriso/xorriso.1.en.html) to extract `/boot/vmlinuz` and `/boot/initramfs.cpio.gz` by path from the finished primary ISO. It compares each file byte-for-byte with the boot input. The host uses `iso-payloads.txt` to hash those ISO regions independently. This recipe requires one contiguous extent per file. It rejects unexpected paths, lengths, overlaps and out-of-bounds reads. On x86_64 the overlap check reserves the entire BIOS boot image.
+
+The `paos-lab-build-2` and `paos-lab-image-2` records bind these locations and SHA-256 digests to the EFI image, kernel release and external UEFI code and variable template. Each guest reports its kernel release, firmware mode and target digest. The UEFI hashes describe QEMU inputs, not measurements from a physical device. Archive replay checks recorded consistency without rereading the ISO. Legacy v1 archives support log replay only and explicitly lack embedded kernel and initramfs evidence. Regenerate the build to obtain v2 evidence.
+
+The verifier compares the CLI, daemon and initramfs hashes from both builds with each other and checks the initramfs recorded at boot. Database upgrade tests also require the four ordered legacy and current payload records. Both current hashes must match the independently rebuilt files. The archived hashes document consistency only. They do not authenticate the publisher.
+
 WP-060 exercises the Linux PILOT-001 mock on x86_64 and ARM64 QEMU guests. Each read-only ISO contains GRUB, an architecture-matched Debian cloud kernel and an initramfs with PAOS. The x86_64 ISO boots with BIOS or OVMF UEFI. The ARM64 ISO boots with AAVMF UEFI on QEMU's `virt` machine. BusyBox PID 1 mounts a separate virtual ext4 disk and starts PAOS commands under an ordinary guest account. The virtual machines have no network device. Secure Boot is disabled in the UEFI labs.
 
 1. For each firmware path, the first boot creates the pilot database, issues one grant and records a simulated temperature receipt on its own virtual disk. The fixture stops PAOS and unmounts the disk before shutdown.
@@ -12,25 +41,64 @@ For the separate trial tests, the host seeds the complete B payload and a one-ti
 
 After returning to A, the fixture retries B without the injected failure. B must read the prior invocation, preserve the single quota charge, deny the revoked grant and cleanly stop PAOS before confirming its slot on the control disk. The next boot selects B through the confirmation with the one-time request already consumed. The verifier checks the audit history, the preserved revocation and that this boot leaves the control disk unchanged.
 
-The [QEMU workflow](../.github/workflows/qemu-boot.yml) has the exact build and run commands. On x86_64 or ARM64 Linux, run them from the repository root with the pinned Rust toolchain, a C compiler, util-linux (`setpriv`), Docker, Git, jq and Python 3. Set `PAOS_ARCH` to the output of `uname -m`, `RUNNER_TEMP` to a new temporary directory, and `GITHUB_SHA` to the checked-out commit. Outside GitHub Actions, export `SOURCE_DATE_EPOCH` as shown, omit the line writing it to `GITHUB_ENV`, and run distribution/qemu/record-host.sh for the evidence directory before verification. It records the local host; hosted-image identifiers are marked not-reported. The build saves `$RUNNER_TEMP/paos-qemu/images/paos-$PAOS_ARCH.iso`. Use a newly created disposable data disk for the lab, which writes test state and revokes the test grant on the second boot. Public CI uploads serial logs for the boot and migration cases, together with the boot catalogs, package versions, checksums and host provenance. The QEMU builder pins the multi-architecture Debian Trixie base image by index SHA-256 digest and resolves packages from the Debian snapshot `20261123T000000Z`. CI records the lock inputs and every installed container package version. Snapshot metadata and packages use HTTP because TLS certificate validation fails in the pinned builder; APT still verifies signed Debian Release metadata and package hashes. APT expiry checks are disabled only for these historical snapshots. Update the image digest and package snapshot together in a reviewed change. The host-provenance record captures the hosted runner OS/image identifiers and versions for Bash, Rust, C, libc, Git, Docker, Python, jq and setpriv. This pin and record do not freeze the hosted runner image.
+The [QEMU workflow](../.github/workflows/qemu-boot.yml) runs the same build on each native runner. Its `--ci ARCH` extension adds the historical CLI and fault probes. A second isolated container mounts the images read-only and rechecks the kernel, firmware, ISO and initramfs before creating temporary virtual disks. The full verifier checks guest logs and the live ISO before writing `target-image.json`. Older archives without a standalone build summary remain replayable. CI uploads only evidence, including logs and checksums. The QEMU builder pins the multi-architecture Debian Trixie base image by index SHA-256 digest and resolves packages from the Debian snapshot `20261123T000000Z`. CI records the lock inputs and every installed container package version. Snapshot metadata and packages use HTTP because TLS certificate validation fails in the pinned builder; APT still verifies signed Debian Release metadata and package hashes. APT expiry checks are disabled only for these historical snapshots. Update the image digest and package snapshot together in a reviewed change. The host-provenance record captures the hosted runner OS/image identifiers and versions for Bash, Rust, C, libc, Git, Docker, Python, jq and setpriv. This pin and record do not freeze the hosted runner image.
 
 The workflow compiles the locked PAOS binaries in two fresh Cargo target directories. It also rebuilds the initramfs, EFI FAT boot image and ISO in separate work directories, using the source commit time for both builds. It compares each pair byte-for-byte before booting and records both sets of checksums. The comparison uses the same resolved host and container packages for both builds.
 
-The [Linux pilot CI](../.github/workflows/ci.yml) also exercises one real cross-build data migration on both architectures. It compiles the archived CLI from `5afe9c6`, creates state in its original `pilot-1` format, then opens that same database using the current daemon. The verifier checks that the new binding table is added and the old domain, grant, run, invocation and audit records remain identical. It returns to the old CLI, replays a legacy receipt and revokes a grant issued by the new build. The current daemon then checks that the revocation persists and the quota is unchanged. The archived executable runs only in the disposable test environment.
+The verifier checks the pinned xorriso report `iso-boot-catalog.txt` against the target. The x86_64 recipe requires BIOS followed by UEFI. ARM64 requires UEFI alone. It checks the boot flags, paths, load sizes and nonoverlapping ranges within the recorded ISO size. Both EFI checksums must come from the same workspace as the rebuilt ISO and agree. With `--iso` the verifier also hashes the embedded 4 MiB EFI image at the reported block address. The guest logs separately identify the firmware and target used at boot.
 
-With the historical staging directory supplied, the QEMU workflow runs four more boots on each architecture. It alternates historical and current initramfs images over one ext4 disk. The historical build records a receipt and revokes a grant. The current daemon opens and migrates the database, replays the older receipt and creates its own. The historical build then boots again, recovers the older receipt and revokes its grant. The last boot uses the current daemon. It replays its receipt and denies the newly revoked grant. The verifier checks distinct boot IDs and binary hashes, quota, and audit continuity at each transition. These four guests are started by QEMU's direct Linux boot path. The historical image is disposable test material.
+Replay the extracted CI evidence with `python -B distribution/qemu/verify.py EVIDENCE ARCH --database-upgrade --migration-cut --invocation-cut`, replacing `ARCH` with `x86_64` or `aarch64`. Replay checks the archived report, checksums, summary and logs without reading ISO bytes. Run synthetic rejection tests with `python -B -m unittest discover -s distribution/qemu`. These checks do not authenticate the archive or qualify physical hardware.
+
+The [Linux pilot CI](../.github/workflows/ci.yml) builds the archived CLI at `5afe9c6` and creates a disposable `pilot-1` database on each architecture. The current daemon migrates it to `pilot-3`. The verifier compares historical rows and checks that the old CLI returns `VERSION_MISMATCH` for status, active replay, revoked invocation and revocation of a new grant without changing stored state. The current CLI revokes the new grant. The daemon verifies that the denial persists without a second charge.
+
+With the historical staging directory, QEMU alternates historical and current initramfs images over one ext4 disk in four direct Linux boots. The first boot seeds a receipt and a revoked grant. The second migrates the database, replays the old receipt and creates a new one. The third checks that all four legacy operations are rejected. The current build on the final boot replays the new receipt, revokes the legacy grant and confirms denial. The verifier compares boot IDs, binary hashes, quota and audit continuity.
 
 The migration power-cut case adds two boots after the historical seed. A test-only executable uses the same transaction preparation as the normal Core startup. It sees the new table inside the transaction, observes the old schema through another connection, then waits at the SQLite commit callback. The host stops QEMU while the callback is paused. On the next boot a read-only probe checks that the database still uses the old schema. The test then runs the ordinary migration and verifies the receipts, quota, revocation and audit. The probe is present only in the temporary initramfs used for the power-cut case.
 
 The full-storage case fills a disposable ext4 disk as the PAOS operator until the guest reports no space left. With its prior receipt already committed, a second queued request must be rejected without a receipt or quota charge. The host cuts power after the failed reply. On reboot the guest deletes only the test filler, checks the original audit and receipt, then submits and replays the second request with one charge.
 
+A separate reserve-enabled case initializes `ext4-reserve-v2` with a 64 KiB reserve, exhausts the guest ext4 volume during a queued invocation, and verifies that the request is rejected without changing its queue or quota state. QEMU is hard-stopped after PAOS has written the degraded marker and audit; the next guest boot confirms the degraded profile, recovers with a stable ID, and verifies that the prior receipt survives and the queued invocation completes once. The v2 profile also persists a write intent before each protected mutation and clears it in the same commit as that mutation. The disposable physical-ext4 regression injects failure of all other durable degradation signals and uses a fresh process to verify the surviving active intent blocks writes. Physical power-loss qualification remains open.
+
+A second ext4 reserve case uses a test-only SQLite trigger to force a real 32 MiB write to hit ENOSPC after the invocation transaction has already written earlier rows. SQLite must roll the transaction back. PAOS releases its reserve, then the probe pauses at the exact point before writing the degraded marker or audit. The host kills the VM there. On reboot, the guest removes only its test pressure file, diagnoses the missing reserve, records degradation, recovers, and retries the same queued request once. This is an abrupt virtual-machine power cut at the reserve-release boundary; physical power-loss qualification remains separate.
+
+A third pre-commit case fills ext4 during an invocation and cuts power before SQLite commits. The durable write intent remains active across the reboot, so a fresh process reports degraded and refuses writes even though the uncommitted invocation rows were rolled back. After removing only the fixture-owned filler, the operator recovery uses a fresh stable ID; it records degradation and recovery, clears the intent, and lets the queued call complete exactly once.
+
 The invocation commit case uses the test-only probe on a separate disk. The ordinary Core invocation writes uncommitted WAL frames and waits in the SQLite commit callback. A read-only process checks that the run is still queued before the host cuts power. After reboot the verifier checks that the speculative rows vanished and existing audit records, receipt and quota survived. The authenticated local client then retries and replays the same invocation, with one new quota charge.
 
-These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The image write cut is before candidate publication. Signed admission, forbidden-version rejection, and interruption at later publication points still need evidence. Physical power-loss tests and an interruption inside an invocation commit while space is exhausted remain open. The container base image and package snapshot are now pinned. A distributable image, host-runner image pinning, physical power-loss evidence and security review remain open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
+These runs cover parts of CTS-035 (REQ-035), CTS-038 (REQ-038 and REQ-039) and CTS-049 (REQ-045). The image write cut is before candidate publication. Signed admission, forbidden-version rejection, and interruption at later publication points still need evidence. Physical power-loss qualification remains open; QEMU does not establish hardware power-failure behavior. The container base image and package snapshot are now pinned. A distributable image, host-runner image pinning, physical power-loss evidence and security review remain open work under G6. [Signed update review](https://github.com/JayM0826/PAOS/pull/57)
 
 ---
 
 # PAOS 独立启动实验
+
+## 在本地构建 QEMU ISO，无需启动虚拟机
+
+使用原生 x86_64 或 aarch64 GNU/Linux、已审阅且干净的检出目录和可通过 Unix 套接字访问同架构本地 Docker 引擎的普通账户。准备锁定版本的 Rust 工具链、C 编译器、glibc 工具、util-linux（`setpriv`）、Bash、Git、jq 和 Python 3.11 以上版本。在仓库根目录运行
+
+~~~sh
+bash distribution/qemu/build.sh
+~~~
+
+脚本从本地读取目标架构和源码提交，在 `TMPDIR` 或 `/tmp` 下新建私有实验目录并打印路径。请选择允许执行程序和 Docker 挂载的本地可写绝对路径。支持空格，请避开逗号、双引号和控制字符。获取依赖和构建锁定的容器环境需要联网。ISO 打包使用已禁用网络、移除全部能力且按调用者 UID 运行的容器。构建器直接使用镜像 ID，不设置本地标签。
+
+命令成功退出后，一起保留 `images/paos-ARCH.iso`、`images/initramfs.cpio.gz` 和 `evidence/`。退出时自动清理临时编译目录。若构建失败，请勿使用残留产物。如需复核文件，将 `lab` 设为打印出的实验目录并运行
+
+~~~sh
+arch=$(uname -m)
+python3 -B distribution/qemu/verify.py "$lab/evidence" "$arch" --build-only --iso "$lab/images/paos-$arch.iso"
+~~~
+
+`evidence/build-image.json` 记录构建阶段，标明 `guest_boot: not_run`。此模式不启动虚拟机或进行故障实验。镜像仅供 QEMU 实验，未经实机安装或发布批准。
+
+脚本拒绝通过 `BUILDX_BUILDER` 或 `BUILDKIT_HOST` 覆盖构建器。在生成构建记录前和 CI 实验结束时复查源码提交与工作树。[启动局部检查](../cts/README.md)回放归档前还会重新读取 ISO、其中的内核、初始文件系统和 EFI 区域，以及同目录的初始文件系统。实验期间请保持检出内容不变。
+
+## 启动与恢复证据
+
+构建器使用 [xorriso](https://manpages.debian.org/trixie/xorriso/xorriso.1.en.html) 按路径从打包完成的主 ISO 提取 `/boot/vmlinuz` 和 `/boot/initramfs.cpio.gz`，分别与启动输入逐字节比较。宿主再依据 `iso-payloads.txt` 独立读取相应的 ISO 区间并计算摘要。该构建方案要求每个文件占用一段连续空间。路径或长度异常、区间重叠或越界均会被拒绝。x86_64 的重叠检查覆盖完整 BIOS 引导镜像。
+
+`paos-lab-build-2` 和 `paos-lab-image-2` 记录将文件位置、SHA-256 摘要与 EFI 镜像、内核版本、外部 UEFI 固件代码和变量模板关联。来宾每次启动都报告内核版本、固件模式和目标摘要。UEFI 摘要描述 QEMU 输入，不能作为实机测量证据。归档回放核对记录的一致性，不重读 ISO。旧版 v1 只支持日志回放，并明确提示缺少内嵌内核和初始文件系统的证据。要获得 v2 证据需重新构建。
+
+验证器逐项比较两次构建的命令行程序、后台和初始文件系统摘要，并核对启动时记录的初始文件系统。数据库升级测试还要求按顺序记录新旧版本的四个文件。当前版本的两项摘要都必须与独立重构建结果一致。归档摘要用于核对一致性，无法认证发布者身份。
 
 WP-060 在 x86_64 和 ARM64 QEMU 虚拟机中运行 Linux PILOT-001 模拟试点。各架构的只读 ISO 均包含 GRUB、对应架构的 Debian 云内核及带有 PAOS 的 initramfs。x86_64 ISO 支持 BIOS 和 OVMF UEFI 启动。ARM64 ISO 在 QEMU `virt` 机型中通过 AAVMF UEFI 启动。BusyBox 作为 PID 1 挂载独立的 ext4 虚拟磁盘，再以虚拟机中的普通账户运行 PAOS 命令。虚拟机没有网络设备。UEFI 实验关闭 Secure Boot。
 
@@ -44,18 +112,28 @@ WP-061 使用单独的 x86_64 BIOS 镜像测试启动回滚。A 槽启动后保�
 
 回到 A 后，实验去掉故障注入，再试启动 B。B 必须读回原调用、保持一次配额扣减、拒绝已撤销的授权，并在 PAOS 正常退出后才在控制盘上确认启动槽。下一次启动时，一次性请求已清除，GRUB 根据确认标记直接选择 B。校验程序核对审计历史、撤权状态，并检查本次默认启动未改动控制盘。
 
-[QEMU 工作流](../.github/workflows/qemu-boot.yml) 提供完整的构建和执行命令。在 x86_64 或 ARM64 Linux 上，从仓库根目录运行这些命令，使用仓库锁定的 Rust 工具链、C 编译器、util-linux（`setpriv`）、Docker、Git、jq 和 Python 3。将 `PAOS_ARCH` 设为 `uname -m` 的结果，`RUNNER_TEMP` 设为新建的临时目录，`GITHUB_SHA` 设为当前提交。在 GitHub Actions 之外运行时，按工作流导出 `SOURCE_DATE_EPOCH`，跳过写入 `GITHUB_ENV` 的一行，并在验证前运行 distribution/qemu/record-host.sh，为证据目录记录本机环境；托管镜像标识会标为 not-reported。构建生成 `$RUNNER_TEMP/paos-qemu/images/paos-$PAOS_ARCH.iso`。实验使用新建的临时数据盘，首次启动写入测试状态，第二次启动撤销测试授权。公开 CI 上传启动和迁移实验的串口日志，以及引导目录、软件包版本、校验和和宿主环境来源记录。QEMU 构建器按多架构索引 SHA-256 摘要固定 Debian Trixie 基础镜像，并从 Debian 快照 `20261123T000000Z` 解析软件包。CI 会保存锁定输入和全部已安装容器软件包版本。由于固定构建器中的 TLS 证书校验失败，快照元数据和软件包使用 HTTP 传输；APT 仍会验证已签名的 Debian Release 元数据和软件包哈希。仅对这些历史快照关闭 APT 元数据过期检查。更新时须在同一评审变更中同时修改镜像摘要和软件包快照。宿主环境记录会保存托管 runner 的操作系统/镜像标识，以及 Bash、Rust、C、libc、Git、Docker、Python、jq 和 setpriv 版本。此锁定及记录均不会冻结托管 runner 镜像。
+[QEMU 工作流](../.github/workflows/qemu-boot.yml) 在两种原生架构上执行同一构建过程。`--ci ARCH` 额外构建历史版程序和故障探针。第二个隔离容器只读挂载镜像，先复核内核、固件、ISO 与初始文件系统，再创建临时虚拟磁盘。完整校验器核对来宾日志和现场 ISO 后才写入 `target-image.json`。没有独立构建摘要的旧归档仍可回放。CI 只上传日志和校验和等证据。QEMU 构建器按多架构索引 SHA-256 摘要固定 Debian Trixie 基础镜像，并从 Debian 快照 `20261123T000000Z` 解析软件包。CI 会保存锁定输入和全部已安装容器软件包版本。由于固定构建器中的 TLS 证书校验失败，快照元数据和软件包使用 HTTP 传输；APT 仍会验证已签名的 Debian Release 元数据和软件包哈希。仅对这些历史快照关闭 APT 元数据过期检查。更新时须在同一评审变更中同时修改镜像摘要和软件包快照。宿主环境记录会保存托管 runner 的操作系统/镜像标识，以及 Bash、Rust、C、libc、Git、Docker、Python、jq 和 setpriv 版本。此锁定及记录均不会冻结托管 runner 镜像。
 
 工作流在两个新建的 Cargo 目标目录分别编译锁定依赖的 PAOS 程序，再用两个独立工作目录生成 initramfs、EFI FAT 引导镜像和完整 ISO，均使用源码提交时间。启动前逐字节比对每一对文件，并保存两组校验和。两次构建使用同一组已解析的宿主机和容器软件包。
 
-[Linux 试点 CI](../.github/workflows/ci.yml) 在两个架构上验证一次实际的跨版本数据迁移。它从 `5afe9c6` 编译历史命令行，创建原始 `pilot-1` 数据，再由当前后台打开同一个数据库。校验确认新增调用绑定表，原域、授权、运行、调用和审计逐项一致。切回旧版后，重放旧回执并撤销新版发放的授权，再启动当前后台确认撤权有效且配额不变。历史程序只在临时测试环境运行。
+校验器将固定版本 xorriso 生成的 `iso-boot-catalog.txt` 与目标声明核对。x86_64 须依次包含 BIOS 和 UEFI，ARM64 只包含 UEFI。校验内容包括可启动标记、路径、加载大小，以及加载区间是否重叠或超出记录的 ISO 大小。两次 EFI 构建摘要须一致，且与重建 ISO 位于同一构建工作目录。提供 `--iso` 时还会按报告的块地址读取并核对镜像中 4 MiB EFI 数据的摘要。来宾日志另行核对实际启动使用的固件和目标。
 
-传入历史版镜像构建目录时，QEMU 工作流在每个架构上增加四次启动。旧版和当前版 initramfs 交替启动，复用同一块 ext4 数据盘。旧版先保存回执并撤销一份授权。当前后台打开并迁移数据库，取回旧回执并生成一份新回执。旧版再次启动，取回旧回执并撤销对应的授权。最后一次由当前后台启动，取回新回执并拒绝刚撤销的授权。校验程序比较启动 ID、程序摘要、配额和审计连续性。四次均采用 QEMU 直接启动 Linux，旧版镜像仅供临时实验。
+解压 CI 证据后运行 `python -B distribution/qemu/verify.py EVIDENCE ARCH --database-upgrade --migration-cut --invocation-cut`，将 `EVIDENCE` 替换为证据目录，`ARCH` 替换为 `x86_64` 或 `aarch64`。回放仅核对归档的报告、校验和、摘要与日志，不读取 ISO 字节。运行 `python -B -m unittest discover -s distribution/qemu` 可复测合成反例。这些检查无法认证归档来源，也不构成实机验收。
+
+[Linux 试点 CI](../.github/workflows/ci.yml) 在两个架构上从 `5afe9c6` 编译旧版 CLI，创建临时 `pilot-1` 数据库。当前后台将其迁移至 `pilot-3`。校验程序比较历史记录，并确认旧版查询状态、重放有效调用、执行已撤权调用和撤销新授权时均返回 `VERSION_MISMATCH`，库中状态不变。当前 CLI 撤销新授权，后台确认拒绝有效且不重复扣减配额。
+
+传入历史版构建目录后，QEMU 在同一块 ext4 数据盘上交替使用新旧 initramfs，直接启动 Linux 四次。首次写入回执和已撤销授权。第二次迁移数据库、重放旧回执并生成新回执。第三次验证旧版四项操作均被拒绝。最后由当前版本重放新回执、撤销旧授权并确认拒绝。校验程序核对启动 ID、程序摘要、配额和审计连续性。
 
 迁移断电实验在旧版首次启动之后增加两次启动。测试程序沿用 Core 正常启动时的事务准备逻辑，在事务内看到新表，同时通过另一条连接确认外部仍只能看到旧结构，随后在 SQLite 提交回调暂停。宿主此时切断虚拟电源。下一次启动用只读查询确认数据库仍是旧结构，再执行正常迁移并核对回执、配额、撤权和审计。探针仅包含在断电实验的临时 initramfs 中。
 
 满盘实验用试点操作者账号写满一块独立的 ext4 测试磁盘，直到虚拟机明确报告空间耗尽。首笔回执已提交。第二笔排队请求须在没有回执或扣额的情况下被拒绝，随后宿主切断虚拟电源。重启后只删除实验生成的填充文件，先核对历史审计与回执，再用同一标识重试并重放第二笔请求，确认只扣一次配额。
 
+另一个启用预留的测试以 64 KiB 容量初始化 `ext4-reserve-v2`，在排队调用期间写满虚拟磁盘，并确认请求被拒绝且队列/配额不变。PAOS 写入降级标记和审计后，QEMU 被强制终止；重启后确认降级状态，使用稳定 ID 恢复，并核对原回执保留、排队调用只完成一次。v2 配置还会在每次受保护写入前持久化写入意图，并在同一提交中清除。一次性物理 ext4 回归会注入其他持久降级信号全部失败，并启动新进程确认剩余的 active 意图仍会拒绝写入。实物断电资格验证仍待完成。
+
+第二个 ext4 预留测试通过仅用于测试的 SQLite 触发器，在一次调用事务已经写入前序数据后，再强制执行真实的 32 MiB 写入并遭遇 ENOSPC。SQLite 必须回滚整笔事务。PAOS 释放预留文件后，测试探针会精确停在写入降级标记和审计之前，宿主随即强制关闭虚拟机。下次启动只删除实验填充文件，诊断预留缺失、记录降级、完成恢复，再用同一请求重试一次。这是虚拟机在释放预留这一边界的突然断电测试；实物断电验证仍需单独完成。
+
+第三个提交前测试在调用期间写满 ext4，并在 SQLite 提交之前切断电源。持久写入意图在重启后仍保持 active，因此新进程会报告降级并拒绝写入，即使未提交的调用记录已回滚。仅清除夹具生成的填充文件后，操作者使用新的稳定 ID 恢复；恢复流程记录降级和恢复、清除意图，并让排队调用只完成一次。
+
 调用提交实验使用另一块磁盘和仅供测试的探针。Core 沿用原调用逻辑写入未提交的预写日志，并在 SQLite 提交回调暂停。宿主断电前通过只读进程确认任务仍在排队。重启后核对未提交记录已回滚、既有审计及回执和配额仍在。随后本机认证客户端以同一标识重试和重放，只新增一次配额扣减。
 
-这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。镜像写入断电点设在候选镜像发布之前。签名准入、拒绝禁用版本及候选发布后续阶段中断仍需验证。实物断电和存储耗尽时在任务提交过程中断电仍待验证。容器基础镜像与软件包快照现已固定。可分发镜像、宿主 runner 镜像固定、实物断电证据及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)
+这些实验覆盖 CTS-035（REQ-035）、CTS-038（REQ-038、REQ-039）和 CTS-049（REQ-045）的一部分。镜像写入断电点设在候选镜像发布之前。签名准入、拒绝禁用版本及候选发布后续阶段中断仍需验证。QEMU 无法证明硬件实物断电时的行为，实物断电资格验证仍待完成。容器基础镜像与软件包快照现已固定。可分发镜像、宿主 runner 镜像固定、实物断电证据及安全审查仍属于 G6 后续工作。[签名更新评审](https://github.com/JayM0826/PAOS/pull/57)

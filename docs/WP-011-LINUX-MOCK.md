@@ -22,7 +22,29 @@ cargo build --workspace --locked
 python3 tools/verify_linux_quickstart.py
 ```
 
+## Connection identity and descriptor handoff | 连接身份与描述符转交
+
+After accepting a Unix socket, the daemon checks the kernel peer UID before cloning the descriptor, starting a worker or reserving a session slot. A mismatch or an unavailable credential closes that connection without a handshake. This check identifies the connecting account. It cannot distinguish applications under one UID or detect a later handoff of an open descriptor.
+
+后台接受 Unix 套接字连接后，先检查内核提供的对端 UID，再复制描述符、创建线程和分配会话名额。凭据不匹配或无法读取时直接关闭连接，不进行握手。此检查只识别建立连接的账户，无法区分同一 UID 下的应用，也无法检测已连接描述符的后续转交。
+
+The client checks the connected server UID before sending its handshake. Both sides use Linux `SO_PEERCRED`. Keep connected descriptors private. A process that inherits a handshaken socket can continue that session without another handshake. Core still checks the current grant on every call, including receipt replay.
+
+客户端在发送握手前也会检查已连接的服务端 UID。双方均使用 Linux `SO_PEERCRED`。请妥善保管已连接的描述符。继承已握手套接字的进程可以直接继续会话。核心仍会在每次调用时核验当前授权，包括重放回执时。
+
+Run this test as a regular Linux user. It passes a connected socket to same-UID child processes before and after revocation. It checks for a replay followed by `REVOKED`, one quota charge and the corresponding audit events. It does not test cross-account handoff or isolation between applications.
+
+以普通 Linux 用户运行下列测试。父进程分别在撤权前后将已连接的套接字交给相同 UID 的子进程。测试检查首次重放成功、撤权后返回 `REVOKED`、总共只扣一次配额及相应审计记录。测试不覆盖跨账户转交或应用间隔离。
+
+```sh
+cargo test --locked -p paos-local --test local_daemon same_uid_child_inherits_the_session_but_revocation_still_applies -- --exact
+```
+
 ## Experimental separate-account profile | 实验性分账户配置
+
+Use ASCII decimal digits for `--client-uid`, `--server-uid` and `--socket-gid`. Leading zeros are accepted. Signs, whitespace and values outside 1–4294967294 are rejected.
+
+`--client-uid`、`--server-uid` 和 `--socket-gid` 只接受 ASCII 十进制数字。允许前导零，拒绝正负号、空白和 1–4294967294 范围以外的值。
 
 The separate-account profile is implemented in the main branch and remains opt-in; the same-account profile is still the default ([PR #115](https://github.com/JayM0826/PAOS/pull/115)). An administrator must provision two distinct unprivileged accounts, an access group, a service-owned database directory with mode `0700`, and a service-owned socket directory with the configured group and exact mode `02710`. This pilot has no identity configuration file: the trusted service operator supplies the numeric client UID and access-group GID at daemon launch, so protect the service manager or launcher that owns those arguments. The values are identifiers, not secrets. Do not run the daemon as root. The daemon account remains the trusted database operator. The service and client UIDs, plus the access-group GID, must stay reserved while the daemon is active because the OS presents numeric identities.
 

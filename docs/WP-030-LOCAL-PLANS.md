@@ -1,5 +1,11 @@
 # Run a deterministic local pilot plan
 
+For a named plan, Core checks the ordered prefix in the same SQLite write transaction as the requested step. Each preceding step must have a matching successful local invocation and run. A gap returns `CONFLICT` before charging quota or adding a run, including after restart. The CLI still checks current authorization on replay. This ordering rule applies to the named plan path only.
+
+A receipt from the Linux daemon retains its transport binding. Even if its invocation, grant and derived run ID match a step, the direct plan path excludes that receipt when calculating progress. A successful daemon request cannot unlock the next step.
+
+Core also checks whether each previous grant still permits replay at the transaction time, even if a caller requests a later step directly. A revoked or expired grant stops the requested step and records a denial. Earlier receipts remain intact and do not consume another call. Plan status reports historical completion independently of current authorization.
+
 The local operator can explicitly submit a JSON file with a sequence of existing grant IDs and stable invocation IDs. Each step uses the existing simulated Celsius reading. Save this example as `temperature-plan.json` in UTF-8.
 
 ```json
@@ -52,6 +58,12 @@ Use `paos pilot.db cancel-plan plan:office` to stop an unfinished named plan. Ca
 
 # 执行本地确定性试点计划
 
+执行命名计划时，核心在当前步骤的 SQLite 写事务内检查前序步骤。每一步都须有匹配且成功的本地调用与运行记录。即使重启后，前序有缺口也会在扣减配额或新增运行前返回 `CONFLICT`。CLI 重放时仍检查当前授权。此顺序约束只适用于命名计划路径。
+
+Linux 后台的回执保留传输绑定。即使调用、授权和派生的运行标识恰好与某一步相同，直接执行计划时也不会把该回执计入进度。后台请求成功不能解锁计划的下一步。
+
+即使直接请求后续步骤，核心也会按事务取时复核每个前序授权是否仍允许重放。已撤销或过期的授权会阻止当前步骤并记录拒绝。保留前序回执且不再次扣额。计划状态单独反映历史完成情况，不代表当前授权。
+
 本机操作者可以显式提交 JSON 文件。计划按顺序列出现有授权 ID 和固定的调用 ID，每一步都读取同一个已有的摄氏温度模拟能力。把以下示例以 UTF-8 保存为 `temperature-plan.json`。
 
 ```json
@@ -99,3 +111,9 @@ paos pilot.db resume-plan plan:office
 提交计划后，可以在活动库上用 `paos pilot.db resume-plan plan:office` 续跑，即使原 JSON 文件已丢失。PAOS 读取保存的定义，从第一步开始核验当前授权。已执行且仍获授权的步骤返回原回执，无需再次扣配额。受阻步骤会停止执行并报告原因。匿名计划仍用 `run-plan` 重新提交原文件。
 
 用 `paos pilot.db cancel-plan plan:office` 停止未完成的命名计划。重复取消会返回相同状态。取消前已提交的步骤保留回执。每一步在同一个写事务内检查计划状态和授权，因此即使进程已加载计划，取消先提交时也会在下一步停止。之后的执行请求会返回 `CONFLICT`，任务中心显示为已取消。已完成的计划拒绝取消，现有授权仍由操作者单独管理。
+
+## Resuming a committed prefix / 续跑前核对已完成步骤
+
+The writer checks for gaps and mismatched invocation bindings first, then reauthorizes every prior grant and the requested step. It verifies the fixed mock results and committed journals under that same lock. A damaged prefix stops the next step before charging. A revoked grant still returns `REVOKED`. Plan status and the task center use the same receipt checks. A skipped plan insert or cancellation update aborts instead of returning a false acknowledgement. See [plan tests](../crates/paos-core/src/plans.rs).
+
+写入方先检查步骤缺口和调用绑定，再重新验证前序授权与当前步骤的授权。随后在同一写锁内核对固定模拟结果和已提交日志。前序记录损坏时，下一步在扣配额前停止。已撤销的授权仍返回 `REVOKED`。计划状态与任务中心也会核验回执。计划插入或取消更新被跳过时直接中止，避免误报成功。参见[计划测试](../crates/paos-core/src/plans.rs)。

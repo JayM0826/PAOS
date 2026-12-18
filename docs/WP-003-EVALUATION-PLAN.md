@@ -1,6 +1,6 @@
 # WP-003 language evaluation preregistration | 语言评估预注册
 
-**Draft for maintainer approval.** B01–B10 all remain `not_run`. This plan concerns bounded module comparisons under REQ-076–078 and identifies evidence relevant to CTS-086–089. The machine-readable task list, candidate sets and statuses remain in the shared catalog. [English architecture §§22, 25, 27, 35](../spec/en/PAOS-Architecture-v0.4-en.md#s35) · [Evaluation catalog](../spec/language-evaluation.json) · [ADR-022](../spec/adr/ADR-022-language-strategy.md)
+**Draft for maintainer approval.** B01–B10 all remain `not_run`. This plan concerns bounded module comparisons under REQ-076–078 and identifies evidence relevant to CTS-086–089. The machine-readable task list, candidate sets and statuses remain in the shared catalog. [English architecture §§22, 25, 27, 35](../spec/en/PAOS-Architecture-v0.5-en.md#s35) · [Evaluation catalog](../spec/language-evaluation.json) · [ADR-022](../spec/adr/ADR-022-language-strategy.md)
 
 ## Scope and sequence
 
@@ -46,7 +46,7 @@ CTS-086 calls for the paired trial records and uncertainty. CTS-087 calls for ac
 
 # WP-003 语言评估预注册
 
-**待维护者批准的草案。** B01–B10 均为 `not_run`。本方案按 REQ-076–078 设计范围有限的模块对照，并列出与 CTS-086–089 相关的证据。任务、候选项和状态以共享机器目录为准。[英文架构第 22、25、27、35 章](../spec/en/PAOS-Architecture-v0.4-en.md#s35) · [评估目录](../spec/language-evaluation.json) · [ADR-022](../spec/adr/ADR-022-language-strategy.md)
+**待维护者批准的草案。** B01–B10 均为 `not_run`。本方案按 REQ-076–078 设计范围有限的模块对照，并列出与 CTS-086–089 相关的证据。任务、候选项和状态以共享机器目录为准。[英文架构第 22、25、27、35 章](../spec/en/PAOS-Architecture-v0.5-en.md#s35) · [评估目录](../spec/language-evaluation.json) · [ADR-022](../spec/adr/ADR-022-language-strategy.md)
 
 ## 范围与顺序
 

@@ -1,4 +1,12 @@
+# v0.5 · Native intelligence · 2026-12-17
+
+[ADR-029](../adr/ADR-029-intelligence.md) connects configuration ratings, budget-aware scheduling and per-operation service declarations. §§40–44 add REQ-091–105 and CTS-102–118, including target builds and decision privacy. All 118 system cases remain `not_run`. Runtime APIs and grants are unchanged. Existing listings need reviewed declarations before automatic selection.
+
+The platform vision covers user control and continuity across devices. Android/iOS replacement is a mobile product goal. CTS-071 separates product and port reviews. CTS-117 covers equal discovery rights. CTS-118 checks model placement across local devices, personal-domain peers and cloud providers under one policy.
+
 # v0.4 draft · 2026-12-17
+
+- Prioritize ports to existing x86_64 PCs and ARM64 boards. Keep PAOS ONE as the long-term open, integrated device. Track hosted execution, physical boot and product acceptance separately.
 
 - [Chapters 36–39](PAOS-Architecture-v0.4-en.md#s36), REQ-079–090 and CTS-090–101 define the open reference terminal, modification, physical controls, recovery and evidence. [ADR-028](../adr/ADR-028-open-hardware.md) records alternatives and migration.
 - Aligned legacy version text in REQ-024/028/032/038. Existing behavior, 134 method names, runtime schemas and G0–G7/V0–V4 stay in place. The 101 system cases are planned.

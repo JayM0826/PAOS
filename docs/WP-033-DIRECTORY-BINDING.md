@@ -1,0 +1,47 @@
+# WP-053 → WP-033 directory references / 目录引用映射
+
+[中文](#zh) · [ADR-027](../spec/adr/ADR-027-service-discovery.md) · [ADR-029](../spec/adr/ADR-029-intelligence.md) · [Offline check / 离线检查](../tools/verify_wp033_directory.py)
+
+**Candidate for review, G3/G5.** This example compares references between two draft message formats. It changes no schema, registered method or grant. REQ-101/102 and CTS-113/114/117 guide the review. The system cases remain `not_run`.
+
+| Source / 来源 | Directory / 目录 | Listing / 条目 | Revision / 修订号 | Operation / 操作 |
+|---|---|---|---|---|
+| [WP-053 search](../spec/proposals/wp-053-service-discovery.schema.json) | `dir:offline` | `listing:editor` | `1` (integer / 整数) | `patch` (from the mapping / 由映射提供) |
+| [WP-033 request](../spec/proposals/wp-033-intelligence.schema.json) | retained separately / 另行保留 | `dev-tools` | `"r3"` (string / 字符串) | `patch` |
+
+The [original search](../spec/proposals/wp-053-service-discovery.json) returns a PDF converter. Pairing it with the [editor request](../spec/proposals/wp-033-exchange.json) must fail. The positive case derives a fictional editor search by changing the category, label, listing reference and provider. The provider stays unverified.
+
+1. In this experiment the local test author supplies the single active mapping and a fixed clock. The expected publisher, audience and [complete operation map](../spec/proposals/wp-033-intelligence.json) are checked independently of the incoming listing. Clients and search results cannot supply mappings. Never strip prefixes, convert revision types or infer a relationship from matching names.
+2. Validate the query and response against WP-053 and both planning bodies against WP-033. Require a complete search with one result from the requested directory. The simulated time is 2029-01-01 00:00 UTC. The result must still be valid and may not extend beyond the snapshot limit of 2030-01-01 00:00 UTC.
+3. Match the directory, listing, integer revision and operation to exactly one active row. Check the destination listing, string revision and full approved declaration. Reject duplicate or competing active rows, changes under an old revision, a different directory with the same name, and calls to another operation even if listed.
+
+This check covers one fixed operation. It cannot authenticate the directory or publisher, verify permissions, handle pagination or establish live freshness. Before runtime use, review authenticated mapping ownership, publication, revocation and revalidation under WP-002. A match confers no execution, payment or transfer rights. Removing this example requires no data migration.
+
+<a id="zh"></a>
+## 中文 · 目录引用如何对应调度请求
+
+**G3/G5 候选方案，待评审。** 本例比较两套草案消息中的引用，不修改结构、注册方法或授权。评审关联 REQ-101/102 和 CTS-113/114/117，系统用例仍为 `not_run`。
+
+上表保留目录和调度各自的条目标识及修订号类型。[原始搜索](../spec/proposals/wp-053-service-discovery.json)返回 PDF 转换服务，直接关联[编辑器请求](../spec/proposals/wp-033-exchange.json)必须失败。正例在原搜索基础上更换类别、名称、条目引用和提供方，构造虚拟编辑器服务。提供方仍未经核验。
+
+1. 本实验由本地测试作者给出唯一有效映射和固定时钟。发布者、受众及[完整操作清单](../spec/proposals/wp-033-intelligence.json)独立于收到的服务条目进行核对。客户端和搜索结果均不能提供映射。禁止去掉前缀、转换修订号类型或按名称猜测对应关系。
+2. 用 WP-053 校验查询与响应，用 WP-033 校验服务条目和调度请求。只接受来自请求目录、仅含一条结果且无分页的完整搜索。模拟时间为 UTC 2029-01-01 00:00。结果须在有效期内，到期时间不得超过快照上限 UTC 2030-01-01 00:00。
+3. 用目录、条目、整数修订号和操作名唯一匹配有效记录，核对目标条目、字符串修订号和获准的完整声明。拒绝重复或冲突记录、旧版本下更换声明、跨目录重名替换和改用其他操作，即使该操作已列入清单。
+
+本例仅检查一个固定操作，不能认证目录或发布者、验证权限、处理分页或证明实时有效性。进入运行时前须在 WP-002 下评审映射来源认证、归属、发布、撤销和复核流程。匹配结果不授予执行、支付或传输权限。移除此示例无需迁移数据。
+
+## Reproduce / 复现
+
+The [directory exercise](../tools/service_directory/README.md) preserves the expired original exchange. A [separate scenario](../tools/service_directory/selection.py) starts on 2029-01-01 UTC with its own ratings. It rechecks the whole declaration and the same mapping after selection. Transfer withdrawal moves the choice to a personal-domain device. If that device also goes offline, no configuration qualifies. A separate run checks rating revocation, the exact expiry boundary at 60 seconds and clock rollback. No invocation grant is issued.
+
+[目录实验](../tools/service_directory/README.md)保留原交互样例过期的回归。[另一场景](../tools/service_directory/selection.py)从 2029 年 1 月 1 日 UTC 开始，使用独立评级。选型后重新核验完整声明与同一映射。撤销云端外发许可后改选个人域设备，该设备也离线后无可用配置。独立运行检查撤销评级、恰好第 60 秒失效以及时钟回拨。实验不签发调用授权。
+
+Run from the repository root with [spec dependencies](../spec/requirements.txt). / 安装[规范依赖](../spec/requirements.txt)后在仓库根目录运行。
+
+```sh
+python -B tools/verify_wp033_directory.py
+python -B -m unittest discover -s tools/service_directory
+python -B cts/run.py intelligence
+```
+
+Expected / 预期结果 · 1 synthetic match, 29 mismatches and 3 ambiguous tables rejected / 1 个虚构匹配，拒绝 29 个不匹配输入和 3 组歧义映射。

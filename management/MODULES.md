@@ -1,0 +1,15 @@
+# Module map / 模块导航
+
+| Area / 方向 | Start here / 入口 | Work / 工作包 | Check / 验证重点 |
+|---|---|---|---|
+| Core / 核心 | [Core](../crates/paos-core/) | WP-010 | Replay and quota / 重放与配额 |
+| Security / 安全 | [Policy](../crates/paos-policy/) · [Daemon](../crates/paos-local/) · [ADR-030](../spec/adr/ADR-030-application-identity.md) · [Offline sessions / 离线会话](../tools/app_identity/) | WP-002/011 | Linux account, proposed application identity and transfer denial / Linux 账户、应用身份提案与转交拒绝 |
+| Distributed / 分布式 | [Snapshot / 快照](../docs/WP-042-LOCAL-SNAPSHOT.md) | WP-040–042 | Local snapshot only / 仅本地快照 |
+| Storage / 存储 | [Pilot](../docs/PILOT-001.md) · [History / 日志](../crates/paos-core/src/history.rs) · [Integrity / 一致性](../crates/paos-core/tests/journal_integrity.rs) · [Scale / 规模](../crates/paos-core/tests/history_scale.rs) | WP-012 | Receipt origin, rollback and recovery / 回执来源、回滚与恢复 |
+| Plans / 计划 | [Named plans / 命名计划](../docs/WP-030-LOCAL-PLANS.md) | WP-030 | Prefix and authorization / 顺序与授权 |
+| Intelligence / 智能 | [ADR-029](../spec/adr/ADR-029-intelligence.md) · [References / 目录映射](../docs/WP-033-DIRECTORY-BINDING.md) · [Planner / 调度原型](../tools/placement/README.md) | WP-033A/B | Ratings and re-selection / 评级与重选 |
+| Platform / 平台 | [Candidate review / 候选评审](../hardware/ports/WP-062-first-board-review.md) · [PC packet / PC 材料](../hardware/ports/README.md) · [Build and boot / 构建启动](../distribution/README.md) | WP-060/062 | Image integrity and recovery / 镜像完整性与恢复 |
+| SDK and ecosystem / 开发生态 | [SDK](../sdk/) · [ADR-027](../spec/adr/ADR-027-service-discovery.md) · [Directory / 服务目录](../tools/service_directory/README.md) · [Recheck / 复核](../tools/service_directory/selection.py) | WP-020, WP-053/053A | Discovery and independent revocation / 发现与独立撤权 |
+| QA / 质量 | [CTS](../spec/tests/acceptance.json) · [Partial checks / 局部检查](../cts/README.md) · [CI](../.github/workflows/) | G0–G7 | [Traceability / 追踪](../docs/TRACEABILITY.md) |
+
+Consult [priorities / 优先级](CURRENT.md) before claiming work. A path alone does not prove completion. / 领取任务前检查优先级，目录存在不代表实现完成。

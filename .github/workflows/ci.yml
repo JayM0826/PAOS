@@ -20,9 +20,33 @@ jobs:
       - run: python tools/verify_pilot.py
       - run: python tools/verify_layout.py
       - run: python tools/verify_bilingual.py
+      - run: python tools/verify_handover.py
       - run: python tools/verify_wp002_proposal.py
       - run: python tools/verify_wp002_envelopes.py
       - run: python tools/verify_wp053_proposal.py
+      - run: python tools/verify_wp033_proposal.py
+      - run: python tools/verify_wp033_directory.py
+      - run: python -B -m unittest discover -s tools/app_identity
+      - run: python -B -m unittest discover -s tools -p test_trace_ext4_allocations.py
+      - run: python -B -m tools.app_identity
+      - run: python -B -m unittest discover -s tools/service_directory
+      - run: python -B -m unittest discover -s tools/placement
+      - run: python -B -m tools.placement --all
+      - run: python -B -m unittest discover -s cts
+      - name: Replay offline intelligence cases / 回放离线智能检查
+        shell: bash
+        run: python -B cts/run.py --require-clean intelligence | tee "$RUNNER_TEMP/paos-cts-intelligence.json"
+      - name: Archive partial offline evidence / 归档离线局部证据
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paos-cts-intelligence
+          path: ${{ runner.temp }}/paos-cts-intelligence.json
+          if-no-files-found: error
+          retention-days: 30
+      - run: python hardware/paos-one/check_design.py
+      - run: python -m unittest discover -s hardware/paos-one
+      - run: python -m unittest discover -s hardware/ports
+      - run: python -m unittest discover -s distribution/qemu
   rust-local-pilot:
     name: rust-local-pilot (${{ matrix.arch }})
     strategy:
@@ -55,6 +79,17 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: python3 tools/verify_readme_audit_pagination.py ./target/debug/paos
+      - name: Exercise partial CTS-014 coverage / 运行 CTS-014 局部检查
+        shell: bash
+        run: python3 -B cts/run.py --require-clean pilot ./target/debug | tee "$RUNNER_TEMP/paos-cts-${{ matrix.arch }}.json"
+      - name: Archive partial pilot evidence / 归档原型局部检查证据
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paos-cts-pilot-${{ matrix.arch }}
+          path: ${{ runner.temp }}/paos-cts-${{ matrix.arch }}.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Verify opt-in separate-account daemon / 验证显式启用的分账户后台
         shell: bash
         run: |
@@ -133,9 +168,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   physical-ext4-enospc:
-    name: physical-ext4-enospc (x86_64)
+    name: loop-ext4-enospc matched mounts (${{ matrix.block_size }}-byte blocks)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        block_size: [1024, 2048, 4096]
+    env:
+      PAOS_EXT4_BLOCK_SIZE: ${{ matrix.block_size }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -146,5 +187,19 @@ jobs:
           rustup toolchain install "$channel" --profile minimal
           rustc --version --verbose
           cargo --version
-      - name: Verify physical ext4 ENOSPC rollback / 验证 ext4 真实空间耗尽后的回滚
-        run: bash tools/verify_ext4_enospc.sh
+      - name: Compare default and noatime on one runner / 在同一 runner 对照默认与 noatime
+        run: |
+          for profile in default noatime; do
+            echo "Running ext4 ${PAOS_EXT4_BLOCK_SIZE}-byte blocks with ${profile} mount profile"
+            PAOS_EXT4_MOUNT_PROFILE="$profile" bash tools/verify_ext4_enospc.sh
+          done
+      - name: Archive paired ext4 allocation observations (${{ matrix.block_size }}-byte blocks) / 归档配对 ext4 分配观测
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paos-ext4-allocation-paired-${{ matrix.block_size }}-byte-blocks
+          path: |
+            ${{ runner.temp }}/paos-ext4-allocation-*-${{ matrix.block_size }}.trace
+            ${{ runner.temp }}/paos-ext4-allocation-*-${{ matrix.block_size }}.json
+          if-no-files-found: error
+          retention-days: 30

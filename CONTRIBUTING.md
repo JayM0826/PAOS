@@ -7,7 +7,7 @@ The repository is an early pre-alpha developer preview. The local pilot returns 
 ## Choose a scoped contribution
 
 - Start with a task from the pinned [bilingual contributor call](https://github.com/JayM0826/PAOS/issues/1), the [roadmap](ROADMAP.md), or an open issue.
-- Before coding, read the repository [agent instructions](AGENTS.md), the relevant sections of the [English architecture](spec/en/PAOS-Architecture-v0.4-en.md), and [requirement traceability](docs/TRACEABILITY.md).
+- Before coding, read the repository [agent instructions](AGENTS.md), the relevant sections of the [English architecture](spec/en/PAOS-Architecture-v0.5-en.md), and [requirement traceability](docs/TRACEABILITY.md).
 - Before coding, identify the relevant work package and requirement IDs. Check whether the architecture decision is approved or still under review.
 - For a first contribution, prefer a reproducible report, a documentation fix, or one small change with a clear failure condition.
 - Do not implement a proposal that is explicitly waiting for owner or maintainer approval. Ask for review through its linked issue or pull request.
@@ -36,7 +36,7 @@ cargo build --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-Do not describe a check as passed unless it actually ran. In a pull request, include the operating system, architecture, tool versions, commands, results and any unrun checks. Separate unit or integration evidence from full-system acceptance: the 101 canonical CTS cases remain `not_run` until each case is executed and reviewed at its stated scope.
+Do not describe a check as passed unless it actually ran. In a pull request, include the operating system, architecture, tool versions, commands, results and any unrun checks. Separate unit or integration evidence from full-system acceptance: the 118 canonical CTS cases remain `not_run` until each case is executed and reviewed at its stated scope.
 
 AI-assisted contributions are welcome. The contributor remains responsible for understanding and reviewing the change, checking generated or third-party material and licenses, and reporting the evidence actually obtained. Do not remove failing checks, weaken requirements or invent results to make a contribution appear complete.
 
@@ -59,7 +59,7 @@ PAOS 按小步、可评审的方式开发。你不必一次造出整个操作系
 ## 选择范围明确的贡献
 
 - 从置顶的[双语招募帖](https://github.com/JayM0826/PAOS/issues/1)、[路线图](ROADMAP.md)或开放 issue 中选一项任务。
-- 编码前阅读仓库的 [AGENTS.md](AGENTS.md)、[英文架构](spec/en/PAOS-Architecture-v0.4-en.md)相关章节和[需求追踪表](docs/TRACEABILITY.md)。
+- 编码前阅读仓库的 [AGENTS.md](AGENTS.md)、[英文架构](spec/en/PAOS-Architecture-v0.5-en.md)相关章节和[需求追踪表](docs/TRACEABILITY.md)。
 - 编码前确认对应工作包和需求编号，并检查架构决策是已批准还是仍在评审。
 - 第一次贡献可从可复现报告、文档修正或具有明确失败条件的一项小改动开始。
 - 不要实现明确标记为等待所有者或维护者批准的提案。请在关联 issue 或 pull request 中请求评审。
@@ -88,7 +88,7 @@ cargo build --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-没有实际执行的检查不得写成已通过。Pull request 应注明操作系统、架构、工具版本、命令、结果和未运行的检查。单元或集成证据不能代替完整系统验收：101 项规范 CTS 只有在按其范围实际执行并经评审后才能离开 `not_run`。
+没有实际执行的检查不得写成已通过。Pull request 应注明操作系统、架构、工具版本、命令、结果和未运行的检查。单元或集成证据不能代替完整系统验收：118 项规范 CTS 只有在按其范围实际执行并经评审后才能离开 `not_run`。
 
 欢迎 AI 辅助贡献。贡献者仍须理解并审查改动、检查生成内容和第三方材料及许可，并如实报告所得证据。不得删除失败检查、放宽需求或编造结果，让贡献看似完成。
 

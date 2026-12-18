@@ -4,6 +4,8 @@ Canonical requirements and tests live in `spec/contract.json` and `spec/tests/ac
 
 | Pilot work | Source | REQ links | Test evidence target | Current status |
 | --- | --- | --- | --- | --- |
+| Named plan admission | [Core](../crates/paos-core/src/plans.rs), [reopen test](../crates/paos-core/tests/pilot.rs) | REQ-010/012/014/017/034 | Reject gaps before dispatch. Recheck prior grants without charging them. Audit expired and revoked attempts on a new step and replay. | Local simulation, partial only |
+| Linux peer admission | [Daemon](../crates/paos-local/src/linux.rs) | REQ-009/012/023 | Reject an unexpected UID before creating a session and allow a subsequent matching UID. | Kernel account only |
 | Domain/actor/issuer/audience/task binding | `paos-policy`, `paos-core` | REQ-004, REQ-009, REQ-010, REQ-011 | shared vectors P01-P09, P16; CTS-004/009/011 only partial, no real auth/delegation | oracle and Rust vectors passed |
 | Version/epoch/term/expiry/revocation | `paos-policy`, `paos-core` | REQ-010, REQ-012, REQ-036 | P10-P15, P19; CTS-012 partial; no offline signature | oracle and Rust vectors passed |
 | Request validation / quota | `paos-types`, `paos-policy`, SQL | REQ-013, REQ-014, REQ-038 | P17-P21; CTS-013/014 partial | oracle, SQL and Rust passed |
@@ -21,7 +23,7 @@ Canonical requirements and tests live in `spec/contract.json` and `spec/tests/ac
 | Linux daemon startup guards | `crates/paos-local/tests/local_daemon.rs` | REQ-071 | Preserve an occupied non-socket path byte-for-byte; reject exposed database or parent-directory permissions before socket creation; supports ADR-023 boundary only, CTS-079–082 remain `not_run` | Both Linux process tests passed in Ubuntu x86_64 and ARM64 CI ([PR #95](https://github.com/JayM0826/PAOS/pull/95)) |
 | Interrupted writer admission | `crates/paos-local/tests/local_daemon.rs` | REQ-014, REQ-034, REQ-038 | Kill the admitted daemon before SQLite grants the writer. Reopen the same store and retry with one completion and quota charge. | Linux process integration |
 | 100 mock invocations replayed | `crates/paos-local/tests/local_daemon.rs` | REQ-014, REQ-018, REQ-034 | Verify 100 identical retries over multiple sessions and a daemon restart, one charge, ordered audit and rejection after rebinding the run. The only supported argument is Celsius, so a different unit is rejected before dispatch. CTS-014 partial. | Linux process integration |
-| Contract and layout | `spec/validate.py`, `tools/verify_layout.py` | REQ-039, REQ-040, REQ-041, REQ-063, REQ-078 | both localized doc IDs, 65 fixtures, 101 planned CTS, manifest/include consistency | static only |
+| Contract and layout | `spec/validate.py`, `tools/verify_layout.py` | REQ-039, REQ-040, REQ-041, REQ-063, REQ-078 | both localized doc IDs, 65 fixtures, 118 planned CTS, manifest/include consistency | static only |
 
 The pilot does not implement identity enrollment, full grant delegation, secure sandbox, device/network, durable distributed journal, component lifecycle, storage governance or production security. A successful mock does not prove full requirements. Before expanding work, extract exact per-method IDL, full DTO conversion rules, authorization matrix and failure/recovery tests; link new cases to canonical CTS without changing statuses prematurely.
 
@@ -38,10 +40,12 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 
 # 原型需求追踪（中文）
 
-规范需求及用例位于 contract 和 acceptance。pilot 局部 ID 仅表示部分关联，不等于 REQ/CTS 完成；101 CTS 全 not_run，真实结果须有环境、目标、版本、输出及审查者。
+规范需求及用例位于 contract 和 acceptance。pilot 局部 ID 仅表示部分关联，不等于 REQ/CTS 完成；118 CTS 全 not_run，真实结果须有环境、目标、版本、输出及审查者。
 
 | 原型工作 | 来源 | REQ | 证据目标 | 当前 |
 |---|---|---|---|---|
+| 命名计划准入 | [核心](../crates/paos-core/src/plans.rs)、[重开测试](../crates/paos-core/tests/pilot.rs) | 010/012/014/017/034 | 拒绝越序。重验前序授权且不重复扣额。新步骤与重放的授权到期、撤销均记录拒绝审计。 | 仅本地模拟，部分覆盖 |
+| Linux 对端准入 | [后台](../crates/paos-local/src/linux.rs) | 009/012/023 | 创建会话前拒绝错误 UID，后续匹配 UID 仍可接入。 | 仅内核账户 |
 | 域/主体/签发/受众/任务绑定 | policy/core | 004,009–011 | P01–09/P16；CTS-004/009/011 部分，无真实认证/委托 | oracle 和 Rust 向量通过 |
 | 版本/epoch/term/过期/撤权 | policy/core | 010,012,036 | P10–15/P19；CTS-012 部分，无离线签名 | oracle 和 Rust 向量通过 |
 | 请求验证/配额 | types/policy/SQL | 013,014,038 | P17–21；CTS-013/014 部分 | oracle、SQL 和 Rust 通过 |
@@ -60,8 +64,8 @@ The pilot does not implement identity enrollment, full grant delegation, secure 
 | 等待写锁期间退出 | crates/paos-local/tests/local_daemon.rs | 014、034、038 | SQLite 授予写锁前终止已受理请求的后台，重开原库后重试，只完成和扣额一次 | Linux 子进程集成测试 |
 | 套接字回执丢失 | crates/paos-local/tests/local_daemon.rs | 014、034、038 | 客户端停收后调用仍提交，重启后台再重试可重放回执，配额只扣一次，审计有序 | Linux 子进程集成测试 |
 | 模拟调用重放 100 次 | crates/paos-local/tests/local_daemon.rs | 014、018、034 | 跨多个会话及后台重启重放 100 次，验证只扣一次配额、审计有序、改绑执行被拒绝。当前唯一支持的参数是摄氏度，其他单位在派发前被拒绝。CTS-014 部分 | Linux 子进程集成测试 |
-| SQLite 容量耗尽 | crates/paos-core/src/capacity_tests.rs | 014、034、045 | 数据库页数上限触发 SQLITE_FULL。旧回执保留，新调用回滚，恢复容量后重试一次成功。覆盖 CTS-049 的本地写入失败部分 | 本地文件数据库测试 |
-| 契约/布局 | validate.py/verify_layout.py | 039–041,063,078 | 双语 ID、65 样例、101 CTS、manifest/include | 静态 |
+| Storage capacity and crash recovery / 存储容量与崩溃恢复 | `crates/paos-core/src/capacity_tests.rs`, `distribution/qemu` | REQ-014, REQ-034, REQ-045 | Physical ext4 cases verify rollback and one-charge retry. Recovery-write failure cuts stage receipt/generation/degraded/audit changes, exhaust the disposable filesystem to real `ENOSPC`, force SQLite WAL `SQLITE_FULL`, and verify rollback plus reserve/degraded-state handling. A second child is killed after rollback but before the admission guard handles disk-full; after restart the durable degraded latch/reserve remain, writes stay blocked, and same-ID retry commits one receipt/audit and advances generation once. Code/test head `8ada4f7` passed Rust/spec/pilot PR [#49565940198](https://github.com/JayM0826/PAOS/actions/runs/49565940198), including x86_64/ARM64 Rust checks and the physical ext4 fixture, and dual-architecture QEMU [#49565940217](https://github.com/JayM0826/PAOS/actions/runs/49565940217). Earlier near-full post-commit and pre-commit QEMU cuts [#49406760696](https://github.com/JayM0826/PAOS/actions/runs/49406760696) verify queue/audit/quota persistence, prior-receipt replay, selective pressure-file reclamation and one-charge retry. This is partial CTS-049 process/QEMU-fixture evidence, not physical power-loss qualification; all canonical CTS remain `not_run`, and the test sentinel protects fixture cleanup rather than production user-asset reclamation. | Local database, disposable physical ext4 fixture and dual-architecture QEMU; Rust/spec checks, ext4 fixture and QEMU passed / 本地数据库、一次性真实 ext4 夹具与双架构 QEMU；Rust/规范检查、ext4 夹具与 QEMU 均通过 |
+| 契约/布局 | validate.py/verify_layout.py | 039–041,063,078 | 双语 ID、65 样例、118 CTS、manifest/include | 静态 |
 
 原型没有真实身份、完整授权委托、沙箱、设备/网络、分布式日志、组件生命周期、存储治理或生产安全。扩大范围前提取逐方法 IDL、DTO 转换、权限矩阵、失败恢复测试并关联 CTS，不提前改状态。
 
@@ -77,3 +81,57 @@ v0.3 语言任务：ADR-022 与矩阵 REQ-064–069/CTS-074–078（设计）；
 | Editable design, extensions, owner control / 可编辑设计、扩展、所有者控制 | REQ-082–084 | CTS-093–095 | not_run |
 | Physical controls, power and rollback / 物理控制、功耗与回退 | REQ-085–087 | CTS-096–098 | not_run |
 | Reproducibility and independent ports / 复现与独立移植 | REQ-088–090 | CTS-099–101 | not_run |
+
+## v0.5 · Independent builds and native intelligence / 独立构建与原生智能
+
+| Work / 任务 | Requirements / 需求 | Acceptance / 验收 | Status / 状态 |
+|---|---|---|---|
+| G2/G6 · Target builds / 目标构建 | REQ-091–093 | CTS-102–103 | not_run |
+| Platform and mobile scope / 平台与移动产品范围 | REQ-042, REQ-061 | CTS-071 | not_run |
+| WP-033A · Rating / 智能评价 | REQ-094–096 | CTS-104–107 | not_run |
+| WP-033B · Scheduling / 自动调度 | REQ-031, REQ-097–099 | CTS-108–111, CTS-118 | not_run |
+| WP-053A · Publication / 服务发布 | REQ-013, REQ-070, REQ-100–102 | CTS-112–115, CTS-117 (SD-01) | not_run |
+| G3/G5 · Decision audit / 决策审计 | REQ-103–105 | CTS-116 | not_run |
+
+[ADR-029](../spec/adr/ADR-029-intelligence.md) · [Offline selection checks / 离线调度检查](../tools/verify_wp033_proposal.py) · [Discovery comparison / 发现结果比对](../tools/verify_wp053_proposal.py)
+
+## Batch 3 evidence boundaries / 第三批证据边界
+
+| Implementation / 实现 | Requirements / 需求 | Checks and limits / 检查与边界 |
+|---|---|---|
+| [WP-011](WP-011-LINUX-MOCK.md) · ADR-023/024/025 | REQ-009/012/023 | Reject malformed or reserved account IDs. An inherited socket still uses the connected principal. Replay after revocation fails. No application identity. / 拒绝格式错误或保留的账户编号。继承连接仍沿用原连接主体，撤权后无法重放，尚未识别应用身份。 |
+| [WP-012/042](PILOT-001.md) · ADR-021 | REQ-018/034/045 | A fractional sequence or invalid first event blocks paged reads and snapshot publication. Preserve incomplete migrated streams. No recovery authority. / 非整数序号或非法起始事件阻止分页读取和快照发布。保留不完整的迁移流，未授予恢复权限。 |
+| [WP-033A/B](../tools/placement/README.md) · ADR-029 | REQ-094–098, REQ-100–102 | Recompute one rating, read declarations and compare 25 selections with an independent oracle. No authenticated evaluator, live publication, transfer or settlement. / 复算一份评级、读取声明，独立比对 25 个决策。没有认证评价者、真实发布、传输或结算。 |
+| [Linux pilot / Linux 原型](../cts/run.py) · ADR-021/023 | REQ-014/018/032 | CTS-014 partial. 100 replays, one mock completion, unit rejection at input, conflict and revocation. / 局部检查，重放 100 次、一次模拟完成、输入拒绝不支持的单位、绑定冲突及撤权。 |
+| [WP-062 lab / 启动实验](../distribution/README.md) · [Evidence / 证据](../cts/README.md) | REQ-038/039/045 | CTS-038/049 partial. Bind the boot catalog and EFI region to the live ISO. Recheck recovery under capacity and commit interruptions. QEMU only. / 局部检查，核对现场镜像启动目录和 EFI 区域，验证空间耗尽及提交中断下的恢复。仅限 QEMU。 |
+
+Reports are linked from [#138](https://github.com/JayM0826/PAOS/issues/138). The catalog remains unchanged. / 报告入口见任务记录，验收目录保持不变。
+
+## Batch 4 evidence boundaries / 第四批证据边界
+
+[Issue #140 / 任务](https://github.com/JayM0826/PAOS/issues/140) · [Reproduction / 复现](../cts/README.md) · [Progress / 进度](../PROGRESS.md)
+
+| Work / 工作 | Requirements / 需求 | Evidence and limits / 证据与限制 |
+|---|---|---|
+| G0/G1 · WP-002/011 · [ADR-030](../spec/adr/ADR-030-application-identity.md) | REQ-009/012/014/023/034 | [Offline model](../tools/app_identity/model.py) compares the admitted and sending processes. The Linux mock still relies on the connecting account. No new runtime identity. / 离线比对准入进程与发送进程。Linux 模拟后台仍按连接账户识别，未新增运行时身份。 |
+| G3 · WP-030 · [Plan receipts / 计划回执](WP-030-LOCAL-PLANS.md) | REQ-010/012/014/017/034 | The next step rejects a matching receipt bound to the daemon. The direct plan still works. / 后续步骤拒绝把标识相同的后台回执视为前序完成。直接计划仍能执行。 |
+| G1/G4 · WP-012/042 · [Journal / 日志](../crates/paos-core/src/history.rs) · ADR-021 | REQ-018/034/045 | Validate the affected stream inside the writer transaction. A skipped mandatory insert aborts local writes or migration. This cannot authenticate an arbitrary database. / 写事务内检查受影响的流，必需记录未插入时中止本地写入或迁移。无法认证任意数据库。 |
+| G3 · WP-033A/B · [Planner / 调度](../tools/placement/README.md) · ADR-029 | REQ-031/094–100 | CTS-104–107/110/118 partial. Recompute all three ratings, compare the 25 cases and re-evaluate transfer eligibility. No real model or spending. / 局部检查复算三份评级、比对 25 个场景并重评外发资格。未接入真实模型或费用。 |
+| G5 · WP-053A · [Directory / 目录](../tools/service_directory/README.md) · ADR-027/029 | REQ-013/070/100–102 | CTS-112/113/117 partial. Five declarations, stale approval, equal pages, redacted details and client-specific revocation. The directory time cannot refresh expired ratings. / 局部检查五种声明、失效的批准、同权分页、受限详情与分客户端撤权。目录时间不能刷新过期评级。 |
+| G6 · WP-060/062 · [Build / 构建](../distribution/README.md) · [Candidates / 候选](../hardware/ports/WP-062-first-board-review.md) · ADR-028 | REQ-038/039/045/089/090 | CTS-038/049 partial. Recheck the live ISO, EFI region, initramfs and archive. No physical CTS-100/101 evidence or board approval. / 局部核验现场 ISO、EFI 区域、初始文件系统与归档。没有 CTS-100/101 实机证据或板卡批准。 |
+
+The [runner](../cts/run.py) now covers parts of 12 definitions including CTS-014. All 118 catalog entries remain `not_run`. / [运行器](../cts/run.py)现已覆盖包括 CTS-014 在内的 12 个条目的部分行为。全部 118 项系统验收仍未运行。
+
+## Batch 5 evidence boundaries / 第五批证据边界
+
+[Issue #142 / 任务](https://github.com/JayM0826/PAOS/issues/142) · [Integration review / 集成评审](../management/INTEGRATION-REVIEW.md) · [Evidence / 证据](../PROGRESS.md)
+
+| Work / 工作 | Requirements / 需求 | Evidence and limits / 证据与限制 |
+|---|---|---|
+| G0/G1 · WP-002/011 · [ADR-030](../spec/adr/ADR-030-application-identity.md) | REQ-009/012/014/023/034 | [Offline session tests](../tools/app_identity/test_lifecycle.py) reject mixed writers, transferred sessions and revoked grants. CTS-014 still covers a Linux account and one mock. / 离线测试拒绝混合发送者、转交会话与已撤销授权。CTS-014 局部证据仍仅涉及 Linux 账户和固定模拟能力。 |
+| G1/G4 · WP-012/042 · [ADR-021](../spec/adr/ADR-021-local-pilot.md) | REQ-018/034/045 | [Journal and receipt checks](../crates/paos-core/tests/journal_integrity.rs), [recovery](../crates/paos-core/src/storage.rs) and [scale probes](PILOT-001.md). CTS-049 partial. A trusted source and stopped old writers are still needed. / 检查日志与回执、恢复写入和不同规模下的开销。CTS-049 仅有局部证据，仍须信任来源并停止旧写入者。 |
+| G3 · WP-030 · [Plans / 计划](WP-030-LOCAL-PLANS.md) | REQ-010/012/014/017/034 | No advancement after a damaged receipt or journal. Prior grants are checked first. No external effects. / 前序回执或日志损坏会阻止推进。先重验授权，未接入外部执行。 |
+| G3/G5 · WP-033A/B, WP-053A · [ADR-027](../spec/adr/ADR-027-service-discovery.md) · [ADR-029](../spec/adr/ADR-029-intelligence.md) | REQ-013/031/070/094–102 | [Separate rating sets and directory checks](WP-033-DIRECTORY-BINDING.md). CTS-104–107/110/112/113/117/118 partial. Simulated re-selection and revocation confer no invocation right. / 分离两组评级并核对目录。九项局部证据只覆盖模拟重选与撤权等行为，选型不授予调用权限。 |
+| G6 · WP-060/062 · [ADR-028](../spec/adr/ADR-028-open-hardware.md) | REQ-038/039/045/089/090 | Live ISO payloads and guest kernel identity in [QEMU](../distribution/README.md), CTS-038/049 partial. The [UEFI review](../hardware/ports/README.md) cannot approve activation or satisfy CTS-100/101. / QEMU 现场核对启动文件和来宾内核版本。UEFI 材料检查无法批准实机激活或完成 CTS-100/101。 |
+
+The [runner](../cts/README.md) still exercises parts of 12 definitions. All 118 system cases and all 10 language evaluations remain `not_run`. / [运行器](../cts/README.md)仍只检查 12 条定义的部分行为。118 项系统验收和 10 项语言评估均保留未运行状态。

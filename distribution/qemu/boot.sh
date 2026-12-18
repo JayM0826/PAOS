@@ -4,6 +4,11 @@ umask 022
 export LC_ALL=C TZ=UTC
 : "${SOURCE_DATE_EPOCH:?Set SOURCE_DATE_EPOCH to the source commit timestamp}"
 
+if [[ $# != 1 || ( $1 != --build-only && $1 != --boot-existing ) ]]; then
+    printf 'Expected --build-only or --boot-existing inside the disposable builder\n' >&2
+    exit 2
+fi
+phase=$1
 arch=$(dpkg --print-architecture)
 case $arch in
     amd64)
@@ -13,7 +18,8 @@ case $arch in
         firmware_vars=/usr/share/OVMF/OVMF_VARS_4M.fd
         console=ttyS0
         emulator=qemu-system-x86_64
-        machine=(-machine q35)
+        machine=q35
+        cpu=()
         ;;
     arm64)
         efi_target=arm64-efi
@@ -22,18 +28,22 @@ case $arch in
         firmware_vars=/usr/share/AAVMF/AAVMF_VARS.fd
         console=ttyAMA0
         emulator=qemu-system-aarch64
-        machine=(-machine virt -cpu cortex-a57)
+        machine=virt
+        cpu=(-cpu cortex-a57)
         ;;
     *) printf 'Unsupported lab architecture: %s\n' "$arch" >&2; exit 1 ;;
 esac
 
-staged=$1
-evidence=$2
-iso=$3
-rebuilt_stage=$4
-legacy_stage=${5:-}
-probe_stage=${6:-}
-scratch=$(mktemp -d)
+staged=/staged
+evidence=/evidence
+iso=/images/paos-${emulator#qemu-system-}.iso
+rebuilt_stage=/rebuilt
+legacy_stage=/legacy
+probe_stage=/probe
+# A new container owns each phase. Keep the paths in the two sets of
+# SHA-256 records identical without sharing the writable scratch trees.
+scratch=/tmp/paos-qemu
+mkdir -m 0700 "$scratch"
 guest_pid=
 cleanup() {
     if [[ -n $guest_pid ]]; then
@@ -43,7 +53,10 @@ cleanup() {
     rm -rf -- "$scratch"
 }
 trap cleanup EXIT
-mkdir -p "$evidence"
+if [[ ! -f $evidence/target.json || ! -s $evidence/target.json ]]; then
+    printf 'Expected a nonempty host-prepared target.json in the evidence directory\n' >&2
+    exit 1
+fi
 
 # The container installs one guest kernel. Resolve modules against that kernel,
 # never the container host's uname, and preserve dependency order for init.
@@ -77,6 +90,8 @@ build_image() {
         } | awk '$1 == "insmod" && !seen[$2]++ {print $2}' > "$module_paths"
     fi
     cp -a "$input/." "$root/"
+    # Bind the host-validated manifest to both rebuilds, the slots and the legacy lab.
+    install -m 0644 "$evidence/target.json" "$root/paos-target.json"
     install -d "$root/"{dev,etc,modules,proc,state,sys}
     install -m 0755 /bin/busybox "$root/bin/busybox"
     printf 'nobody:x:65534:65534:PAOS lab user:/:/bin/sh\n' > "$root/etc/passwd"
@@ -140,26 +155,76 @@ build_image() {
         -e boot/grub/efi.img -no-emul-boot -o "$output" "$media"
 }
 
-rebuilt_iso=$scratch/rebuilt.iso
-build_image "$staged" "$scratch/first" "$iso"
-build_image "$rebuilt_stage" "$scratch/rebuild" "$rebuilt_iso"
 initramfs=$scratch/first/initramfs.cpio.gz
-{
-    printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
-    sha256sum "$staged/bin/"{paos,paos-locald} "$rebuilt_stage/bin/"{paos,paos-locald}
-    sha256sum "$initramfs" "$scratch/rebuild/initramfs.cpio.gz" "$iso" "$rebuilt_iso"
-    sha256sum "$scratch/"{first,rebuild}/media/boot/grub/efi.img
-} > "$evidence/reproducibility.txt"
-cmp "$initramfs" "$scratch/rebuild/initramfs.cpio.gz"
-cmp "$scratch/"{first,rebuild}/media/boot/grub/efi.img
-cmp "$iso" "$rebuilt_iso"
-printf 'PASS: independent builds produced byte-identical initramfs, EFI image and ISO\n' |
-    tee -a "$evidence/reproducibility.txt"
+memory_mib=512
+write_inputs() {
+    printf 'Boot payloads: paos-lab-image-2\n'
+    printf 'Guest kernel: %s\n' "$release"
+    "$emulator" --version
+    sha256sum "$kernel" "$initramfs" "$iso" "$firmware" "$firmware_vars"
+    printf 'Boot ISO bytes: %s\n' "$(stat -c '%s' "$iso")"
+}
+
+if [[ $phase == --build-only ]]; then
+    rebuilt_iso=$scratch/rebuilt.iso
+    build_image "$staged" "$scratch/first" "$iso"
+    build_image "$rebuilt_stage" "$scratch/rebuild" "$rebuilt_iso"
+    {
+        printf 'SOURCE_DATE_EPOCH=%s\n' "$SOURCE_DATE_EPOCH"
+        sha256sum "$staged/bin/"{paos,paos-locald} "$rebuilt_stage/bin/"{paos,paos-locald}
+        sha256sum "$initramfs" "$scratch/rebuild/initramfs.cpio.gz" "$iso" "$rebuilt_iso"
+        sha256sum "$scratch/"{first,rebuild}/media/boot/grub/efi.img
+    } > "$evidence/reproducibility.txt"
+    cmp "$initramfs" "$scratch/rebuild/initramfs.cpio.gz"
+    cmp "$scratch/"{first,rebuild}/media/boot/grub/efi.img
+    cmp "$iso" "$rebuilt_iso"
+    printf 'PASS: independent builds produced byte-identical initramfs, EFI image and ISO\n' |
+        tee -a "$evidence/reproducibility.txt"
+    write_inputs > "$evidence/inputs.txt"
+    dpkg-query -W > "$evidence/container-packages.txt"
+    cp /usr/local/share/paos/container-build-lock.txt "$evidence/container-build-lock.txt"
+    xorriso -indev "$iso" -report_el_torito plain > "$evidence/iso-boot-catalog.txt"
+    # Resolve the actual GRUB paths in the finished ISO. Extract into this
+    # container's private scratch tree only. Keep only addresses in evidence.
+    locations=(-find /boot/vmlinuz -exec report_lba --
+               -find /boot/initramfs.cpio.gz -exec report_lba --)
+    if [[ $arch == amd64 ]]; then
+        # El Torito describes just the initial BIOS load, not its entire file.
+        locations+=(-find /boot/grub/eltorito.img -exec report_lba --)
+    fi
+    xorriso -osirrox on -indev "$iso" \
+        -extract_single /boot/vmlinuz "$scratch/iso-kernel" \
+        -extract_single /boot/initramfs.cpio.gz "$scratch/iso-initramfs" \
+        "${locations[@]}" | grep '^File data lba:' > "$evidence/iso-payloads.txt"
+    cmp "$kernel" "$scratch/iso-kernel"
+    cmp "$initramfs" "$scratch/iso-initramfs"
+    printf 'machine=%s\nconsole=%s\nmemory_mib=%s\n' "$machine" "$console" "$memory_mib" \
+        > "$evidence/target-runtime.txt"
+    cp "$initramfs" /images/initramfs.cpio.gz
+    exit 0
+fi
+
+# The second container receives the verified primary ISO and initramfs read-only.
+if [[ ! -s $evidence/build-image.json || ! -x $probe_stage/paos-migration-probe || ! -x $legacy_stage/bin/paos ]]; then
+    printf 'Expected the standalone build summary, probe and historical CLI\n' >&2
+    exit 1
+fi
+mkdir "$scratch/first"
+cp /images/initramfs.cpio.gz "$initramfs"
+write_inputs > "$scratch/boot-inputs.txt"
+cmp "$evidence/inputs.txt" "$scratch/boot-inputs.txt"
 
 uefi_disk=$scratch/uefi-state.ext4
 cut_disk=$scratch/power-cut.ext4
 full_disk=$scratch/full-storage.ext4
-state_disks=("$uefi_disk" "$cut_disk" "$full_disk")
+reserve_disk=$scratch/ext4-reserve-storage.ext4
+state_disks=("$uefi_disk" "$cut_disk" "$full_disk" "$reserve_disk")
+if [[ -n $probe_stage ]]; then
+    reserve_transaction_disk=$scratch/ext4-reserve-transaction.ext4
+    reserve_commit_disk=$scratch/ext4-reserve-commit.ext4
+    reserve_precommit_disk=$scratch/ext4-reserve-precommit.ext4
+    state_disks+=("$reserve_transaction_disk" "$reserve_commit_disk" "$reserve_precommit_disk")
+fi
 if [[ $arch == amd64 ]]; then
     bios_disk=$scratch/bios-state.ext4
     state_disks+=("$bios_disk")
@@ -168,21 +233,27 @@ for image in "${state_disks[@]}"; do
     truncate -s 64M "$image"
     mkfs.ext4 -q -F "$image"
 done
-{
-    printf 'Guest kernel: %s\n' "$release"
-    "$emulator" --version
-    sha256sum "$kernel" "$initramfs" "$iso" "$firmware" "$firmware_vars" "${state_disks[@]}"
-    printf 'Boot ISO bytes: %s\n' "$(stat -c '%s' "$iso")"
-} > "$evidence/inputs.txt"
-dpkg-query -W > "$evidence/container-packages.txt"
-cp /usr/local/share/paos/container-build-lock.txt "$evidence/container-build-lock.txt"
-xorriso -indev "$iso" -report_el_torito plain > "$evidence/iso-boot-catalog.txt"
+sha256sum "${state_disks[@]}" >> "$evidence/inputs.txt"
 
-qemu=("$emulator" "${machine[@]}"
-    -accel tcg -m 512 -display none -serial stdio -monitor none
+qemu=("$emulator" -machine "$machine" "${cpu[@]}"
+    -accel tcg -m "$memory_mib" -display none -serial stdio -monitor none
     -nic none -no-reboot)
 direct=(-kernel "$kernel" -initrd "$initramfs")
 cmdline="console=$console quiet loglevel=3 rdinit=/init panic=-1"
+reserve_direct=("${direct[@]}")
+if [[ -n $probe_stage ]]; then
+    mkdir -p "$scratch/probe-fixture/bin"
+    cp "$probe_stage/paos-migration-probe" "$scratch/probe-fixture/bin/"
+    probe_initramfs=$scratch/probe.cpio.gz
+    cp "$initramfs" "$probe_initramfs"
+    (
+        cd "$scratch/probe-fixture"
+        printf 'bin/paos-migration-probe\0' |
+            cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
+    ) | gzip -n >> "$probe_initramfs"
+    probe_direct=(-kernel "$kernel" -initrd "$probe_initramfs")
+    reserve_direct=("${probe_direct[@]}")
+fi
 
 record_disk() {
     printf '%s ' "$1" >> "$evidence/disk-sha256.txt"
@@ -309,20 +380,25 @@ clean_boot recover-after-cut "$cut_disk" "${direct[@]}" -append "$cmdline paos.p
 hard_stop full-disk-cut "$full_disk" PAOS_FULL_DISK_CUT_READY "${direct[@]}" \
     -append "$cmdline paos.phase=full-disk-cut"
 clean_boot full-disk-recovery "$full_disk" "${direct[@]}" -append "$cmdline paos.phase=full-disk-recovery"
+hard_stop reserve-full-disk-cut "$reserve_disk" PAOS_EXT4_RESERVE_CUT_READY "${reserve_direct[@]}" -append "$cmdline paos.phase=reserve-full-disk-cut"
+clean_boot reserve-full-disk-recovery "$reserve_disk" "${reserve_direct[@]}" -append "$cmdline paos.phase=reserve-full-disk-recovery"
 if [[ $arch == amd64 ]]; then
     exercise_slots
 fi
 if [[ -n $probe_stage ]]; then
-    mkdir -p "$scratch/probe-fixture/bin"
-    cp "$probe_stage/paos-migration-probe" "$scratch/probe-fixture/bin/"
-    probe_initramfs=$scratch/probe.cpio.gz
-    cp "$initramfs" "$probe_initramfs"
-    (
-        cd "$scratch/probe-fixture"
-        printf 'bin/paos-migration-probe\0' |
-            cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
-    ) | gzip -n >> "$probe_initramfs"
-    probe_direct=(-kernel "$kernel" -initrd "$probe_initramfs")
+    hard_stop reserve-transaction-cut "$reserve_transaction_disk" \
+        "PAOS_STORAGE_CRASH_CUT_READY after-reserve-release" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-transaction-cut"
+    clean_boot reserve-transaction-recovery "$reserve_transaction_disk" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-transaction-recovery"
+    hard_stop reserve-commit-cut "$reserve_commit_disk" PAOS_INVOCATION_COMMIT_DURABLE_BEFORE_REPLY \
+        "${probe_direct[@]}" -append "$cmdline paos.phase=reserve-commit-cut"
+    clean_boot reserve-commit-recovery "$reserve_commit_disk" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-commit-recovery"
+    hard_stop reserve-precommit-cut "$reserve_precommit_disk" PAOS_EXT4_PRECOMMIT_CUT_READY \
+        "${probe_direct[@]}" -append "$cmdline paos.phase=reserve-precommit-cut"
+    clean_boot reserve-precommit-recovery "$reserve_precommit_disk" "${probe_direct[@]}" \
+        -append "$cmdline paos.phase=reserve-precommit-recovery"
     invocation_disk=$scratch/invocation-cut.ext4
     truncate -s 64M "$invocation_disk"
     mkfs.ext4 -q -F "$invocation_disk"

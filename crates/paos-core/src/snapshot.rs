@@ -1,8 +1,9 @@
-use super::{
-    check_pilot_version, db, open_pilot_read_only, status_counts, Core, DB_BUSY_TIMEOUT, DB_VERSION,
-};
+use super::history::{committed_events, RunOwner, INVALID_STREAM, RUN_OWNERS};
+use super::{db, open_pilot_read_only, status_counts, Core, DB_BUSY_TIMEOUT, DB_VERSION};
 use paos_types::{transition, Code, Result};
-use rusqlite::{types::FromSql, Connection, OpenFlags, Row, TransactionBehavior};
+use rusqlite::{
+    types::FromSql, Connection, OpenFlags, OptionalExtension, Row, TransactionBehavior,
+};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
 use std::fs::{self, DirBuilder, OpenOptions};
@@ -10,7 +11,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub(super) const SNAPSHOT_VERSION: &str = "pilot-snapshot-1";
+pub(super) const SNAPSHOT_VERSION: &str = "pilot-snapshot-2";
+pub(super) const LEGACY_SNAPSHOT_VERSION: &str = "pilot-snapshot-1";
 
 struct StagingDirectory(PathBuf);
 
@@ -33,6 +35,14 @@ impl Core {
     pub fn create_snapshot(
         source: impl AsRef<Path>,
         destination: impl AsRef<Path>,
+    ) -> Result<Value> {
+        Self::create_snapshot_with_before_copy(source, destination, || {})
+    }
+
+    fn create_snapshot_with_before_copy(
+        source: impl AsRef<Path>,
+        destination: impl AsRef<Path>,
+        before_copy: impl FnOnce(),
     ) -> Result<Value> {
         let source = open_pilot_read_only(source)?;
         let destination = destination.as_ref();
@@ -77,6 +87,7 @@ impl Core {
         let stage = StagingDirectory(dir);
         let staged = stage.0.join("snapshot.sqlite");
         let filename = staged.to_str().ok_or(Code::InvalidArgument)?;
+        before_copy();
         snapshot_db(source.execute("VACUUM INTO ?1", [filename]))?;
         drop(source);
 
@@ -86,14 +97,7 @@ impl Core {
             &staged,
             OpenFlags::SQLITE_OPEN_READ_WRITE,
         ))?;
-        snapshot_db(copy.pragma_update(None, "synchronous", "FULL"))?;
-        let changed = snapshot_db(copy.execute(
-            "UPDATE metadata SET value=?1 WHERE key='version' AND value=?2",
-            [SNAPSHOT_VERSION, DB_VERSION],
-        ))?;
-        if changed != 1 {
-            return Err(Code::VersionMismatch);
-        }
+        finalize_snapshot_copy(&copy)?;
         drop(copy);
         #[cfg(unix)]
         {
@@ -110,7 +114,8 @@ impl Core {
 
         // Creating the final hard link is atomic and never replaces a file
         // created by another process while the snapshot was in progress.
-        fs::hard_link(&staged, destination).map_err(io_code)?;
+        fs::hard_link(&staged, &destination).map_err(io_code)?;
+        sync_snapshot_parent(&destination)?;
         Ok(summary)
     }
 
@@ -118,13 +123,24 @@ impl Core {
     pub fn inspect_snapshot(path: impl AsRef<Path>) -> Result<Value> {
         let mut conn = open_snapshot_reader(path)?;
         let tx = db(conn.transaction_with_behavior(TransactionBehavior::Deferred))?;
-        validate_snapshot(&tx)?;
+        let (format, journal) = validate_snapshot(&tx)?;
+        if !journal.runs || !journal.events || !journal.receipts || !journal.bindings {
+            return Err(Code::Internal);
+        }
+        let source_format = db(tx
+            .query_row(
+                "SELECT value FROM metadata WHERE key='snapshot.source_format'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional())?
+        .unwrap_or_else(|| "unknown-legacy-source".to_owned());
         let audit_watermark = audit_watermark(&tx)?;
         let status = status_counts(&tx)?;
         db(tx.commit())?;
         Ok(json!({
-            "format": SNAPSHOT_VERSION,
-            "source_format": DB_VERSION,
+            "format": format,
+            "source_format": source_format,
             "audit_watermark": audit_watermark,
             "integrity": "ok",
             "status": status,
@@ -140,8 +156,8 @@ impl Core {
         let mut candidate = open_snapshot_reader(candidate)?;
         let prior = db(baseline.transaction_with_behavior(TransactionBehavior::Deferred))?;
         let next = db(candidate.transaction_with_behavior(TransactionBehavior::Deferred))?;
-        validate_snapshot(&prior)?;
-        validate_snapshot(&next)?;
+        let (prior_format, prior_journal) = validate_snapshot(&prior)?;
+        let (next_format, next_journal) = validate_snapshot(&next)?;
         let audit = retained_rows::<i64>(
             &prior, &next,
             "SELECT seq,timestamp,actor_id,domain_id,request_id,action,outcome FROM audit ORDER BY seq",
@@ -186,7 +202,8 @@ impl Core {
                     && before.get_ref(1)? == after.get_ref(1)?
                     && before.get_ref(2)? == after.get_ref(2)?)
             },
-        )?;
+        )? && prior_journal.runs
+            && next_journal.runs;
         let receipts = retained_rows::<String>(
             &prior,
             &next,
@@ -195,7 +212,8 @@ impl Core {
              FROM invocations WHERE status='succeeded' ORDER BY id",
             RowCoverage::Subset,
             same_row,
-        )?;
+        )? && prior_journal.receipts
+            && next_journal.receipts;
         let bindings = retained_optional_table(
             &prior,
             &next,
@@ -203,7 +221,8 @@ impl Core {
             "SELECT invocation_id,domain_id,actor_id,idempotency_key,instance_id,arguments_digest
              FROM local_invocation_bindings ORDER BY invocation_id",
             same_row,
-        )?;
+        )? && prior_journal.bindings
+            && next_journal.bindings;
         let plans = retained_optional_table(
             &prior,
             &next,
@@ -216,11 +235,40 @@ impl Core {
                 ))
             },
         )?;
+        let event_streams = retained_optional_table(
+            &prior,
+            &next,
+            "event_streams",
+            "SELECT domain_id||char(0)||source_id,domain_id,source_id,last_sequence,history_complete
+             FROM event_streams ORDER BY domain_id,source_id",
+            |before, after| {
+                Ok(before.get::<_, String>(1)? == after.get::<_, String>(1)?
+                    && before.get::<_, String>(2)? == after.get::<_, String>(2)?
+                    && after.get::<_, i64>(3)? >= before.get::<_, i64>(3)?
+                    && before.get::<_, i64>(4)? == after.get::<_, i64>(4)?)
+            },
+        )?;
+        let lifecycle_events = retained_optional_table(
+            &prior,
+            &next,
+            "lifecycle_events",
+            "SELECT id,domain_id,source_id,sequence,event_type,occurred_at,correlation_id,payload_json
+             FROM lifecycle_events ORDER BY id",
+            same_row,
+        )? && prior_journal.events && next_journal.events;
+        // Snapshot v1 never recorded lifecycle events. If it already contained runs,
+        // a v2 candidate can preserve run rows but cannot prove the missing event prefix.
+        let prior_run_count: i64 =
+            db(prior.query_row("SELECT count(*) FROM runs", [], |row| row.get(0)))?;
+        let lifecycle_history_coverage = prior_format != LEGACY_SNAPSHOT_VERSION
+            || next_format != SNAPSHOT_VERSION
+            || prior_run_count == 0;
         let summary = json!({
             "format": SNAPSHOT_VERSION,
             "baseline_audit_watermark": audit_watermark(&prior)?,
             "candidate_audit_watermark": audit_watermark(&next)?,
-            "continuous": audit && domains && grants && tasks && runs && receipts && bindings && plans,
+            "continuous": audit && domains && grants && tasks && runs && receipts && bindings
+                && plans && event_streams && lifecycle_events && lifecycle_history_coverage,
             "checks": {
                 "audit_prefix": audit,
                 "domain_epochs_and_terms": domains,
@@ -230,12 +278,59 @@ impl Core {
                 "completed_receipts": receipts,
                 "replay_bindings": bindings,
                 "local_plans": plans,
+                "event_stream_heads": event_streams,
+                "lifecycle_events": lifecycle_events,
+                "lifecycle_history_coverage": lifecycle_history_coverage,
             },
         });
         db(prior.commit())?;
         db(next.commit())?;
         Ok(summary)
     }
+}
+
+fn finalize_snapshot_copy(copy: &Connection) -> Result<()> {
+    snapshot_db(copy.pragma_update(None, "synchronous", "FULL"))?;
+    // Read the format from the staged copy itself. The source may migrate
+    // between an earlier version read and VACUUM INTO; deriving both labels
+    // from this consistent copy keeps the snapshot format aligned with its
+    // actual schema and contents.
+    let source_format: String = snapshot_db(copy.query_row(
+        "SELECT value FROM metadata WHERE key='version'",
+        [],
+        |row| row.get(0),
+    ))?;
+    let snapshot_format = if source_format == DB_VERSION {
+        SNAPSHOT_VERSION
+    } else {
+        LEGACY_SNAPSHOT_VERSION
+    };
+    let written = snapshot_db(copy.execute(
+        "INSERT OR REPLACE INTO metadata(key,value) VALUES('snapshot.source_format',?1)",
+        [&source_format],
+    ))?;
+    if written != 1 {
+        return Err(Code::Internal);
+    }
+    let changed = snapshot_db(copy.execute(
+        "UPDATE metadata SET value=?1 WHERE key='version' AND value=?2",
+        [snapshot_format, &source_format],
+    ))?;
+    if changed != 1 {
+        return Err(Code::VersionMismatch);
+    }
+    snapshot_db(copy.execute("DELETE FROM metadata WHERE key LIKE 'storage.%'", []))?;
+    let retained: bool = snapshot_db(copy.query_row(
+        "SELECT EXISTS(SELECT 1 FROM metadata WHERE key LIKE 'storage.%')",
+        [],
+        |row| row.get(0),
+    ))?;
+    if retained {
+        return Err(Code::Internal);
+    }
+    snapshot_db(copy.pragma_update(None, "application_id", 0_i64))?;
+    snapshot_db(copy.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"))?;
+    Ok(())
 }
 
 fn open_snapshot_reader(path: impl AsRef<Path>) -> Result<Connection> {
@@ -247,9 +342,57 @@ fn open_snapshot_reader(path: impl AsRef<Path>) -> Result<Connection> {
     Ok(conn)
 }
 
-fn validate_snapshot(conn: &Connection) -> Result<()> {
-    check_pilot_version(conn, false, SNAPSHOT_VERSION)?;
-    validate_snapshot_integrity(conn)
+pub(super) fn snapshot_format(conn: &Connection) -> Result<&'static str> {
+    let version: Option<String> = db(conn
+        .query_row(
+            "SELECT value FROM metadata WHERE key='version'",
+            [],
+            |row| row.get(0),
+        )
+        .optional())?;
+    let source_format: Option<String> = db(conn
+        .query_row(
+            "SELECT value FROM metadata WHERE key='snapshot.source_format'",
+            [],
+            |row| row.get(0),
+        )
+        .optional())?;
+    let format = match version.as_deref() {
+        Some(SNAPSHOT_VERSION) if source_format.as_deref() == Some(DB_VERSION) => SNAPSHOT_VERSION,
+        Some(LEGACY_SNAPSHOT_VERSION)
+            if matches!(
+                source_format.as_deref(),
+                None | Some(super::LEGACY_DB_VERSION) | Some(super::PREVIOUS_DB_VERSION)
+            ) =>
+        {
+            LEGACY_SNAPSHOT_VERSION
+        }
+        Some(SNAPSHOT_VERSION | LEGACY_SNAPSHOT_VERSION) => return Err(Code::Internal),
+        _ => return Err(Code::VersionMismatch),
+    };
+    // Format labels define whether the journal tables exist, even for callers
+    // that only use the snapshot format to select read-only data paths.
+    let journal_required = format == SNAPSHOT_VERSION;
+    let has_streams = has_table(conn, "event_streams")?;
+    let has_events = has_table(conn, "lifecycle_events")?;
+    if has_streams != journal_required || has_events != journal_required {
+        return Err(Code::Internal);
+    }
+    Ok(format)
+}
+
+struct JournalChecks {
+    runs: bool,
+    events: bool,
+    receipts: bool,
+    bindings: bool,
+}
+
+fn validate_snapshot(conn: &Connection) -> Result<(&'static str, JournalChecks)> {
+    let format = snapshot_format(conn)?;
+    validate_snapshot_integrity(conn)?;
+    let journal = validate_event_journal(conn, format == SNAPSHOT_VERSION)?;
+    Ok((format, journal))
 }
 
 pub(super) fn validate_snapshot_integrity(conn: &Connection) -> Result<()> {
@@ -258,6 +401,84 @@ pub(super) fn validate_snapshot_integrity(conn: &Connection) -> Result<()> {
         return Err(Code::Internal);
     }
     Ok(())
+}
+
+// Two byte-identical invalid mock receipts cannot prove continuity. Validate
+// both legacy and journaled snapshots, borrowing one result at a time.
+fn valid_receipts(conn: &Connection) -> Result<bool> {
+    let mut stmt =
+        db(conn.prepare("SELECT result_json FROM invocations WHERE status='succeeded'"))?;
+    let mut rows = db(stmt.query([]))?;
+    while let Some(row) = db(rows.next())? {
+        let Ok(raw) = db(row.get_ref(0))?.as_str() else {
+            return Ok(false);
+        };
+        if super::decode_demo_reading(raw).is_err() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn validate_event_journal(conn: &Connection, required: bool) -> Result<JournalChecks> {
+    // snapshot_format already checked the presence of both tables.
+    let mut checks = JournalChecks {
+        runs: true,
+        events: true,
+        receipts: valid_receipts(conn)?,
+        bindings: true,
+    };
+    if !required {
+        return Ok(checks);
+    }
+    let invalid_stream: bool = db(conn.query_row(
+        &format!(
+            "SELECT EXISTS(
+                SELECT 1 FROM event_streams s
+                LEFT JOIN lifecycle_events e
+                  ON e.domain_id=s.domain_id AND e.source_id=s.source_id
+                GROUP BY s.domain_id,s.source_id,s.last_sequence,s.history_complete
+                HAVING {INVALID_STREAM}
+            ) OR EXISTS(
+                SELECT 1 FROM lifecycle_events e
+                LEFT JOIN event_streams s
+                  ON s.domain_id=e.domain_id AND s.source_id=e.source_id
+                WHERE s.source_id IS NULL
+            )"
+        ),
+        [],
+        |row| row.get(0),
+    ))?;
+    if invalid_stream {
+        return Err(Code::Internal);
+    }
+    let foreign_key_violation: bool = db(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)",
+        [],
+        |row| row.get(0),
+    ))?;
+    if foreign_key_violation {
+        return Err(Code::Internal);
+    }
+    // Preserve comparison diagnostics for missing runs or changed payloads,
+    // even when both snapshots contain the same damage. Inspection and export
+    // require all checks. Keep just one owner and one event in memory.
+    let mut statement = db(conn.prepare(RUN_OWNERS))?;
+    let runs = db(statement.query_map([paos_types::ACTOR], RunOwner::from_row))?;
+    let mut stream_count: i64 =
+        db(conn.query_row("SELECT count(*) FROM event_streams", [], |row| row.get(0)))?;
+    for owner in runs {
+        if let Some(stream) = committed_events(conn, &db(owner)?, 0, 0)? {
+            stream_count -= 1;
+            checks.runs &= stream.matches_run;
+            checks.events &= stream.matches_events;
+            checks.bindings &= stream.matches_binding;
+        } else {
+            checks.runs = false;
+        }
+    }
+    checks.runs &= stream_count == 0;
+    Ok(checks)
 }
 
 fn audit_watermark(conn: &Connection) -> Result<i64> {
@@ -355,6 +576,19 @@ fn io_code(error: io::Error) -> Code {
     }
 }
 
+#[cfg(unix)]
+fn sync_snapshot_parent(path: &Path) -> Result<()> {
+    let parent = path.parent().ok_or(Code::InvalidArgument)?;
+    fs::File::open(parent)
+        .and_then(|directory| directory.sync_all())
+        .map_err(io_code)
+}
+
+#[cfg(not(unix))]
+fn sync_snapshot_parent(_path: &Path) -> Result<()> {
+    Ok(())
+}
+
 fn snapshot_db<T>(value: rusqlite::Result<T>) -> Result<T> {
     use rusqlite::ErrorCode;
     value.map_err(|error| match error {
@@ -365,4 +599,231 @@ fn snapshot_db<T>(value: rusqlite::Result<T>) -> Result<T> {
         },
         _ => Code::Internal,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DB_VERSION, LEGACY_SNAPSHOT_VERSION, SNAPSHOT_VERSION};
+    use paos_types::Code;
+    use rusqlite::Connection;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new() -> Self {
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "paos-snapshot-migration-{}-{nonce}",
+                std::process::id()
+            ));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn snapshot_format_matches_the_source_after_migration_before_vacuum() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let destination = scratch.0.join("snapshot.sqlite");
+        drop(crate::Core::initialize_demo(&source).unwrap());
+
+        // Recreate the pilot-2 boundary while retaining realistic pilot data.
+        Connection::open(&source)
+            .unwrap()
+            .execute_batch(
+                "PRAGMA foreign_keys=OFF;
+                 DROP TABLE lifecycle_events;
+                 DROP TABLE event_streams;
+                 UPDATE metadata SET value='pilot-2' WHERE key='version';",
+            )
+            .unwrap();
+
+        // Migrate after the exporter has opened pilot-2 but immediately before
+        // VACUUM INTO. A format value read before this callback would mislabel
+        // the resulting pilot-3 copy as a pilot-snapshot-1.
+        let summary = crate::Core::create_snapshot_with_before_copy(&source, &destination, || {
+            drop(crate::Core::open_existing(&source).unwrap())
+        })
+        .unwrap();
+        assert_eq!(summary["format"], SNAPSHOT_VERSION);
+        assert_eq!(summary["source_format"], DB_VERSION);
+        let migrated_copy = Connection::open(&destination).unwrap();
+        let has_event_tables: bool = migrated_copy
+            .query_row(
+                "SELECT count(*)=2 FROM sqlite_schema
+                 WHERE type='table' AND name IN ('event_streams','lifecycle_events')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(has_event_tables);
+    }
+
+    #[test]
+    fn snapshot_rejects_a_format_label_that_disagrees_with_its_source_version() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let snapshot = scratch.0.join("snapshot.sqlite");
+        drop(crate::Core::initialize_demo(&source).unwrap());
+        crate::Core::create_snapshot(&source, &snapshot).unwrap();
+
+        // A pilot-3 copy must not be downgraded to format 1, which does not
+        // require the lifecycle journal for snapshot validation.
+        Connection::open(&snapshot)
+            .unwrap()
+            .execute(
+                "UPDATE metadata SET value=?1 WHERE key='version'",
+                [LEGACY_SNAPSHOT_VERSION],
+            )
+            .unwrap();
+
+        assert_eq!(
+            crate::Core::inspect_snapshot(&snapshot),
+            Err(Code::Internal)
+        );
+    }
+
+    #[test]
+    fn snapshot_rejects_lifecycle_tables_when_both_labels_claim_legacy_format() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let snapshot = scratch.0.join("snapshot.sqlite");
+        drop(crate::Core::initialize_demo(&source).unwrap());
+        crate::Core::create_snapshot(&source, &snapshot).unwrap();
+
+        Connection::open(&snapshot)
+            .unwrap()
+            .execute_batch(
+                "UPDATE metadata SET value='pilot-snapshot-1' WHERE key='version';
+                 UPDATE metadata SET value='pilot-2' WHERE key='snapshot.source_format';",
+            )
+            .unwrap();
+
+        assert_eq!(
+            crate::Core::inspect_snapshot(&snapshot),
+            Err(Code::Internal)
+        );
+    }
+
+    #[test]
+    fn snapshot_rejects_event_id_mismatches() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let snapshot = scratch.0.join("snapshot.sqlite");
+        let mut core = crate::Core::initialize_demo(&source).unwrap();
+        core.prepare_local_run("run:event-id-check").unwrap();
+        drop(core);
+        crate::Core::create_snapshot(&source, &snapshot).unwrap();
+
+        let corrupt = Connection::open(&snapshot).unwrap();
+        corrupt
+            .execute_batch("DROP TRIGGER lifecycle_events_no_update;")
+            .unwrap();
+        let inconsistent_id = format!("event:{}", "0".repeat(64));
+        corrupt
+            .execute(
+                "UPDATE lifecycle_events SET id=?1 WHERE sequence=1",
+                [&inconsistent_id],
+            )
+            .unwrap();
+        drop(corrupt);
+
+        assert_eq!(
+            crate::Core::inspect_snapshot(&snapshot),
+            Err(Code::Internal)
+        );
+    }
+
+    #[test]
+    fn snapshot_rejects_malformed_lifecycle_event_fields() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let snapshot = scratch.0.join("snapshot.sqlite");
+        let mut core = crate::Core::initialize_demo(&source).unwrap();
+        core.prepare_local_run("run:event-envelope-check").unwrap();
+        drop(core);
+        crate::Core::create_snapshot(&source, &snapshot).unwrap();
+
+        let invalid_timestamp = format!("{}Z", "x".repeat(19));
+        let oversized_payload = format!(r#"{{"value":"{}"}}"#, "x".repeat(2048));
+        assert!(oversized_payload.len() > 2048);
+        for (name, sql, value) in [
+            (
+                "payload",
+                "UPDATE lifecycle_events SET payload_json=?1 WHERE sequence=1",
+                "[]",
+            ),
+            (
+                "timestamp",
+                "UPDATE lifecycle_events SET occurred_at=?1 WHERE sequence=1",
+                invalid_timestamp.as_str(),
+            ),
+            (
+                "oversized payload",
+                "UPDATE lifecycle_events SET payload_json=?1 WHERE sequence=1",
+                oversized_payload.as_str(),
+            ),
+        ] {
+            let candidate = scratch.0.join(format!("{name}.sqlite"));
+            std::fs::copy(&snapshot, &candidate).unwrap();
+            let corrupt = Connection::open(&candidate).unwrap();
+            corrupt
+                .execute_batch(
+                    "DROP TRIGGER lifecycle_events_no_update;
+                     PRAGMA ignore_check_constraints=ON;",
+                )
+                .unwrap();
+            corrupt.execute(sql, [value]).unwrap();
+            drop(corrupt);
+
+            assert_eq!(
+                crate::Core::inspect_snapshot(&candidate),
+                Err(Code::Internal),
+                "snapshot inspection must reject invalid {name} fields"
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_snapshot_without_source_metadata_remains_readable() {
+        let scratch = Scratch::new();
+        let source = scratch.0.join("source.sqlite");
+        let snapshot = scratch.0.join("snapshot.sqlite");
+        drop(crate::Core::initialize_demo(&source).unwrap());
+        Connection::open(&source)
+            .unwrap()
+            .execute_batch(
+                "PRAGMA foreign_keys=OFF;
+                 DROP TABLE lifecycle_events;
+                 DROP TABLE event_streams;
+                 UPDATE metadata SET value='pilot-2' WHERE key='version';",
+            )
+            .unwrap();
+        crate::Core::create_snapshot(&source, &snapshot).unwrap();
+
+        Connection::open(&snapshot)
+            .unwrap()
+            .execute(
+                "DELETE FROM metadata WHERE key='snapshot.source_format'",
+                [],
+            )
+            .unwrap();
+
+        let summary = crate::Core::inspect_snapshot(&snapshot).unwrap();
+        assert_eq!(summary["format"], LEGACY_SNAPSHOT_VERSION);
+        assert_eq!(summary["source_format"], "unknown-legacy-source");
+    }
 }

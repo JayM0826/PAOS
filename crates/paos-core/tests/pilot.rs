@@ -1,9 +1,122 @@
 use paos_core::{Core, DEMO_INSTANCE};
-use paos_types::{Code, Request};
+use paos_types::{Code, Request, DOMAIN};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
+
+#[test]
+fn named_plan_requires_a_contiguous_prefix_even_after_reopen() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let plan = "plan:ordered";
+    let requests = [
+        Request::demo("inv:first", "grant:first"),
+        Request::demo("inv:second", "grant:second"),
+        Request::demo("inv:third", "grant:third"),
+    ];
+    let steps = requests.each_ref().map(|r| paos_core::LocalPlanStep {
+        invocation_id: r.id.clone(),
+        grant_id: r.grant_id.clone(),
+    });
+    core.bind_local_plan(plan, &steps, now).unwrap();
+    for request in &requests[1..] {
+        core.issue_demo_grant(&request.grant_id, now, 300, 1)
+            .unwrap();
+    }
+    let reject_gap = |core: &mut Core, index: usize| {
+        let before = core.status().unwrap();
+        assert_eq!(
+            core.invoke_local_plan_step_now(plan, index, &requests[index]),
+            Err(Code::Conflict)
+        );
+        assert_eq!(core.status().unwrap(), before);
+        assert_eq!(
+            core.read_run_events(&format!("run:{}", requests[index].id), 0, 10),
+            Err(Code::NotFound)
+        );
+    };
+    reject_gap(&mut core, 1);
+    assert_eq!(
+        core.invoke_local_plan_step_now(plan, 0, &requests[0]),
+        Err(Code::PermissionDenied)
+    );
+    reject_gap(&mut core, 1);
+    core.issue_demo_grant("grant:first", now, 300, 1).unwrap();
+    core.invoke_local_plan_step_now(plan, 0, &requests[0])
+        .unwrap();
+    drop(core);
+    let mut core = Core::open_existing(&path).unwrap();
+    reject_gap(&mut core, 2);
+    assert_eq!(
+        Core::read_local_plan_status(&path, plan).unwrap()["next_step"],
+        2
+    );
+    for (index, request) in requests.iter().enumerate() {
+        let result = core
+            .invoke_local_plan_step_now(plan, index, request)
+            .unwrap();
+        assert_eq!(result.replayed, index == 0);
+    }
+    assert!(
+        core.invoke_local_plan_step_now(plan, 2, &requests[2])
+            .unwrap()
+            .replayed
+    );
+    assert_eq!(core.status().unwrap()["consumed_calls"], 3);
+    assert_eq!(
+        Core::read_local_plan_status(&path, plan).unwrap()["confirmed_steps"],
+        3
+    );
+}
+
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn imported_reserve_profile_cannot_fall_back_to_ordinary_writes() {
+    let scratch = Scratch::new();
+    let empty = scratch.0.join("empty-reserve.db");
+    let reserved = rusqlite::Connection::open(&empty).unwrap();
+    reserved
+        .pragma_update(None, "application_id", 0x5041_4f52)
+        .unwrap();
+    drop(reserved);
+    let untouched = std::fs::read(&empty).unwrap();
+    assert!(matches!(
+        Core::initialize_demo(&empty),
+        Err(Code::Unsupported)
+    ));
+    assert_eq!(std::fs::read(&empty).unwrap(), untouched);
+    let path = scratch.db();
+    drop(Core::initialize_demo(&path).unwrap());
+    let marker = path.with_file_name(format!(
+        "{}.paos-storage",
+        path.file_name().unwrap().to_str().unwrap()
+    ));
+    std::fs::write(&marker, b"incomplete").unwrap();
+    assert!(matches!(Core::open_existing(&path), Err(Code::Unsupported)));
+    std::fs::remove_file(marker).unwrap();
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.pragma_update(None, "application_id", 0x5041_4f52)
+        .unwrap();
+    assert!(matches!(Core::open_existing(&path), Err(Code::Unsupported)));
+    conn.pragma_update(None, "application_id", 0).unwrap();
+    conn.execute(
+        "INSERT INTO metadata VALUES ('storage.mode','ext4-reserve-v1')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let before = std::fs::read(&path).unwrap();
+    assert!(matches!(Core::open_existing(&path), Err(Code::Unsupported)));
+    assert_eq!(Core::storage_status(&path), Err(Code::Unsupported));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
 struct Scratch(PathBuf);
 impl Scratch {
     fn new() -> Self {
@@ -185,6 +298,11 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
             "local_plans",
             "DELETE FROM local_plans WHERE id='plan:preserve'",
         ),
+        (
+            "lifecycle_events",
+            "DROP TRIGGER lifecycle_events_no_update;
+             UPDATE lifecycle_events SET payload_json='{}' WHERE sequence=1",
+        ),
     ] {
         let target = scratch.0.join(format!("{check}.sqlite"));
         std::fs::copy(&newer, &target).unwrap();
@@ -195,7 +313,7 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
         let result = Core::compare_snapshots(&older, &target).unwrap();
         assert_eq!(result["continuous"], false, "{check} was not rejected");
         let checks = result["checks"].as_object().unwrap();
-        assert_eq!(checks.len(), 8);
+        assert_eq!(checks.len(), 11);
         for (name, pass) in checks {
             assert_eq!(
                 *pass,
@@ -214,6 +332,97 @@ fn snapshot_comparison_detects_independent_continuity_failures() {
     let missing = Core::compare_snapshots(&older, &missing_run).unwrap();
     assert_eq!(missing["continuous"], false);
     assert_eq!(missing["checks"]["run_lifecycle"], false);
+}
+
+#[test]
+fn snapshot_rejects_an_inconsistent_lifecycle_journal() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let source = scratch.db();
+    let snapshot = scratch.0.join("broken-events.sqlite");
+    let mut core = Core::initialize_demo(&source).unwrap();
+    core.prepare_local_run("run:snapshot-events").unwrap();
+    Core::create_snapshot(&source, &snapshot).unwrap();
+
+    let missing_stream = scratch.0.join("missing-stream.sqlite");
+    std::fs::copy(&snapshot, &missing_stream).unwrap();
+    Connection::open(&missing_stream)
+        .unwrap()
+        .execute_batch(
+            "DROP TRIGGER lifecycle_events_no_delete;
+             DROP TRIGGER event_streams_no_delete;
+             DELETE FROM lifecycle_events;
+             DELETE FROM event_streams;",
+        )
+        .unwrap();
+    assert_eq!(Core::inspect_snapshot(&missing_stream), Err(Code::Internal));
+
+    let fixture = Connection::open(&snapshot).unwrap();
+    fixture
+        .execute_batch(
+            "DROP TRIGGER event_streams_monotonic;
+             UPDATE event_streams SET last_sequence=2;",
+        )
+        .unwrap();
+    assert_eq!(Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+}
+
+#[test]
+fn event_stream_identity_guard_repairs_existing_pilot3_schema() {
+    use rusqlite::{params, Connection};
+
+    let scratch = Scratch::new();
+    let db = scratch.db();
+    drop(Core::initialize_demo(&db).unwrap());
+
+    let original_source = format!("run:{}", "1".repeat(64));
+    let replacement_source = format!("run:{}", "2".repeat(64));
+    {
+        let connection = Connection::open(&db).unwrap();
+        connection
+            .execute(
+                "INSERT INTO event_streams(domain_id,source_id,last_sequence,history_complete)
+                 VALUES (?1,?2,0,0)",
+                params![DOMAIN, original_source],
+            )
+            .unwrap();
+        connection
+            .execute_batch(
+                "DROP TRIGGER event_streams_identity_guard;
+                 DROP TRIGGER event_streams_monotonic;
+                 CREATE TRIGGER event_streams_monotonic
+                 BEFORE UPDATE ON event_streams
+                 WHEN NEW.last_sequence <> OLD.last_sequence + 1
+                   OR NEW.history_complete <> OLD.history_complete
+                 BEGIN
+                     SELECT RAISE(ABORT,'event stream metadata is monotonic');
+                 END;",
+            )
+            .unwrap();
+    }
+
+    // Model a preview pilot-3 database created before the separate identity
+    // trigger existed. Normal startup schema application must install it.
+    drop(Core::open_existing(&db).unwrap());
+
+    let connection = Connection::open(&db).unwrap();
+    assert!(connection
+        .execute(
+            "UPDATE event_streams SET source_id=?1,last_sequence=last_sequence+1
+             WHERE domain_id=?2 AND source_id=?3",
+            params![replacement_source, DOMAIN, original_source],
+        )
+        .is_err());
+    let (source_id, last_sequence): (String, i64) = connection
+        .query_row(
+            "SELECT source_id,last_sequence FROM event_streams WHERE domain_id=?1",
+            [DOMAIN],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(source_id, original_source);
+    assert_eq!(last_sequence, 0);
 }
 
 #[test]
@@ -939,6 +1148,745 @@ fn local_mock_requires_preprovisioned_run_and_replays_after_reopen() {
     assert_eq!(status["runs"], 1);
     assert_eq!(status["consumed_calls"], 1);
     assert_eq!(status["completed_invocations"], 1);
+}
+
+#[test]
+fn damaged_journal_blocks_both_cancel_and_dispatch_without_committing_changes() {
+    use rusqlite::Connection;
+
+    let run = "run:damaged";
+    let request = Request::demo("inv:damaged", "grant:damaged");
+    for (name, damage) in [
+        ("ahead", "UPDATE event_streams SET last_sequence=2"),
+        (
+            "missing",
+            "PRAGMA foreign_keys=OFF;
+             DROP TRIGGER event_streams_no_delete;
+             DELETE FROM event_streams",
+        ),
+        (
+            "misplaced",
+            "UPDATE event_streams SET last_sequence=2;
+             INSERT INTO lifecycle_events
+             SELECT printf('event:%064d',2),domain_id,source_id,2,event_type,
+                    occurred_at,correlation_id,payload_json FROM lifecycle_events WHERE sequence=1;
+             DROP TRIGGER lifecycle_events_no_update;
+             UPDATE lifecycle_events SET event_type='run.state_changed' WHERE sequence=1",
+        ),
+        (
+            "fractional",
+            // Count, minimum and maximum still agree with the head.
+            "UPDATE event_streams SET last_sequence=2;
+             UPDATE event_streams SET last_sequence=3;
+             DROP TRIGGER lifecycle_events_sequence_guard;
+             WITH extra(n) AS (VALUES (1.5),(3))
+             INSERT INTO lifecycle_events
+             SELECT printf('event:%064d',n),domain_id,source_id,n,'run.state_changed',
+                    occurred_at,correlation_id,payload_json FROM lifecycle_events,extra
+             WHERE sequence=1",
+        ),
+    ] {
+        let scratch = Scratch::new();
+        let path = scratch.db();
+        let mut core = Core::initialize_demo(&path).unwrap();
+        core.issue_demo_grant(&request.grant_id, 100, 30, 1)
+            .unwrap();
+        core.prepare_local_run(run).unwrap();
+        let fixture = Connection::open(&path).unwrap();
+        fixture.execute_batch(damage).unwrap();
+        let version = || {
+            fixture
+                .query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0))
+                .unwrap()
+        };
+        let before = version();
+        assert_eq!(
+            core.read_run_events(run, 0, 1),
+            Err(Code::Internal),
+            "{name}"
+        );
+        assert_eq!(
+            core.cancel_local_run(run, 101),
+            Err(Code::Internal),
+            "{name}"
+        );
+        assert_eq!(
+            core.invoke_local(&request, run, DEMO_INSTANCE, "key:damaged", 102),
+            Err(Code::Internal),
+            "{name}"
+        );
+        assert_eq!(version(), before, "{name} committed changes");
+        assert_eq!(
+            Core::read_run_status(&path, run).unwrap()["run_status"],
+            "queued"
+        );
+        assert_eq!(core.status().unwrap()["consumed_calls"], 0);
+    }
+}
+
+#[test]
+fn new_run_and_legacy_migration_do_not_adopt_an_orphaned_event() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let run = "run:orphan";
+    let mut core = Core::initialize_demo(&path).unwrap();
+    core.issue_demo_grant("grant:orphan", 100, 30, 1).unwrap();
+    core.prepare_local_run(run).unwrap();
+    core.cancel_local_run(run, 101).unwrap();
+    let fixture = Connection::open(&path).unwrap();
+    // Leave sequence two behind so inserting sequence one would not collide.
+    fixture
+        .execute_batch(
+            "PRAGMA foreign_keys=OFF;
+             DROP TRIGGER lifecycle_events_no_delete;
+             DROP TRIGGER event_streams_no_delete;
+             DELETE FROM lifecycle_events WHERE sequence=1;
+             DELETE FROM event_streams;
+             DELETE FROM runs;",
+        )
+        .unwrap();
+    let before = core.status().unwrap();
+    assert_eq!(core.prepare_local_run(run), Err(Code::Internal));
+    assert_eq!(
+        core.invoke_demo(&Request::demo("orphan", "grant:orphan"), 102),
+        Err(Code::Internal)
+    );
+    assert_eq!(core.status().unwrap(), before);
+    drop(core);
+    fixture
+        .execute(
+            "UPDATE metadata SET value='pilot-2' WHERE key='version'",
+            [],
+        )
+        .unwrap();
+    assert!(matches!(Core::open_existing(&path), Err(Code::Internal)));
+    let unchanged: bool = fixture
+        .query_row(
+            "SELECT value='pilot-2' AND NOT EXISTS(SELECT 1 FROM event_streams)
+               AND (SELECT count(*) FROM lifecycle_events WHERE sequence=2)=1
+             FROM metadata WHERE key='version'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(unchanged);
+}
+
+#[test]
+fn skipped_plan_mutations_cannot_publish_success_audits() {
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    let sql = rusqlite::Connection::open(&path).unwrap();
+    let id = "plan:record";
+    let steps = [paos_core::LocalPlanStep {
+        invocation_id: "inv:record".into(),
+        grant_id: "grant:record".into(),
+    }];
+    for (index, operation) in ["INSERT", "UPDATE"].into_iter().enumerate() {
+        let change = |core: &mut Core| {
+            if index == 0 {
+                core.bind_local_plan(id, &steps, 100)
+            } else {
+                core.cancel_local_plan(id, 101)
+            }
+        };
+        let before = Core::read_audit_page(&path, 0, 10).unwrap();
+        sql.execute_batch(&format!(
+            "CREATE TRIGGER skip_plan BEFORE {operation} ON local_plans
+             BEGIN SELECT RAISE(IGNORE); END;"
+        ))
+        .unwrap();
+        assert_eq!(change(&mut core), Err(Code::Internal), "{operation}");
+        assert_eq!(Core::read_audit_page(&path, 0, 10).unwrap(), before);
+        drop(core);
+        core = Core::open_existing(&path).unwrap();
+        if index == 0 {
+            assert!(matches!(core.load_local_plan(id), Err(Code::NotFound)));
+        } else {
+            assert!(core.load_local_plan(id).unwrap() == steps);
+        }
+        sql.execute_batch("DROP TRIGGER skip_plan").unwrap();
+        change(&mut core).unwrap();
+        change(&mut core).unwrap();
+    }
+    let page = Core::read_audit_page(&path, 0, 10).unwrap();
+    let events = page["events"].as_array().unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["action"], "plan.bind");
+    assert_eq!(events[1]["action"], "plan.cancel");
+}
+
+#[test]
+fn skipped_version_update_rolls_back_the_entire_migration() {
+    for (version, stop_at) in [
+        ("pilot-1", "pilot-2"),
+        ("pilot-1", "pilot-3"),
+        ("pilot-2", "pilot-3"),
+    ] {
+        let scratch = Scratch::new();
+        let path = scratch.db();
+        let mut core = Core::initialize_demo(&path).unwrap();
+        core.prepare_local_run("run:migration").unwrap();
+        drop(core);
+        let sql = rusqlite::Connection::open(&path).unwrap();
+        sql.execute_batch(&format!(
+            "DROP TABLE lifecycle_events;
+             DROP TABLE event_streams;
+             UPDATE metadata SET value='{version}' WHERE key='version';
+             CREATE TRIGGER skip_version BEFORE UPDATE ON metadata
+             WHEN NEW.key='version' AND NEW.value='{stop_at}'
+             BEGIN SELECT RAISE(IGNORE); END;"
+        ))
+        .unwrap();
+        assert!(
+            matches!(Core::open_existing(&path), Err(Code::Internal)),
+            "{version} at {stop_at}"
+        );
+        let unchanged: bool = sql
+            .query_row(
+                "SELECT value=?1 AND NOT EXISTS(SELECT 1 FROM sqlite_schema
+             WHERE name IN ('event_streams','lifecycle_events'))
+             FROM metadata WHERE key='version'",
+                [version],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(unchanged);
+        sql.execute_batch("DROP TRIGGER skip_version").unwrap();
+        let mut reopened = Core::open_existing(&path).unwrap();
+        let page = reopened.read_run_events("run:migration", 0, 10).unwrap();
+        assert_eq!(page["history_complete"], false);
+        assert_eq!(page["high_water"], 0);
+    }
+}
+
+#[test]
+fn skipped_final_event_or_audit_rolls_back_the_local_operation() {
+    use paos_core::LocalTransportRejection;
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    let run = "run:skipped";
+    let request = Request::demo("inv:skipped", "grant:skipped");
+    core.issue_demo_grant(&request.grant_id, 100, 30, 1)
+        .unwrap();
+    core.prepare_local_run(run).unwrap();
+    let fixture = Connection::open(&path).unwrap();
+    let before = core.status().unwrap();
+    let history = core.read_run_events(run, 0, 10).unwrap();
+    let invoke =
+        |core: &mut Core| core.invoke_local(&request, run, DEMO_INSTANCE, "key:skipped", 101);
+
+    // Skip the final event of each operation, where no subsequent append
+    // would catch a missing row. Also skip the final audit after dispatch.
+    for (target, cancel) in [
+        ("local_invocation_bindings", false),
+        ("invocations", false),
+        ("lifecycle_events WHEN NEW.sequence=2", true),
+        ("lifecycle_events WHEN NEW.sequence=7", false),
+        ("audit WHEN NEW.action='invocation.complete'", false),
+    ] {
+        fixture
+            .execute_batch(&format!(
+                "CREATE TRIGGER skip_log BEFORE INSERT ON {target}
+                 BEGIN SELECT RAISE(IGNORE); END;"
+            ))
+            .unwrap();
+        if cancel {
+            assert_eq!(core.cancel_local_run(run, 101), Err(Code::Internal));
+        } else {
+            assert_eq!(invoke(&mut core), Err(Code::Internal));
+        }
+        assert_eq!(core.status().unwrap(), before, "{target}");
+        assert_eq!(core.read_run_events(run, 0, 10).unwrap(), history);
+        let rolled_back: bool = fixture
+            .query_row(
+                "SELECT status='queued' AND NOT EXISTS(SELECT 1 FROM invocations)
+                    AND NOT EXISTS(SELECT 1 FROM local_invocation_bindings)
+                 FROM runs WHERE id=?1",
+                [run],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(rolled_back, "{target}");
+        fixture.execute_batch("DROP TRIGGER skip_log").unwrap();
+    }
+    fixture
+        .execute_batch(
+            "CREATE TRIGGER skip_rejection BEFORE INSERT ON audit
+             WHEN NEW.action='transport.request.reject'
+             BEGIN SELECT RAISE(IGNORE); END;",
+        )
+        .unwrap();
+    assert_eq!(
+        core.record_local_transport_rejection("msg:skipped", LocalTransportRejection::Stale),
+        Err(Code::Internal)
+    );
+    assert_eq!(core.status().unwrap(), before);
+    fixture
+        .execute_batch("DROP TRIGGER skip_rejection")
+        .unwrap();
+    assert!(!invoke(&mut core).unwrap().replayed);
+    assert_eq!(core.status().unwrap()["consumed_calls"], 1);
+    assert_eq!(core.read_run_events(run, 0, 10).unwrap()["high_water"], 7);
+}
+
+#[test]
+fn skipped_migration_head_rolls_back_earlier_heads_and_version() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    let runs = ["run:migrate-a", "run:migrate-b"];
+    for id in runs {
+        core.prepare_local_run(id).unwrap();
+    }
+    drop(core);
+    let fixture = Connection::open(&path).unwrap();
+    // Leave an empty head table for fault injection. Skip only the second
+    // head so the first must roll back together with schema creation.
+    fixture
+        .execute_batch(
+            "DROP TABLE lifecycle_events;
+             DROP TRIGGER event_streams_no_delete;
+             DELETE FROM event_streams;
+             UPDATE metadata SET value='pilot-2' WHERE key='version';
+             CREATE TRIGGER skip_head BEFORE INSERT ON event_streams
+             WHEN EXISTS(SELECT 1 FROM event_streams)
+             BEGIN SELECT RAISE(IGNORE); END;",
+        )
+        .unwrap();
+    assert!(matches!(Core::open_existing(&path), Err(Code::Internal)));
+    let unchanged: bool = fixture
+        .query_row(
+            "SELECT value='pilot-2' AND NOT EXISTS(SELECT 1 FROM event_streams)
+                AND NOT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='lifecycle_events')
+             FROM metadata WHERE key='version'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(unchanged);
+    fixture.execute_batch("DROP TRIGGER skip_head").unwrap();
+    let mut upgraded = Core::open_existing(&path).unwrap();
+    for id in runs {
+        let page = upgraded.read_run_events(id, 0, 10).unwrap();
+        assert_eq!(page["history_complete"], false);
+        assert_eq!(page["high_water"], 0);
+    }
+}
+
+#[test]
+fn lifecycle_events_page_atomically_and_remain_append_only() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    let request = Request::demo("req:event-journal", "grant:event-journal");
+    core.issue_demo_grant(&request.grant_id, 100, 30, 1)
+        .unwrap();
+    core.prepare_local_run("run:event-journal").unwrap();
+
+    let sql = Connection::open(&path).unwrap();
+    sql.execute_batch(
+        "CREATE TRIGGER reject_lifecycle_transition BEFORE INSERT ON lifecycle_events
+         WHEN NEW.event_type='invocation.state_changed'
+         BEGIN SELECT RAISE(ABORT,'injected journal write failure'); END;",
+    )
+    .unwrap();
+    assert_eq!(
+        core.invoke_local(
+            &request,
+            "run:event-journal",
+            DEMO_INSTANCE,
+            "key:event-journal",
+            101,
+        ),
+        Err(Code::Internal)
+    );
+    assert_eq!(core.status().unwrap()["consumed_calls"], 0);
+    let before_retry = core.read_run_events("run:event-journal", 0, 10).unwrap();
+    assert_eq!(before_retry["events"].as_array().unwrap().len(), 1);
+    assert_eq!(before_retry["high_water"], 1);
+    assert_eq!(
+        Core::read_run_status(&path, "run:event-journal").unwrap()["run_status"],
+        "queued"
+    );
+    sql.execute_batch("DROP TRIGGER reject_lifecycle_transition;")
+        .unwrap();
+
+    // The success row, binding, quota and authorization audit are already
+    // staged when the last invocation event encounters this bad head.
+    let before = core.status().unwrap();
+    sql.execute_batch(
+        "CREATE TRIGGER corrupt_head AFTER UPDATE OF status ON invocations
+         WHEN NEW.status='succeeded'
+         BEGIN UPDATE event_streams SET last_sequence=last_sequence+1; END;",
+    )
+    .unwrap();
+    assert_eq!(
+        core.invoke_local(
+            &request,
+            "run:event-journal",
+            DEMO_INSTANCE,
+            "key:event-journal",
+            102,
+        ),
+        Err(Code::Internal)
+    );
+    assert_eq!(core.status().unwrap(), before);
+    assert_eq!(
+        core.read_run_events("run:event-journal", 0, 10).unwrap(),
+        before_retry
+    );
+    let empty: bool = sql
+        .query_row(
+            "SELECT NOT EXISTS(SELECT 1 FROM invocations)
+                AND NOT EXISTS(SELECT 1 FROM local_invocation_bindings)",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(empty);
+    sql.execute_batch("DROP TRIGGER corrupt_head").unwrap();
+
+    let receipt = core
+        .invoke_local(
+            &request,
+            "run:event-journal",
+            DEMO_INSTANCE,
+            "key:event-journal",
+            102,
+        )
+        .unwrap();
+    assert!(!receipt.replayed);
+    let first = core.read_run_events("run:event-journal", 0, 3).unwrap();
+    assert_eq!(first["history_complete"], true);
+    assert_eq!(first["high_water"], 7);
+    assert_eq!(first["events"].as_array().unwrap().len(), 3);
+    assert_eq!(first["events"][0]["event_type"], "run.created");
+    assert_eq!(first["events"][1]["event_type"], "run.state_changed");
+    assert_eq!(first["events"][2]["event_type"], "invocation.created");
+    assert_eq!(first["events"][0]["sequence"], 1);
+    assert_eq!(first["events"][2]["correlation_id"], request.id);
+    assert_eq!(first["next_cursor"], 3);
+    for event in first["events"].as_array().unwrap() {
+        assert_eq!(event["kind"], "event");
+        assert_eq!(event["schema_version"], "0.1");
+        assert!(event["id"].as_str().unwrap().starts_with("event:"));
+        assert!(event["source_id"].as_str().unwrap().starts_with("run:"));
+        assert!(event["occurred_at"].as_str().unwrap().ends_with('Z'));
+    }
+    let second = core.read_run_events("run:event-journal", 3, 100).unwrap();
+    assert_eq!(second["events"].as_array().unwrap().len(), 4);
+    assert!(second["next_cursor"].is_null());
+    assert_eq!(
+        second["events"][2]["event_type"],
+        "invocation.state_changed"
+    );
+    assert_eq!(second["events"][2]["payload"]["to"], "succeeded");
+    assert_eq!(second["events"][3]["event_type"], "run.state_changed");
+
+    assert!(
+        core.invoke_local(
+            &request,
+            "run:event-journal",
+            DEMO_INSTANCE,
+            "key:event-journal",
+            103,
+        )
+        .unwrap()
+        .replayed
+    );
+    assert_eq!(
+        core.read_run_events("run:event-journal", 0, 100).unwrap()["high_water"],
+        7,
+        "a replay must not append duplicate lifecycle events"
+    );
+    assert_eq!(
+        core.read_run_events("run:event-journal", 8, 1),
+        Err(Code::InvalidArgument)
+    );
+    assert!(sql
+        .execute(
+            "UPDATE lifecycle_events SET payload_json='{}' WHERE sequence=1",
+            [],
+        )
+        .is_err());
+    assert!(sql
+        .execute(
+            "DELETE FROM event_streams WHERE source_id=?1",
+            [first["source_id"].as_str().unwrap()],
+        )
+        .is_err());
+
+    let inconsistent_id = format!("event:{}", "0".repeat(64));
+    sql.execute_batch("DROP TRIGGER lifecycle_events_no_update;")
+        .unwrap();
+    // SQLite permits a fractional value in an INTEGER column. This leaves
+    // count/min/max unchanged and lies entirely before the requested page.
+    assert_eq!(
+        sql.execute(
+            "UPDATE lifecycle_events SET sequence=2.5 WHERE sequence=2",
+            []
+        )
+        .unwrap(),
+        1
+    );
+    assert_eq!(
+        core.read_run_events("run:event-journal", 3, 1),
+        Err(Code::Internal)
+    );
+    sql.execute(
+        "UPDATE lifecycle_events SET sequence=2 WHERE sequence=2.5",
+        [],
+    )
+    .unwrap();
+    let multibyte_payload = format!(r#"{{"value":"{}"}}"#, "😀".repeat(600));
+    assert!(multibyte_payload.len() > 2048);
+    let multibyte_character_count: i64 = sql
+        .query_row("SELECT length(?1)", [&multibyte_payload], |row| row.get(0))
+        .unwrap();
+    assert!(multibyte_character_count < 2048);
+    assert!(
+        sql.execute(
+            "UPDATE lifecycle_events SET payload_json=?1 WHERE sequence=1",
+            [&multibyte_payload],
+        )
+        .is_err(),
+        "SQLite must enforce the UTF-8 byte limit, not the character count"
+    );
+    sql.execute_batch("PRAGMA ignore_check_constraints=ON;")
+        .unwrap();
+    let invalid_timestamp = format!("{}Z", "x".repeat(19));
+    sql.execute(
+        "UPDATE lifecycle_events SET occurred_at=?1 WHERE sequence=1",
+        [&invalid_timestamp],
+    )
+    .unwrap();
+    assert_eq!(
+        core.read_run_events("run:event-journal", 0, 10),
+        Err(Code::Internal),
+        "event reads must reject malformed RFC3339 timestamps"
+    );
+    sql.execute(
+        "UPDATE lifecycle_events SET occurred_at=?1 WHERE sequence=1",
+        [first["events"][0]["occurred_at"].as_str().unwrap()],
+    )
+    .unwrap();
+    sql.execute(
+        "UPDATE lifecycle_events SET id=?1 WHERE sequence=1",
+        [&inconsistent_id],
+    )
+    .unwrap();
+    assert_eq!(
+        core.read_run_events("run:event-journal", 0, 10),
+        Err(Code::Internal),
+        "event reads must reject IDs that do not match their source and sequence"
+    );
+    sql.execute(
+        "UPDATE lifecycle_events SET id=?1 WHERE sequence=1",
+        [first["events"][0]["id"].as_str().unwrap()],
+    )
+    .unwrap();
+    let oversized_payload = format!(r#"{{"value":"{}"}}"#, "x".repeat(2048));
+    assert!(oversized_payload.len() > 2048);
+    sql.execute(
+        "UPDATE lifecycle_events SET payload_json=?1 WHERE sequence=1",
+        [&oversized_payload],
+    )
+    .unwrap();
+    assert_eq!(
+        core.read_run_events("run:event-journal", 0, 10),
+        Err(Code::Internal),
+        "event reads must reject stored payloads over the write-side byte limit"
+    );
+}
+
+#[test]
+fn journal_origin_is_checked_outside_the_requested_page_and_before_snapshot_publication() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let run = "run:origin";
+    let mut core = Core::initialize_demo(&path).unwrap();
+    core.prepare_local_run(run).unwrap();
+    core.cancel_local_run(run, 500).unwrap();
+    assert_eq!(core.read_run_events(run, 1, 1).unwrap()["high_water"], 2);
+    drop(core);
+    let baseline = scratch.0.join("baseline.sqlite");
+    Core::create_snapshot(&path, &baseline).unwrap();
+
+    for (name, cursor, mutation) in [
+        (
+            "missing",
+            1,
+            "UPDATE lifecycle_events SET event_type='run.state_changed' WHERE sequence=1",
+        ),
+        (
+            "duplicate",
+            0,
+            "UPDATE lifecycle_events SET event_type='run.created' WHERE sequence=2",
+        ),
+        (
+            "misplaced",
+            1,
+            "UPDATE lifecycle_events SET event_type=CASE sequence
+             WHEN 1 THEN 'run.state_changed' ELSE 'run.created' END",
+        ),
+    ] {
+        let active = scratch.0.join(format!("{name}.db"));
+        let snapshot = scratch.0.join(format!("{name}.sqlite"));
+        std::fs::copy(&path, &active).unwrap();
+        std::fs::copy(&baseline, &snapshot).unwrap();
+        for file in [&active, &snapshot] {
+            let fixture = Connection::open(file).unwrap();
+            fixture
+                .execute_batch("DROP TRIGGER lifecycle_events_no_update")
+                .unwrap();
+            fixture.execute(mutation, []).unwrap();
+            let integrity: String = fixture
+                .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(integrity, "ok");
+        }
+        assert_eq!(
+            Core::read_run_events_at(&active, run, cursor, 1),
+            Err(Code::Internal),
+            "{name} creation event"
+        );
+        assert_eq!(Core::inspect_snapshot(&snapshot), Err(Code::Internal));
+        assert_eq!(
+            Core::compare_snapshots(&baseline, &snapshot),
+            Err(Code::Internal)
+        );
+        let output = scratch.0.join(format!("{name}-export.sqlite"));
+        assert_eq!(Core::create_snapshot(&active, &output), Err(Code::Internal));
+        assert!(!output.exists());
+    }
+}
+
+#[test]
+fn pilot_two_migration_marks_existing_event_history_incomplete() {
+    use rusqlite::Connection;
+
+    let scratch = Scratch::new();
+    let path = scratch.db();
+    let mut core = Core::initialize_demo(&path).unwrap();
+    core.prepare_local_run("run:before-journal").unwrap();
+    core.prepare_local_run("run:migrated-invoke").unwrap();
+    core.issue_demo_grant("grant:migrated", 490, 30, 1).unwrap();
+    drop(core);
+
+    let legacy = Connection::open(&path).unwrap();
+    legacy
+        .execute_batch(
+            "PRAGMA foreign_keys=OFF;
+         DROP TABLE lifecycle_events;
+         DROP TABLE event_streams;
+         UPDATE metadata SET value='pilot-2' WHERE key='version';",
+        )
+        .unwrap();
+    drop(legacy);
+
+    let before = std::fs::read(&path).unwrap();
+    assert_eq!(
+        Core::read_run_events_at(&path, "run:before-journal", 0, 0),
+        Err(Code::InvalidArgument)
+    );
+    assert_eq!(
+        Core::read_run_events_at(&path, "run:before-journal", 0, 10),
+        Err(Code::VersionMismatch)
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    let legacy_snapshot = scratch.0.join("pilot-two.sqlite");
+    let snapshot = Core::create_snapshot(&path, &legacy_snapshot).unwrap();
+    assert_eq!(snapshot["format"], "pilot-snapshot-1");
+    assert_eq!(snapshot["source_format"], "pilot-2");
+    assert_eq!(Core::inspect_snapshot(&legacy_snapshot).unwrap(), snapshot);
+
+    let mut upgraded = Core::open_existing(&path).unwrap();
+    let before_new_event = upgraded
+        .read_run_events("run:before-journal", 0, 10)
+        .unwrap();
+    assert_eq!(before_new_event["history_complete"], false);
+    assert_eq!(before_new_event["high_water"], 0);
+    assert!(before_new_event["events"].as_array().unwrap().is_empty());
+    let empty_stream = scratch.0.join("before-first-transition.sqlite");
+    Core::create_snapshot(&path, &empty_stream).unwrap();
+
+    let request = Request::demo("inv:migrated", "grant:migrated");
+    for replay in [false, true] {
+        let receipt = upgraded
+            .invoke_local(
+                &request,
+                "run:migrated-invoke",
+                DEMO_INSTANCE,
+                "key:migrated",
+                500,
+            )
+            .unwrap();
+        assert_eq!(receipt.replayed, replay);
+    }
+    let invoked = upgraded
+        .read_run_events("run:migrated-invoke", 0, 10)
+        .unwrap();
+    assert_eq!(invoked["history_complete"], false);
+    assert_eq!(invoked["high_water"], 6);
+    assert_eq!(invoked["events"][0]["event_type"], "run.state_changed");
+    assert_eq!(upgraded.status().unwrap()["consumed_calls"], 1);
+
+    upgraded
+        .cancel_local_run("run:before-journal", 500)
+        .unwrap();
+    let after_new_event = upgraded
+        .read_run_events("run:before-journal", 0, 10)
+        .unwrap();
+    assert_eq!(after_new_event["history_complete"], false);
+    assert_eq!(after_new_event["high_water"], 1);
+    assert_eq!(after_new_event["events"][0]["sequence"], 1);
+    assert_eq!(
+        after_new_event["events"][0]["event_type"],
+        "run.state_changed"
+    );
+
+    let upgraded_snapshot = scratch.0.join("pilot-three.sqlite");
+    drop(upgraded);
+    Core::create_snapshot(&path, &upgraded_snapshot).unwrap();
+    assert_eq!(
+        Core::compare_snapshots(&empty_stream, &upgraded_snapshot).unwrap()["continuous"],
+        true
+    );
+    let comparison = Core::compare_snapshots(&legacy_snapshot, &upgraded_snapshot).unwrap();
+    assert_eq!(comparison["continuous"], false);
+    assert_eq!(comparison["checks"]["lifecycle_history_coverage"], false);
+
+    // A transition after migration cannot stand in for a missing creation.
+    for file in [&path, &upgraded_snapshot] {
+        Connection::open(file)
+            .unwrap()
+            .execute_batch(
+                "DROP TRIGGER event_streams_monotonic;
+                 UPDATE event_streams SET history_complete=1;",
+            )
+            .unwrap();
+    }
+    assert_eq!(
+        Core::read_run_events_at(&path, "run:before-journal", 1, 10),
+        Err(Code::Internal)
+    );
+    assert_eq!(
+        Core::inspect_snapshot(&upgraded_snapshot),
+        Err(Code::Internal)
+    );
 }
 
 #[test]
