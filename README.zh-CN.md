@@ -45,7 +45,7 @@ PAOS 的愿景是让每个人都能自主掌控自己的计算环境，让它随
 
 Rust/SQLite 原型运行在可信本地操作者账户下。设备认证入网和硬件能力派发仍在开发计划中。
 
-Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。C SDK 数值取整契约正在 [WP-020 issue #105](https://github.com/JayM0826/PAOS/issues/105) 评审。这套台架目前还没有接入 Linux 智能体流程。
+Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。C SDK binary64 换算候选已在 [PR #122](https://github.com/JayM0826/PAOS/pull/122) 提交，关联 [WP-020 issue #105](https://github.com/JayM0826/PAOS/issues/105)。主机、ESP-IDF 和 Zephyr CI 已通过，但跨语言契约尚未冻结，也没有实体开发板结果。这套台架目前还没有接入 Linux 智能体流程。
 
 ## 当前里程碑：G1 本地信任边界
 
