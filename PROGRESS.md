@@ -1,5 +1,25 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-18 · Batch 7 partial / 第七批局部完成
+
+Deadline correction from `9757955` · A Windows Python socket pair with a three-second timeout returned EOF after a two-second delayed close, matching the daemon frame limit. Reinserting probe last raised `unexpected account sequence`. Connect and read now share a one-second monotonic deadline checked again after read. Malformed records retain order and must raise `missing current peer EOF`. Missing records are tested separately. / Windows 套接字模型复现三秒窗口接受两秒延迟关闭，重插探针误触顺序检查。连接前起算一秒，读取后复核时限。异常记录保序并核对 EOF 错误，缺失记录单测。
+
+Windows recheck · `python -B -m unittest discover -s distribution/qemu` passed 34. Eight Git Bash syntax checks, four host checks below, diff hygiene and in-memory handover validation passed. No rustc or rustfmt here. Six native tests including delayed close and expired budget, Linux and both QEMU targets await independent review and coordinator verification. / Windows 通过 34 项测试、八项脚本语法、下列四项主机检查、差异与内存交接核验。本机无 Rust 编译及格式工具，含延迟关闭和时限耗尽的六项原生测试、Linux 与双架构模拟待独立评审和协调方验证。
+
+Earlier review correction · At `f5e99d0`, calling `accounts.check` with the synthetic fixture accepted a missing unit and, after restoring it, UNAVAILABLE without peer closure evidence. The CI-only probe checks its credentials, connects without writing and requires EOF on a one-byte read. The immediately following authorized retry must preserve the exact Celsius receipt and counters except for one audit entry. / 评审修正前复现缺单位及补回单位后仅凭握手错误即通过。专用探针核实身份后只连接不发送，读取一字节须返回 EOF。紧接的授权重试必须保持精确摄氏回执和计数，仅增加一条审计。
+
+Windows after correction · `python -B -m unittest discover -s distribution/qemu` passed 33, but malformed probe cases hit the order check as described above. Eight Git Bash `bash -n` checks, `git diff --check` and the four host checks below passed. Handover checked with HEAD substituted in memory only. Native rustc unavailable. Four Rust probe tests, Linux and both real QEMU runs await coordinator review. No physical tests. / 修正后 33 项离线测试通过，但探针异常用例误触顺序检查，见上文。八项语法、差异及下列四项主机检查通过。交接仅在内存替换基线复核。无本地 Rust 编译器，四项探针测试、Linux 与双架构模拟待协调方验证，未做实机测试。
+
+Final review · VISION, §1, contract and ADR-024/025 remain compatible. The probe uses only the separate test boot. No new runtime authority, dispatch, gate or CTS changes. Intake, midpoint and delivery within the existing single-demo budget, cost unknown. / 复核愿景、架构首章、契约与决策，探针仅用于专用启动，不增加运行权限、派发或变更门禁与验收。三次预算检查均在单项演示限额内，费用未知。
+
+From `b8bafc810370e094762a7c90f673446fb6f0c1bd` · G1/G6 WP-011/012/060 REQ-009/012/014/023. Batch 6 console used UID 65534. One [new boot](distribution/README.md) models 1101 serving 1102, rejecting 1103 in group 1200, EACCES, one charge across replay and revoked retry. / 第六批串口为单账户，本批新增一次分账户启动，验证同组拒绝、拒读、重试只扣一次及撤权拒绝。
+
+Windows · Before edits, `python -B -m unittest discover -s distribution/qemu -p test_console.py` passed 7. After edits, `python -B -m unittest discover -s distribution/qemu` passed 31 including synthetic dual-target logs, duplicate records, changed receipts, excess charges and false denials. Git Bash `bash -n` passed on eight lab scripts. / 修改前七项串口测试通过，修改后共三十一项通过，含双架构合成日志、重复记录、回执篡改、超扣及伪拒绝。八项脚本语法通过。
+
+VISION, architecture §1, contract and ADR-024/025 reviewed. Reuse clean_boot and read_boot. No changes to Core, recovery, optional hardware, archive requirements or formal gates. No application authentication, external effects or physical tests. Linux/Rust, Docker, both QEMU boots and main CI await coordinator review. Intake, midpoint and delivery within 180 minutes, one writer, no agents, review and main verification reserved, cost unknown. / 已复核愿景、架构首章、契约和决策，复用启动与解析逻辑。核心、恢复、可选硬件、归档和门禁不变。无应用认证、外部副作用或实机测试。Linux、容器、双架构模拟与主线 CI 待协调方核验。三次预算检查在限时内，单人无子代理，保留评审与主线复验，费用未知。
+
+Host checks · `python -B` with `spec/validate.py`, `tools/verify_layout.py`, `tools/verify_bilingual.py` and `tools/verify_pilot.py` passed individually. Batch 8 parsed using the base SHA in memory. Coordinator replaces the marker before `python -B tools/verify_handover.py`. / 规范、布局、双语和独立原型检查分别通过。第八批摘要以基线提交在内存解析，协调方替换标记后正式验证交接。
+
 ## 2026-12-18 · Batch 6 restricted serial candidate / 第六批受限串口候选
 
 Review correction on `256231a9c2453d11c40798c3d8712e33f6b8de93` · Before editing, an offline ICRNL model split malformed input into valid call and revoke verbs, and the actual verifier accepted REVOKED with receipt and result. After correction, the same discovery command below passed 29 tests. Git Bash ran the real parser with stubbed utilities and rejected both malformed frames per mode before quit. Both denials require the four typed daemon fields. All seven QEMU shell files passed `bash -n`. / 修改前主机模型复现回车转换导致误调用及撤权，验证器也接受携带回执和结果的拒绝。修正后下述命令通过 29 项测试。Git Bash 使用替代工具运行实际解析循环，两种模式各拒绝两条畸形输入后退出。两次拒绝严格限定守护进程四个字段及类型。七个脚本语法通过。

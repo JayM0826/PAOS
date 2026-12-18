@@ -133,9 +133,15 @@ if "$ci"; then
         --package paos-core --lib --no-run --message-format=json |
         jq -er 'select(.reason == "compiler-artifact" and .target.name == "paos_core" and .profile.test) | .executable')
     install -D -m 0755 "$probe" "$work/probe/paos-migration-probe"
+    account_compiler=(rustc -D warnings --edition=2021 --target "$target" "$fixture/account_probe.rs")
+    "${account_compiler[@]}" --test -o "$work/account-tests"
+    "$work/account-tests"
+    "${account_compiler[@]}" -o "$work/probe/account-probe"
+    install -m 0644 "$fixture/accounts.sh" "$work/probe/accounts.sh"
     "${container[@]}" --mount "type=bind,source=$work/legacy,target=/legacy,readonly" \
         --mount "type=bind,source=$work/probe,target=/probe,readonly" \
         --mount "type=bind,source=$lab/images,target=/images,readonly" "$builder" --boot-existing
+    python3 -B "$fixture/accounts.py" "$PAOS_ARCH" "$evidence"
     python3 -B "$fixture/verify.py" "$evidence" "$PAOS_ARCH" --database-upgrade --migration-cut \
         --invocation-cut --iso "$iso" | tee "$evidence/result.txt"
     verify_checkout

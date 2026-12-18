@@ -239,7 +239,8 @@ uefi_disk=$scratch/uefi-state.ext4
 cut_disk=$scratch/power-cut.ext4
 full_disk=$scratch/full-storage.ext4
 reserve_disk=$scratch/ext4-reserve-storage.ext4
-state_disks=("$uefi_disk" "$cut_disk" "$full_disk" "$reserve_disk")
+accounts_disk=$scratch/accounts.ext4
+state_disks=("$accounts_disk" "$uefi_disk" "$cut_disk" "$full_disk" "$reserve_disk")
 if [[ -n $probe_stage ]]; then
     reserve_transaction_disk=$scratch/ext4-reserve-transaction.ext4
     reserve_commit_disk=$scratch/ext4-reserve-commit.ext4
@@ -289,6 +290,17 @@ clean_boot() {
     grep -Fxq "PAOS_PASS ${phase#uefi-}" <(tr -d '\r' < "$evidence/$phase.log")
     record_disk "$phase" "$image"
 }
+
+# Append only to a private copy. No probe in normal or recovery boots.
+accounts_initramfs=$scratch/accounts.cpio.gz
+cp "$initramfs" "$accounts_initramfs"
+(
+    cd "$probe_stage"
+    test -x account-probe && test -s accounts.sh || exit 1
+    printf 'account-probe\0accounts.sh\0' |
+        cpio --null --create --format=newc --owner=0:0 --reproducible --quiet
+) | gzip -n >> "$accounts_initramfs"
+clean_boot accounts "$accounts_disk" -kernel "$kernel" -initrd "$accounts_initramfs" -append "$cmdline paos.phase=accounts"
 
 hard_stop() {
     local phase=$1 image=$2 marker=$3
