@@ -641,8 +641,8 @@ case $phase in
     console-first|console-resume)
         busybox stty raw -echo -icrnl -inlcr -igncr opost onlcr
         case " $cmdline " in
-            *" paos.framing=cr "*) as_user /bin/sh /console.sh cr ;;
-            *) as_user /bin/sh /console.sh lf ;;
+            *" paos.framing=cr "*) as_user /bin/sh /console.sh cr "$phase" ;;
+            *) as_user /bin/sh /console.sh lf "$phase" ;;
         esac
         ;;
     first|recovery|cut-after-commit|recover-after-cut|slot-seed)

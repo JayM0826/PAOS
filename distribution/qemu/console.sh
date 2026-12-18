@@ -10,6 +10,86 @@ reply() {
     printf 'PAOS_REPLY %s %s\n' "$1" "$(printf '%s' "$2" | busybox tr -d '\n')"
 }
 
+# Check fixed fields of the local CLI's pretty JSON before continuing.
+field() {
+    printf '%s\n' "$1" | busybox grep -Eq "^[ ]*\"$2\": $3,?$"
+}
+
+check_progress() {
+    field "$1" source '"active"'
+    field "$1" plan_id '"plan:console"'
+    field "$1" canceled false
+    field "$1" not_before_utc null
+    field "$1" confirmed_steps "$2"
+    field "$1" step_count 2
+    printf '%s' "$1" | busybox tr -d ' \n' | busybox grep -Fq "\"steps\":$steps"
+}
+
+check_totals() {
+    field "$1" grants "$3"
+    field "$1" revoked_grants 0
+    field "$1" consumed_calls "$2"
+    field "$1" completed_invocations "$2"
+    field "$1" runs "$2"
+    # Grant and staging, then the stopped and completed plan attempts.
+    case "$2" in
+        0) field "$1" audit_records 2 ;;
+        1) field "$1" audit_records 5 ;;
+        2) field "$1" audit_records 9 ;;
+        *) exit 1 ;;
+    esac
+}
+
+run_plan() {
+    plan_db=/state/paos/plan.db
+    steps='[{"grant_id":"grant:first","invocation_id":"inv:first"},{"grant_id":"grant:second","invocation_id":"inv:second"}]'
+    test ! -L "$plan_db"
+    case "$1" in
+        console-first)
+            test ! -e "$plan_db"
+            paos "$plan_db" init >/dev/null
+            paos "$plan_db" grant grant:first 600 1 >/dev/null
+            manifest=/state/paos/console-plan.json
+            (set -C; printf '{"format":"paos-local-plan-1","plan_id":"plan:console","steps":%s}\n' "$steps" > "$manifest")
+            paos "$plan_db" stage-plan "$manifest" >/dev/null
+            busybox rm "$manifest"
+            count=0
+            ;;
+        console-resume)
+            test -s "$plan_db"
+            count=1
+            ;;
+        *) exit 1 ;;
+    esac
+    before=$(paos "$plan_db" plan-status plan:console)
+    check_progress "$before" "$count"
+    totals=$(paos "$plan_db" status)
+    check_totals "$totals" "$count" 1
+    if [ "$1" = console-resume ]; then
+        paos "$plan_db" grant grant:second 600 1 >/dev/null
+    fi
+    rc=0
+    report=$(paos "$plan_db" resume-plan plan:console) || rc=$?
+    if [ "$1" = console-first ]; then
+        test "$rc" -eq 1
+        field "$report" status '"stopped"'
+        field "$report" code '"PERMISSION_DENIED"'
+        field "$report" step 2
+    else
+        test "$rc" -eq 0
+        field "$report" status '"succeeded"'
+        field "$report" failed null
+        field "$report" replayed true
+    fi
+    field "$report" replayed false
+    after=$(paos "$plan_db" plan-status plan:console)
+    check_progress "$after" "$((count + 1))"
+    totals=$(paos "$plan_db" status)
+    check_totals "$totals" "$((count + 1))" "$((count + 1))"
+    reply plan "{\"before\":$before,\"result\":$report,\"after\":$after,\"totals\":$totals}"
+}
+
+plan_used=0
 case "$1" in
     lf) delimiter=0a ;;
     cr) delimiter=0d ;;
@@ -18,7 +98,7 @@ esac
 
 # Compare raw bytes. Shell read can silently discard NUL or interpret escapes.
 # Drain oversized frames through the selected delimiter without accepting a valid suffix.
-printf 'Commands (no echo): task status call receipt revoke quit\n'
+printf 'Commands (no echo): task status call receipt revoke plan quit\n'
 while :; do
     printf 'PAOS_READY 65534\n'
     frame=
@@ -29,6 +109,14 @@ while :; do
         if [ "${#frame}" -le 14 ]; then frame=$frame$byte; fi
     done
     case "$frame" in
+        706c616e)
+            if [ "$plan_used" -eq 1 ]; then
+                reply rejected null
+                continue
+            fi
+            plan_used=1
+            run_plan "$2" 2>/dev/null
+            ;;
         7461736b) result=$(paos "$db" run-status run:boot); reply task "$result" ;;
         737461747573) result=$(paos "$db" status); reply status "$result" ;;
         63616c6c|72656365697074)
