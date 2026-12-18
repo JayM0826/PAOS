@@ -1,10 +1,10 @@
 # Developer SDK and bindings
 
-## Micro temperature conversion contract (WP-020 proposal)
+## Micro temperature conversion in the C SDK (WP-020)
 
-The shared [C SDK](c/micro_temperature.h) normalizes a BME280 driver reading for both [RTOS benches](../profiles/micro/bench/README.md). This candidate contract is linked to [REQ-072](../spec/en/PAOS-Architecture-v0.3-en.md#s33) and is open for review in [issue #105](https://github.com/JayM0826/PAOS/issues/105); it does not define the Micro wire protocol, grants or device authentication.
+The shared [C SDK](c/micro_temperature.h) normalizes a BME280 driver reading for both [RTOS benches](../profiles/micro/bench/README.md). The [WP-020 review](https://github.com/JayM0826/PAOS/issues/105) defines the local C conversion for [REQ-072](../spec/en/PAOS-Architecture-v0.5-en.md#s33). The wire protocol, device authentication and cross-language compatibility remain open.
 
-- The input is the exact value supplied by the C `double` API. Supported builds require radix-2 `double` with a 53-bit significand and binary64 exponent range, `FLT_EVAL_METHOD == 0`, and no fast-math compiler mode. The shared vectors check that the active floating-point environment is `FE_TONEAREST`; before every production call, the caller must ensure the same precondition. This function neither inspects nor changes the environment. The SDK does not reconstruct a decimal string from the driver value.
+- The input is the exact C `double` value from the driver. Supported builds require radix-2 `double` with a 53-bit significand, binary64 exponent range and `FLT_EVAL_METHOD == 0`. Disable fast-math and finite-only assumptions. The shared vectors check `FE_TONEAREST`. Callers must maintain this rounding mode and the default non-trapping environment for each call. The function leaves the mode unchanged.
 - A missing driver sample returns `UNAVAILABLE`. Otherwise, the SDK rejects non-finite values and values outside the inclusive `[-40, 85]` °C range as `INVALID_READING`.
 - For an accepted value, compute `scaled = celsius * 100.0` once in binary64, then use C `round()` on that computed value. Exact halfway cases go away from zero. Do not emulate this by adding or subtracting `0.5` and truncating: that extra operation can round a value just below a midpoint up to the next integer. The result is signed hundredths of a degree Celsius. Read `centi_celsius` only when status is `OK`.
 - A decimal-looking C literal is still a binary64 input. For example, `0.125` is an exact scaled midpoint and returns `13`, while the binary64 literal `0.145` scales just below `14.5` and returns `14`. It does not promise decimal-text rounding to `15`.
@@ -19,17 +19,17 @@ The shared [C SDK](c/micro_temperature.h) normalizes a BME280 driver reading for
 | `0.145`, `-0.145` | `14`, `-14` | Binary64 literals; not decimal-text ties |
 | `-40.0`, `85.0` | `-4000`, `8500` | Inclusive range endpoints |
 
-The host C test and both emulated target firmware run the same shared vectors, including range-adjacent and invalid-input cases. If a supported toolchain cannot build the binary64 contract or return these vectors, do not integrate its readings into the PAOS invocation path; revise the SDK boundary to an explicit fixed-point input and review that change first. This proposal is not a system CTS pass or physical-board measurement.
+The host C test and both emulated target firmware run the same shared vectors, including range-adjacent and invalid-input cases. If a supported toolchain cannot build the binary64 contract or return these vectors, do not integrate its readings into the PAOS invocation path; revise the SDK boundary to an explicit fixed-point input and review that change first. System CTS and physical-board measurements remain pending.
 
 ---
 
 # 开发者 SDK 与语言绑定
 
-## Micro 温度换算契约（WP-020 提案）
+## Micro C SDK 温度换算（WP-020）
 
-共用的 [C SDK](c/micro_temperature.h) 为两个[实时系统台架](../profiles/micro/bench/README.md)统一 BME280 驱动读数。本候选契约关联[REQ-072](../spec/zh/PAOS-Architecture-v0.3-zh.md#s33)，并在 [issue #105](https://github.com/JayM0826/PAOS/issues/105) 中征求评审；它不定义 Micro 线协议、授权或设备认证。
+共用的 [C SDK](c/micro_temperature.h) 为两个[实时系统台架](../profiles/micro/bench/README.md)统一 BME280 驱动读数。[WP-020 评审](https://github.com/JayM0826/PAOS/issues/105) 依据 [REQ-072](../spec/zh/PAOS-Architecture-v0.5-zh.md#s33) 确定本地 C 换算规则。线协议、设备认证和跨语言兼容性仍待验证。
 
-- 输入值是 C `double` API 收到的精确浮点值。受支持的构建要求 radix-2 `double`、53 位有效数字和 binary64 指数范围、`FLT_EVAL_METHOD == 0`，且不得使用 fast-math。共用向量会检查当前浮点环境为 `FE_TONEAREST`；生产代码每次调用前也必须确保满足此条件。该函数不会检查或修改浮点环境。SDK 不会从驱动值还原十进制字符串。
+- 输入值为驱动提供的精确 C `double` 值。受支持构建要求 radix-2 `double`、53 位有效数字、binary64 指数范围及 `FLT_EVAL_METHOD == 0`。禁用 fast-math 和仅有限数假设。共用向量检查 `FE_TONEAREST`。调用方在每次调用时须维持该舍入模式和默认不触发浮点陷阱的环境。函数不改变舍入模式。
 - 驱动没有样本时返回 `UNAVAILABLE`。否则，非有限值或超出闭区间 `[-40, 85]` °C 的值返回 `INVALID_READING`。
 - 对有效值，在 binary64 中只计算一次 `scaled = celsius * 100.0`，然后对该结果调用 C `round()`。恰好位于中点时向远离零的方向舍入。不要用加减 `0.5` 再截断来模拟：额外运算可能把略低于中点的值误舍入到下一个整数。结果为有符号的百分之一摄氏度。只有状态为 `OK` 时才能读取 `centi_celsius`。
 - 看起来像十进制的 C 字面量仍是 binary64 输入。例如 `0.125` 是精确的缩放中点，返回 `13`；binary64 字面量 `0.145` 缩放后略低于 `14.5`，因此返回 `14`，并不承诺按十进制文本中点取整为 `15`。
@@ -44,4 +44,4 @@ The host C test and both emulated target firmware run the same shared vectors, i
 | `0.145`、`-0.145` | `14`、`-14` | binary64 字面量，不是十进制文本中点 |
 | `-40.0`、`85.0` | `-4000`、`8500` | 闭区间端点 |
 
-普通电脑上的 C 测试以及两种仿真目标固件都会运行同一组共享向量，并覆盖端点相邻值与无效输入。若受支持工具链无法构建此 binary64 契约，或无法对向量返回相同结果，就不要把该平台的读数接入 PAOS 调用链；应先将 SDK 边界改为明确的定点输入并重新评审。本提案不代表系统 CTS 通过，也不代表实体开发板实测。
+普通电脑上的 C 测试以及两种仿真目标固件都会运行同一组共享向量，并覆盖端点相邻值与无效输入。若受支持工具链无法构建此 binary64 契约，或无法对向量返回相同结果，就不要把该平台的读数接入 PAOS 调用链；应先将 SDK 边界改为明确的定点输入并重新评审。系统 CTS 和实机测量仍待完成。
