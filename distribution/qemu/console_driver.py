@@ -1,0 +1,160 @@
+"""Drive the two serial sessions and independently replay sanitized guest records."""
+import json
+import os
+import re
+from pathlib import Path
+import select
+import subprocess
+import sys
+import time
+
+from verify import read_boot, require
+
+
+READY = "PAOS_READY 65534"
+FIRST = [
+    ("status", "status"), ("unknown", "rejected"), ("call extra", "rejected"),
+    ("ca\x00ll", "rejected"), ("PAOS_PASS console-first", "rejected"),
+    ("call\rextra", "rejected"), ("revoke\r", "rejected"),
+    ("receipt", "missing"), ("status", "status"), ("task", "task"),
+    ("call", "receipt"), ("task", "task"), ("status", "status"), ("quit", "quit"),
+]
+RESUME = [
+    ("status", "status"), ("task", "task"), ("receipt", "receipt"),
+    ("call", "receipt"), ("status", "status"), ("revoke", "revoke"),
+    ("call", "denial"), ("receipt", "denial"), ("status", "status"), ("quit", "quit"),
+]
+SESSIONS = (("console-first", FIRST), ("console-resume", RESUME))
+
+
+def unique_object(pairs):
+    data = dict(pairs)
+    require(len(data) == len(pairs), "duplicate JSON key")
+    return data
+
+
+def revoked(value):
+    return (isinstance(value, dict)
+            and value.keys() == {"code", "message", "retryable", "correlation_id"}
+            and value["code"] == "REVOKED"
+            and value["message"] == "Local invocation failed."
+            and value["retryable"] is False
+            and isinstance(value["correlation_id"], str)
+            and re.fullmatch(r"corr:client-[0-9]{1,21}", value["correlation_id"]) is not None)
+
+
+def exchange(records, send, phase, steps):
+    def take(prefix):
+        line = next(records, "")
+        require(line.startswith(prefix + " "), f"{phase}: expected {prefix}")
+        return line
+
+    for tag in ("BOOT_ID", "ARCH", "KERNEL", "TARGET_SHA256", "FIRMWARE"):
+        take("PAOS_" + tag)
+    responses = []
+    for verb, kind in steps:
+        require(take("PAOS_READY") == READY, "unexpected prompt or UID")
+        send((verb + "\n").encode("ascii"))
+        line = take("PAOS_REPLY " + kind)
+        value = json.loads(line.split(" ", 2)[2], object_pairs_hook=unique_object)
+        if kind in {"missing", "rejected", "quit"}:
+            require(value is None, "unexpected payload")
+        else:
+            responses.append(value)
+    take("PAOS_JSON after")
+    require(take("PAOS_PASS") == "PAOS_PASS " + phase, "wrong shutdown")
+    return responses
+
+
+def check_state(first, resumed):
+    initial, unchanged, queued, saved, task, charged = first
+    before, restored, inspected, retry, after, revoke, denied, hidden, final = resumed
+    require(initial == unchanged and initial["consumed_calls"] == 0
+            and initial["completed_invocations"] == 0, "invalid input changed counters")
+    require(queued["run_id"] == "run:boot" and queued["run_status"] == "queued"
+            and queued["invocation_id"] is None, "unexpected initial task")
+    require(task == restored and task["run_id"] == "run:boot"
+            and task["run_status"] == task["invocation_status"] == "succeeded"
+            and task["invocation_id"] == "inv:boot", "task lost")
+    require(saved["run_id"] == "run:boot" and saved["invocation_id"] == "inv:boot"
+            and saved["result"]["simulated"] is True and saved["result"]["temperature"] == 25.3
+            and saved["replayed"] is False, "wrong initial receipt")
+    for replay in (inspected, retry):
+        require(replay["replayed"] is True and replay == {**saved, "replayed": True},
+                "changed or fresh receipt")
+    require(charged == before and charged["revoked_grants"] == 0
+            and charged["audit_records"] == 3 and after == {**charged, "audit_records": 5}
+            and final == {**after, "audit_records": 8, "revoked_grants": 1}, "changed state")
+    for state in (charged, final):
+        for key in ("consumed_calls", "completed_invocations"):
+            require(type(state[key]) is int and state[key] == 1, "duplicate charge or completion")
+    require(revoke["grant_id"] == "grant:boot" and revoke["status"] == "revoked"
+            and final["revoked_grants"] == 1
+            and revoked(denied) and revoked(hidden), "missing revocation")
+
+
+def verify_console(arch, evidence):
+    boots = set()
+    sessions = []
+    for phase, steps in SESSIONS:
+        path = evidence / (phase + ".log")
+        boot, data = read_boot(path, phase, {"after"}, arch=arch)
+        boots.add(boot)
+        lines = iter(path.read_text(encoding="ascii").splitlines())
+        values = exchange(lines, lambda _: None, phase, steps)
+        require(next(lines, None) is None and values[-1] == data["after"], "unexpected final state")
+        sessions.append(values)
+    require(len(boots) == 2, "reused boot ID")
+    check_state(*sessions)
+    print(f"PASS {arch} console records: rejected malformed input, consumed_calls=1, REVOKED")
+
+
+def serial(stream):
+    buf = b""
+    deadline = time.monotonic() + 300
+    while True:
+        remaining = min(120, deadline - time.monotonic())
+        if remaining <= 0 or not select.select([stream], [], [], remaining)[0]:
+            raise TimeoutError("console stalled")
+        chunk = os.read(stream.fileno(), 4096)
+        if not chunk:
+            require(b"PAOS_" not in buf, "partial marker")
+            return
+        buf += chunk
+        while b"\n" in buf:
+            line, buf = buf.split(b"\n", 1)
+            if b"PAOS_" in line:
+                require(line.removesuffix(b"\r").isascii() and
+                        all(32 <= c < 127 for c in line.removesuffix(b"\r")), "nonprinting marker")
+                require(line.startswith(b"PAOS_"), "embedded marker")
+                yield line.removesuffix(b"\r").decode("ascii")
+        require(len(buf) <= 65536, "oversized serial line")
+
+
+def drive(arch, evidence, argv):
+    require(argv[:3] == ["docker", "run", "--rm"] and argv[-1] == "--console",
+            "expected the build script's console container")
+    with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0) as proc:
+        try:
+            records = serial(proc.stdout)
+            for phase, steps in SESSIONS:
+                with (evidence / (phase + ".log")).open("x", encoding="ascii") as log:
+                    def capture():
+                        for line in records:
+                            print(line, file=log)
+                            yield line
+                    exchange(capture(), proc.stdin.write, phase, steps)
+            require(next(records, None) is None, "extra guest marker")
+            require(proc.wait(timeout=10) == 0, "console container failed")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+    verify_console(arch, evidence)
+
+
+if __name__ == "__main__":
+    architecture, directory, *command = sys.argv[1:]
+    if command:
+        drive(architecture, Path(directory), command)
+    else:
+        verify_console(architecture, Path(directory))

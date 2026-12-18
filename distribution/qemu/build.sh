@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Host entry point. Only the CI extension runs guests and fault injection.
+# Host entry point. Guest boots require --console or --ci.
 set -euo pipefail
 umask 022
 export LC_ALL=C
 
 fail() { printf 'PAOS build: %s\n' "$*" >&2; exit 1; }
+interactive=false
 ci=false
-if [[ $# == 2 && $1 == --ci ]]; then
+if [[ $# == 1 && $1 == --console ]]; then
+    interactive=true
+elif [[ $# == 2 && $1 == --ci ]]; then
     ci=true
 elif [[ $# != 0 ]]; then
-    fail 'usage: bash distribution/qemu/build.sh [--ci ARCH]'
+    fail 'usage: bash distribution/qemu/build.sh [--console | --ci ARCH]'
 fi
 [[ $(uname -s) == Linux && $EUID != 0 ]] || fail 'use an ordinary Linux user'
 export PAOS_ARCH
@@ -114,7 +117,14 @@ mv "$work/build-image.json" "$evidence/build-image.json"
 cat "$evidence/build-image.json"
 printf 'Verified lab ISO: %s (build only, no guest boot yet)\n' "$iso"
 
+console_args=(--mount "type=bind,source=$lab/images,target=/images,readonly" "$builder" --console)
+if "$interactive"; then
+    "${container[@]}" -it "${console_args[@]}"
+    verify_checkout
+fi
 if "$ci"; then
+    python3 -B "$fixture/console_driver.py" "$PAOS_ARCH" "$evidence" \
+        "${container[@]}" -i "${console_args[@]}"
     printf 'Preparing the historical CLI and fault probes for the full boot lab\n'
     cargo build --manifest-path legacy-pilot/Cargo.toml --release --locked --target "$target" \
         --target-dir "$work/legacy-target" --package paos-cli

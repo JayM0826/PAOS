@@ -2,9 +2,11 @@
 
 2026-12-18 · [Management / 研发管理 #145](https://github.com/JayM0826/PAOS/issues/145) · [Handover / 交接](HANDOVER.md) · [Evidence / 证据](../PROGRESS.md) · [Batch rules / 批次规则](BATCHES.md)
 
-[PR #143](https://github.com/JayM0826/PAOS/pull/143) integrated batches 1–5. [PR #144](https://github.com/JayM0826/PAOS/pull/144) integrated #108 and #122 at `a6952e8`. All 11 jobs on that main revision passed. The partial runner covers parts of 12 definitions. All 118 system CTS and 10 language evaluations remain `not_run`. / 前五批已通过 #143 集成，#144 后续纳入 #108 与 #122。该主线提交的 11 个作业全部通过。局部检查涉及 12 项定义的部分行为，118 项系统验收和 10 项语言评估仍未运行。
+[PR #143](https://github.com/JayM0826/PAOS/pull/143) integrated batches 1–5. [PR #144](https://github.com/JayM0826/PAOS/pull/144) integrated #108 and #122 at `a6952e8`. The prior checkpoint reports 11 passing jobs for that revision only. The partial runner covers parts of 12 definitions. All 118 system CTS and 10 language evaluations remain `not_run`. / 前五批已通过 #143 集成，#144 后续纳入 #108 与 #122。旧记录仅报告该提交的 11 个作业通过。局部检查涉及 12 项定义的部分行为，118 项系统验收和 10 项语言评估仍未运行。
 
-**Batch 6 proposal / 第六批提案** · Demonstrate a restricted QEMU serial console for inspecting a local task, testing one-charge replay after reboot and enforcing revocation. See the [brief](HANDOVER.md) for scope and budget. The proposal does not start work. / 拟演示受限的 QEMU 串口控制台，检查本地任务、重启后重试不重复扣额、撤权后拒绝重放。范围与预算见交接摘要。提案不触发启动。
+**Batch 6 candidate / 第六批候选** · From `bb0c3f0`, the [console](../distribution/README.md) has offline coverage. Linux, both QEMU targets, independent review and main CI await the coordinator. [Batch 7](HANDOVER.md) proposes a separate-account fixture only. / 基于上述版本，受限串口已有离线覆盖，协调方待核验 Linux、双架构模拟、独立评审及主线 CI。第七批仅提议分账户夹具。
+
+Review correction · CR and LF framing are separate. Both denial records reject extra fields. 29 offline tests passed. GitHub QEMU CI awaits review. / 评审修正已分离回车与换行分帧，两次拒绝均禁止额外字段。29 项离线测试通过，双架构模拟 CI 待评审后运行。
 
 | Priority / 优先级 | Next action / 下一步 |
 |---|---|
