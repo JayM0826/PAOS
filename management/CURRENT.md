@@ -1,5 +1,15 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · Batch 32 · Separate the PC session from its front end / 拆分 PC 会话与前端
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/203) · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/UI-31-35.md)
+
+A separate worker owns the boot allowance. Only a verified shutdown handshake ends the PC session. X replaces the front end. Review identified a renderer lifetime race and the child now checks its parent. Windows passed the focused lifecycle, display and probe tests where supported. Linux IPC and a fourth cold boot are required in CI. The separate session summary stays in the job log.
+
+独立服务管理开机额度。仅关机握手结束 PC 会话。按 X 替换前端。评审发现渲染子进程可能残留，已增加父进程核验。本机通过适用的生命周期、画面和探针专项测试。Linux 进程通信及第四次冷启动由 CI 验证，会话摘要单列在作业日志。
+
+Implementation / 实现 `9ad83633ef`. [PR and main results / PR 与主线结果](https://github.com/JayM0826/PAOS/issues/203). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未运行。
+
 ## 2026-12-19 · Batch 31 · Make the six UI independence rules testable / 确立六条界面解耦规范
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/202) · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/UI-31-35.md)
