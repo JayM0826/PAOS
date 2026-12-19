@@ -1,5 +1,7 @@
 # PAOS engineering roadmap
 
+**[Four-guest checkpoint / 四机检查点](distribution/constellation/FOUR.md)** · [Evidence / 证据](https://github.com/JayM0826/PAOS/issues/216) covers isolated QEMU guests and reproducible builds. Physical ports, authenticated remote cooperation, durable recovery and full profile acceptance remain open. / 验证范围为隔离的 QEMU 来宾与可复核构建。实机移植、远端身份认证协同、持久化恢复和完整运行规格验收仍待完成。
+
 **v0.6 · [Batches 36–40](management/PROFILES-36-40.md)** · Keep Full, Edge and Micro separate from hardware, role and UI choices. First validate the plan, then build and check the selected artifacts. The cooperation test adds a bare-metal Cortex-M3 indicator to the three Linux guests. Scope ends at 40.
 
 **v0.6 · [第 36–40 批](management/PROFILES-36-40.md)** · Full、Edge、Micro 与硬件、职责及界面分别选择。先验证计划，再构建并检查选定产物。协同实验在三台 Linux 来宾之外增加一块裸机 Cortex-M3 指示器。授权止于 40。

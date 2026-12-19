@@ -227,7 +227,7 @@ static int compose(const struct state *s)
             box(x, 40, 20, 2, 0, LINE);
         dot(x, 41, 5, AQUA);
     }
-    label(890, 48, 95, SMALL, WHITE, "3 nodes");
+    label(890, 48, 95, SMALL, WHITE, "3 Linux");
     label(48, 150, 478, TITLE, WHITE, "Edge memory");
     if (s->stage != IDLE)
         label(648, 144, 124, MEDIUM, MUTED, "Task 1");

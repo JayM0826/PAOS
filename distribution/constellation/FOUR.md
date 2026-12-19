@@ -1,5 +1,9 @@
 # Four guests, one memory check / 四台来宾完成一次内存检查
 
+Open `replay/demo.html` in the checked `paos-constellation` archive to view the [offline replay](REPLAY.md). To repeat the checks, use `images/`, `minimal/indicator.elf` and `four/` from the same archive. The `evidence/` folder belongs to the earlier, separate three-guest run.
+
+核实 `paos-constellation` 归档后，打开其中的 `replay/demo.html` 查看[离线回放](REPLAY.md)。用同一归档中的 `images/`、`minimal/indicator.elf` 和 `four/` 复查。另一个目录 `evidence/` 保存独立的三机运行记录。
+
 [Batch 40 / 第 40 批](https://github.com/JayM0826/PAOS/issues/216) · [Build choices / 构建选择](../forge/PROFILES.md) · [Three-guest walkthrough / 三机演示](../../docs/THREE-GUEST-DEMO.md) · [ADR-032](../../spec/adr/ADR-032-ui-independence.md)
 
 Desktop starts task 1, then closes its graphical panel. Edge samples its own memory once. Server classifies the sample. A bare-metal Cortex-M3 indicator acknowledges the classification **before** Desktop stores the result. A new panel reads the same task without resubmitting it.
@@ -25,9 +29,9 @@ python3 -B -m distribution.constellation.four "${PAOS_IMAGES:?}" "${PAOS_ELF:?}"
 cat "$evidence/receipt.json"
 ```
 
-The command drives the keys automatically. Look for `ACK 1 NORMAL` or `ACK 1 LOW` in its final line. The panel's `3 nodes` label counts the three Linux guests. Micro boots after the panel closes and stops before it reopens. The terminal and receipt show its acknowledgment.
+The command drives the keys automatically. Look for `ACK 1 NORMAL` or `ACK 1 LOW` in its final line. The panel's `3 Linux` label counts the three Linux guests. Micro boots after the panel closes and stops before it reopens. The terminal and receipt show its acknowledgment.
 
-命令会自动发送按键。最后一行应显示 `ACK 1 NORMAL` 或 `ACK 1 LOW`。面板上的 `3 nodes` 统计三台 Linux 来宾。Micro 在面板关闭后启动、重新打开前停止，确认信息见终端与回执。
+命令会自动发送按键。最后一行应显示 `ACK 1 NORMAL` 或 `ACK 1 LOW`。面板上的 `3 Linux` 统计三台 Linux 来宾。Micro 在面板关闭后启动、重新打开前停止，确认信息见终端与回执。
 
 ## Follow the exchange / 核对顺序
 

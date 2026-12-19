@@ -12,6 +12,8 @@
 
 **[构建与核验](distribution/forge/README.md)** · 运行 `python -B -m distribution.forge list` 查看[五种可选组合](distribution/forge/PROFILES.md)。可以比较 PC 磁盘、各个 Linux 角色镜像与两版 Cortex-M3 固件。精简固件保留状态指示，移除版本查询。计划列出运行规格的要求，完整合规性仍待验收。
 
+**[三种规格，四台来宾](distribution/constellation/FOUR.md)** · 桌面发起内存检查后关闭面板。无屏节点采样，服务器本地分析，Cortex-M3 指示器只接收任务编号和分级。通过[离线回放](distribution/constellation/REPLAY.md)查看从确认回执到桌面恢复的全过程。[查看验收记录](https://github.com/JayM0826/PAOS/issues/216)。
+
 ## 《湖畔》· PAOS 概念短片
 
 “把湖边的十二段视频，剪成三十秒。原片别上云。”

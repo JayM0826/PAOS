@@ -297,6 +297,19 @@ demo=("${run[@]}" --mount "type=bind,source=$lab/images,target=/images,readonly"
     python3 -B distribution/constellation/run.py)
 "${demo[@]}" /images /results
 "${demo[@]}" --check /images /results
+# Only the trimmed ARM guest receives the classification. Keep the three-guest
+# record intact and independently recheck the new evidence before export.
+# 分级仅发给精简版 ARM 来宾。保留三机记录，四机记录复验后再导出。
+mkdir -m 0700 -- "$lab/four" "$lab/replay"
+four=("${base[@]}" --mount "type=bind,source=$lab/images,target=/images,readonly"
+    --mount "type=bind,source=$lab/minimal,target=/micro,readonly")
+"${four[@]}" --mount "type=bind,source=$lab/four,target=/results" "$builder" \
+    python3 -B -m distribution.constellation.four /images /micro/indicator.elf /results
+four+=(--mount "type=bind,source=$lab/four,target=/results,readonly")
+"${four[@]}" "$builder" python3 -B -m distribution.constellation.four --check \
+    /images /micro/indicator.elf /results
+"${four[@]}" --mount "type=bind,source=$lab/replay,target=/render" "$builder" \
+    python3 -B -m distribution.constellation.replay /images /micro/indicator.elf /results /render/demo.html
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
 sha256sum --check --quiet "$artifact/inputs.sha256"
