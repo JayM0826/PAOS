@@ -2,7 +2,7 @@
 
 [PC Live](README.md) · [Console / 控制台](guest.c) · [Renderer / 渲染器](ui.c) · [Screen checks / 画面验收](visual.py)
 
-Batches 24 and 28 · x86_64 UEFI · QEMU q35/TCG · WP-053A · G6 partial / 第 24、28 批 · G6 局部证据
+Batches 24, 28 and 32 · x86_64 UEFI · QEMU q35/TCG · WP-053A · G6 partial / 第 24、28、32 批 · G6 局部证据
 
 ## Keyboard walkthrough / 键盘演示
 
@@ -19,8 +19,19 @@ Start at the guest home screen. Give the virtual PC keyboard focus and press one
 | `4` | Since batch 28, read four system values through the restricted Rust command. Failure clears old readings. | 自第 28 批起，通过受限 Rust 命令读取四项系统数据。读取失败会清除旧值。 |
 | `R` | Refresh the current data page. | 刷新当前数据页。 |
 | `L` | Switch between English and Chinese in graphics mode. | 在图形界面切换中英文。 |
-| `T` | Leave graphics for the rest of this session. Keep the current sample. | 本次会话切至文本模式，保留当前快照。 |
+| `T` | Switch this UI to ASCII text. Keep the current sample. | 将当前界面切至英文文本，保留快照。 |
+| `X` | Restart the UI at Home. Discard the sample and pending confirmation. | 重启界面并回到首页，清除快照和待确认请求。 |
 | `Q` | Request an orderly guest shutdown. | 请求访客系统正常关机。 |
+
+## Restart the UI / 重启界面
+
+Press `2` and note the console PID. Press `X`, wait for Home, then press `2` again. The console PID should change and guest uptime should advance. Repeat once. The two `PC SESSION` lines should show the same query service PID and increasing generation numbers. Try `T` then `X` to start a fresh UI with graphics when available.
+
+按 `2` 记下控制台进程号。按 `X`，等首页出现后再按 `2`。控制台进程号应改变，系统运行时间应继续增加。再重复一次，两行 `PC SESSION` 应显示相同的查询服务进程号和递增的界面代次。按 `T` 再按 `X`，图形可用时新界面会恢复图形显示。
+
+The preset memory question allows eight launches per boot. Cancelling a launched request or pressing `X` on the confirmation page still uses one launch. A new UI cannot confirm the old request. If the service fails, manual views remain available and the query stays disabled until the next boot.
+
+预设内存问题每次开机最多派发八次。派发后取消或在确认页按 `X` 仍占用一次。新界面无法确认旧请求。后台服务失效后仍可手动浏览，查询在本次开机期间保持禁用。
 
 ## Display and recovery / 显示与恢复
 
@@ -31,6 +42,10 @@ The renderer uses a 32-bit true-color Linux framebuffer, 800–1920 pixels wide 
 If `/dev/fb0` is absent or unsupported, or the renderer fails or times out, the console attempts text mode on `tty1`. Check that `2` and `0` still work. This requires a working text display and keyboard. A blank screen fails acceptance even if the serial log continues.
 
 缺少 `/dev/fb0`、显示格式不支持、渲染失败或超时时，控制台尝试在 `tty1` 恢复文本模式。用 `2` 和 `0` 检查响应。恢复依赖可用的文本显示和键盘。即使串口仍有输出，黑屏也不能通过验收。
+
+If the entire UI process exits unexpectedly, the launcher waits before starting a new text console. A renderer failure alone keeps the original console and its sample. Check the separate `session_probe.log` CI log for UI replacement and the shared launch budget. The existing PC archive covers its original probes.
+
+整个界面进程异常退出时，启动器稍后会启动新的文本控制台。只有绘制进程出错时，原控制台与快照仍保留。界面重启和共享额度查阅 CI 单独记录的 `session_probe.log`，原 PC 归档仍保留原有探针的证据。
 
 ## Check one CI archive / 核对同一次 CI 归档
 

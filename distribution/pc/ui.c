@@ -197,7 +197,7 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
                 TR("No data read yet. Confirm one local read within 60 s of pressing A.", "尚未读取。按 A 后 60 秒内确认，读取一次本机内存。");
             label(c, 24, 438, 704, SMALL, TEAL, prompt);
             label(c, 24, 466, 704, SMALL, MUTED,
-                  TR("A uses one of 8 launches per session. Cancelling still counts.", "按 A 派发一次，每会话限 8 次，取消不退。"));
+                  TR("A uses one of 8 launches per boot. Cancelling still counts.", "按 A 派发一次，每次开机限 8 次，取消不退。"));
             note = "";
         } else {
             char line[96];
@@ -243,25 +243,26 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
         orbit(c, 606, 303);
         label(c, 24, 260, 458, LARGE, INK, TR("Local session", "本机会话"));
         label(c, 24, 306, 456, SMALL, MUTED, TR("Read-only inspection. Session in RAM.", "只读查看。会话仅保留在内存中。"));
-        label(c, 24, 340, 456, SMALL, MUTED, TR("Restarting clears this session.", "重新启动后会话自动清空。"));
+        label(c, 24, 340, 456, SMALL, MUTED, TR("X restarts the UI without resetting the limit.", "按 X 重启界面，剩余次数不变。"));
         card(c, 24, 366, 202, 42, 9, TILE);
         label(c, 41, 395, 174, SMALL, TEAL, TR("1   View memory", "1   查看内存"));
         card(c, 242, 366, 202, 42, 9, TILE);
         label(c, 259, 395, 174, SMALL, TEAL, TR("4   View system", "4   查看系统"));
 #ifdef PAOS_QUERY
         note = v->denied ? TR("Request denied. Press 1 for manual inspection.", "请求未获授权。按 1 手动查看。") :
-                           TR("A   Ask about memory usage   /   8 per session. Cancellations count.", "A   询问内存用量   /   每会话限 8 次，取消不退。");
+                           TR("A   Ask about memory usage   /   8 per boot. Cancellations count.", "A   询问内存用量   /   每次开机限 8 次，取消不退。");
 #else
         note = TR("Use the number keys to switch views.", "使用数字键切换页面。");
 #endif
     }
     label(c, 24, 459, 704, SMALL, note_color, note);
     box(c, 0, 508, 752, 1, OUTLINE);
-    label(c, 0, 545, 250, SMALL, TEAL, page == CONFIRM ?
+    label(c, 0, 545, 204, SMALL, TEAL, page == CONFIRM ?
           TR("Y Confirm    N Cancel", "Y 确认    N 取消") : TR("R Refresh", "R 刷新"));
-    label(c, 262, 545, 160, SMALL, INK, TR("L 中文", "L English"));
-    label(c, 430, 545, 148, SMALL, INK, TR("T ASCII only", "T 仅英文文本"));
-    label(c, 589, 545, 163, SMALL, INK, TR("Q Power off", "Q 关机"));
+    label(c, 221, 545, 96, SMALL, INK, TR("L 中文", "L English"));
+    label(c, 337, 545, 129, SMALL, INK, TR("T ASCII only", "T 仅英文文本"));
+    label(c, 484, 545, 126, SMALL, INK, TR("X Restart UI", "X 重启界面"));
+    label(c, 629, 545, 123, SMALL, INK, TR("Q Power off", "Q 关机"));
 }
 
 #ifdef __linux__

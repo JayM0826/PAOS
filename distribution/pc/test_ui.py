@@ -36,6 +36,8 @@ class Catalogue(unittest.TestCase):
                      ("Services", "服务"), ("Snapshot ID", "快照编号"),
                      ("System", "系统"), ("System status", "系统状态"),
                      ("4   View system", "4   查看系统"),
+                     ("X Restart UI", "X 重启界面"),
+                     ("Q Power off", "Q 关机"),
                      ("Uptime / ms", "运行时间 / ms"), ("L 中文", "L English")]:
             self.assertIn(pair, pairs)
 
@@ -71,7 +73,8 @@ class Catalogue(unittest.TestCase):
         chars = font.alphabet()
         self.assertEqual(chars, sorted(set(chars)))
         self.assertEqual(chars[:95], list(map(chr, range(32, 127))))
-        self.assertTrue(set("内存快照编号运行时间任务服务确认取消本机命令已找到未秒派发每会话限次不退仅英文文本") <= set(chars))
+        self.assertTrue(set("内存快照编号运行时间任务服务确认取消本机会话命令已找到未秒派发每次开机限不退仅英文文本") <= set(chars))
+        self.assertTrue(set("开机重启界面剩余次数不变关机") <= set(chars))
         self.assertTrue(set("系统状态受限账户非回环网络接口数块设备挂载交换项临时内存卷容量不可用重试") <= set(chars))
         self.assertLess(len(chars), 512)
 

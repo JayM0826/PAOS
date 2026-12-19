@@ -148,11 +148,12 @@ Focus the guest window. Wait for each screen. The serial port is output only. / 
 | `a` → `n` | Request the preset “Show memory usage” and cancel. No new target read. / 选择预设的“查看内存用量”后取消，不新增目标读取。 |
 | `a` → `y` → `1` | Wait for the prompt and press a fresh `y` within 60 seconds of `a`. The result and manual view must match on ID, time, total and available KiB. / 等确认页就绪，在按 `a` 后 60 秒内重新按 `y`。结果与手动入口的编号、时间、总量和可用量须完全相同。 |
 | `r` | The ID and uptime in ms advance. Total stays fixed. Available memory must stay between zero and total. / 编号和启动后毫秒数递增，总量不变，可用量在零至总量之间。 |
+| `2` → `x` → `2` | Wait for Home after `x`. The console PID changes and uptime advances. / 按 `x` 后等待首页，重新进入任务页，检查控制台进程号已变、运行时间继续增加。 |
 | `t` → `2` → `0` → `q` | Enter the text console, inspect tasks, return Home and shut down cleanly. / 回退到文本控制台、查看任务、返回主页并受控关机。 |
 
-The fixed question invokes a local intent router. Each launched request uses one of eight volatile credits, even if later cancelled. This is a logical quota with zero monetary charge. The suggestion cannot grant a read. Confirmation rechecks eligibility. Manual navigation stays available on denial. The default Live session keeps its state in RAM and loses it at shutdown.
+The local intent router allows **eight launches per boot** with zero monetary charge. Each launch counts even if cancelled. A suggestion requires a fresh confirmation and eligibility check before one read. Pressing `x` replaces the UI and clears its snapshot and pending request. The service retains the launch count in RAM until shutdown. Manual navigation stays available on denial. Check the separate CI log `session_probe.log` for the [UI restart walkthrough](GRAPHICS.md).
 
-固定问题调用本地意图路由。易失会话共有八次派发额度，派发后即使取消也会消耗一次。额度为逻辑计数，货币费用为零。建议本身不授权读取，确认时重新检查资格。拒绝后仍可手动浏览。默认 Live 会话仅在内存中保存状态，关机后清空。
+本地意图路由**每次开机最多派发八次**，货币费用为零。派发后即使取消也占用一次。建议须经操作者重新确认并复核资格后才能读取一次。按 `x` 重启界面会清除快照和待确认请求，后台服务在内存中保留派发次数，直至关机。拒绝后仍可手动浏览。[界面重启演示](GRAPHICS.md)的验收记录见单独的 CI 日志 `session_probe.log`。
 
 For batch 30, a `y` queued before the prompt is ready must cancel the request without granting access or reading the target. Check the [controlled terminal tests](UNIFIED.md) for input timing. Then repeat the VM command twice with fresh firmware variables for each run.
 

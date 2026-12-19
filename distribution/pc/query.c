@@ -234,9 +234,9 @@ done:
 enum decision pc_query(char key, int model_present, int log_fd)
 {
     static struct ledger session;
-    /* Match the dropped guest account on each key. The only quota is eight
-     * launches per volatile operator session. Manual navigation is independent.
-     * 每次复核访客专用账号。每个易失会话最多派发八次，手动查询不消耗配额。 */
+    /* Recheck the guest account on every request. The worker owns the eight
+     * launches per boot across UI restarts. Manual navigation is independent.
+     * 每次复核访客账号。后台服务每次开机最多派发八次，重启界面不重置，手动查询不扣额。 */
     struct rlimit space;
     struct policy limits = {
         .now_ms = now_ms(), .quota = 8,

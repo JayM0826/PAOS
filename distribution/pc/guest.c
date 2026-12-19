@@ -279,7 +279,7 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
         if (!drawn) {
             if (!text_mode(input, &fb))
                 return 1;
-            fprintf(out, "\033[2J\033[HPAOS Live | %s | read-only | RAM only | ASCII until restart\r\n",
+            fprintf(out, "\033[2J\033[HPAOS Live | %s | read-only | RAM only | ASCII until UI restart\r\n",
                     names[page]);
             if (failed)
                 fputs("Unavailable or stale. Press R to retry or 0 for home.\r\n", out);
@@ -287,18 +287,18 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
                 fputs("Request denied. Use 1 for manual inspection.\r\n", out);
             else if (page == CONFIRM)
                 fputs("Show memory usage once? Confirm within 60 s of pressing A.\r\n"
-                      "A uses one of 8 launches per session. Cancelling still counts.\r\n"
-                      "Y Confirm one local read   N Cancel   Q Power off\r\n", out);
+                      "A uses one of 8 launches per boot. Cancelling still counts.\r\n"
+                      "Y Confirm one local read   N Cancel   X Restart UI   Q Power off\r\n", out);
             else if (page != HOME)
                 details(out, page, s);
             else
-                fputs("Local guest. X restarts the UI. The launch budget lasts until power off.\r\n", out);
+                fputs("Local guest. X restarts the UI without resetting the limit.\r\n", out);
             if (page != CONFIRM) {
                 fputs("0 Home  1 Device  2 Tasks  3 Services  4 System  X Restart UI  Q Power off\r\n", out);
                 if (page != HOME)
                     fputs("R Refresh\r\n", out);
 #ifdef PAOS_QUERY
-                fputs("A Ask about memory usage   /   8 per session. Cancellations count.\r\n", out);
+                fputs("A Ask about memory usage   /   8 per boot. Cancellations count.\r\n", out);
 #endif
             }
             if (fflush(out) || ferror(out))

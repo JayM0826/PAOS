@@ -93,9 +93,9 @@ python -B distribution/qemu/route_audit.py aarch64 evidence/aarch64
 
 ## Keyboard demo / 键盘演示
 
-Use the local keyboard on tty1. Compare each screen with its markers on ttyS0. Serial is output only. These are expected examples with illustrative values.
+Use the local keyboard on tty1. If ttyS0 is available, compare each screen with its output markers. Values below are illustrative.
 
-用 tty1 上的本地键盘操作，对照每个页面和 ttyS0 上的标记。串口仅输出。下表为预期顺序，数值仅作示例。
+用 tty1 上的本地键盘操作。若有 ttyS0，可对照各页对应的串口输出。下表数值仅作示例。
 
 | Key / 按键 | View or action / 视图或操作 | Expected marker / 预期标记 |
 | --- | --- | --- |
@@ -104,21 +104,27 @@ Use the local keyboard on tty1. Compare each screen with its markers on ttyS0. S
 | `1` | Guest memory / 访客内存 | `PC DEVICE id=1 ms=1200 total=524288 available=320000` |
 | `2` | Tasks / 任务 | `PC TASKS` |
 | `3` | Services / 服务 | `PC SERVICES` |
+| `4` | System status / 系统状态 | `PC SYSTEM ms=1800 interfaces=0 mounts=0 swaps=0 state_kib=65536` |
 | `1` | Same sample / 沿用快照 | `PC DEVICE id=1 ms=1200 total=524288 available=320000` |
 | `r` | Refresh / 刷新 | `PC DEVICE id=2 ms=1900 total=524288 available=319980` |
 | `0` → `a` → `n` | Suggest and cancel / 建议后取消 | `PC SUGGEST` → `PC CONFIRM` → `PC CANCEL` |
 | `a` → `y` | Confirm the preset memory query / 确认预设内存查询 | `PC READ count=3 source=/proc/meminfo` → `PC RESULT id=3 …` |
 | `1` | Reuse the confirmed result / 复用确认后的快照 | `PC DEVICE id=3 …` |
 | `t` | Switch to text / 回退到文本 | `PC TEXT` |
+| `x` | Restart the UI, keeping the boot budget / 重启界面，保留本次开机的剩余额度 | `PC RESTART` → `PC SESSION pid=186 generation=2` → `PC READY` |
 | `q` | Controlled shutdown / 受控关机 | `PC STOP` |
 
 `ms` measures guest uptime. Memory fields use KiB. Try `l` for language and `t` for text fallback. Neither should trigger another memory read. The local router suggests a single preset query. Cancellation must leave the sample unchanged. Confirming with `y` requires a fresh permission check. Compare the ID, timestamp, total and available memory with the manual view. Manual navigation must remain available without a model.
 
 `ms` 为访客启动后的毫秒数，内存单位为 KiB。用 `l` 切换语言，`t` 回退到文本，两者都不应重新采样。本地路由仅为一个预设问题提供建议。取消不得改变快照，按 `y` 确认时须重新检查权限。与手动页面对照快照编号、时间、总量及可用量。没有模型时仍须支持手动浏览。
 
-PID 1 starts the console. Open fixed terminals and optional fb0 before permanently dropping group and user privileges. Offer read-only views without a shell. Start with zeroed samples in RAM until an explicit read. Exit code 0 requires controlled shutdown. Restart with fresh tmpfs state and verify the prior sample is gone. Never substitute an internal disk or restore permissions from logs.
+PID 1 starts [sessiond](sessiond.c). Its launcher starts a fixed console that opens the terminal and optional framebuffer, then drops privileges before accepting input. The background query service allows **eight launches per boot**, including cancellations. `X` clears the UI sample and pending confirmation while the service keeps its count. A UI crash triggers a delayed text restart. Poweroff requires a matching `Q` notification and exit status. A normal exit with code 0 triggers recovery. Review `session_probe.log` in CI separately from the PC archive.
 
-PID 1 启动控制台，在永久降低组和用户权限前打开固定终端及可选的 fb0。仅提供只读视图，无通用命令行。内存中的采样数据在首次显式读取前保持全零。只有受控关机才能返回 0。重启时使用全新 tmpfs，核验旧快照已消失。禁止改用内置磁盘或从日志恢复权限。
+PID 1 启动 [sessiond](sessiond.c)。启动器运行固定控制台程序，打开终端和可选的帧缓冲设备，永久降权后才接收输入。后台查询服务**每次开机最多派发八次**，取消也计次。按 `X` 清除界面快照与待确认请求，服务保留已用次数。界面进程崩溃后稍候重启至文本模式。只有 `Q` 通知与退出码匹配时才会关机，普通退出码 0 触发恢复。界面重启验收另查 CI 日志 `session_probe.log`。
+
+Keep the console read-only, without a shell. On a fresh boot, check for empty tmpfs state and no previous sample before an explicit read. Never substitute an internal disk or restore permissions from logs.
+
+控制台仅供只读操作，无通用命令行。重新开机时核验新建的 tmpfs 为空，首次主动读取前没有旧样本。禁止改用内置磁盘或从日志恢复权限。
 
 ## Regression and recovery / 回归与恢复
 
