@@ -1,7 +1,8 @@
 """PAOS Desktop panel and QEMU screenshot assertions. / 桌面面板及 QEMU 截图断言。
 
-Batch 34 · ADR-032 · REQ-003/091–093 · WP-053A
+Batch 34–35 · ADR-032 · REQ-003/091–093 · WP-053A
 Ready → S → pending → X → detached → R → restored → Q.
+Ready → S → pending → complete → Q.
 Tests here cover the viewer and its pixels. VM startup and process lifecycle
 are verified by the host runner. / 此处验证显示和像素，启动与进程生命周期由宿主验证。
 """
@@ -26,9 +27,9 @@ def verify_frame(image, phase, total=0, available=0, pressure=None):
     w, h = image.size
     if not (800 <= w <= 1920 and 600 <= h <= 1080):
         raise ValueError("unexpected framebuffer size")
-    if phase not in ("ready", "pending", "restored"):
+    if phase not in ("ready", "pending", "restored", "complete"):
         raise ValueError("unknown panel phase")
-    done = phase == "restored"
+    done = phase in ("restored", "complete")
     busy = phase == "pending"
     if type(total) is not int or type(available) is not int:
         raise ValueError("non-integer memory sample")
@@ -61,7 +62,7 @@ def verify_frame(image, phase, total=0, available=0, pressure=None):
     line(98, 50, 26, "PAOS", end=185)
     line(48, 150, 39, "Edge memory", end=526)
     line(648, 144, 26, "Task 1" if done or busy else "", end=772)
-    line(834, 142, 26, "Restored" if done else "Pending" if busy else "Ready", end=968)
+    line(834, 142, 26, phase.capitalize(), end=968)
     for x, name, job in [(148, "Desktop", "Request"), (474, "Edge", "Memory sample"),
                          (800, "Server", "Analysis")]:
         line(x, 254, 26, name, end=x+166)
@@ -79,7 +80,7 @@ def verify_frame(image, phase, total=0, available=0, pressure=None):
                   "Keep the current workload on Edge.")
     elif busy:
         status = "Awaiting sample"
-        advice = "Close this panel, then restore it with R."
+        advice = "Wait here, or close with X and return with R."
     else:
         status = "No sample yet"
         advice = "Start a check to request a sample from Edge."
@@ -222,6 +223,17 @@ class Panel(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify_frame(before, "pending")
 
+    def test_completion_without_detaching(self):
+        for initial in (b"IDLE\nBUSY 1\n", b"BUSY 1\n"):
+            with self.subTest(initial=initial):
+                finished = self.frame(initial + b"DONE 1 100 20 NORMAL\n")
+                verify_frame(finished, "complete", 100, 20, "NORMAL")
+                with self.assertRaises(ValueError):
+                    verify_frame(finished, "restored", 100, 20, "NORMAL")
+        restored = self.frame(b"DONE 1 100 20 NORMAL\n")
+        with self.assertRaises(ValueError):
+            verify_frame(restored, "complete", 100, 20, "NORMAL")
+
     def test_memory_boundaries(self):
         for t, a, pressure, size, bpp in [
             (100, 19, "LOW", (800, 600), 2),
@@ -262,7 +274,11 @@ class Panel(unittest.TestCase):
     def test_malformed_or_stale_updates(self):
         for packet in (b"", b"IDLE", b"\n", b"IDLE\r\n", b"IDLE\0\n", b"A"*64+b"\n",
                        b"BUSY 2\n", b"IDLE\nIDLE\n", b"BUSY 1\nIDLE\n",
-                       b"IDLE\nBUSY 1\nDONE 1 100 20 NORMAL\n",
+                       b"IDLE\nDONE 1 100 20 NORMAL\n", b"BUSY 1\nBUSY 1\n",
+                       b"BUSY 1\nDONE 2 100 20 NORMAL\n", b"BUSY 1\nDONE 1 100 20 LOW\n",
+                       b"IDLE\nBUSY 1\nDONE 1 100 20 NORMAL\nDONE 1 100 20 NORMAL\n",
+                       b"BUSY 1\nDONE 1 100 20 NORMAL\nBUSY 1\n",
+                       b"DONE 1 100 20 NORMAL\nDONE 1 100 19 LOW\n",
                        b"DONE 1 0 0 LOW\n", b"DONE 1 2 3 NORMAL\n",
                        b"DONE 1 16777217 0 LOW\n", b"DONE 1 010 1 LOW\n",
                        b"DONE 1 5 1 LOW\n", b"DONE 1 5 0 NORMAL\n",

@@ -1,5 +1,15 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 35 · Verify replacement, failure isolation and handover / 核验替换、故障隔离与交接
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/206) · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/UI-31-35.md)
+
+[The Linux preview](https://github.com/JayM0826/PAOS/actions/runs/50503402118) passed 59 lab tests, the isolated build, role inventories and the two- and three-guest runs. One controller continued across panel failure and replacement in host tests. The QEMU walkthrough shut the panel down normally. The final build is tied to archived sources. Recheck merged evidence on [#206](https://github.com/JayM0826/PAOS/issues/206).
+
+Linux 预检通过 59 项实验测试、隔离编译、镜像清单和双机、三机运行。宿主进程测试覆盖面板崩溃和替换，三机仿真覆盖面板正常关闭。最终构建统一采用归档源码。合并后实证见任务单。
+
+Implementation / 实现 `92680c88e9`. [PR and main results / PR 与主线结果](https://github.com/JayM0826/PAOS/issues/206). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未运行。
+
 ## 2026-12-19 · Batch 34 · Finish a three-guest task with Desktop detached / 三台访客在桌面退出后完成任务
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/205) · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/UI-31-35.md)

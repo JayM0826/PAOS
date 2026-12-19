@@ -25,6 +25,66 @@ def build(path, source):
 
 @unittest.skipUnless(CC, "gcc required")
 class Result(unittest.TestCase):
+    def test_single_deadline_including_fragmented_line_feed(self):
+        # Advance the clock inside each read to model late wakeups without sleeping.
+        # 在读操作内部推进模拟时钟，精确测试被延后调度的换行符。
+        with tempfile.TemporaryDirectory() as tmp:
+            probe = Path(tmp, "clock" if LINUX else "clock.exe")
+            build(probe, r'''
+#include <assert.h>
+static long long tick, arrival[2];
+static int calls, waits[2];
+static long long node_ms(void) { return tick; }
+static int node_byte(int fd, char *out, int timeout) {
+    assert(fd == 3 && calls < 2 && timeout > 0);
+    waits[calls] = timeout;
+    tick = arrival[calls];
+    *out = "A\n"[calls++];
+    return 0;
+}
+#define NODE_STREAM_TEST
+#include "node.h"
+
+static void reset(long long first, long long lf) {
+    tick = 60497;
+    arrival[0] = first;
+    arrival[1] = lf;
+    calls = 0;
+}
+int main(void) {
+    char line[128];
+    tick = 500;
+    long long deadline = node_deadline();
+    assert(deadline == 60500);
+    reset(60498, 60499);
+    assert(!node_recv_until(3, line, sizeof line, deadline) && !strcmp(line, "A"));
+    assert(calls == 2 && waits[0] == 3 && waits[1] == 2);
+    for (int late = 0; late <= 1; ++late) {
+        reset(60499, 60500 + late);
+        assert(node_recv_until(3, line, sizeof line, deadline) == -1);
+        assert(calls == 2 && waits[1] == 1);
+    }
+    reset(60500, 60501);
+    assert(node_recv_until(3, line, sizeof line, deadline) == -1 && calls == 1);
+    reset(60499, -1);
+    assert(node_recv_until(3, line, sizeof line, deadline) == -1 && calls == 2);
+    reset(60498, 60499);
+    tick = deadline;
+    assert(node_recv_until(3, line, sizeof line, deadline) == -1 && !calls);
+    tick = 499;
+    assert(node_recv_until(3, line, sizeof line, deadline) == -1 && !calls);
+    tick = LLONG_MAX;
+    assert(node_deadline() == -1);
+    reset(60498, 60499);
+    assert(!node_recv(3, line, sizeof line) && !strcmp(line, "A"));
+    assert(waits[0] == 60000 && waits[1] == 59999);
+    reset(60498, 120497);
+    assert(node_recv(3, line, sizeof line) == -1 && calls == 2);
+    return 0;
+}
+''')
+            subprocess.run([str(probe)], check=True, timeout=5)
+
     def test_run_one_only_and_exact_pressure_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:
             probe = Path(tmp, "check" if LINUX else "check.exe")
@@ -75,6 +135,7 @@ int main(int argc, char **argv) {
 PANEL = r'''
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 int main(void) {
@@ -85,13 +146,20 @@ int main(void) {
         fcntl(99, F_GETFD) != -1) return 2;
     for (;;) {
         char c, frame[128];
-        if (pread(5, &c, 1, 4095) != 1 || c == 'X') return 3;
         struct pollfd p = {.fd = 3, .events = POLLIN};
         int r = poll(&p, 1, 10);
+        if (r < 0 || pread(5, &c, 1, 4095) != 1) return 3;
+        if (c == 'X') raise(SIGKILL);
+        if (c == 'P') {
+            /* Break the command pipe while keeping ACK open until cleanup. */
+            struct pollfd ack = {.fd = 4};
+            if (close(3) || pwrite(5, "C", 1, 4095) != 1) return 3;
+            return poll(&ack, 1, 5000) > 0 ? 4 : 5;
+        }
         if (!r) continue;
         int n = read(3, frame, sizeof frame);
         if (!n) return 0;
-        if (r < 0 || n < 0 || pwrite(5, frame, n, 0) != n ||
+        if (n < 0 || pwrite(5, frame, n, 0) != n ||
             write(4, c == '!' ? "ERROR\n" : "READY\n", 6) != 6) return 4;
     }
 }
@@ -159,13 +227,16 @@ class Desktop(unittest.TestCase):
         self.assertEqual(self.expect("REQUEST 1", b"BUSY 1\n"), first)
         return first
 
-    def test_detach_store_restore_and_reap(self):
-        first = self.begin()
-        self.key(b"x")
-        self.expect("DETACHED 1")
-        self.assertFalse(Path(f"/proc/{first}").exists())
+    def wait_for(self, data, offset=0):
+        limit = time.monotonic() + 5
+        while os.pread(self.screen, len(data), offset) != data:
+            self.assertLess(time.monotonic(), limit)
+            time.sleep(0.01)
+
+    def recover(self, first):
         os.write(self.uart, b"RESULT 1 42 8 LOW\n")
         self.expect("STORED 1")
+        self.assertFalse(Path(f"/proc/{first}").exists())
         self.key(b"R")
         second = self.expect("RESTORED 1 42 8 LOW", b"DONE 1 42 8 LOW\n")
         self.assertNotEqual(first, second)
@@ -174,19 +245,49 @@ class Desktop(unittest.TestCase):
         self.assertEqual(self.node.wait(timeout=5), 0)
         self.assertFalse(Path(f"/proc/{second}").exists())
 
-    def test_panel_crash_can_redraw_without_reissuing(self):
+    def test_detach_store_restore_and_reap(self):
+        first = self.begin()
+        self.key(b"x")
+        self.expect("DETACHED 1")
+        self.assertFalse(Path(f"/proc/{first}").exists())
+        self.recover(first)
+
+    def test_live_panel_receives_completion_in_place(self):
+        first = self.begin()
+        os.write(self.uart, b"RESULT 1 100 20 NORMAL\n")
+        self.assertEqual(self.expect("STORED 1", b"DONE 1 100 20 NORMAL\n"), first)
+        self.key(b"sq")
+        self.expect("BYE DESKTOP")
+        self.assertEqual(self.node.wait(timeout=5), 0)
+        self.assertFalse(Path(f"/proc/{first}").exists())
+
+    def crash(self):
+        # The child terminates itself by signal. No keyboard action is sent.
+        # 真实面板子进程因信号退出，控制器没有收到任何新按键。
         first = self.begin()
         os.pwrite(self.screen, b"X", 4095)
-        limit = time.monotonic() + 5
-        while os.pread(self.screen, 4096, 0) != bytes(4096):
-            self.assertLess(time.monotonic(), limit)
-            time.sleep(0.01)
+        self.wait_for(bytes(4096))
         self.assertFalse(Path(f"/proc/{first}").exists())
+        return first
+
+    def test_crash_does_not_gate_completion_on_a_key(self):
+        self.recover(self.crash())
+
+    def test_lost_command_pipe_preserves_result(self):
+        first = self.begin()
+        os.pwrite(self.screen, b"P", 4095)
+        self.wait_for(b"C", 4095)
+        self.recover(first)
+
+    def test_bad_completion_ack_preserves_result(self):
+        first = self.begin()
+        os.pwrite(self.screen, b"!", 4095)
+        self.recover(first)
+
+    def test_panel_crash_can_redraw_without_reissuing(self):
+        self.crash()
         self.key(b"r")
-        limit = time.monotonic() + 5
-        while os.pread(self.screen, 7, 0) != b"BUSY 1\n":
-            self.assertLess(time.monotonic(), limit)
-            time.sleep(0.01)
+        self.wait_for(b"BUSY 1\n")
         self.key(b"x")
         self.expect("DETACHED 1")
         os.write(self.uart, b"RESULT 1 100 20 LOW\n")

@@ -6,6 +6,10 @@
 
 ## English · PC Live development plan
 
+**[Batches 31–35](../management/UI-31-35.md) · [GUI independence](../spec/adr/ADR-032-ui-independence.md).** Verify two distinct lifetimes. On the [PC Live USB](../distribution/pc/LIVE.md), replacing the UI must clear a pending confirmation and preserve the query service's launch count. In the [three-guest experiment](THREE-GUEST-DEMO.md), the Desktop service must retain one result across a panel change.
+
+The [branch preflight](https://github.com/JayM0826/PAOS/actions/runs/50501583899) showed the latter sequence. After the panel exited, Edge measured its own memory. Server checked the fixed intent offline and used a deterministic threshold. Below 20% available means `LOW`. Exactly 20% or more means `NORMAL`. A new panel retrieved the same result. These diskless guests use direct kernel boot and a fixed serial relay with networking disabled. Verify the two headless guests, an open panel, a replacement client and abnormal termination separately. See [#206](https://github.com/JayM0826/PAOS/issues/206) for final main evidence. No release, hardware activation or later batch is authorized here.
+
 **Scope for batches 21–25.** Build an x86_64 PC Live disk image and verify it on an emulated UEFI PC. Hardware testing is separate and remains `blocked / not_run`. These are acceptance criteria. Check [progress](../PROGRESS.md) and the [handover](../management/HANDOVER.md) for actual results.
 
 **Review a specific build.** Start with the [candidate guide](../distribution/pc/LIVE.md). Match the `pc-live-x86_64` artifact to its source commit and expected raw image digest. Review [guest interaction and fallback](../distribution/pc/README.md) and [disk protection and rescue](../distribution/pc/READINESS.md). Repeat both architecture labs at the same revision. Record missing evidence separately for each check.
@@ -110,7 +114,7 @@ Each batch includes one intelligence task. These share the local query, session 
 
 ### 06 Running four tracks in parallel
 
-**Indicative v0.6 effort.** Start with 30% for the OS, 25% for hardware and boot emulation, 15% for graphics, 15% for intelligence and 15% for integration and independent verification. Adjust for blockers. After batch 23, redirect available time to graphics and stability while preserving boot and recovery regression coverage.
+**Original allocation for batches 21–25.** The plan proposed 30% for the OS, 25% for hardware and boot emulation, 15% for graphics, 15% for intelligence and 15% for integration and independent verification. For batches 31–35, use the [current scope and budget](../management/UI-31-35.md). BatchRelay and continuous mode are off for this work.
 
 #### One integrator and up to eight concurrent slots
 
@@ -129,13 +133,13 @@ Each batch includes one intelligence task. These share the local query, session 
 
 **Dependencies.** PC target and in-memory state → virtual USB → protection and recovery in emulation. Graphics moves from fixtures to live guest data. Intelligence starts with offline checks and adds permissions, quotas and receipts. Both converge in batches 24–25. A missing PC does not block this scope. Failed emulation or a missing demonstration remains an explicit gap.
 
-**Resources and budget.** The external plan sets the limits. Initially budget up to 24 agent calls and two coordinated repair rounds per batch, with reviews at kickoff, midpoint and before merge. At the limit, reduce scope or split follow-up work while preserving mandatory checks. Cost is unknown. Schedule compilation and emulation by available CPU, memory, disk and ready work. Partition caches by toolchain, lockfile, architecture and configuration. Assign one builder per input set. Use isolated directories and independent outputs for reproducibility checks. Automatically retry only safe, repeatable environment failures. Verify state before retrying disk writes, reboots or uncertain external operations.
+**Resources and budget.** The external plan sets the limits. The estimate of 24 agent calls and two repair rounds applied to batches 21–25. Review limits at kickoff, midpoint and before merge. At the limit, reduce scope while preserving mandatory checks. Record unavailable token usage and development costs as unknown. The PC's local launch counter measures neither. Schedule compilation and emulation by available CPU, memory, disk and ready work. Partition caches by toolchain, lockfile, architecture and configuration. Assign one builder per input set. Use isolated directories and independent outputs for reproducibility checks. Automatically retry only safe, repeatable environment failures. Verify state before retrying disk writes, reboots or uncertain external operations.
 
 #### Delivery record for each batch
 
-1. **Kickoff.** The previous mandate ended at batch 20. The proposed single-agent offline audit is now part of batch 21. Verify the current external mandate, exact main revision, CI and generated brief. Record scope, exclusions, budget and the demonstration. Align both READMEs, architecture decisions, CURRENT, HANDOVER, PROGRESS and [traceability](TRACEABILITY.md).
+1. **Kickoff.** Batch 21 incorporated the offline audit proposed after batch 20. Verify the applicable external mandate, exact main revision, CI and generated brief. Record scope, exclusions, budget and the demonstration. Align both READMEs, architecture decisions, CURRENT, HANDOVER, PROGRESS and [traceability](TRACEABILITY.md).
 2. **Independent checks.** Run affected module tests first. On the final candidate, check Rust formatting, build, tests and Clippy, then Python checks for specifications, layout, pilot and handover. Include applicable independent image rebuilds, both lab architectures, PC emulation and fault injection. Review architecture, permissions, evidence and diffs under the [repository rules](../AGENTS.md). Recheck repairs. Report hardware results separately.
-3. **Merge and handover.** Follow the [engineering process](../management/README.md) to verify the branch, PR, exact merged commit on main and its CI. Preserve tested commits, image digests and before-and-after comparisons. Label each result by environment (host, offline, emulated or physical) and outcome (demonstrated, partial or blocked). Begin the next batch only from verified main.
+3. **Merge and handover.** Follow the [engineering process](../management/README.md) to verify the branch, PR, exact merged commit on main and its CI. Preserve tested commits, image digests and before-and-after comparisons. Label each result by environment (host, offline, emulated or physical) and outcome (demonstrated, partial or blocked). An authorized successor starts from verified main. Handover alone grants no authority.
 4. **Efficiency.** Consistently track elapsed time, critical path, average and peak concurrency, time with at least two agents active, ready queue delays, compiler cache hits, test and CI waits, rework, peak CPU and peak memory. Compare similar work separately against batches 18–20. Report on-site waits separately. Prioritize time from commit to bootable image and from fault to diagnosis.
 
 ### 07 Schedule, risks and trade-offs
@@ -167,6 +171,10 @@ These estimates assume four parallel tracks. Re-estimate using the first complet
 <a id="zh"></a>
 
 ## 中文 · PC Live 研发计划
+
+**[第 31–35 批](../management/UI-31-35.md) · [图形界面独立](../spec/adr/ADR-032-ui-independence.md)。** 分开验证两种服务生命周期。在 [PC Live 启动盘](../distribution/pc/LIVE.md)上，替换界面须清除待确认请求，同时保留查询服务的调用计数。在[三机实验](THREE-GUEST-DEMO.md)中，Desktop 服务须在面板更换前后保留同一次任务的结果。
+
+[分支预检](https://github.com/JayM0826/PAOS/actions/runs/50501583899)展示了三机流程。面板退出后，Edge 采集自身内存。Server 离线核对固定意图，再按确定性阈值分级。可用比例低于 20% 为 `LOW`，恰好 20% 或更高为 `NORMAL`。新面板取回同一结果。三个无盘来宾直接加载内核，禁用网络，只通过固定串口中继协作。两个无图形来宾单独运行、面板保持打开、客户端替换和异常退出分别验证。主线最终证据见 [#206](https://github.com/JayM0826/PAOS/issues/206)。本路线图不授权发行、实机激活或启动后续批次。
 
 **第 21–25 批范围。** 构建 x86_64 PC Live 磁盘镜像，在 UEFI 虚拟电脑中验证。实机测试另行安排，保持 `blocked / not_run`。下文列出验收条件，实际结果见[研发进展](../PROGRESS.md)和[交接记录](../management/HANDOVER.md)。
 
@@ -272,7 +280,7 @@ These estimates assume four parallel tracks. Re-estimate using the first complet
 
 ### 06 怎么让四条线同时推进
 
-**v0.6 工时分配建议。** 本体 30%、硬件与启动仿真 25%、图形 15%、智能 15%、集成和独立验证 15%。按阻塞情况调整。第 23 批完成后，可把空余工时转给图形适配与稳定性，保留启动和恢复回归。
+**第 21–25 批原工时分配。** 计划建议本体 30%、硬件与启动仿真 25%、图形 15%、智能 15%、集成和独立验证 15%。第 31–35 批以[本轮范围与预算](../management/UI-31-35.md)为准，停用 BatchRelay 和持续模式。
 
 #### 一个集成入口，最多八个并行名额
 
@@ -291,13 +299,13 @@ These estimates assume four parallel tracks. Re-estimate using the first complet
 
 **依赖关系。** PC 目标与内存状态 → 虚拟 USB → 仿真保护与恢复。图形先用固定样例，再接来宾实时数据。智能先跑离线用例，再接权限、额度和回执。两者在第 24–25 批汇合。本轮不因缺少实机而停工。仿真失败或缺失演示仍须明确列为缺口。
 
-**资源和预算。** 实际限额以外部计划为准。建议每批最多 24 次 Agent 调用、两轮集中修复，立项、中点和合并前复核。额度耗尽时缩减增量范围或拆分后续工作，必要检查不减。成本未知。编译和仿真按 CPU、内存余量、磁盘和可运行任务调度。缓存按工具链、锁文件、架构和配置区分。相同输入只安排一名构建者，复建证明使用隔离目录与独立产物。自动重试仅限可安全重放的环境故障，写盘、重启和不确定的外部操作必须先核对状态。
+**资源和预算。** 实际限额以外部计划为准。每批 24 次 Agent 调用和两轮修复是第 21–25 批的估算。立项、中点和合并前复核限额。额度耗尽时缩减增量范围，必要检查不减。无法取得的令牌用量与研发费用记为未知，PC 的本地调用次数无法衡量这两项。编译和仿真按 CPU、内存余量、磁盘和可运行任务调度。缓存按工具链、锁文件、架构和配置区分。相同输入只安排一名构建者，复建证明使用隔离目录与独立产物。自动重试仅限可安全重放的环境故障，写盘、重启和不确定的外部操作必须先核对状态。
 
 #### 每批交付记录
 
-1. **立项。** 旧授权止于第 20 批，原单人离线审计提议已并入第 21 批。核验本轮外部授权、主线精确提交、CI 和生成简报。记录范围、排除项、预算与演示。同步双语 README、架构决策、CURRENT、HANDOVER、PROGRESS 和[验收映射](TRACEABILITY.md)。
+1. **立项。** 第 20 批后提出的离线审计已并入第 21 批。核验本轮外部授权、主线精确提交、CI 和生成简报。记录范围、排除项、预算与演示。同步双语 README、架构决策、CURRENT、HANDOVER、PROGRESS 和[验收映射](TRACEABILITY.md)。
 2. **独立检查。** 模块先跑受影响的测试，最终候选执行 Rust 格式、构建、测试、Clippy，Python 规范、布局、试点和交接校验，适用镜像双构建、双架构回归、PC 仿真及故障注入。依照[仓库规则](../AGENTS.md)复核架构、权限、证据和差异，处理返修。硬件结果单独列示。
-3. **合并与交接。** 按[研发管理流程](../management/README.md)核对分支、PR、合并后的主线精确提交与 CI。保留受测提交、镜像摘要和前后对照。每项注明宿主、离线、仿真或实机，并写清已演示、部分完成或阻塞。下一批仅从核验过的主线接手。
+3. **合并与交接。** 按[研发管理流程](../management/README.md)核对分支、PR、合并后的主线精确提交与 CI。保留受测提交、镜像摘要和前后对照。每项注明宿主、离线、仿真或实机，并写清已演示、部分完成或阻塞。获授权的新批次从核验过的主线接手，交接记录本身不授予权限。
 4. **效率。** 同口径记录批次总时间、关键路径、平均与峰值并发、至少两人重叠时间、就绪队列等待、编译缓存命中、测试与 CI 等待、返修以及 CPU 和内存峰值。与第 18–20 批对照，按同类任务分开比较。现场等待单列。优先降低从提交到可启动镜像、从故障到定位的用时。
 
 ### 07 排期、风险和取舍
