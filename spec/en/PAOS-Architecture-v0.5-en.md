@@ -104,6 +104,7 @@ Intelligence is a system resource. Services declare needs per operation. PAOS co
 | Minimal Core, Extensible Everything | Required core functions; replaceable implementations; installable, disableable, removable optional components |
 | Open-by-design | Public specs, reference code, SDK, CTS and data formats; community and multiple stores |
 | Policy-based inference | Apply one policy to local, personal-domain and cloud models. Keep authorization, state and deterministic execution independent of model availability. |
+| [GUI independence](#ui-independence) | Core runs without graphics. Users can close, replace or restart a desktop while authorized services and tasks continue. |
 
 Non-goals: v0.2 does not build a new CPU or kernel, claim compatibility with all Android/iOS apps, require identical binaries on every device, transparently pool physical memory, place LLMs in hard-real-time loops, enable generic automated payments/locks/vehicle control, or promise fully decentralized consensus and instantaneous revocation during arbitrary partitions. This is a design draft, not production security certification, legal compliance certification or a description of an existing product.
 
@@ -116,13 +117,13 @@ The first product turns an existing compatible device into a personal assistant 
 ## 02. Architecture and trust boundaries
 
 ```text
- User / Family / Team
-         |
- Trusted consent UI | Voice | Native UI | Generated UI
-         |
- Replaceable Harness / Models / Skills / Workflow engines
-         |  PAOS SDK / Runtime API (untrusted requests)
- +-------v----------------------------------------------------+
+ Personal / Family / Team domains
+ GUI / CLI / AI agents / third-party apps      Trusted controls
+ Harnesses / Models / Skills / Workflows              |
+         |                                           |
+ PAOS SDK / Runtime API                      Consent and stop
+         |  Requests only                            |
+ +-------v-------------------------------------------v--------+
  | PAOS Core: Identity, Domain, Authority, Capability, Task,   |
  | Scheduler, Event, Resource, Memory, Runtime, Device,        |
  | Network Broker, Transaction, Audit                         |
@@ -142,6 +143,22 @@ The logical layers are infrastructure, Core, intelligence/interaction, marketpla
 **[REQ-003]** Core is the trust boundary for authorization and persistent state. Untrusted runtimes, plugins, external providers, model outputs and tool results MUST execute via controlled interfaces; no host root, unrestricted network, unauthorized file access or raw credentials. Nodes that cannot isolate code MUST NOT load untrusted third-party programs.
 
 Trusted computing base (TCB): hardware root/boot chain where available, kernel/security configuration, platform adapters, minimal Core authority/credential/runtime control services, trusted consent UI, and corresponding remote validators. Trust is scoped by domain and capability, not by a vendor signature alone. Storage and relay services do not acquire plaintext rights just because they hold ciphertext. Compromised roots and supply chains remain residual risks not eliminated by protocol design.
+
+<a id="ui-independence"></a>
+### GUI independence
+
+The following six principles apply to every Profile within its declared scope. Ordinary interfaces are clients. Core owns authorization and task records. The arrows show calls into Core, which can start before any ordinary client or agent.
+
+| Principle | Required behavior | Counterexample that fails review |
+| --- | --- | --- |
+| 1. Zero GUI dependencies in Core | All Core functions MUST build, boot and operate without a display, graphical session or GUI library. | The scheduler imports a renderer or waits for desktop login. |
+| 2. Independent system services | Services MUST run independently of the UI. Closing it MUST leave system services and authorized background tasks running. | Closing the last window stops a service, cancels a run or powers off the node. |
+| 3. Unified system interfaces | GUI, CLI, AI agents and third-party apps MUST use the same controlled capability contracts and authorization rules (§§6–7, 33). | The bundled desktop writes task records directly or treats a model response as consent. |
+| 4. Replaceable GUI | Different desktops and device-specific interfaces MUST be able to attach to the same services without changing Core or taking over the previous client's grants. | A replacement needs the old desktop's private state to recover a task. |
+| 5. Optional graphics in images | A server or camera build MUST be able to omit the entire GUI, including its private dependencies and startup units (§40). | A supposedly headless image still requires a hidden compositor. |
+| 6. GUI fault isolation | A crashed GUI MUST be restartable on its own while the system and authorized background work continue. | Recovery reboots the guest or resubmits a completed invocation. |
+
+The trusted consent and emergency-stop path remains independent of the ordinary GUI. Use a trusted alternative appropriate to the device. If required confirmation is unavailable, defer or deny the operation. Losing a trusted display invalidates its pending approval (§38). Closing a client never extends a grant, overrides revocation or suppresses a safety stop.
 
 ### Ownership versus reuse
 
@@ -535,6 +552,12 @@ Proposed interaction APIs: `experience.render(view_model)`, `interaction.notify`
 
 Task center is the launch primary UI: pending, running, waiting for external events, approval, failure, completion, costs and security records. Keep manual contact/document/consent/stop controls. Gaming and high-end video are not launch priorities; future visual experiences are optional components. See §28 for native communications.
 
+### Acceptance without a running desktop
+
+Close a client during a task, then separately inject a GUI crash. Observe service progress while the GUI is absent. Reopen the client or use an authorized alternative to retrieve the same run, source sample and result. Check that neither recovery path restarts the service, samples again, repeats the analysis or charges twice. Test explicit cancellation and shutdown separately.
+
+The [ADR-032 lab](../adr/ADR-032-ui-independence.md) uses three network-disabled QEMU guests. Desktop requests a memory report and closes its interface. Edge samples its own memory. Server analyzes that sample deterministically offline. Desktop reopens the interface to read the recorded result. The host relays only fixed serial messages. A host-generated sample, an old result or a screenshot alone fails this check. The exercise cannot establish authenticated remote calls or recovery after power loss.
+
 <a id="s17"></a>
 ## 17. Marketplace, transactions and commercial ecosystem
 
@@ -772,6 +795,8 @@ See §30 for ADR-015–020. The existing repository license is recorded in [ADR-
 ADR-021 is reserved for the Starter Kit PILOT-001 local mock. ADR-022 is this language/runtime strategy, still proposed; see §§31–35 and `adr/ADR-022-language-strategy.md` (localized specification package; `spec/adr/` in the repository). Earlier ADRs are not automatically approved.
 
 [ADR-027](../adr/ADR-027-service-discovery.md) remains a proposal. [ADR-028](../adr/ADR-028-open-hardware.md) records hardware co-design, trust boundaries, migration and alternatives for this draft. Neither decision enables new calls or grants.
+
+[ADR-032](../adr/ADR-032-ui-independence.md) applies the existing client, task and component boundaries to [GUI independence](#ui-independence). Its laboratory protocol adds no public RPC.
 
 <a id="s24"></a>
 ## 24. References, AI collaboration and deliverable index
@@ -1462,6 +1487,8 @@ G2/G6. Desktop, watch and camera identify build targets. Full, Edge and Micro de
 **[REQ-092]** Trimming MUST preserve all mandatory Profile checks, including local authorization, revocation and safe offline behavior. Unsatisfied dependencies MUST block the build.
 
 **[REQ-093]** Independent ports MUST boot without a host OS and pass the same applicable contract tests. A smaller implementation MAY share behavior without sharing binaries.
+
+For a headless target, inspect the build dependency graph, image contents and startup path for GUI dependencies. Boot without a display or renderer and exercise the applicable Core functions, including denial and recovery. A text fallback in a graphical image cannot demonstrate trimming. Preserve the last required provider and trusted controls (§§26, 32).
 
 CTS-102–103
 
