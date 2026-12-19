@@ -12,7 +12,11 @@ Match the archive to its Actions run. Take the commit from the verified main rev
 
 [Candidate guide / 候选镜像指南](LIVE.md) · [Readiness / 准入材料](READINESS.md) · [Receipts / 回执](RECEIPTS.md) · [Live roadmap / 路线图](../../docs/PAOS-LIVE-ROADMAP.md)
 
-Batches 21–25 / 第 21–25 批 · G6 (partial scope / 部分范围) · WP-060/061/062 · REQ-089–093 · [Contract / 集成约定](CONTRACT.md) · [Guest ABI / 访客接口](live.h) · [Hardware / 硬件](../../spec/adr/ADR-028-open-hardware.md)
+Batches 21–29 / 第 21–29 批 · G6 (partial scope / 部分范围) · WP-060/061/062 · REQ-089–093 · [Contract / 集成约定](CONTRACT.md) · [Guest ABI / 访客接口](live.h) · [Hardware / 硬件](../../spec/adr/ADR-028-open-hardware.md)
+
+Press `4` to read local system status, then `R` to sample again. On the separate memory question, press `A`, wait for the new prompt and press `Y`. If earlier input cancelled the request, press `0` and try again. Do not paste key sequences. [Input contract](CONTRACT.md).
+
+按 `4` 查询本机系统状态，用 `R` 重新采样。另可按 `A` 选择内存问题，看到新提示后再按 `Y`。若提前输入导致取消，按 `0` 后重新操作。请逐键输入。参见[输入约定](CONTRACT.md)。
 
 ## Review a candidate / 复核候选镜像
 

@@ -4,6 +4,9 @@
 
 ## English
 
+* **System page.** Key 4 invokes only `/bin/paos pc-status` under the guest account. The fixed ASCII response reports non-loopback interfaces, mounts with nonzero major number, swap entries and configured /state tmpfs KiB. It contains no device names or addresses. Treat invalid or incomplete output as unavailable. R repeats the read. L and T reuse the snapshot.
+* **Confirmation.** A suggestion grants no read. Input queued on a local Linux terminal when the prompt finishes rendering invalidates the pending choice. A standalone Q can still shut down. After a rejected repeat, use 0 before A. The existing deadline starts at A. Terminal bytes cannot establish when a physical key was released.
+
 This is an internal agreement for the PC experiment. The 118 system CTS cases remain unrun. The existing two lab architectures keep their own boot paths.
 
 * **Build.** CI uses a pinned Debian snapshot for build tools, kernel and drivers. From the source root run `bash distribution/pc/build.sh /out /inputs/paos` offline as an unprivileged user. Only write ordinary files in the new output and scratch directories. Produce `paos-live-x86_64.img` (raw GPT, FAT32 ESP, removable UEFI x64 path, kernel, RAM root), a component manifest and checksums. Two clean runs with identical inputs must match. No signing or physical media operations.
@@ -12,6 +15,9 @@ This is an internal agreement for the PC experiment. The 118 system CTS cases re
 * **Evidence.** Run `python3 -B distribution/pc/boot_test.py /out` with read-only inputs and writable /out/evidence. Require fresh firmware variables, USB mass storage, keyboard events, framebuffer screenshots, bounded logs and controlled shutdown. No direct kernel argument for USB acceptance. Isolate negative controls and independent rescue. Keep physical activation blocked and untested.
 
 ## 简体中文
+
+* **系统页。** 按 4 仅以访客账户执行 `/bin/paos pc-status`。固定 ASCII 回包依次给出非回环接口数、主设备号非零的挂载记录数、交换项和 /state 内存卷配置容量（KiB）。不返回设备名或地址。输出异常或不完整时显示不可用。R 重新读取，L 和 T 复用原快照。
+* **确认。** 建议本身没有读取权限。在本地 Linux 终端绘制完确认提示时，已有排队输入会使本次选择失效。单独 Q 仍可关机。连发被拒后先按 0，再按 A。原有时限从按下 A 开始。终端字节不能证明实体按键的松开时间。
 
 本约定仅用于 PC 实验内部集成。118 项系统 CTS 均未运行。两种实验室架构继续使用各自的启动流程。
 
