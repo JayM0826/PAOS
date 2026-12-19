@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · v0.6 Alpha development plan / 研发计划
+
+The owner authorized batches 18–20. [Batch 17](https://github.com/JayM0826/PAOS/pull/173) merged at `a03e204`, eight main jobs passed. The [new plan](management/HANDOVER.md) supersedes the earlier stop at 17. Inspect a guest system, run a trained CPU intent model, then select a rated local configuration for a declared operation. Keep scope local and record failures, model limitations and missing evidence. No changes to 118 system CTS or 10 language evaluations.
+
+所有者批准第十八至二十批。第十七批已合并至 `a03e204`，主线八个作业通过。新计划取代此前止于第十七批的安排。依次实现访客系统查询、CPU 意图模型推理和依声明选择本地智能配置。保留本地边界，记录失败、模型局限和证据缺口。118 项系统验收及 10 项语言评估状态不变。
+
+BatchRelay v0.5 uses dynamic scheduling, shared contracts and bounded recovery. Only trusted local commits may use the compiler cache. Compare batches 15–17 with the same development overlap, full wall time, checks and host load definitions. / BatchRelay v0.5 开启动态调度、共享契约与有界恢复。编译缓存只用于受信本地提交。沿用第十五至十七批的开发重叠、全程耗时、检查及整机负载口径对照。
+
 ## 2026-12-18 · Cancellation across boots / 跨启动取消状态
 
 Batch 17 · `relay/batch-17-cbb3f61f96` · `cbb3f61f` → `51351859` · G3/G6 WP-030/060 · REQ-010/014/034/038 · ADR-021/028. Partial Windows host simulation. Step 2 lacked permission. After two cancellations the reboot fixture added the missing grant. Due selection stayed empty, manual resume returned `CONFLICT`, and one confirmed step and one charged call remained. / 第十七批 Windows 主机局部模拟。第二步缺少授权，两次取消后模拟重启并补齐授权。到期选择为空，手动恢复返回冲突，仍只确认一步、扣次一次。
