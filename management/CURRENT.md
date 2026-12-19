@@ -1,5 +1,13 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · Batch 45 · Schedule across four emulated peers / 四机发现、信任与调度联验
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/226) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-004/006/009/017/024/097–098/102 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)
+
+Local WSL Linux built the roles with a locally compiled headless CLI. Four QEMU guests completed the gateway exchange. The final integration test selected B with 634192 versus 632932 available KiB, verified ACK 1 NORMAL and replayed all 26 events. All 403 distribution cases passed in 57.945 s. The 15 runner tests passed separately. / 本地 Linux 使用本机编译的无屏核心构建角色，四机完成网关协作。最终集成测试中 B 可用 634192 KiB，高于 A 的 632932 KiB，B 获选。确认回执 ACK 1 NORMAL，复核 26 条事件。403 项发行测试 57.945 秒通过。另有 15 项运行器测试通过。
+
+Implementation / 实现 `ae9d475c11`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/226). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项 CTS 与 10 项语言评估未运行。
+
 ## 2026-12-19 · Batch 44 · Resource-aware one-shot placement / 智能资源选择与单次派发
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/225) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-006/017/018/024/097–098/102 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)
