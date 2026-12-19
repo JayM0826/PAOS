@@ -216,6 +216,8 @@ fi
 lab="$RUNNER_TEMP/paos-constellation"
 mkdir -m 0700 -- "$lab"
 printf '%s\n' "$commit" > "$lab/source.txt"
+"${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/forge -v 2>&1 |
+    tee "$lab/forge-tests.log"
 "${run[@]}" "$builder" python3 -B -m unittest discover -s distribution/constellation -v 2>&1 |
     tee "$lab/tests.log"
 # Build from a source tree that cannot access UI assets via relative includes.
