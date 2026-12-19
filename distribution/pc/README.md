@@ -1,5 +1,9 @@
 # PAOS PC Live · x86_64
 
+[Batch 26](../../management/PC-26-30.md) adds a second UEFI cold boot with no serial backend. The lab checks the actual PAOS home, memory and refreshed sample glyphs, return to home, USB read counters and guest poweroff. Look for `PASS PC NO UART` in `boot.log`. The original run still requires serial evidence. This does not test removing a working port mid-session.
+
+[第二十六批](../../management/PC-26-30.md)增加一次无串口 UEFI 冷启动，核对 PAOS 首页、内存页及刷新后的样本编号字形、返回首页、USB 读取计数和访客关机。查看 `boot.log` 中的 `PASS PC NO UART`。原有实验仍须提供串口证据，未测试运行中拔除串口。
+
 [Guest graphics and recovery / 访客图形与故障回退](GRAPHICS.md)
 
 Match the archive to its Actions run. Take the commit from the verified main revision and the raw image digest from `PAOS_LIVE_IMAGE_SHA256` in the successful PC job log. Compare the ZIP digest with the artifact record. These checks do not establish release signatures.
@@ -134,9 +138,9 @@ On failure, retain bounded diagnostics, correct the fixture and repeat offline. 
 
 ## Evidence limits / 证据边界
 
-Coordinator Linux checks use the pinned [container](Dockerfile), static GNU C11, read-only sources and writable temporary storage. The [CI probe](ci.sh) uses Debian trixie amd64 kernel modules, QEMU q35/TCG and fresh OVMF 4M variables. Direct kernel loading checks the environment only. USB acceptance separately requires GRUB x64 on read-only virtual USB, local display and USB keyboard input.
+Coordinator Linux checks use the pinned [container](Dockerfile), static GNU C11, read-only sources and writable temporary storage. The [CI probe](ci.sh) uses Debian trixie amd64 kernel modules, QEMU q35/TCG and fresh OVMF 4M variables. The environment probe, rescue and isolated state lab boot the kernel directly. USB acceptance separately requires GRUB x64 on read-only virtual USB, local display and USB keyboard input.
 
-协调方在固定的[容器](Dockerfile)内执行 Linux 检查，使用静态链接的 GNU C11、只读源码和可写临时空间。[CI 探针](ci.sh)使用 Debian trixie amd64 内核模块、QEMU q35/TCG 与全新 OVMF 4M 变量。直接加载内核仅检查环境。USB 验收另需通过只读虚拟 U 盘上的 GRUB x64 启动，并验证本地显示与 USB 键盘输入。
+协调方在固定的[容器](Dockerfile)内执行 Linux 检查，使用静态链接的 GNU C11、只读源码和可写临时空间。[CI 探针](ci.sh)使用 Debian trixie amd64 内核模块、QEMU q35/TCG 与全新 OVMF 4M 变量。环境探针、救援及独立状态实验直接加载内核。USB 验收另需通过只读虚拟 U 盘上的 GRUB x64 启动，并验证本地显示与 USB 键盘输入。
 
 These are acceptance checks for a trusted local simulation. No physical activation, disk writes to real devices, signing or release. Physical testing remains blocked. No gate advances here. All 118 system CTS cases and 10 language evaluations remain `not_run`.
 

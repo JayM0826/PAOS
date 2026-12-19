@@ -79,6 +79,17 @@ struct stat { int st_mode; };
 #define S_ISCHR(mode) ((mode) == 1)
 #define O_WRONLY 1
 static int mode, uart, sink, attempts;
+static int sent, closed;
+static int write(int fd, const char *data, int size)
+{
+    assert(fd == uart && size == 1 && *data == '\n');
+    return sent;
+}
+static int close(int fd)
+{
+    assert(fd == uart);
+    return ++closed, 0;
+}
 static int lstat(const char *name, struct stat *st)
 {
     assert(!strcmp(name, "/dev/ttyS0"));
@@ -109,7 +120,11 @@ int main(void)
     sink = -1;
     assert(open_log(14) == -1);
     uart = 7;
-    assert(open_log(14) == uart);
+    sink = 8;
+    sent = -1;
+    assert(open_log(14) == sink && closed == 1);
+    sent = 1;
+    assert(open_log(14) == uart && closed == 1);
     return 0;
 }
 """

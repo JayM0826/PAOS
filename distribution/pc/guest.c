@@ -441,8 +441,13 @@ static int open_log(int flags)
     struct stat st;
     if (!lstat("/dev/ttyS0", &st) && S_ISCHR(st.st_mode)) {
         int fd = open("/dev/ttyS0", O_WRONLY | flags);
-        if (fd >= 0)
-            return fd;
+        if (fd >= 0) {
+            /* Some absent UARTs can open but reject the first write.
+             * 部分串口占位节点可打开但首次写入失败。 */
+            if (write(fd, "\n", 1) == 1)
+                return fd;
+            close(fd);
+        }
     }
     return open("/dev/null", O_WRONLY | flags);
 }

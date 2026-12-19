@@ -1,5 +1,7 @@
 # Batch delivery and sessions / 批次交付与会话管理
 
+The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limit and ordered integration. Each line owns a capability, not a permanent process. / [八条研发线](PC-26-30.md)共享唯一主协调、同一并发上限和顺序集成。每线持续负责一类能力，按任务启停。
+
 [Engineering memory / 研发记忆](README.md) · [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Task record / 任务记录](TEMPLATE.md)
 
 ## Three session roles / 三层会话分工
