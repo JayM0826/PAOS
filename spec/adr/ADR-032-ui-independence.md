@@ -54,6 +54,6 @@ Keep the existing PC Live regression suite and shutdown behavior. Move backgroun
 
 保留既有 PC Live 回归测试和关机行为。先将后台任务的管理职责移交服务，再接入替换界面。旧客户端缺少兼容接口时明确报告功能不可用。重新接入后复核访问权限。结果不可读或尚未确认时保留原状态，直至完成核对。实验回退时，复建上一兼容版本，使用与该镜像配套的验证器。不得恢复已撤销授权或以旧运行结果充当本次证据。
 
-No wire, schema, method or state transition changes. External callers still require reviewed identity and transport under [ADR-030](ADR-030-application-identity.md) and §33. Related [CTS plans](../tests/acceptance.json) cover interfaces and trust (REQ-003/009/030/069–071, CTS-009/030/078–080), recovery and execution (REQ-014/018/053/067, CTS-014/041/061/076), and trimming (REQ-091–093, CTS-102/103). All 118 system cases and 10 language evaluations remain `not_run`.
+No wire, schema, method or state transition changes. External callers still require reviewed identity and transport under [ADR-030](ADR-030-application-identity.md) and §33. Related [CTS plans](../tests/acceptance.json) cover interfaces and trust (REQ-003/009/030/069–071, CTS-003/009/030/078–080), recovery and execution (REQ-014/018/053/067, CTS-014/041/061/076), and trimming (REQ-091–093, CTS-102/103). All 118 system cases and 10 language evaluations remain `not_run`.
 
 线上协议、模式、方法及状态转换保持不变。外部调用仍须按 [ADR-030](ADR-030-application-identity.md) 和第 33 章完成身份与传输评审。相关[验收计划](../tests/acceptance.json)覆盖接口与信任、恢复与执行、镜像裁剪，编号同上。118 项系统验收和 10 项语言评估均保持 `not_run`。
