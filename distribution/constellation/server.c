@@ -5,13 +5,29 @@
 #endif
 #include "../pc/query.c"
 #include "node.h"
+#include "meminfo.h"
 
 static int server(int fd)
 {
     char line[128];
+    if (node_send(fd, "READY SERVER") || node_recv(fd, line, sizeof line))
+        return -1;
+
+    /* Offer once. An idle server may stop here without receiving Edge data
+     * or launching the classifier. / 仅报告一次容量。空闲节点可直接关机，
+     * 不接收 Edge 数据，也不启动分类器。 */
+    if (!strcmp(line, "OFFER 1")) {
+        unsigned local_total = 0, local_available = 0;
+        if (node_memory(&local_total, &local_available) ||
+            node_send(fd, "CAPACITY 1 %u %u", local_total, local_available) ||
+            node_recv(fd, line, sizeof line))
+            return -1;
+        if (!strcmp(line, "STOP"))
+            return node_send(fd, "BYE SERVER");
+    }
+
     unsigned total, available;
-    if (node_send(fd, "READY SERVER") || node_recv(fd, line, sizeof line) ||
-        node_sample(line, &total, &available))
+    if (node_sample(line, &total, &available))
         return -1;
 
     /* The classifier sees only the fixed memory question, never serial input.

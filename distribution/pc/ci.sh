@@ -218,6 +218,8 @@ mkdir -m 0700 -- "$lab"
 printf '%s\n' "$commit" > "$lab/source.txt"
 "${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/local -v 2>&1 |
     tee "$lab/local-tests.log"
+"${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/mesh -v 2>&1 |
+    tee "$lab/mesh-tests.log"
 "${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/forge -v 2>&1 |
     tee "$lab/forge-tests.log"
 # The policy example uses synthetic data. Its output stays separate from guest receipts.

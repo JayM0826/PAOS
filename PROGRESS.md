@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 42 · Discover live peers and server capacity / 自动发现与容量采集
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/223) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-004/009/022–024 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)
+
+Local Linux passed 10 discovery and 9 guest tests and rebuilt the roles. Two simultaneous QEMU servers reported 633408 and 633412 available KiB to a registry in reverse slot order and shut down idle. The original headless and Micro checks still pass. / 本地 Linux 通过 10 项发现及 9 项来宾测试并重建角色。并发启动两台 QEMU 服务器，按反向槽位次序登记，实测可用内存分别为 633408 和 633412 KiB，随后均空闲关机。原无屏及 Micro 验证仍通过。
+
+Implementation / 实现 `6382a0f81c`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/223). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项 CTS 与 10 项语言评估未运行。
+
 ## 2026-12-19 · Batch 41 · Parallel Linux verification / 本地 Linux 并行验证
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/222) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-005/006/091–093 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)
