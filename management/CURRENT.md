@@ -1,5 +1,13 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · Batch 38 · Unified build and artifact verification / 统一构建入口与产物核验
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/214) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060/062 · REQ-005/006/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PROFILES-36-40.md)
+
+Windows Python 3.11 passed 31 of 33 Forge tests with two platform skips. CI builds five plans and the trimmed Micro variant, compares PC and Linux outputs against independent builds, and checks all six records before boot. / Windows 的 33 项构建测试中 31 项通过，2 项受平台限制跳过。CI 构建五种组合及 Micro 精简版，与独立构建核对 PC 和 Linux 产物，在协同实验前检查全部六份清单。
+
+Implementation / 实现 `3bd5d053ea`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/214). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
+
 ## 2026-12-19 · Batch 37 · Boot a Cortex-M Micro image / 构建并启动 Cortex-M Micro 固件
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/213) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060/062 · REQ-005/006/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PROFILES-36-40.md)
