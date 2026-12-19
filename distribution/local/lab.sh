@@ -37,7 +37,15 @@ cancel() {
     # GNU timeout forwards TERM to its managed process group.
     # 由 GNU timeout 转发信号并回收各个独立进程组。
     local child
-    for child in $(jobs -pr); do kill -TERM "$child" 2>/dev/null || :; done
+    local -a active=()
+    mapfile -t active < <(jobs -pr)
+    for child in "${active[@]}"; do kill -TERM "$child" 2>/dev/null || :; done
+    # A child may ignore TERM after timeout's immediate child exits.
+    # 直接子进程退出后，同组后代仍可能忽略 TERM。
+    sleep 0.3
+    for child in "${active[@]}"; do
+        kill -KILL -- "-$child" 2>/dev/null || :
+    done
     wait || :
     exit 130
 }
