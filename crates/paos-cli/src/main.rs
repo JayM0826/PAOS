@@ -1,6 +1,11 @@
 //! Local-only development CLI. All outputs are explicitly simulated.
 #![forbid(unsafe_code)]
 
+mod corpus;
+mod intent;
+#[cfg(test)]
+mod intent_eval;
+mod model;
 mod plan;
 mod task_center;
 
@@ -8,10 +13,10 @@ use paos_core::{Core, DuePlanCursor};
 use paos_types::{Code, Request, Result};
 use serde_json::{json, Value};
 use std::env;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
 Usage: paos <database-path> init | status | storage-init <reserve-bytes> | storage-upgrade | storage-status | storage-recover <recovery-id> <reserve-bytes> | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | run-events <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | audit-export | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | watch-due <interval-seconds> <limit> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
@@ -188,6 +193,31 @@ fn write_stdout(text: &str) -> Result<()> {
         .map_err(|_| Code::Unavailable)
 }
 
+fn read_frame(input: impl Read) -> io::Result<String> {
+    // Require EOF after the frame. One extra byte distinguishes overflow.
+    const MAX_HEX: usize = 2 * 96;
+    let mut frame = String::with_capacity(MAX_HEX + 1);
+    input
+        .take((MAX_HEX + 1) as u64)
+        .read_to_string(&mut frame)?;
+    if frame.len() > MAX_HEX {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(frame)
+}
+
+fn classify_intent(input: impl Read) -> Result<Value> {
+    let frame = read_frame(input).map_err(|_| Code::InvalidArgument)?;
+    let text = intent::decode_hex(&frame).map_err(|_| Code::InvalidArgument)?;
+    let start = Instant::now();
+    let stop = || start.elapsed() >= Duration::from_secs(2);
+    let prediction = intent::infer(&text, "context", 8192, &stop).map_err(|_| Code::Unavailable)?;
+    if stop() {
+        return Err(Code::Unavailable);
+    }
+    Ok(prediction)
+}
+
 fn execute(args: &[String]) -> Result<ExitCode> {
     if args.is_empty() || (args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h")) {
         write_stdout(USAGE)?;
@@ -195,6 +225,11 @@ fn execute(args: &[String]) -> Result<ExitCode> {
     }
 
     match args {
+        [command] if command == "intent-hex" => {
+            let prediction = classify_intent(io::stdin().lock())?;
+            write_stdout(&prediction.to_string())?;
+            return Ok(ExitCode::SUCCESS);
+        }
         [path, command] if command == "audit-export" => {
             if path == ":memory:" {
                 return Err(Code::InvalidArgument);
@@ -262,5 +297,40 @@ fn main() -> ExitCode {
             );
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod entry_tests {
+    use super::*;
+
+    #[test]
+    fn frame_requires_eof_and_reads_only_one_overflow_byte() {
+        let full = "61".repeat(96);
+        assert_eq!(read_frame(full.as_bytes()).unwrap(), full);
+        let oversized = format!("{full}62");
+        let mut input = oversized.as_bytes();
+        assert!(read_frame(&mut input).is_err());
+        assert_eq!(input, b"2");
+        assert!(read_frame(&[0xff][..]).is_err());
+    }
+
+    #[test]
+    fn intent_rejects_trailing_data_and_controls() {
+        for frame in ["", "61\n", "6100", "61 62", "6A"] {
+            assert!(matches!(
+                classify_intent(frame.as_bytes()),
+                Err(Code::InvalidArgument)
+            ));
+        }
+    }
+
+    #[test]
+    fn intent_uses_context_budget_without_echoing_input() {
+        let result = classify_intent("73686f77206d656d6f7279207573616765".as_bytes()).unwrap();
+        assert_eq!(result["profile"], "context");
+        assert_eq!(result["budget_kib"], 8192);
+        assert_eq!(result["label"], "system");
+        assert!(!result.to_string().contains("show memory usage"));
     }
 }

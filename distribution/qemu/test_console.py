@@ -50,13 +50,16 @@ class ConsoleTest(unittest.TestCase):
             dict(domain_id="domain:demo", capability_id="cap:mock-temperature",
                  provider_id="principal:mock-sensor", version="1.0.0")])
         initial, resumed = status(0, 1), status(1, 3)
+        intents = [dict(mode="LOCAL_INTENT", profile="context", label=label,
+                        elapsed_us=42, budget_kib=8192, estimated_kib=8192)
+                   for label in ("system", "task")]
         responses = iter([initial, system, service, initial,
-                          initial, status(0, 1), queued, saved, task, staged,
+                          initial, status(0, 1), queued, saved, task, *intents, staged,
                           canceled, stopped, partial, status(1, 3),
                           resumed, system, service, resumed,
                           resumed, task, replay, replay, status(1, 5),
                           dict(grant_id="grant:boot", status="revoked"), denied, denied,
-                          dispatched, frozen, completed, comparisons, status(1, 8, 1)])
+                          *intents, dispatched, frozen, completed, comparisons, status(1, 8, 1)])
         for phase, steps in driver.SESSIONS:
             lines = [f"PAOS_BOOT_ID {uuid.uuid4()}", f"PAOS_ARCH {arch}",
                      f"PAOS_KERNEL 6-cloud-{suffix}",
@@ -131,6 +134,43 @@ class ConsoleTest(unittest.TestCase):
                         path.write_text("\n".join(copy))
                         with self.assertRaises(RuntimeError):
                             driver.verify_console(arch, self.root)
+
+    def test_ask_exchange_and_tampering(self):
+        prefix = "PAOS_REPLY intent "
+        for phase, steps in driver.SESSIONS:
+            self.prepare("x86_64")
+            path = self.root / (phase + ".log")
+            lines = path.read_text(encoding="ascii").splitlines()
+            sent = []
+            driver.exchange(iter(lines), sent.append, phase, steps)
+            self.assertEqual(sent[-23:-19], [
+                b"ask show memory usage\n", "ask 查看任务进度\n".encode("utf-8"),
+                b"ask \x00x\n", b"ask \n"])
+            first, second = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+            good = json.loads(lines[first][len(prefix):])
+            lines[first] = prefix + json.dumps(dict(good, elapsed_us=1_999_999))
+            path.write_text("\n".join(lines), encoding="ascii")
+            with patch("builtins.print") as output:
+                driver.verify_console("x86_64", self.root)
+            reports = [call.args[0] for call in output.call_args_list
+                       if call.args[0].startswith(f"intent x86_64 {phase} ")]
+            self.assertEqual(len(reports), 2)
+            self.assertEqual(json.loads(reports[0].split(" ", 3)[3]), dict(good, elapsed_us=1_999_999))
+            variants = [(first, prefix + json.dumps(dict(good, **change))) for change in [
+                dict(label="task"), dict(profile="compact"), dict(mode="other"),
+                dict(text="show memory usage"), dict(elapsed_us=True), dict(elapsed_us=-1),
+                dict(elapsed_us=2_000_000), dict(elapsed_us=2_000_001),
+                dict(budget_kib=8192.0), dict(estimated_kib=8192.0), dict(budget_kib=4096)]]
+            variants.extend([(second, lines[first]), (first, prefix + "{}"),
+                             (second + 2, "PAOS_REPLY rejected {}"),
+                             (second + 4, "PAOS_REPLY rejected false")])
+            for case, (index, reply) in enumerate(variants):
+                with self.subTest(phase=phase, case=case):
+                    copy = lines.copy()
+                    copy[index] = reply
+                    path.write_text("\n".join(copy), encoding="ascii")
+                    with self.assertRaises(RuntimeError):
+                        driver.verify_console("x86_64", self.root)
 
     def test_due_exchange_and_tampering(self):
         prefix = "PAOS_REPLY due "

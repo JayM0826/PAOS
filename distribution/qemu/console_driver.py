@@ -20,6 +20,11 @@ INSPECTION_PROBES = [
     ("status", "status"), ("system extra", "rejected"), ("system", "system"),
     ("serviceX", "rejected"), ("service", "service"), ("status", "status"),
 ]
+INTENT_LABELS = {"ask show memory usage": "system", "ask 查看任务进度": "task"}
+ASK_PROBES = [
+    *((verb, "intent") for verb in INTENT_LABELS),
+    ("ask \x00x", "rejected"), ("ask ", "rejected"),
+]
 DUE_PROBES = [
     ("due extra", "rejected"), ("du\x00e", "rejected"),
     ("due", "due"), ("due", "rejected"),
@@ -41,14 +46,16 @@ FIRST = [
     ("ca\x00ll", "rejected"), ("PAOS_PASS console-first", "rejected"),
     ("call\rextra", "rejected"), ("revoke\r", "rejected"),
     ("receipt", "missing"), ("status", "status"), ("task", "task"),
-    ("call", "receipt"), ("task", "task"), *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
+    ("call", "receipt"), ("task", "task"),
+    *ASK_PROBES, *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
     ("status", "status"), ("quit", "quit"),
 ]
 RESUME = [
     *INSPECTION_PROBES,
     ("status", "status"), ("task", "task"), ("receipt", "receipt"),
     ("call", "receipt"), ("status", "status"), ("revoke", "revoke"),
-    ("call", "denial"), ("receipt", "denial"), *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
+    ("call", "denial"), ("receipt", "denial"),
+    *ASK_PROBES, *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
     ("status", "status"), ("quit", "quit"),
 ]
 SESSIONS = (("console-first", FIRST), ("console-resume", RESUME))
@@ -70,7 +77,7 @@ def revoked(value):
             and re.fullmatch(r"corr:client-[0-9]{1,21}", value["correlation_id"]) is not None)
 
 
-def exchange(records, send, phase, steps):
+def exchange(records, send, phase, steps, measurements=None):
     def take(prefix):
         line = next(records, "")
         require(line.startswith(prefix + " "), f"{phase}: expected {prefix}")
@@ -81,12 +88,24 @@ def exchange(records, send, phase, steps):
     responses = []
     for verb, kind in steps:
         require(take("PAOS_READY") == READY, "unexpected prompt or UID")
-        send((verb + "\n").encode("ascii"))
+        send((verb + "\n").encode("utf-8"))
         line = take("PAOS_REPLY " + kind)
         require(len(line) < 65536, "oversized console reply")
         value = json.loads(line.split(" ", 2)[2], object_pairs_hook=unique_object)
         if kind in {"missing", "rejected", "quit"}:
             require(value is None, "unexpected payload")
+        elif kind == "intent":
+            require(isinstance(value, dict)
+                    and type(value.get("elapsed_us")) is int
+                    and 0 <= value["elapsed_us"] < 2_000_000
+                    and type(value.get("budget_kib")) is int
+                    and type(value.get("estimated_kib")) is int
+                    and value == dict(mode="LOCAL_INTENT", profile="context",
+                                      label=INTENT_LABELS[verb], elapsed_us=value["elapsed_us"],
+                                      budget_kib=8192, estimated_kib=8192),
+                    "invalid intent evidence")
+            if measurements is not None:
+                measurements.append((phase, value))
         else:
             responses.append(value)
     take("PAOS_JSON after")
@@ -128,12 +147,13 @@ def check_state(first, resumed):
 def verify_console(arch, evidence):
     boots = set()
     sessions = []
+    measurements = []
     for phase, steps in SESSIONS:
         path = evidence / (phase + ".log")
         boot, data = read_boot(path, phase, {"after"}, arch=arch)
         boots.add(boot)
         lines = iter(path.read_text(encoding="ascii").splitlines())
-        values = exchange(lines, lambda _: None, phase, steps)
+        values = exchange(lines, lambda _: None, phase, steps, measurements)
         require(next(lines, None) is None and values[-1] == data["after"], "unexpected final state")
         before, system, service, after, *dialogue = values
         check_inspection(before, system, service, after, arch)
@@ -144,6 +164,8 @@ def verify_console(arch, evidence):
         sessions.append(dialogue)
     require(len(boots) == 2, "reused boot ID")
     check_state(*sessions)
+    for phase, value in measurements:
+        print(f"intent {arch} {phase} {json.dumps(value, sort_keys=True)}")
     print(f"PASS {arch} console records: guest resources and service registry inspected "
           "on both boots with unchanged status, rejected malformed input, consumed_calls=1, REVOKED, "
           "due dispatched once, retry empty, future UNAVAILABLE, "

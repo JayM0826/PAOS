@@ -59,7 +59,7 @@ The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capab
 
 ### v0.6 Alpha development preview
 
-After PAOS boots in QEMU on `x86_64` or `aarch64`, enter these read-only commands one at a time on the [guest serial console](docs/V06-CONSOLE.md). The console accepts only fixed commands and rejects extra arguments such as `system extra`.
+After PAOS boots in QEMU on `x86_64` or `aarch64`, enter these read-only commands one at a time on the [guest serial console](docs/V06-CONSOLE.md). These commands reject extra arguments such as `system extra`.
 
 ```text
 system
@@ -69,6 +69,8 @@ task
 ```
 
 `system` shows the guest architecture, UID, CPU count, memory and `/state` storage. `service` lists local registry metadata. Discovery neither checks service health nor grants permission to invoke a service. `status` includes grant and revocation counts. `task` shows the state of `run:boot`.
+
+Try the optional [local CPU classifier](docs/V06-INFERENCE.md) with `ask show memory usage` (expect `system`) or `ask 查看任务进度` (expect `task`). This lab diagnostic only predicts a label. It generates no answer, grants no permissions and runs no command. Use public examples only. Replies omit the input, but serial traffic can be recorded. Supply 1–96 UTF-8 bytes after `ask `, with no control characters or all-whitespace input.
 
 ## Current milestone: G1 local trust boundary
 

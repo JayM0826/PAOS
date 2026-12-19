@@ -24,7 +24,7 @@ status
 | Input / 输入 | Expected result / 预期结果 |
 | --- | --- |
 | `status` | Compare the complete JSON before and after, including `grants`, `revoked_grants`, `consumed_calls` and `audit_records`. All must match within the boot. / 同一次启动内，前后完整 JSON 必须相同，包括授权、撤权、扣额和审计计数。 |
-| `system extra`, `serviceX` | One `PAOS_REPLY rejected null` each. Only exact verbs up to seven bytes are accepted. NUL, suffixes and oversized frames must fail. / 各拒绝一次。仅接受最多七字节的完整命令，含空字节、后缀或超长的帧均须拒绝。 |
+| `system extra`, `serviceX` | One `PAOS_REPLY rejected null` each. The original verbs take no arguments and are at most seven bytes long. Reject NUL, suffixes and oversized frames. / 各拒绝一次。原有命令不带参数，最长七字节，含空字节、后缀或超长的帧均须拒绝。 |
 | `system` | New `PAOS_REPLY system` reports guest resources. Match `arch` to the target, `uid` to 65534 and `cpu_count` to at least one guest CPU. / 新增来宾资源查询。架构须匹配目标，用户编号为 65534，来宾处理器数至少为一。 |
 | `service` | New `PAOS_REPLY service` exposes local `discover` registry metadata. Expect `LOCAL_SIMULATION_ONLY` and `cap:mock-temperature` version `1.0.0` from `principal:mock-sensor` in `domain:demo`. / 新增本地注册表查询，应显示上述模拟模式、能力、版本、提供者和域。 |
 
@@ -38,6 +38,29 @@ Read `mem_total_kib` and `mem_available_kib` as guest RAM, `state_total_kib` and
 Only the new probes are read-only additions. The existing `call` and `revoke` steps deliberately change pilot state. This fixed console trusts a local operator. UID identifies the guest process only. Treat replies as untrusted. Discovery proves neither service health nor permission to invoke. No shell, authenticated application identity, host measurements or physical hardware checks.
 
 新增查询均为只读。原有的调用和撤权步骤会主动改变试点状态。固定命令控制台信任本地操作者，UID 仅标识来宾进程。回复按不可信数据处理，发现服务不能证明服务健康或具有调用权限。无通用命令行或应用身份认证，不测量宿主机或验证实机。
+
+## Optional CPU intent diagnostic / 可选 CPU 意图诊断
+
+Batch 19 · G3/G6 · WP-031/033A/060 · REQ-094–096 · ADR-021/028/029 · [Inference / 推理](V06-INFERENCE.md)
+
+On both boots of each QEMU target (`x86_64`, `aarch64`), try these held-out examples before `quit`. Compare `status` immediately before and after the sequence. Expect identical state and no dispatch, even for a recognized label.
+
+在两种 QEMU 目标的首次和再次启动中，均可在 `quit` 前试用以下留出样例。紧接这组测试前后各执行一次 `status`，预期状态完全一致，即使识别出意图也不派发。
+
+| Input / 输入 | Expected reply / 预期回复 |
+| --- | --- |
+| `ask show memory usage` | `PAOS_REPLY intent` · `label=system` |
+| `ask 查看任务进度` | `PAOS_REPLY intent` · `label=task` |
+| `ask list registered services` | `PAOS_REPLY intent` · `label=service` |
+| `ask` + one space / 加一个空格 | `PAOS_REPLY rejected null` |
+
+After the literal prefix `ask `, send 1–96 UTF-8 bytes. Also expect rejection for whitespace alone, control characters (including NUL), invalid UTF-8 or 97 bytes. Use public samples only. Serial capture can reveal input even though the console and JSON do not echo it. The guest passes lowercase hex to `paos intent-hex` on stdin, ending at EOF without a newline. Hex provides no confidentiality.
+
+固定前缀 `ask ` 后接 1–96 字节的 UTF-8 文本。全空白、控制字符（含 NUL）、无效 UTF-8 或 97 字节的输入也应被拒绝。控制台和 JSON 都不回显原文，但串口抓取可暴露输入，请只用公开样例。来宾通过标准输入把小写十六进制文本传给 `paos intent-hex`，以 EOF 结束，不加换行。十六进制编码无法保密。
+
+The in-process CPU model learns from embedded labeled samples. Its `LOCAL_INTENT` JSON reports `profile=context`, `elapsed_us` and an 8192 KiB budget and scratch estimate (`budget_kib`, `estimated_kib`). The estimate does not measure RAM usage. The two-second timeout is cooperative. Insufficient evidence can yield `unknown` successfully. Cancellation, an unavailable model or insufficient budget must fail without dispatch. Predictions cannot authorize actions, invoke services or generate answers. These checks establish no production rating or gate result.
+
+进程内 CPU 模型使用内置标注样本训练。`LOCAL_INTENT` 回复报告配置 `context`、耗时（微秒）、预算和临时内存估算值（均为 8192 KiB）。估算值不代表实测内存用量。两秒超时采用协作式停止。证据不足时可成功返回 `unknown`。取消、模型不可用或预算不足时必须失败且不派发。预测不能授权、调用服务或生成回答。这些检查不构成生产评级或门禁结论。
 
 ## Offline regression and replay / 离线回归与回放
 
