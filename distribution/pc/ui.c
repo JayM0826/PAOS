@@ -131,23 +131,30 @@ static void orbit(struct canvas *c, int x, int y)
 static void metric(struct canvas *c, int x, int y, const char *name,
                    unsigned long long value, int known)
 {
-    char number[32];
-    snprintf(number, sizeof number, "%llu", value);
+    char number[32] = "--";
+    if (known)
+        snprintf(number, sizeof number, "%llu", value);
     card(c, x, y, 344, 92, 9, TILE);
     label(c, x + 16, y + 28, 312, SMALL, MUTED, name);
     label(c, x + 16, y + 71, 312, strlen(number) > 13 ? SMALL : LARGE,
-          INK, known ? number : "--");
+          INK, number);
 }
 
 #define TR(en, cn) (zh ? (cn) : (en))
 
 static void compose(struct canvas *c, enum page page, const struct live_view *v, int zh)
 {
-    const char *tabs[] = {TR("Home", "主页"), TR("Device", "设备"),
-                          TR("Tasks", "任务"), TR("Services", "服务")};
+    /* Key 4 maps to SYSTEM. Confirmation has no navigation tab.
+     * 按键 4 对应系统页，确认页没有导航标签。 */
+    const struct { enum page target; const char *name; } tabs[] = {
+        {HOME, TR("Home", "主页")}, {DEVICE, TR("Device", "设备")},
+        {TASKS, TR("Tasks", "任务")}, {SERVICES, TR("Services", "服务")},
+        {SYSTEM, TR("System", "系统")}
+    };
     const char *titles[] = {TR("System overview", "系统概览"), TR("Memory", "内存"),
                             TR("Guest tasks", "本机任务"), TR("Local services", "本机服务"),
-                            TR("Show memory usage?", "查看内存用量？"), TR("Memory result", "内存查询结果")};
+                            TR("Show memory usage?", "查看内存用量？"), TR("Memory result", "内存查询结果"),
+                            TR("System status", "系统状态")};
     const char *command = TR("Local command", "本机命令");
     const char *status = v->model_present ? TR("Found", "已找到") : TR("Missing", "未找到");
     int sampled = v->sample_id != 0;
@@ -164,19 +171,20 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
     card(c, 657, 21, 10, 10, 5, v->model_present ? TEAL : AMBER);
     label(c, 677, 34, 75, SMALL, v->model_present ? TEAL : AMBER, status);
 
-    for (int i = 0; i < 4; ++i) {
-        int x = 192 * i;
-        int active = (int)page == i || (page == RESULT && i == DEVICE);
-        card(c, x, 68, 176, 52, 10, active ? TEAL : PANEL);
+    for (int i = 0; i < 5; ++i) {
+        int x = 152 * i;
+        int active = tabs[i].target == (page == RESULT ? DEVICE : page);
+        card(c, x, 68, 144, 52, 10, active ? TEAL : PANEL);
         card(c, x + 13, 80, 28, 28, 7, active ? NAVY : TILE);
         label(c, x + 22, 101, 20, SMALL, TEAL, (char[]){'0' + i, 0});
-        label(c, x + 55, 101, 117, SMALL, active ? NAVY : INK, tabs[i]);
+        label(c, x + 52, 101, 88, SMALL, active ? NAVY : INK, tabs[i].name);
     }
 
     card(c, 0, 138, 752, 346, 16, PANEL);
     card(c, 0, 163, 5, 32, 2, TEAL);
     label(c, 24, 190, 480, MEDIUM, INK, titles[page]);
     const char *note;
+    uint32_t note_color = v->denied ? AMBER : TEAL;
     if (page == DEVICE || page == RESULT || page == CONFIRM) {
         label(c, 515, 188, 213, SMALL, MUTED, "/proc/meminfo");
         metric(c, 24, 215, TR("Total / KiB", "总内存 / KiB"), v->total_kib, sampled);
@@ -221,6 +229,16 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
         snprintf(line, sizeof line, "/proc/1     /bin/paos     /proc/uptime  %llu ms", v->uptime_ms);
         label(c, 24, 458, 700, SMALL, MUTED, line);
         note = "";
+    } else if (page == SYSTEM) {
+        int valid = v->system_valid == 1;
+        label(c, 515, 188, 213, SMALL, MUTED, TR("Restricted account", "受限账户"));
+        metric(c, 24, 215, TR("Non-loopback interfaces", "非回环网络接口数"), v->interfaces, valid);
+        metric(c, 384, 215, TR("Block device mounts", "块设备挂载数"), v->mounts, valid);
+        metric(c, 24, 320, TR("Swap entries", "交换项数"), v->swaps, valid);
+        metric(c, 384, 320, TR("RAM state volume size / KiB", "临时内存状态卷容量 / KiB"), v->state_kib, valid);
+        note_color = valid ? TEAL : AMBER;
+        note = valid ? TR("Read-only snapshot. Press R to refresh.", "只读快照。按 R 刷新。") :
+                       TR("System status unavailable. Press R to retry.", "系统状态不可用。按 R 重试。");
     } else {
         orbit(c, 606, 303);
         label(c, 24, 260, 458, LARGE, INK, TR("Local session", "本机会话"));
@@ -228,6 +246,8 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
         label(c, 24, 340, 456, SMALL, MUTED, TR("Restarting clears this session.", "重新启动后会话自动清空。"));
         card(c, 24, 366, 202, 42, 9, TILE);
         label(c, 41, 395, 174, SMALL, TEAL, TR("1   View memory", "1   查看内存"));
+        card(c, 242, 366, 202, 42, 9, TILE);
+        label(c, 259, 395, 174, SMALL, TEAL, TR("4   View system", "4   查看系统"));
 #ifdef PAOS_QUERY
         note = v->denied ? TR("Request denied. Press 1 for manual inspection.", "请求未获授权。按 1 手动查看。") :
                            TR("A   Ask about memory usage   /   8 per session. Cancellations count.", "A   询问内存用量   /   每会话限 8 次，取消不退。");
@@ -235,7 +255,7 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
         note = TR("Use the number keys to switch views.", "使用数字键切换页面。");
 #endif
     }
-    label(c, 24, 459, 704, SMALL, v->denied ? AMBER : TEAL, note);
+    label(c, 24, 459, 704, SMALL, note_color, note);
     box(c, 0, 508, 752, 1, OUTLINE);
     label(c, 0, 545, 250, SMALL, TEAL, page == CONFIRM ?
           TR("Y Confirm    N Cancel", "Y 确认    N 取消") : TR("R Refresh", "R 刷新"));
@@ -254,7 +274,7 @@ int pc_draw(int fb_fd, enum page page, const struct live_view *view, int zh)
 {
     struct fb_fix_screeninfo f = {0};
     struct fb_var_screeninfo v = {0};
-    if (!view || (unsigned)page > RESULT || fb_fd < 0 ||
+    if (!view || (unsigned)page > SYSTEM || fb_fd < 0 ||
         ioctl(fb_fd, FBIOGET_FSCREENINFO, &f) < 0 ||
         ioctl(fb_fd, FBIOGET_VSCREENINFO, &v) < 0)
         return -1;
