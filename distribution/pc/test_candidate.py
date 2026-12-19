@@ -97,11 +97,6 @@ def records(image):
     files["evidence/visual.json"] = fixture.encode(dict(
         resolution=[800, 600], languages=["en", "zh"], console_pid=5, tasks=17, model_present=True,
         previous=fresh, refreshed=last, text_navigation=True, physical="not_run"))
-    files["evidence/system.json"] = fixture.encode(dict(
-        usb_bytes_read=512, firmware_sha256=boot["firmware_sha256"], initial_vars_sha256=boot["initial_vars_sha256"],
-        image_sha256=image, keys="4rltq", resolution=[800, 600], languages=["en", "zh"],
-        samples=[dict(ms=ms, interfaces=0, mounts=0, swaps=0, state_kib=65536) for ms in (1, 900000)],
-        text_navigation=True, shutdown="guest-shutdown", physical="not_run"))
     for name, value in {
         "home": png(1), "device": png(2, 1), "tasks": png(3), "services": png(4),
         "return": png(2, 1), "refresh": png(2, 2), "back": png(1), "query-first": png(5, 2),
@@ -117,6 +112,13 @@ def records(image):
         "system-zh": png(15, system=True), "system-text": png(16, gui=False, system=True)
     }.items():
         files[f"evidence/{name}.png"] = value
+    files["evidence/system.json"] = fixture.encode(dict(
+        usb_bytes_read=512, firmware_sha256=boot["firmware_sha256"], initial_vars_sha256=boot["initial_vars_sha256"],
+        image_sha256=image, keys="4rltq", resolution=[800, 600], languages=["en", "zh"],
+        screens_sha256={name: fixture.sha(files["evidence/" + name]) for name in
+                        ("system-en.png", "system-zh.png", "system-text.png")},
+        samples=[dict(ms=ms, interfaces=0, mounts=0, swaps=0, state_kib=65536) for ms in (1, 900000)],
+        text_navigation=True, shutdown="guest-shutdown", physical="not_run"))
     hashes = {}
     for key in ("first", "confirm", "result", "manual", "refresh"):
         with Image.open(BytesIO(files[f"evidence/query-{key}.png"])) as frame:
@@ -245,17 +247,44 @@ class Candidate(unittest.TestCase):
             with self.subTest(path=path):
                 name = "evidence/" + path
                 self.replace(name, value)
+                if path.startswith("system-"):
+                    # Exercise pixel checks even if both sets of hashes are rewritten.
+                    # 两层摘要均被重算时仍须执行像素检查。
+                    record = json.loads(self.data["evidence/system.json"])
+                    record["screens_sha256"][path] = fixture.sha(value)
+                    self.replace("evidence/system.json", fixture.encode(record))
                 self.rejected(path)
                 self.replace(name, self.data[name])
+                if path.startswith("system-"):
+                    self.replace("evidence/system.json", self.data["evidence/system.json"])
+
+    def test_rehashed_swapped_languages_and_substituted_console(self):
+        en, zh, text = ("evidence/system-" + page + ".png" for page in ("en", "zh", "text"))
+        for changes in ({en: self.data[zh], zh: self.data[en]}, {text: png(17, gui=False, system=True)}):
+            with self.subTest(pages=list(changes)):
+                for path, value in changes.items():
+                    self.assertNotEqual(value, self.data[path])
+                    self.replace(path, value)
+                archive = c.r.Archive(self.root)
+                c.inventory(self.root, archive)
+                for path, value in changes.items():
+                    self.assertEqual(archive.read(path), value)
+                self.rejected("system")
+                for path in changes:
+                    self.replace(path, self.data[path])
 
     def test_rehashed_system_report(self):
         path = "evidence/system.json"
         valid = json.loads(self.data[path])
         first, second = valid["samples"]
+        hashes = valid["screens_sha256"]
         for changes in (
             dict(image_sha256="f" * 64), dict(initial_vars_sha256="f" * 64), dict(firmware_sha256="f" * 64),
             dict(usb_bytes_read=0), dict(usb_bytes_read=True), dict(usb_bytes_read=1.0),
             dict(keys="4ltq"), dict(resolution=[1280, 800]), dict(languages=["zh", "en"]),
+            dict(screens_sha256={}), dict(screens_sha256={**hashes, "other.png": "a" * 64}),
+            dict(screens_sha256={**hashes, "system-en.png": hashes["system-en.png"].upper()}),
+            dict(screens_sha256={"evidence/" + key: value for key, value in hashes.items()}),
             dict(samples=[first]), dict(samples=[first, second, second]), dict(samples=[second, first]),
             dict(samples=[first, first]), dict(samples=[dict(first, ms=True), second]),
             dict(samples=[dict(first, ms=0), second]), dict(samples=[first, dict(second, ms=900001)]),

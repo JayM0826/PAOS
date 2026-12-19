@@ -250,9 +250,12 @@ def check_system(files, boot):
     r.require(all(type(row) is dict and type(row.get("ms")) is int for row in samples)
               and 0 < samples[0]["ms"] < samples[1]["ms"] <= 900_000)
     en, zh, text = (screen(files, "system-" + page, page != "text") for page in SYSTEM)
+    # screen() verifies the original PNG bytes against these manifest entries.
+    # screen() 已校验 PNG 原始文件摘要。按固定文件名比对，不从报告读取路径。
+    hashes = {f"system-{page}.png": files.hashes[f"./evidence/system-{page}.png"] for page in SYSTEM}
     r.same(data, dict(image_sha256=boot["image_sha256"], firmware_sha256=boot["firmware_sha256"],
                       initial_vars_sha256=boot["initial_vars_sha256"], usb_bytes_read=data["usb_bytes_read"],
-                      keys="4rltq", resolution=list(en.size), languages=["en", "zh"],
+                      keys="4rltq", resolution=list(en.size), languages=["en", "zh"], screens_sha256=hashes,
                       samples=[dict(ms=row["ms"], interfaces=0, mounts=0, swaps=0, state_kib=65536)
                                for row in samples],
                       text_navigation=True, shutdown="guest-shutdown", physical="not_run"))
