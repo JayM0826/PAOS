@@ -10,7 +10,7 @@ Only `--ci` compiles and tests the native Rust probe. The account boot appends t
 
 ## Optional serial demonstration / 可选串口演示
 
-Fixed commands / 固定命令 · `task` `status` `call` `receipt` `revoke` [`due`](#due-console) [`cancel`](#cancel-console) `plan` `snap` `quit`
+Fixed commands / 固定命令 · [`system` `service` `task` `status`](#inspect-console) `call` `receipt` `revoke` [`due`](#due-console) [`cancel`](#cancel-console) `plan` `snap` `quit`
 
 On a clean native Linux checkout with the build prerequisites below, use an ordinary account and a terminal. Run `bash distribution/qemu/build.sh --console`. This builds the normal image and directly boots its kernel and initramfs twice with one disposable 64 MiB ext4 disk. Each boot has 180 seconds. Wait for `PAOS_READY 65534` before each command. Input is case-sensitive with no echo or editing. Enter one word per line. Interactive `--console` uses a Docker TTY and CR-only Enter. Use a terminal that sends CR, without pasting line endings. Automated `--ci` uses a pipe and LF-only frames. The guest disables CR/LF translation. The other byte invalidates the entire frame. In particular, automated `call<CR>extra<LF>` and `revoke<CR><LF>` must each produce one rejection before the unchanged initial status. Both post-revocation errors must contain only the fixed code and message, boolean false retryability and a client correlation ID.
 
@@ -98,6 +98,40 @@ On both boots the driver sends `cancel extra`, a word with an embedded NUL, `can
 Focused offline test / 离线专项测试 · `python -B -m unittest discover -s distribution/qemu -p test_cancel_evidence.py`
 
 Require at least one test. Live x86_64 and aarch64 QEMU runs remain pending in CI. Physical hardware is outside this lab. / 测试数须大于零。x86_64 与 aarch64 的 QEMU 实跑均待 CI 验证，实机不在本实验范围内。
+
+<a id="inspect-console"></a>
+
+### Batch 18 · Inspect the guest / 第 18 批 · 查询来宾状态
+
+G1/G6 · WP-030/060 · REQ-009/023/034/038/039/089–092 · ADR-021/028 · [Console guide / 控制台指南](../docs/V06-CONSOLE.md)
+
+On each native Linux target (`x86_64`, `aarch64`), run `bash distribution/qemu/build.sh --console` once. On **both boots**, before the first `task` in the [Batch 17 table](#cancel-console), type the six lines below. Wait for `PAOS_READY 65534` before each line and press Enter (CR) after it.
+
+在两种原生 Linux 目标上各运行一次上述命令。**每次启动**都在[第 17 批表格](#cancel-console)的首条 `task` 前逐行键入以下六行。每行输入前等待 `PAOS_READY 65534`，输入后按回车（CR）。
+
+```text
+status
+system extra
+system
+serviceX
+service
+status
+```
+
+| Exact input / 完整输入 | Expected JSON after `PAOS_REPLY` and the command / 回复标记及命令后的预期 JSON |
+|---|---|
+| `system` | Guest / 来宾 · `arch`, `uid` (65534), `cpu_count` · RAM / 内存 (KiB) · `mem_total_kib`, `mem_available_kib` · `/state` (KiB) · `state_total_kib`, `state_available_kib` |
+| `service` | Local `discover` registry metadata only. It cannot establish health or grant access. / 仅返回本地注册信息，不能证明服务健康或授予权限。 |
+| `task` | `run:boot` should be queued on first boot and succeeded on resume after the first call. / 首次启动时排队，首次调用成功后重启应显示成功。 |
+| `status` | Compare grant and revocation counts / 核对授权及撤权计数 · `grants`, `revoked_grants` |
+
+Require `PAOS_REPLY rejected null` on lines 2 and 4. Compare the complete first and last status objects for equality within each boot. Continue with that boot’s row starting at `task`. Both new verbs are read-only. Existing commands can change pilot state, including audit records on receipt replay. After `revoke`, expect `revoked_grants` to reach 1. Treat replies as untrusted data in this local operator simulation. No shell or external dispatch.
+
+第 2、4 行均须返回 `PAOS_REPLY rejected null`。每次启动内首尾两个状态对象须完全一致。随后从对应行的 `task` 继续。新增两条命令仅作只读查询。原命令可能改变试点状态，重放回执也会增加审计记录。撤权后预期 `revoked_grants` 为 1。本地可信操作者模拟中仍须将回复视为不可信数据，不提供通用命令行或外部派发。
+
+Replay each new CI archive with `python -B distribution/qemu/console_driver.py ARCH EVIDENCE_DIR` using the matching architecture and directory containing both `console-first.log` and `console-resume.log`. Expect success, then failure on a copy with a truncated cancellation JSON reply. Host replay checks recorded data only. Live QEMU checks on both targets are pending. Physical hardware is out of scope.
+
+用上述命令分别回放新版 CI 归档，填入对应架构和包含两份日志的证据目录。完整归档应通过，在副本中截断取消回复的 JSON 后应失败。主机回放仅核对记录。双架构 QEMU 实跑待验证，不涉及实机。
 
 ## Build a local QEMU ISO without booting a guest
 

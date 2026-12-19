@@ -57,6 +57,19 @@ The Rust/SQLite pilot runs under a trusted local operator account. Authenticated
 
 The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capability. It lets us exercise PAOS's central job: checking who may invoke which capability for which task, recording a durable receipt, avoiding a second quota charge on retry, and denying access after revocation. The separate Micro BME280 bench checks sensor reads and C temperature conversion on ESP-IDF/FreeRTOS and Zephyr; emulator results are available, while physical board reports are still being recruited in [issue #26](https://github.com/JayM0826/PAOS/issues/26). The [C SDK](sdk/README.md) converts binary64 sensor values into hundredths of a degree using shared [WP-020](https://github.com/JayM0826/PAOS/issues/105) tests on the host and both emulated targets. The bench runs independently of the Linux agent. Cross-language compatibility and physical readings remain unverified.
 
+### v0.6 Alpha development preview
+
+After PAOS boots in QEMU on `x86_64` or `aarch64`, enter these read-only commands one at a time on the [guest serial console](docs/V06-CONSOLE.md). The console accepts only fixed commands and rejects extra arguments such as `system extra`.
+
+```text
+system
+service
+status
+task
+```
+
+`system` shows the guest architecture, UID, CPU count, memory and `/state` storage. `service` lists local registry metadata. Discovery neither checks service health nor grants permission to invoke a service. `status` includes grant and revocation counts. `task` shows the state of `run:boot`.
+
 ## Current milestone: G1 local trust boundary
 
 [Batch 5](https://github.com/JayM0826/PAOS/issues/142) checks the origin of a call and its committed history before reusing a receipt or advancing a plan. Interrupted storage writes and malformed snapshots have [reproducible tests](docs/PILOT-001.md). Linux still identifies the connecting account. The [application identity proposal](spec/adr/ADR-030-application-identity.md) tests mixed senders, connection handoff and readmission offline.

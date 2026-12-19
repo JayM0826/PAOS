@@ -1,8 +1,8 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-19
-Branch / 分支 · `codex/v06-alpha-mandate`
-Baseline / 基线 · `a03e204e37fa59d666f7b67fb2c07e6b32df613f`
+Branch / 分支 · `relay/batch-18-0439fef71b`
+Baseline / 基线 · `e22a4254912c690722292650b717b423165e309a`
 
 ## Scope / 范围
 
@@ -21,6 +21,12 @@ Preserve local operator boundaries and both boot targets. A prediction cannot gr
 保留本机操作者边界和双架构启动。预测不能授权或执行操作。禁止任意命令、外部模型服务、新增进程间通信、付费、实机激活、公开发行或调整门禁状态。双架构 QEMU 作业核验镜像行为，缺失结果明确记录。已有试点与可选智能模块保持可分离。
 
 ## Evidence / 证据
+
+Batch 18 · G1/G6 WP-030/060 · `0439fef7` → `e22a4254`. Guest inspection demonstrated on both QEMU targets. Replay now rejects coordinated permission changes on either boot. The coordinator verified the implementation tree only. / 第十八批已在双架构虚拟机演示访客查询。回放现可拒绝任一启动阶段的权限同步篡改。协调方仅预验了实现树。
+
+At `ab032f10`, setting `revoked_grants=1` in all four first-boot status replies before the call passed replay despite a successful call and zero revocations at shutdown. Reproduced on the x86_64 host fixture. Both phases now require initial `grants=1` and `revoked_grants=0`. The same archive failed as expected. / 原版只比较状态是否相同。首次调用前四条状态同时伪造一次撤权，虽随后调用成功且关机时撤权为零，回放仍通过。主机夹具已复现。修复后两阶段初始状态均须授权一次、撤权零次，原反例被拒绝。
+
+Coordinator precheck · `verify/v06-18-0f60ffa7` · `d14a18d1fa8b0e90d27f954bbcff14968b7aadfa` · tree `bf59fd55f5b4fa3d23f018263949a1759f4b9e77`. Both `ci.yml` and `qemu-boot.yml` passed, including live x86_64 and aarch64 guests. This closes the emulator evidence gap. Local BusyBox unavailable. Physical hardware untested. / 协调方确认上述仅验证提交与实现树一致，两项工作流及双架构虚拟机实际启动均通过，已补齐仿真证据。本地缺少 BusyBox，实机未测。
 
 [Batch 17 / 第十七批 #173](https://github.com/JayM0826/PAOS/pull/173) merged at `a03e204`. [Core / 核心](https://github.com/JayM0826/PAOS/actions/runs/50321741226) and [boot / 启动](https://github.com/JayM0826/PAOS/actions/runs/50321741028) passed all eight jobs. / 第十七批已合并，主线八个作业全部通过。下列各批记录为合并前的历史证据。 Earlier batch entries below are pre-merge history.
 
@@ -50,6 +56,8 @@ Review against VISION, architecture §1 and the local contract. CI inputs do not
 
 ## Pending and blockers / 遗留与阻塞
 
+Pending for batch 18 — checkpoint validation, final candidate tests, independent review, feature and PR CI, merge and exact main CI confirmation. Batch 19 remains a proposal. / 第十八批仍待交接校验、最终候选测试、独立复审、功能分支与 PR 检查、合并及主线精确提交复验。第十九批尚未启动。
+
 Defer live cancellation failure injection. Batch 18 includes offline rejection of a truncated reply. / 真实环境取消故障注入另议。第十八批保留离线拒绝截断回执的测试。
 
 Recheck the due symlink on a supported host. Defer live scheduling and hardware activation. / 在支持的平台复测调度符号链接，真实调度和硬件启用另议。
@@ -66,12 +74,12 @@ Follow [memory](README.md) and [batch rules](BATCHES.md). Verify the pinned plan
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 18
+- Batch / 批次 · 19
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · G1/G6 WP-030/060. Inspect PAOS resources and local services from a booted guest console. / 从启动后的访客控制台查询系统资源与本地服务。
-- Acceptance / 验收 · Inspect resources, task, service and permission state on both targets, reject malformed commands and truncated cancellation evidence. / 双架构查询资源、任务、服务及权限状态，拒绝非法命令与截断的取消证据。
+- Milestone / 里程碑 · G3/G6 WP-031/033A/060. Train and run a bilingual CPU intent classifier locally with bounded admission. / 本地训练并运行双语 CPU 意图分类器，限制准入。
+- Acceptance / 验收 · Classify held-out English and Chinese requests. Test refusal, stop, missing model and over-budget rejection without dispatch. / 分类中英文留出请求，验证拒绝、停止、模型缺失和超预算时零派发。
 - Budget / 预算 · Each batch has 240 minutes, 24 calls and up to two repairs including review, merge and main verification. Costs unknown. / 每批 240 分钟、24 次调用、最多两轮修复，含审核、合并与主线复验，费用未知。
-- Architecture / 架构 · Only fixed unprivileged inspection. Keep the trusted pilot boundary, no arbitrary command execution or state changes. / 固定的非特权查询，保持本地试点边界，不执行任意命令或改变状态。
-- Evidence / 证据 · Compare before and after on host fixtures and both QEMU architectures. Keep CTS status unchanged. / 主机夹具和双架构虚拟机对照前后状态，保留系统验收状态。
+- Architecture / 架构 · Optional in-process non-generative CPU model. Enforce limits independently. Predictions cannot authorize or execute actions. / 可选进程内非生成式 CPU 模型，独立执行限制，预测不得授权或执行操作。
+- Evidence / 证据 · Record training and held-out split, accuracy by language, time, memory and negative controls. Compare host and both QEMU targets. / 记录训练与留出划分、各语言准确率、耗时、内存和反例，对比主机及双架构虚拟机。
 - Blockers / 阻塞 · None. / 无。
 - First step / 第一步 · Verify the external mandate, main, open work, checks and shared interfaces before dispatch. / 派发前核实外部授权、主线、开放任务、检查结果和共享接口。

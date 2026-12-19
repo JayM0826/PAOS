@@ -1,5 +1,35 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 18 guest inspection / 第十八批访客查询
+
+Batch 18 · G1/G6 WP-030/060 · `0439fef7` → `e22a4254`. Guest inspection demonstrated on both QEMU targets. Replay now rejects coordinated permission changes on either boot. The coordinator verified the implementation tree only. / 第十八批已在双架构虚拟机演示访客查询。回放现可拒绝任一启动阶段的权限同步篡改。协调方仅预验了实现树。
+
+REQ-009/023/034/038/039/089–092 · ADR-021/028 · [Console demo / 控制台演示](docs/V06-CONSOLE.md)
+
+Previously both new verbs fell through to rejection. On each boot enter one command per line at UID 65534. / 原版拒绝两个新命令。每次启动以 UID 65534 逐行输入。
+
+```text
+status
+system extra
+system
+serviceX
+service
+status
+task
+```
+
+Both malformed commands return `rejected null`. Inspect guest CPU, memory and /state capacity in KiB, local registry metadata and the run:boot task. Status stays unchanged. Discovery conveys neither health nor authority. / 两条非法命令均被拒绝并返回空值。查看访客 CPU、内存与 /state 容量（KiB）、本地注册信息及 run:boot 任务。状态不变，发现服务不证明健康或授权。
+
+At `ab032f10`, setting `revoked_grants=1` in all four first-boot status replies before the call passed replay despite a successful call and zero revocations at shutdown. Reproduced on the x86_64 host fixture. Both phases now require initial `grants=1` and `revoked_grants=0`. The same archive failed as expected. / 原版只比较状态是否相同。首次调用前四条状态同时伪造一次撤权，虽随后调用成功且关机时撤权为零，回放仍通过。主机夹具已复现。修复后两阶段初始状态均须授权一次、撤权零次，原反例被拒绝。
+
+Host · In `distribution/qemu`, `python -B -m unittest test_console test_inspection_evidence test_cancel_archive_truncated` passed 21 tests, including coordinated changes to either counter and truncated cancellation replies across both boots and targets. / 主机回放 21 项通过，覆盖双架构两次启动、任一计数同步篡改及取消回执截断。
+
+Coordinator precheck · `verify/v06-18-0f60ffa7` · `d14a18d1fa8b0e90d27f954bbcff14968b7aadfa` · tree `bf59fd55f5b4fa3d23f018263949a1759f4b9e77`. Both `ci.yml` and `qemu-boot.yml` passed, including live x86_64 and aarch64 guests. This closes the emulator evidence gap. Local BusyBox unavailable. Physical hardware untested. / 协调方确认上述仅验证提交与实现树一致，两项工作流及双架构虚拟机实际启动均通过，已补齐仿真证据。本地缺少 BusyBox，实机未测。
+
+VISION and architecture §1 review against the contract and ADRs found only fixed local inspection under the trusted operator. Independent boot, removable profiles, identity, grants, revocation, quota, retry and recovery semantics remain unchanged. No general shell, external dispatch or hardware activation. No gate promotion. All 118 CTS and 10 language evaluations remain `not_run`. / 对照愿景、架构第 1 章、契约及决策，仅增加可信本机操作者的固定查询。独立启动、可裁剪配置、身份、授权、撤权、配额、重试和恢复语义不变。不开放通用命令、外部派发或硬件激活。门禁不变，118 项系统验收与 10 项语言评估仍未运行。
+
+Pending for batch 18 — checkpoint validation, final candidate tests, independent review, feature and PR CI, merge and exact main CI confirmation. Batch 19 remains a proposal. / 第十八批仍待交接校验、最终候选测试、独立复审、功能分支与 PR 检查、合并及主线精确提交复验。第十九批尚未启动。
+
 ## 2026-12-19 · v0.6 Alpha development plan / 研发计划
 
 The owner authorized batches 18–20. [Batch 17](https://github.com/JayM0826/PAOS/pull/173) merged at `a03e204`, eight main jobs passed. The [new plan](management/HANDOVER.md) supersedes the earlier stop at 17. Inspect a guest system, run a trained CPU intent model, then select a rated local configuration for a declared operation. Keep scope local and record failures, model limitations and missing evidence. No changes to 118 system CTS or 10 language evaluations.
