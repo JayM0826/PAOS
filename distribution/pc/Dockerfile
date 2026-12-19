@@ -14,7 +14,7 @@ RUN set -eux; \
         linux-image-amd64 busybox-static cpio kmod grub-efi-amd64-bin grub2-common \
         mtools dosfstools gdisk util-linux xz-utils zstd gzip bzip2 lz4 zip unzip \
         qemu-system-x86 qemu-system-arm qemu-utils ovmf python3 libc6-dev gcc binutils file \
-        clang lld \
+        clang lld openssl \
         kbd fonts-wqy-microhei python3-pil; \
     apt-get check; \
     test -s /usr/share/fonts/truetype/wqy/wqy-microhei.ttc; \
