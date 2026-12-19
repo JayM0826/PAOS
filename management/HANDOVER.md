@@ -50,13 +50,13 @@ Review against VISION, architecture §1 and the local contract. CI inputs do not
 
 ## Pending and blockers / 遗留与阻塞
 
-Defer live cancellation failure injection. Batch 18 requires new owner authorization. / 真实环境取消故障注入另议。第十八批须获所有者新授权。
+Defer live cancellation failure injection. Batch 18 includes offline rejection of a truncated reply. / 真实环境取消故障注入另议。第十八批保留离线拒绝截断回执的测试。
 
 Recheck the due symlink on a supported host. Defer live scheduling and hardware activation. / 在支持的平台复测调度符号链接，真实调度和硬件启用另议。
 
 Recheck both symlinks on a supported host. Keep live collision testing deferred. / 在支持的平台复测两种符号链接，真实访客冲突测试另行安排。
 
-Deferred separately — proposed ADR-030, same-account transfer, application identity, unknown outcomes, quota and retention, snapshot migration, board readiness, evaluator trust, live AI and dispatch. / 另行处理 ADR-030 提案、同账户转交、应用身份、未知结果、额度与留存、快照迁移、实机准备、评价方信任、真实 AI 和派发。
+Deferred separately — proposed ADR-030, same-account transfer, application identity, unknown outcomes, quota and retention, snapshot migration, board readiness, evaluator trust, production AI and external dispatch. / 另行处理 ADR-030 提案、同账户转交、应用身份、未知结果、额度与留存、快照迁移、实机准备、评价方信任、生产级 AI 和外部派发。
 
 Durable ownership and order history remain deferred. / 持久归属与历史订单另议。
 
