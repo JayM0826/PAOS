@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 36 · Profile and build selection / 分离运行规格、硬件和界面
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/212) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060/062 · REQ-005/006/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PROFILES-36-40.md)
+
+Windows Python 3.11 passed seven catalog tests including 72 selector combinations. Omitting Micro diagnostics retains the indicator. Removing mandatory authorization is rejected. / Windows Python 3.11 通过七项选择器测试，覆盖 72 种组合。移除 Micro 诊断保留指示器，移除必要授权校验遭拒。
+
+Implementation / 实现 `a450add472`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/212). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
+
 ## 2026-12-19 · Batch 35 · Verify replacement, failure isolation and handover / 核验替换、故障隔离与交接
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/206) · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/UI-31-35.md)
