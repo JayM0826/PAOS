@@ -16,6 +16,9 @@ from distribution.pc.state_pack import LIMIT, regular, require, valid
 
 
 HERE = Path(__file__).resolve().parent
+TASK_CENTER = HERE.parents[1] / "applications/task-center/index.html"
+HTML_MARKERS = (b"<title>PAOS Task Center</title>",
+                b'<script id="paos-data" type="application/json">', b"/*__PAOS_DATA__*/")
 ROLES = ("edge", "server", "desktop")
 FILES = {"vmlinuz", *(role + ".gz" for role in ROLES)}
 # Pinned Debian builder and CLI. Review the inventories again on upgrades.
@@ -110,7 +113,14 @@ def inventory(role, entries, init):
     if role != "desktop":
         require(b"/bin/panel" not in node and b"/dev/fb0" not in node, "graphics in headless node")
     if role == "server":
-        executable(file("bin/paos", 0o755), dynamic=True)
+        cli = file("bin/paos", 0o755)
+        executable(cli, dynamic=True)
+        # include_str! can ship a UI inside an otherwise valid CLI. Check the
+        # reviewed anchors against the source before relying on their absence.
+        # include_str! 可把界面嵌入命令行程序。先核对模板标记，变化时要求复审。
+        template = regular(TASK_CENTER, 256 << 10)
+        require(all(template.count(m) == 1 for m in HTML_MARKERS), "review changed task center template")
+        require(not any(m in cli for m in HTML_MARKERS), "embedded task center HTML")
         elf(file(LOADER, 0o755), (3,))
         for library in LIBS:
             elf(file("lib/x86_64-linux-gnu/" + library, 0o755), (3,))
