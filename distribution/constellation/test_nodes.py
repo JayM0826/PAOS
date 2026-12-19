@@ -56,25 +56,25 @@ static int receive_line(int fd, char *buf, size_t n)
     }
     return -1;
 }
-static FILE *observe_fixture(void)
+static FILE *observe_fixture(const char *name, int marker)
 {
     FILE *calls = fopen("calls", "ab");
     if (!calls) return NULL;
-    fputc('x', calls);
+    fputc(marker, calls);
     if (fclose(calls)) return NULL;
-    return fopen("fixture", "rb");
+    return fopen(name, "rb");
 }
 
-#define node_open start
-#define node_send send_line
-#define node_recv receive_line
-#ifdef TEST_EDGE
 static FILE *sample_file(const char *path, const char *mode)
 {
     if (strcmp(path, "/proc/meminfo") || strcmp(mode, "r")) return NULL;
-    return observe_fixture();
+    return observe_fixture("meminfo", 'm');
 }
+#define node_open start
+#define node_send send_line
+#define node_recv receive_line
 #define fopen sample_file
+#ifdef TEST_EDGE
 #include "edge.c"
 #else
 #ifdef __linux__
@@ -96,7 +96,7 @@ static int model(const char *path, char *const args[])
         read(0, frame, sizeof frame) != (ssize_t)sizeof expected - 1 ||
         memcmp(frame, expected, sizeof expected - 1) || read(0, frame, 1))
         return -1;
-    FILE *source = observe_fixture();
+    FILE *source = observe_fixture("reply", 'r');
     if (!source) return -1;
     size_t n = fread(response, 1, sizeof response, source);
     if (fclose(source) || write(1, response, n) != (ssize_t)n) return -1;
@@ -106,7 +106,7 @@ static int model(const char *path, char *const args[])
 static const char *run_route(char *out, int *launched)
 {
     (void)decide;
-    FILE *source = observe_fixture();
+    FILE *source = observe_fixture("reply", 'r');
     if (!source) return "missing";
     *launched = 1;
     size_t n = fread(out, 1, MAX_REPLY + 1, source);
@@ -134,15 +134,20 @@ class Nodes(unittest.TestCase):
                            input=HARNESS, text=True, check=True, timeout=60, cwd=cls.root)
             cls.executables[role] = path
 
-    def check(self, role, request, data, *, calls=1, output=None, complete=False):
+    def check(self, role, request, data, *, capacity=None, trace=None, output=None, complete=False):
+        # m = guest memory read, r = route call. / m 记录读取内存，r 记录调用路由。
+        if trace is None:
+            trace = b"m" if role == "edge" else b"r"
         with tempfile.TemporaryDirectory(dir=self.root) as folder:
             path = Path(folder)
             if data is not None:
-                (path / "fixture").write_bytes(data)
+                (path / ("meminfo" if role == "edge" else "reply")).write_bytes(data)
+            if capacity is not None:
+                (path / "meminfo").write_bytes(capacity)
             result = subprocess.run([self.executables[role]], input=request, text=True, timeout=10,
                                     capture_output=True, cwd=folder)
             count = path / "calls"
-            self.assertEqual(count.read_bytes() if count.exists() else b"", b"x" * calls)
+            self.assertEqual(count.read_bytes() if count.exists() else b"", trace)
         self.assertEqual(result.returncode, 0 if complete else 1, result.stderr)
         self.assertEqual(result.stderr, "")
         expected = "READY " + role.upper() + "\n"
@@ -156,7 +161,7 @@ class Nodes(unittest.TestCase):
         for bad in ("", "READ", "READ 1", "READ 01\n", "READ 2\n", "READ 1 extra\n", "STOP\n",
                     "READ 1\x00\n", "X" * 128 + "\n"):
             with self.subTest(request=bad):
-                self.check("edge", bad, RAM, calls=0)
+                self.check("edge", bad, RAM, trace=b"")
         self.check("edge", "READ 1\nSTOP\n", RAM, output="SAMPLE 1 500 100", complete=True)
         self.check("edge", "READ 1\nSTOP\n", b"MemAvailable:\t0 kB\nMemTotal: 16777216 kB\n",
                    output="SAMPLE 1 16777216 0", complete=True)
@@ -170,13 +175,47 @@ class Nodes(unittest.TestCase):
                     RAM.replace(b"kB", b"kB xxx"), RAM + b"X\0\n", RAM + b"x" * 65536 + b"\n"):
             with self.subTest(sample=bad and bad[:80]):
                 self.check("edge", "READ 1\nSTOP\n", bad)
+                self.check("server", "OFFER 1\nSAMPLE 1 5 1\nSTOP\n", reply(), capacity=bad, trace=b"m")
 
     def test_server_rejects_bad_frames_before_inference(self):
         for bad in ("", "READ 1", "SAMPLE 2 5 1", "SAMPLE 1 0 0", "SAMPLE 1 4 5", "SAMPLE 1 05 1",
                     "SAMPLE 1 5 01", "SAMPLE 1 -1 0", "SAMPLE 1 16777217 1", "SAMPLE 1 5 1 more",
                     "SAMPLE 1 5 1\x00", "SAMPLE 1 " + "9" * 90 + " 1"):
             with self.subTest(request=bad):
-                self.check("server", bad + "\nSTOP\n", reply(), calls=0)
+                self.check("server", bad + "\nSTOP\n", reply(), trace=b"")
+                self.check("server", "OFFER 1\n" + bad + "\nSTOP\n", reply(), capacity=RAM,
+                           trace=b"m", output="CAPACITY 1 500 100")
+
+    def test_idle_server_offers_capacity_and_stops_without_inference(self):
+        self.check("server", "OFFER 1\nSTOP\n", None, capacity=RAM, trace=b"m",
+                   output="CAPACITY 1 500 100", complete=True)
+        self.check("server", "OFFER 1\nSTOP\n", None, trace=b"m",
+                   capacity=b"MemAvailable:\t0 kB\nMemTotal: 16777216 kB\n",
+                   output="CAPACITY 1 16777216 0", complete=True)
+
+    def test_offered_server_routes_the_edge_sample_once(self):
+        request = "OFFER 1\nSAMPLE 1 501 100\n"
+        output = "CAPACITY 1 500 100\nRESULT 1 501 100 LOW"
+        self.check("server", request + "STOP\n", reply(), capacity=RAM, trace=b"mr",
+                   output=output, complete=True)
+        self.check("server", request + "STOP\n", reply("unknown"), capacity=RAM,
+                   trace=b"mr", output="CAPACITY 1 500 100")
+        for bad in ("OFFER 1\n", "SAMPLE 1 501 100\n", "STOP 1\n", ""):
+            with self.subTest(suffix=bad):
+                self.check("server", request + bad, reply(), capacity=RAM, trace=b"mr", output=output)
+
+    def test_offer_must_be_exact_and_first(self):
+        for bad in ("OFFER", "OFFER 01", "OFFER 2", "OFFER 1 ", "OFFER 1 extra", "OFFER 1\x00",
+                    "offer 1", "STOP", "CAPACITY 1 500 100", "OFFER 1" + " " * 128):
+            with self.subTest(request=bad):
+                self.check("server", bad + "\nSAMPLE 1 5 1\nSTOP\n", reply(), capacity=RAM, trace=b"")
+        self.check("server", "OFFER 1", reply(), capacity=RAM, trace=b"")
+        self.check("server", "SAMPLE 1 5 1\nOFFER 1\n", reply(), capacity=RAM,
+                   trace=b"r", output="RESULT 1 5 1 NORMAL")
+        for bad in ("", "OFFER 1\n", "STOP 1\n", "STOP", "READ 1\n"):
+            with self.subTest(suffix=bad):
+                self.check("server", "OFFER 1\n" + bad, reply(), capacity=RAM,
+                           trace=b"m", output="CAPACITY 1 500 100")
 
     def test_server_requires_one_exact_local_intent(self):
         for bad in (None, b"", reply("unknown"), reply() * 2, reply() + b"\0", b"a" * 513,
