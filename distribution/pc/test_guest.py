@@ -20,8 +20,8 @@ FIXTURE = r"""
 #include "guest.c"
 #include <stdlib.h>
 
-static int reads, pending, deny, broken;
-static int model_available(void) { return 1; }
+static int reads, pending, deny, broken, absent, fault;
+static int model_available(void) { return !absent; }
 
 static int collect(enum page p, struct sample *s)
 {
@@ -64,6 +64,10 @@ int pc_draw(int fb, enum page page, const struct live_view *v, int zh)
 {
     (void)fb;
     if (page == HOME && v->sample_id) abort();
+#ifdef __linux__
+    if (page == DEVICE && fault == 1) raise(SIGBUS);
+    if (page == DEVICE && fault == 2) pause();
+#endif
     if (zh) return -1;
     return 0;
 }
@@ -72,8 +76,10 @@ int main(int argc, char **argv)
 {
     const char *mode = argc > 1 ? argv[1] : "";
     deny = !strcmp(mode, "deny");
+    absent = !strcmp(mode, "absent");
+    fault = !strcmp(mode, "crash") ? 1 : !strcmp(mode, "hang") ? 2 : 0;
     broken = !strcmp(mode, "broken");
-    int rc = session(stdin, stdout, stderr, !strcmp(mode, "gui") ? 3 : -1);
+    int rc = session(stdin, stdout, stderr, fault || !strcmp(mode, "gui") ? 3 : -1);
     printf("reads=%d pending=%d\n", reads, pending);
     return rc;
 }
@@ -116,14 +122,32 @@ class GuestSession(unittest.TestCase):
         first = "PC DEVICE id=1 ms=101 total=100 available=40"
         second = "PC DEVICE id=2 ms=102 total=100 available=40"
         screen, log = self.keys("12301R?Q")
-        self.assertEqual(log, ["PC READY", "PC TEXT", "PC HOME", "PC TEXT", first,
+        self.assertEqual(log, ["PC READY", "PC TEXT", "PC HOME",
+                               "PC READ count=1 source=/proc/meminfo", "PC TEXT", first,
                                "PC TEXT", "PC TASKS", "PC TEXT", "PC SERVICES",
                                "PC TEXT", "PC HOME", "PC TEXT", first,
+                               "PC READ count=2 source=/proc/meminfo",
                                "PC TEXT", second, "PC TEXT", "PC HOME", "PC STOP"])
         for field in ("Online CPUs 2", "Visible processes 4", "PID 1 visible",
                       "Operator console running", "/bin/paos executable", "reads=2"):
             self.assertIn(field, screen)
         self.assertIn(first, self.keys("1q")[1])
+
+    def test_console_without_graphics_or_query(self):
+        plain = FIXTURE[:FIXTURE.index("enum decision pc_query")] + FIXTURE[FIXTURE.index("int main("):]
+        plain = plain.replace("#define PAOS_GUI", "").replace("#define PAOS_QUERY", "")
+        with tempfile.TemporaryDirectory() as folder:
+            exe = build(folder, "console", plain)
+            run = subprocess.run([exe], input="1a2y3n1rt0q", text=True,
+                                 capture_output=True, check=True, timeout=5)
+        values = run.stderr.splitlines()
+        self.assertEqual(values[::2][1:], [
+            "PC HOME", "PC DEVICE id=1 ms=101 total=100 available=40",
+            "PC TASKS", "PC SERVICES", "PC DEVICE id=1 ms=101 total=100 available=40",
+            "PC DEVICE id=2 ms=102 total=100 available=40",
+            "PC DEVICE id=2 ms=102 total=100 available=40", "PC HOME"])
+        self.assertEqual(values[1::2], ["PC TEXT"] * 8 + ["PC STOP"])
+        self.assertIn("reads=2 pending=0", run.stdout)
 
     def test_reject_invalid_sample(self):
         screen, log = self.keys("1r01rq", "broken")
@@ -154,7 +178,7 @@ class GuestSession(unittest.TestCase):
         self.assertIn("reads=1 pending=0", screen)
         self.assertIn("PC CONFIRM", log)
         fields = " id=1 ms=101 total=100 available=40"
-        self.assertEqual(log[log.index("PC CONFIRM") + 2], "PC RESULT" + fields)
+        self.assertEqual(log[log.index("PC CONFIRM") + 3], "PC RESULT" + fields)
         self.assertEqual(log[-2], "PC DEVICE" + fields)
 
     def test_text_fallback(self):
@@ -163,6 +187,49 @@ class GuestSession(unittest.TestCase):
             self.assertEqual(log.count("PC GUI"), 1)
             self.assertEqual(log.count("PC TEXT"), 2)
             self.assertIn("Online CPUs 2", screen)
+            self.assertTrue(screen.isascii())
+            self.assertIn("ASCII until restart", screen)
+            self.assertIn("R Refresh", screen)
+            for unusable in ("L Language", "T Text", "ZH"):
+                self.assertNotIn(unusable, screen)
+
+    def test_text_announces_launch_limit_before_query_and_on_confirmation(self):
+        screen, log = self.keys("tanq", "gui")
+        home, confirm, cancelled = screen.split("\x1b[H")[1:]
+        self.assertIn("8 per session. Cancellations count.", home)
+        self.assertIn("60 s of pressing A", confirm)
+        self.assertIn("8 launches per session. Cancelling still counts.", confirm)
+        self.assertIn("Y Confirm one local read   N Cancel", confirm)
+        self.assertNotIn("R Refresh", confirm)
+        self.assertIn("reads=0 pending=0", cancelled)
+        self.assertEqual(log.count("PC CANCEL"), 1)
+        self.assertIn("Local command /bin/paos missing or not executable",
+                      self.keys("3q", "absent")[0])
+
+    def test_suggestion_reuses_previous_data_until_new_consent(self):
+        screen, log = self.keys("1an1aty1q")
+        self.assertEqual([line for line in log if line.startswith("PC READ ")],
+                         [f"PC READ count={i} source=/proc/meminfo" for i in (1, 2)])
+        self.assertEqual(log.count("PC SUGGEST"), 2)
+        self.assertEqual(log.count("PC CANCEL"), 1)
+        self.assertIn("PC RESULT id=2 ms=102 total=100 available=40", log)
+        self.assertIn("reads=2 pending=0", screen)
+        for mode in ("deny", "absent"):
+            screen, log = self.keys("ay1q", mode)
+            self.assertIn("PC DENIED", log)
+            self.assertIn("Request denied", screen)
+            self.assertIn("reads=1 pending=0", screen)
+            self.assertLess(log.index("PC DENIED"), log.index("PC READ count=1 source=/proc/meminfo"))
+
+    @unittest.skipUnless(LINUX, "Linux draw supervisor")
+    def test_renderer_crash_and_timeout_keep_keyboard_and_snapshot(self):
+        for fault in ("crash", "hang"):
+            screen, log = self.keys("1123q", fault)
+            self.assertEqual(log.count("PC GUI"), 1)
+            self.assertEqual(log.count("PC TEXT"), 4)
+            self.assertEqual(log[-1], "PC STOP")
+            self.assertIn("Visible processes 4", screen)
+            self.assertIn("reads=1 pending=0", screen)
 
 
 @unittest.skipUnless(LINUX, "Linux /proc and pseudo-terminal required")

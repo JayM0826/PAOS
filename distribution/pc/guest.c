@@ -3,6 +3,14 @@
 #include <limits.h>
 #ifdef __linux__
 #include <poll.h>
+#ifdef PAOS_GUI
+#include <errno.h>
+#include <linux/kd.h>
+#include <signal.h>
+#include <sys/ioctl.h>
+#include <sys/wait.h>
+#include <time.h>
+#endif
 #endif
 #include <stdio.h>
 #include <string.h>
@@ -47,9 +55,9 @@ static void details(FILE *out, enum page page, const struct sample *s)
         fprintf(out, "Visible processes %u   Console PID %u\r\n", v->tasks, v->pid);
     } else if (page == SERVICES) {
         fprintf(out, "PID 1 %s   Operator console running (PID %u)\r\n"
-                "Optional /bin/paos %s\r\n",
+                "Local command /bin/paos %s\r\n",
                 s->init_present ? "visible" : "unavailable", v->pid,
-                v->model_present ? "executable" : "unavailable");
+                v->model_present ? "executable" : "missing or not executable");
     }
 }
 
@@ -106,6 +114,53 @@ static int read_key(FILE *input)
     }
 }
 
+#ifdef PAOS_GUI
+/* A bad mapping can raise SIGBUS. Only the short-lived child touches pixels.
+ * 帧缓冲失效可能触发 SIGBUS。仅在短生命周期子进程中绘制。 */
+static int render(int fb, enum page page, const struct live_view *v, int zh)
+{
+#ifdef __linux__
+    pid_t child = fork();
+    if (child < 0)
+        return 0;
+    if (!child)
+        _exit(pc_draw(fb, page, v, zh) == 0 ? 0 : 1);
+    int status;
+    const struct timespec tick = {0, 10000000};
+    for (int i = 0; i < 300; ++i) {
+        pid_t done = waitpid(child, &status, WNOHANG);
+        if (done == child)
+            return WIFEXITED(status) && !WEXITSTATUS(status);
+        if (done < 0 && errno != EINTR)
+            return 0;
+        nanosleep(&tick, NULL);
+    }
+    kill(child, SIGKILL);
+    /* A blocked driver must not make console recovery wait indefinitely. */
+    for (int i = 0; i < 20; ++i) {
+        if (waitpid(child, &status, WNOHANG) == child)
+            break;
+        nanosleep(&tick, NULL);
+    }
+    return 0;
+#else
+    return pc_draw(fb, page, v, zh) == 0;
+#endif
+}
+#endif
+
+static int text_mode(FILE *input, int *fb)
+{
+#if defined(PAOS_GUI) && defined(__linux__) && !defined(GUEST_FIXTURE)
+    if (*fb >= 0 && ioctl(fileno(input), KDSETMODE, KD_TEXT))
+        return 0;
+#else
+    (void)input;
+#endif
+    *fb = -1;
+    return 1;
+}
+
 static int session(FILE *input, FILE *out, FILE *log, int fb)
 {
     static const char *const names[] = {
@@ -114,7 +169,9 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
     struct sample device = {0}, other = {0};
     enum page page = HOME;
     int failed = 0, stale = 0, zh = 0;
-    (void)fb;
+#ifdef PAOS_QUERY
+    unsigned long long reads = 0;
+#endif
 #ifdef __linux__
     /* Keep all unread bytes visible to poll. / 避免预读隐藏待处理字节。 */
     if (setvbuf(input, NULL, _IONBF, 0))
@@ -123,31 +180,42 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
     fputs("PC READY\n", log);
     for (;;) {
         const struct sample *s = page == DEVICE || page == RESULT ? &device : &other;
-        const struct live_view *v = &s->view;
+        struct live_view frame = s->view;
+        frame.cpus = s->cpus;
+        frame.init_present = s->init_present;
+        if (page == HOME)
+            frame.model_present = model_available();
+        const struct live_view *v = &frame;
         int drawn = 0;
 #ifdef PAOS_GUI
-        if (fb >= 0 && !failed) {
-            drawn = pc_draw(fb, page, v, zh) == 0;
-            if (!drawn)
-                fb = -1;
-        }
+        if (fb >= 0 && !failed)
+            drawn = render(fb, page, v, zh);
 #endif
         if (!drawn) {
-            fprintf(out, "\033[2J\033[HPAOS Live | %s | read-only | RAM only | %s\r\n",
-                    names[page], zh ? "ZH (ASCII fallback)" : "EN");
+            if (!text_mode(input, &fb))
+                return 1;
+            fprintf(out, "\033[2J\033[HPAOS Live | %s | read-only | RAM only | ASCII until restart\r\n",
+                    names[page]);
             if (failed)
                 fputs("Unavailable or stale. Press R to retry or 0 for home.\r\n", out);
+            else if (v->denied)
+                fputs("Request denied. Use 1 for manual inspection.\r\n", out);
             else if (page == CONFIRM)
-                fputs("Show memory usage once? Y confirm   N cancel\r\n", out);
+                fputs("Show memory usage once? Confirm within 60 s of pressing A.\r\n"
+                      "A uses one of 8 launches per session. Cancelling still counts.\r\n"
+                      "Y Confirm one local read   N Cancel   Q Power off\r\n", out);
             else if (page != HOME)
                 details(out, page, s);
             else
                 fputs("Local guest. Session resets on restart.\r\n", out);
-            fputs("0 Home  1 Device  2 Tasks  3 Services  R Refresh  L Language\r\n"
-                  "T Text  H Help/Home  Q Shut down\r\n", out);
+            if (page != CONFIRM) {
+                fputs("0 Home  1 Device  2 Tasks  3 Services  Q Power off\r\n", out);
+                if (page != HOME)
+                    fputs("R Refresh\r\n", out);
 #ifdef PAOS_QUERY
-            fputs("A Ask about memory\r\n", out);
+                fputs("A Ask about memory usage   /   8 per session. Cancellations count.\r\n", out);
 #endif
+            }
             if (fflush(out) || ferror(out))
                 return 1;
         }
@@ -158,6 +226,12 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
             fprintf(log, "PC %s id=%llu ms=%llu total=%llu available=%llu\n",
                     names[page], v->sample_id, v->uptime_ms,
                     v->total_kib, v->available_kib);
+        else if (drawn && page == TASKS)
+            fprintf(log, "PC TASKS ms=%llu pid=%u count=%u\n",
+                    v->uptime_ms, v->pid, v->tasks);
+        else if (drawn && page == SERVICES)
+            fprintf(log, "PC SERVICES ms=%llu pid=%u init=%d model=%d\n",
+                    v->uptime_ms, v->pid, v->init_present, v->model_present);
         else
             fprintf(log, "PC %s\n", names[page]);
         if (fflush(log) || ferror(log))
@@ -181,13 +255,18 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
             continue;
         }
         if (key == 't') {
-            fb = -1;
+            if (!text_mode(input, &fb))
+                return 1;
             continue;
         }
 #ifdef PAOS_QUERY
         /* Leaving the prompt consumes the pending choice. / 离开确认页即取消。 */
-        if (page == CONFIRM && key != 'y')
+        if (page == CONFIRM && key != 'y') {
             pc_query('n', model_available(), fileno(log));
+            fputs("PC CANCEL\n", log);
+            if (fflush(log))
+                return 1;
+        }
 #endif
         if (key == 'q') {
             fputs("PC STOP\n", log);
@@ -207,14 +286,26 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
             break;
 #ifdef PAOS_QUERY
         case 'a':
-            other.view.model_present = model_available();
-            page = pc_query('a', other.view.model_present, fileno(log)) == SUGGEST_MEMORY
-                   ? CONFIRM : HOME;
+            if (pc_query('a', model_available(), fileno(log)) == SUGGEST_MEMORY) {
+                if (!stale)
+                    other = device;
+                other.view.model_present = model_available();
+                page = CONFIRM;
+                fputs("PC SUGGEST\n", log);
+            } else {
+                other.view.denied = 1;
+                page = HOME;
+                fputs("PC DENIED\n", log);
+            }
             break;
         case 'y':
             page = page == CONFIRM &&
                    pc_query('y', model_available(), fileno(log)) == READ_MEMORY
                    ? RESULT : HOME;
+            if (page == HOME) {
+                other.view.denied = 1;
+                fputs("PC DENIED\n", log);
+            }
             break;
 #endif
         default: page = HOME;
@@ -225,6 +316,11 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
                    (key == 'r' || !device.view.sample_id))) {
             /* Publish a complete sample atomically. / 仅在完整采样后替换快照。 */
             struct sample next = {0};
+#ifdef PAOS_QUERY
+            fprintf(log, "PC READ count=%llu source=/proc/meminfo\n", ++reads);
+            if (fflush(log) || ferror(log))
+                return 1;
+#endif
             if (!collect(DEVICE, &next) || device.view.sample_id == ULLONG_MAX ||
                 (device.view.sample_id &&
                  (next.view.uptime_ms <= device.view.uptime_ms ||
@@ -323,7 +419,13 @@ static int terminal(int tty, int serial, int fb)
     FILE *log = fdopen(serial, "w");
     if (!input || !out || !log || tcsetattr(tty, TCSAFLUSH, &raw))
         return 1;
+#ifdef PAOS_GUI
+    if (fb >= 0 && ioctl(tty, KDSETMODE, KD_GRAPHICS))
+        fb = -1;
+#endif
     int rc = session(input, out, log, fb);
+    if (!text_mode(input, &fb))
+        rc = 1;
     if (tcsetattr(tty, TCSAFLUSH, &saved))
         rc = 1;
     fclose(log);
@@ -339,7 +441,11 @@ int main(void)
     int serial = open("/dev/ttyS0", O_WRONLY | flags);
     int fb = -1;
 #ifdef PAOS_GUI
-    fb = open("/dev/fb0", O_RDWR | flags);
+    /* KDSETMODE requires the operator's controlling VT after dropping root.
+     * 降权后仍需控制终端才能切换图形与文本模式。 */
+    if (tty >= 0 && (setsid() >= 0 || getsid(0) == getpid()) &&
+        !ioctl(tty, TIOCSCTTY, 0))
+        fb = open("/dev/fb0", O_RDWR | flags);
 #endif
     if (tty < 0 || serial < 0 || setgroups(0, NULL) ||
         setresgid(1101, 1101, 1101) || setresuid(1101, 1101, 1101) ||
