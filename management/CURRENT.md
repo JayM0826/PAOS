@@ -1,5 +1,17 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · Virtual USB cold boot / 虚拟 U 盘冷启动
+
+Batch 22 · Virtual USB cold boot / 虚拟 U 盘冷启动 · #184 · G6 WP-060/061 · G3/G5 WP-033B/053A · REQ-089–093/098/104 · ADR-028/029
+
+UEFI x86_64 removable boot with read-only media, local display and keyboard. Add precise operation probes on both existing lab targets. / 从只读 UEFI x86_64 可移动介质启动，使用本地屏幕和键盘。两种实验架构均补充精确操作探针。
+
+Batch 21 merged at `9e2120e` via #183 after two repairs and independent re-review. Probe `cb24dd5` passed two builds, USB cold boot and keyboard shutdown in run 50484461327. The final harness also requires the EFI, RAM and operator marker. / 第二十一批两轮修复后独立复审通过并合并。先导镜像通过双构建、USB 冷启动和键盘关机。最终验收增加固件、内存与用户标记校验。
+
+Check final CI and reject missing probes or altered routes. Physical startup, secure boot and CTS remain untested. / 核验最终 CI，拒绝缺探针或篡改路由。实机启动、安全启动和 CTS 均未测。
+
+### Earlier checkpoints / 历史交接
+
 ## 2026-12-19 · Batch 21 · PC Live / 第二十一批 · PC Live
 
 Batch 21 · x86_64 UEFI PC Live · partial / 第二十一批 · 部分演示 · G6 · WP-060/061/062 · REQ-089–093 · ADR-021/028. Offline routing / 离线路由 · G3/G5/G6 · WP-033B/053A · REQ-098/104 · ADR-029.
