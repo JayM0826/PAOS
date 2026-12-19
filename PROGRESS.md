@@ -1,5 +1,15 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 27 · Read-only Rust system status / Rust 只读系统状态
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/193) · G1/G3 · WP-001/060 · REQ-089–105 · ADR-031 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PC-26-30.md)
+
+The network and storage readers return totals only. The CLI rejects partial or invalid results before opening the pilot database. Windows GNU passed 44 CLI tests and 11 negative process checks with synthetic input. The independent reviewer checked fixed data sources, bounds and redaction. The on-screen guest invocation belongs to batch 28.
+
+网络与存储读取器仅返回汇总值。命令在打开试点数据库前拒绝不完整或异常结果。Windows GNU 通过 44 项 CLI 测试与 11 项进程拒绝验证，使用合成输入。独立审查已核对固定来源、读入上限和脱敏。屏幕调用在第二十八批验收。
+
+Implementation / 实现 `e41428aa2b`. Final PR and main evidence belongs on the tracking issue. Only emulation is in scope. All 118 CTS and 10 language evaluations remain `not_run`. / 正式 PR 及主线实测回填任务单。仅限仿真。118 项 CTS 和 10 项语言评估仍未运行。
+
 ## 2026-12-19 · Batch 26 · Boot without a serial port / 无串口启动
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/192) · G1/G6 · WP-060/062 · REQ-089–105 · ADR-031 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PC-26-30.md)
