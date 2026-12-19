@@ -218,6 +218,10 @@ mkdir -m 0700 -- "$lab"
 printf '%s\n' "$commit" > "$lab/source.txt"
 "${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/forge -v 2>&1 |
     tee "$lab/forge-tests.log"
+# The policy example uses synthetic data. Its output stays separate from guest receipts.
+# 策略示例使用合成数据，与真实来宾回执分开保存。
+"${base[@]}" "$builder" python3 -B -m distribution.forge.policy |
+    tee "$lab/policy-example.json"
 # Keep firmware outside PC Live and never attach Linux storage to the board.
 # 固件与 PC Live 分开归档。仿真板不接入 Linux 存储。
 "${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/indicator -v 2>&1 |
