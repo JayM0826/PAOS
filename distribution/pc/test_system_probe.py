@@ -1,5 +1,6 @@
 """Synthetic PC SYSTEM acceptance records. / 离线测试，不启动虚拟机。"""
 from contextlib import contextmanager, redirect_stdout
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -120,17 +121,23 @@ class SystemProbe(unittest.TestCase):
             (scratch / "system-serial.log").write_bytes(b"private")
             yield vm
 
-        with tempfile.TemporaryDirectory() as folder, patch.object(probe.boot, "digest", return_value="c" * 64):
+        digest = probe.boot.digest
+        with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             evidence = root / "evidence"
             evidence.mkdir()
             image = root / probe.boot.IMAGE
             with image.open("wb") as stream:
                 stream.truncate(192 * probe.boot.LIMIT)
-            with redirect_stdout(io.StringIO()):
+            with redirect_stdout(io.StringIO()), patch.object(
+                    probe.boot, "digest", side_effect=lambda path: "c" * 64 if path == image else digest(path)):
                 probe.run(image, evidence, fake_vm)
             self.assertEqual({f.name for f in evidence.iterdir()},
                              {"system-en.png", "system-zh.png", "system-text.png", "system.json"})
-            self.assertEqual(json.loads((evidence / "system.json").read_bytes())["image_sha256"], "c" * 64)
+            report = json.loads((evidence / "system.json").read_bytes())
+            self.assertEqual(report["image_sha256"], "c" * 64)
+            expected = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in evidence.glob("*.png")}
+            self.assertEqual(len(set(expected.values())), 3)
+            self.assertEqual(report["screens_sha256"], expected)
             with self.assertRaises(RuntimeError):
                 probe.run(image, evidence, fake_vm)

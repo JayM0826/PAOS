@@ -108,6 +108,8 @@ def run(image, evidence, VM=boot.VM):
             boot.require(boot.regular(scratch / name) <= 16 * boot.LIMIT, "unexpected PNG size")
             with (evidence / name).open("xb") as stream:
                 stream.write((scratch / name).read_bytes())
+        # Bind each name to the exported PNG bytes. / 按文件名记录导出后原图的摘要。
+        report["screens_sha256"] = {name: boot.digest(evidence / name) for name in names}
     with (evidence / "system.json").open("x", encoding="ascii") as stream:
         json.dump(report, stream, indent=2)
         stream.write("\n")
