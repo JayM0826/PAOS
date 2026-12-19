@@ -205,6 +205,10 @@ if [[ -e $pc/build.sh || -L $pc/build.sh ]]; then
     "${run[@]}" --mount "type=bind,source=$work/first,target=/out,readonly" \
         --mount "type=bind,source=$work/boot,target=/out/evidence" "$builder" \
         python3 -B distribution/pc/system_probe.py /out 2>&1 | tee -a "$artifact/boot.log"
+    # Separate cold boot. Keep the original three-boot packet independently replayable.
+    # 另起一次冷启动，保持原三次启动归档可独立复验。
+    "${run[@]}" --mount "type=bind,source=$work/first,target=/out,readonly" "$builder" \
+        python3 -B distribution/pc/session_probe.py /out
     (cd "$work" && sha256sum --check --quiet "$artifact/rebuild.sha256")
 fi
 sha256sum --check --quiet "$artifact/inputs.sha256"
