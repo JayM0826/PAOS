@@ -1,5 +1,33 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 20 local routing / 第二十批本地路由
+
+Batch 20 · G3/G5/G6 WP-033A/B, WP-053A, WP-060 · REQ-031/034/094–105 · ADR-021/028/029 · `2cb736c4` (#178 merged) → `a7fb1743`. Local routing demonstrated on Windows and both QEMU targets. Coverage remains partial. / 第十九批已合并。第二十批已在 Windows 和双架构虚拟机演示本地路由，仅覆盖部分需求。
+
+An interrupted module resumed successfully from receipts after three failed automated restarts. / 一项模块任务中断，自动重启三次均失败，随后依据回执成功续接。
+
+At `973a1918`, replay accepted 49/50 with context selected and a fixture used 90. Both `status-v1` scores now require exact integers in {0, 16, 33, 50, 66, 83, 100} from floor(100 × correct / 6). On both architectures and boots, tests coordinate selection, nested profile and scratch estimate. Context passes at 33/50 and fails at 49/50 or 33/90. Compact replies with 99 or a context score of 90 also fail. / 原回放误收 49/50 的 context 选择，夹具曾用 90。两项评分现仅接受六题正确率向下取整所得的上述整数。双架构首次和恢复启动测试同步修改选择、内层配置和暂存估算，接受 33/50，拒绝 49/50、33/90 及 compact 回执中两项分别伪造为 99 或 90 的情况。
+
+Coordinator verification only · `verify/v06-20-75b25aab` · `043b9581ba290f825ed21b142d23924fb386cd08` · prior tree `274cd8c496f2db2f9d8f92e7651c19a70f67b4eb`. Both `ci.yml` and `qemu-boot.yml` passed with live guests. Windows offline debug CLI and digest-checked archives from run `50458868861` reproduced the comparison in `docs/V06-ROUTING.md`. Only replay checks, tests and measurement docs changed afterward. / 协调方仅复核上述旧实现树，两项工作流和双架构访客实测通过。Windows 离线调试版与核验摘要后的归档经严格回放复现指南结果。后续仅修订回放校验、测试和测量文档，运行时代码未变。
+
+Demo / 演示 · `route show memory usage` and / 与 `limit show memory usage`. Per request across two Windows runs or first and resumed boots, each rated profile scored 6/6. Every success returned `system`. All charges were zero. Limited requests stopped before scoring, with no diagnostic fallback. / Windows 两轮及各访客首次和恢复启动结果一致。下表按单次请求统计用户推理派发。两种配置评分均为六题全对，成功均返回 system，全部零扣费。受限请求在评分前拒绝，不回退到诊断推理。
+
+| Target / 目标 | compact/context (%) | Standard 8192 KiB / 标准 | Precise 8192 KiB / 精确 | Limited 1024 KiB / 受限 |
+|---|---|---|---|---|
+| Windows x86_64 CLI | 100/100 | compact × 1 | context × 1 | NO_MATCH × 0 |
+| QEMU x86_64 · `17298152720` | 100/100 | compact × 1 | Unprobed / 未测 | NO_MATCH × 0 |
+| QEMU aarch64 · `17298012023` | 100/100 | compact × 1 | Unprobed / 未测 | NO_MATCH × 0 |
+
+The manifest prefers compact (4096 KiB) for standard at ≥50%, then context (8192 KiB). Precise requires context at ≥66%. Estimates are admission limits. / 标准操作要求至少 50%，优先 compact，其次 context。精确操作仅接受至少 66% 的 context。内存估算仅用于准入。
+
+Windows · `python -B -X utf8 -m unittest discover -s distribution/qemu -p test_console.py` passed 15 synthetic tests before and after checkpoint edits. / 更新记录前后，Windows 主机均通过 15 项模拟回放测试。
+
+VISION · §1 · contract · Local operator simulation only. Scores and predictions grant no authority. Independent boot, removable profiles, identity, grants, revocation, quotas, retry and recovery remain unchanged. No WP-033 certification or gate advancement. 118 CTS and 10 language evaluations remain `not_run`. / 对照愿景、架构第 1 章及契约，仅限本机操作者模拟。评分和预测不授权。独立启动、可裁剪配置、身份、授权、撤权、配额、重试与恢复语义不变。未获评分认证，不推进门禁，118 项系统验收和 10 项语言评估仍未运行。
+
+Batch 20 limits · 240 minutes, 24 calls, two repairs, eight concurrent agents including review. Reserve review and main verification. Cost unknown. / 第二十批上限为 240 分钟、24 次调用、两轮修复、含评审最多八人并行。预留复审及主线复验，成本未知。
+
+Batch 20 pending · Coordinator checkpoint validation, final candidate tests, independent re-review, feature and PR CI, merge and exact main CI confirmation. Local BusyBox unavailable. Physical hardware untested. Defer authenticated registration, billing, external dispatch and durable audit replay. Stop after 20. Batch 21 requires new owner authorization. / 第二十批待协调方校验交接、测试最终候选、独立复审、分支与 PR 检查、合并及主线精确提交复验。本地缺少 BusyBox，实机未测。认证注册、计费、外部派发与持久审计回放另议。第二十批后停止，第二十一批须所有者重新授权。
+
 ## 2026-12-19 · Batch 19 local inference / 第十九批本地推理
 
 Batch 19 · G3/G6 WP-031/033A/060 · REQ-094–096 · ADR-021/028/029 · `deb85b29` (#176, batch 18 merged) → `f6cf5840`. Optional CPU classification demonstrated locally. Guest comparison resolved for two probes only. / 第十八批已合并。第十九批已演示可选本地 CPU 分类，已补齐两条探针的访客对比证据。
