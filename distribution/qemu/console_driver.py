@@ -25,6 +25,10 @@ ASK_PROBES = [
     *((verb, "intent") for verb in INTENT_LABELS),
     ("ask \x00x", "rejected"), ("ask ", "rejected"),
 ]
+ROUTE_PROBES = [
+    ("route show memory usage", "route"), ("limit show memory usage", "route"),
+    ("route ", "rejected"),
+]
 DUE_PROBES = [
     ("due extra", "rejected"), ("du\x00e", "rejected"),
     ("due", "due"), ("due", "rejected"),
@@ -47,7 +51,7 @@ FIRST = [
     ("call\rextra", "rejected"), ("revoke\r", "rejected"),
     ("receipt", "missing"), ("status", "status"), ("task", "task"),
     ("call", "receipt"), ("task", "task"),
-    *ASK_PROBES, *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
+    *ASK_PROBES, *ROUTE_PROBES, *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
     ("status", "status"), ("quit", "quit"),
 ]
 RESUME = [
@@ -55,7 +59,7 @@ RESUME = [
     ("status", "status"), ("task", "task"), ("receipt", "receipt"),
     ("call", "receipt"), ("status", "status"), ("revoke", "revoke"),
     ("call", "denial"), ("receipt", "denial"),
-    *ASK_PROBES, *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
+    *ASK_PROBES, *ROUTE_PROBES, *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
     ("status", "status"), ("quit", "quit"),
 ]
 SESSIONS = (("console-first", FIRST), ("console-resume", RESUME))
@@ -77,6 +81,42 @@ def revoked(value):
             and re.fullmatch(r"corr:client-[0-9]{1,21}", value["correlation_id"]) is not None)
 
 
+def check_intent(value, profile, label):
+    estimate = 4096 if profile == "compact" else 8192
+    require(isinstance(value, dict)
+            and type(value.get("elapsed_us")) is int
+            and 0 <= value["elapsed_us"] < 2_000_000
+            and type(value.get("budget_kib")) is int
+            and type(value.get("estimated_kib")) is int
+            and value == dict(mode="LOCAL_INTENT", profile=profile, label=label,
+                              elapsed_us=value["elapsed_us"], budget_kib=8192,
+                              estimated_kib=estimate), "invalid intent evidence")
+
+
+# rating.rs floors the percentage of correct answers on six status-v1 probes.
+STATUS_V1_SCORES = frozenset(100 * correct // 6 for correct in range(7))
+
+
+def check_route(value, verb):
+    require(isinstance(value, dict) and all(type(value.get(key)) is int for key in
+            ("charge", "dispatches", "budget_kib")), "invalid route counters")
+    common = dict(mode="LOCAL_ROUTE", operation="standard", charge=0)
+    if verb.startswith("limit "):
+        require(value == dict(common, reason="NO_MATCH", budget_kib=1024, dispatches=0),
+                "invalid route refusal")
+        return
+
+    compact, context = value.get("compact_score"), value.get("context_score")
+    require(all(type(score) is int and score in STATUS_V1_SCORES for score in (compact, context))
+            and max(compact, context) >= 50, "invalid route ratings")
+    selected = "compact" if compact >= 50 else "context"
+    result = value.get("result")
+    check_intent(result, selected, "system")
+    require(value == dict(common, standard="status-v1", reason="ELIGIBLE", budget_kib=8192,
+                          compact_score=compact, context_score=context, selected=selected,
+                          dispatches=1, result=result), "invalid route decision")
+
+
 def exchange(records, send, phase, steps, measurements=None):
     def take(prefix):
         line = next(records, "")
@@ -94,16 +134,11 @@ def exchange(records, send, phase, steps, measurements=None):
         value = json.loads(line.split(" ", 2)[2], object_pairs_hook=unique_object)
         if kind in {"missing", "rejected", "quit"}:
             require(value is None, "unexpected payload")
-        elif kind == "intent":
-            require(isinstance(value, dict)
-                    and type(value.get("elapsed_us")) is int
-                    and 0 <= value["elapsed_us"] < 2_000_000
-                    and type(value.get("budget_kib")) is int
-                    and type(value.get("estimated_kib")) is int
-                    and value == dict(mode="LOCAL_INTENT", profile="context",
-                                      label=INTENT_LABELS[verb], elapsed_us=value["elapsed_us"],
-                                      budget_kib=8192, estimated_kib=8192),
-                    "invalid intent evidence")
+        elif kind in {"intent", "route"}:
+            if kind == "intent":
+                check_intent(value, "context", INTENT_LABELS[verb])
+            else:
+                check_route(value, verb)
             if measurements is not None:
                 measurements.append((phase, value))
         else:
@@ -165,7 +200,8 @@ def verify_console(arch, evidence):
     require(len(boots) == 2, "reused boot ID")
     check_state(*sessions)
     for phase, value in measurements:
-        print(f"intent {arch} {phase} {json.dumps(value, sort_keys=True)}")
+        kind = "route" if value["mode"] == "LOCAL_ROUTE" else "intent"
+        print(f"{kind} {arch} {phase} {json.dumps(value, sort_keys=True)}")
     print(f"PASS {arch} console records: guest resources and service registry inspected "
           "on both boots with unchanged status, rejected malformed input, consumed_calls=1, REVOKED, "
           "due dispatched once, retry empty, future UNAVAILABLE, "

@@ -441,7 +441,17 @@ esac
 
 # Compare raw bytes. Shell read can silently discard NUL or interpret escapes.
 # Drain oversized frames through the selected delimiter without accepting a valid suffix.
-printf 'Commands (no echo): task status system service call receipt revoke due cancel plan snap ask <text> quit\n'
+# CLI validates UTF-8, controls and blank input / 由 CLI 校验文本。
+text_request() {
+    if [ "${#3}" -le 192 ] &&
+        result=$(printf '%s' "$3" | paos "$1" 2>/dev/null) && [ -n "$result" ]; then
+        reply "$2" "$result"
+    else
+        reply rejected null
+    fi
+}
+
+printf 'Commands (no echo): task status system service call receipt revoke due cancel plan snap ask <text> route <text> limit <text> quit\n'
 while :; do
     printf 'PAOS_READY 65534\n'
     frame=
@@ -449,19 +459,13 @@ while :; do
         byte=$(busybox dd bs=1 count=1 2>/dev/null | busybox hexdump -v -e '1/1 "%02x"')
         test -n "$byte"
         [ "$byte" != "$delimiter" ] || break
-        # Keep 100 bytes as hex plus one overflow byte / 多保留一个字节标记溢出。
-        if [ "${#frame}" -le 200 ]; then frame=$frame$byte; fi
+        # 6 prefix bytes + 96 payload bytes + overflow sentinel / 多保留一字节标记溢出。
+        if [ "${#frame}" -le 204 ]; then frame=$frame$byte; fi
     done
     case "$frame" in
-        61736b20??*)
-            # intent-hex validates UTF-8, controls and blank input / 由 CLI 校验文本。
-            if [ "${#frame}" -le 200 ] &&
-                result=$(printf '%s' "${frame#61736b20}" | paos intent-hex 2>/dev/null); then
-                reply intent "$result"
-            else
-                reply rejected null
-            fi
-            ;;
+        61736b20??*) text_request intent-hex intent "${frame#61736b20}" ;;
+        726f75746520??*) text_request route-standard route "${frame#726f75746520}" ;;
+        6c696d697420??*) text_request route-limited route "${frame#6c696d697420}" ;;
         63616e63656c)
             if [ "$cancel_used" -eq 1 ]; then
                 reply rejected null

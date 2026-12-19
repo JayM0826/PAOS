@@ -6,7 +6,12 @@ mod intent;
 #[cfg(test)]
 mod intent_eval;
 mod model;
+mod placement;
 mod plan;
+mod rating;
+mod route;
+#[cfg(test)]
+mod route_tests;
 mod task_center;
 
 use paos_core::{Core, DuePlanCursor};
@@ -19,6 +24,8 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
+Local operator: paos intent-manifest | intent-hex | route-standard | route-precise | route-limited\n\
+Except for the manifest, these commands read hex-encoded UTF-8 from stdin (96 bytes before encoding).\n\
 Usage: paos <database-path> init | status | storage-init <reserve-bytes> | storage-upgrade | storage-status | storage-recover <recovery-id> <reserve-bytes> | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | run-events <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | audit-export | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | watch-due <interval-seconds> <limit> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
 No network, real hardware, payments, scripts or secrets are supported.";
@@ -206,12 +213,25 @@ fn read_frame(input: impl Read) -> io::Result<String> {
     Ok(frame)
 }
 
-fn classify_intent(input: impl Read) -> Result<Value> {
+fn local_command(command: &str, input: impl Read) -> Result<Value> {
+    let route = match command {
+        "intent-manifest" => return Ok(placement::manifest()),
+        "intent-hex" => None,
+        "route-standard" => Some(("standard", 8192)),
+        "route-precise" => Some(("precise", 8192)),
+        "route-limited" => Some(("standard", 1024)),
+        _ => return Err(Code::InvalidArgument),
+    };
     let frame = read_frame(input).map_err(|_| Code::InvalidArgument)?;
     let text = intent::decode_hex(&frame).map_err(|_| Code::InvalidArgument)?;
     let start = Instant::now();
     let stop = || start.elapsed() >= Duration::from_secs(2);
-    let prediction = intent::infer(&text, "context", 8192, &stop).map_err(|_| Code::Unavailable)?;
+    // Only the trusted local operator simulation permits these built-in routes.
+    let prediction = match route {
+        Some((operation, budget)) => route::dispatch(&text, operation, budget, true, &stop),
+        None => intent::infer(&text, "context", 8192, &stop),
+    }
+    .map_err(|_| Code::Unavailable)?;
     if stop() {
         return Err(Code::Unavailable);
     }
@@ -225,8 +245,8 @@ fn execute(args: &[String]) -> Result<ExitCode> {
     }
 
     match args {
-        [command] if command == "intent-hex" => {
-            let prediction = classify_intent(io::stdin().lock())?;
+        [command] => {
+            let prediction = local_command(command, io::stdin().lock())?;
             write_stdout(&prediction.to_string())?;
             return Ok(ExitCode::SUCCESS);
         }
@@ -319,7 +339,7 @@ mod entry_tests {
     fn intent_rejects_trailing_data_and_controls() {
         for frame in ["", "61\n", "6100", "61 62", "6A"] {
             assert!(matches!(
-                classify_intent(frame.as_bytes()),
+                local_command("intent-hex", frame.as_bytes()),
                 Err(Code::InvalidArgument)
             ));
         }
@@ -327,10 +347,43 @@ mod entry_tests {
 
     #[test]
     fn intent_uses_context_budget_without_echoing_input() {
-        let result = classify_intent("73686f77206d656d6f7279207573616765".as_bytes()).unwrap();
+        let result = local_command(
+            "intent-hex",
+            b"73686f77206d656d6f7279207573616765".as_slice(),
+        )
+        .unwrap();
         assert_eq!(result["profile"], "context");
         assert_eq!(result["budget_kib"], 8192);
         assert_eq!(result["label"], "system");
         assert!(!result.to_string().contains("show memory usage"));
+    }
+
+    #[test]
+    fn manifest_and_routes_use_fixed_local_settings() {
+        assert_eq!(
+            local_command("intent-manifest", io::empty()).unwrap(),
+            placement::manifest()
+        );
+        let frame = b"73686f77206d656d6f7279207573616765".as_slice();
+        for (command, operation) in [("route-standard", "standard"), ("route-precise", "precise")] {
+            let reply = local_command(command, frame).unwrap();
+            assert_eq!(reply["operation"], operation);
+            assert_eq!(reply["budget_kib"], 8192);
+            assert_eq!(reply["mode"], "LOCAL_ROUTE");
+            assert!(!reply.to_string().contains("show memory usage"));
+        }
+        assert_eq!(
+            local_command("route-limited", frame).unwrap(),
+            json!({
+                "mode":"LOCAL_ROUTE", "operation":"standard", "budget_kib":1024,
+                "reason":"NO_MATCH", "dispatches":0, "charge":0
+            })
+        );
+        for command in ["route-standard", "route-precise", "route-limited"] {
+            assert!(matches!(
+                local_command(command, b"61\n".as_slice()),
+                Err(Code::InvalidArgument)
+            ));
+        }
     }
 }

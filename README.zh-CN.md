@@ -72,6 +72,8 @@ task
 
 可用 `ask show memory usage`（预期 `system`）或 `ask 查看任务进度`（预期 `task`）试用可选的[本地 CPU 分类器](docs/V06-INFERENCE.md)。这项实验性诊断只预测标签，不生成回答、不授权、不执行命令。回复不含原文，但串口通信可能被记录，请只用公开示例。`ask ` 后的文本按 UTF-8 编码须为 1–96 字节，不能含控制字符或全为空白。
 
+输入 `route show memory usage` 试用[按评分选择本地模型](docs/V06-ROUTING.md)。内置的 `standard` 操作按准确率和内存要求筛选两种 CPU 配置，预期在本地分类一次，返回 `system`。再输入 `limit show memory usage`，将预算从 8192 KiB 降至 1024 KiB。两种配置都超出预算，预期返回 `NO_MATCH`，派发次数为零。两条命令沿用 `ask` 的输入规则，均不读取内存统计数据，也不授予权限。
+
 ## 当前里程碑：G1 本地信任边界
 
 [第五批研发](https://github.com/JayM0826/PAOS/issues/142)在复用回执或推进计划前核对调用来源和已提交的历史，并为存储写入中断和异常快照提供[可复现测试](docs/PILOT-001.md)。Linux 后台仍按连接账户识别调用方。[应用身份提案](spec/adr/ADR-030-application-identity.md)离线验证了混合发送、连接转交和重新准入。
