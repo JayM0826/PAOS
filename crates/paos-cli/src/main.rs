@@ -1,4 +1,5 @@
-//! Local-only development CLI. All outputs are explicitly simulated.
+//! Local development CLI. Only PC Live's internal pc-status reports guest observations.
+//! 本地开发命令行。只有 PC Live 内部命令 pc-status 报告来宾系统观测值。
 #![forbid(unsafe_code)]
 
 mod corpus;
@@ -6,6 +7,8 @@ mod intent;
 #[cfg(test)]
 mod intent_eval;
 mod model;
+mod pc_net;
+mod pc_storage;
 mod placement;
 mod plan;
 mod rating;
@@ -238,6 +241,23 @@ fn local_command(command: &str, input: impl Read) -> Result<Value> {
     Ok(prediction)
 }
 
+// Finish both reads before emitting a single line. Discard all source diagnostics.
+// 两次读取均成功后才输出一行，丢弃所有来源诊断信息。
+fn pc_status(
+    mut out: impl Write,
+    network: impl FnOnce() -> std::result::Result<u32, &'static str>,
+    storage: impl FnOnce() -> std::result::Result<(u32, u32, u64), &'static str>,
+) -> Result<()> {
+    let interfaces = network().map_err(|_| Code::Unavailable)?;
+    let (mounts, swaps, state_kib) = storage().map_err(|_| Code::Unavailable)?;
+    writeln!(
+        out,
+        "PC STATUS interfaces={interfaces} mounts={mounts} swaps={swaps} state_kib={state_kib}"
+    )
+    .and_then(|_| out.flush())
+    .map_err(|_| Code::Unavailable)
+}
+
 fn execute(args: &[String]) -> Result<ExitCode> {
     if args.is_empty() || (args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h")) {
         write_stdout(USAGE)?;
@@ -245,6 +265,15 @@ fn execute(args: &[String]) -> Result<ExitCode> {
     }
 
     match args {
+        [command] if command == "pc-status" => {
+            pc_status(io::stdout().lock(), pc_net::observe, pc_storage::observe)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        // Never interpret the reserved command as a database path or subcommand.
+        // 禁止将保留命令解释为数据库路径或数据库子命令。
+        [path, command, ..] if path == "pc-status" || command == "pc-status" => {
+            return Err(Code::InvalidArgument);
+        }
         [command] => {
             let prediction = local_command(command, io::stdin().lock())?;
             write_stdout(&prediction.to_string())?;
@@ -306,7 +335,13 @@ fn execute(args: &[String]) -> Result<ExitCode> {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let Ok(args) = env::args_os()
+        .skip(1)
+        .map(|arg| arg.into_string())
+        .collect::<std::result::Result<Vec<_>, _>>()
+    else {
+        return ExitCode::FAILURE;
+    };
     match execute(&args) {
         Ok(status) => status,
         Err(code) => {
@@ -323,6 +358,49 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod entry_tests {
     use super::*;
+
+    #[test]
+    fn pc_status_writes_exact_ascii_from_both_observers() {
+        let mut out = Vec::new();
+        pc_status(&mut out, || Ok(0), || Ok((0, 0, 65536))).unwrap();
+        assert_eq!(
+            out,
+            b"PC STATUS interfaces=0 mounts=0 swaps=0 state_kib=65536\n"
+        );
+        out.clear();
+        pc_status(&mut out, || Ok(2), || Ok((3, 4, 8192))).unwrap();
+        assert_eq!(
+            out,
+            b"PC STATUS interfaces=2 mounts=3 swaps=4 state_kib=8192\n"
+        );
+    }
+
+    #[test]
+    fn pc_status_never_emits_partial_values_or_source_errors() {
+        let mut out = Vec::new();
+        assert!(matches!(
+            pc_status(&mut out, || Err("private name"), || unreachable!()),
+            Err(Code::Unavailable)
+        ));
+        assert!(matches!(
+            pc_status(&mut out, || Ok(1), || Err("private path")),
+            Err(Code::Unavailable)
+        ));
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn pc_status_rejects_other_arguments_before_database_routes() {
+        for args in [
+            vec!["pc-status", "audit-export"],
+            vec!["pc-status", "task-center", "1"],
+            vec!["pc-status", "--help"],
+            vec!["guest.db", "pc-status"],
+        ] {
+            let args: Vec<_> = args.into_iter().map(String::from).collect();
+            assert!(matches!(execute(&args), Err(Code::InvalidArgument)));
+        }
+    }
 
     #[test]
     fn frame_requires_eof_and_reads_only_one_overflow_byte() {
