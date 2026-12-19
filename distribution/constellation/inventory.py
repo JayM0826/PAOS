@@ -1,6 +1,6 @@
 """Offline inventory of the three direct-boot lab images / 三来宾镜像离线清单。
 
-python3 -B distribution/constellation/inventory.py ABS_IMAGES
+python3 -B distribution/constellation/inventory.py ABS_IMAGES [--headless | --role edge|server|desktop]
 Never unpack to disk or run an input. This checks the builder's layout, not
 binary provenance, complete runtime dependencies or boot success.
 不解包到磁盘，不执行输入。清单核验不能证明二进制来源、完整运行依赖或启动成功。
@@ -8,10 +8,12 @@ binary provenance, complete runtime dependencies or boot success.
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import struct
 import sys
 import zlib
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from distribution.pc.state_pack import LIMIT, regular, require, valid
 
 
@@ -19,8 +21,8 @@ HERE = Path(__file__).resolve().parent
 TASK_CENTER = HERE.parents[1] / "applications/task-center/index.html"
 HTML_MARKERS = (b"<title>PAOS Task Center</title>",
                 b'<script id="paos-data" type="application/json">', b"/*__PAOS_DATA__*/")
-ROLES = ("edge", "server", "desktop")
-FILES = {"vmlinuz", *(role + ".gz" for role in ROLES)}
+HEADLESS = ("edge", "server")
+ROLES = (*HEADLESS, "desktop")
 # Pinned Debian builder and CLI. Review the inventories again on upgrades.
 # 适用于锁定的构建环境及 CLI，升级依赖时须重新审核清单。
 LOADER = "lib64/ld-linux-x86-64.so.2"
@@ -73,23 +75,28 @@ def elf(blob, kinds):
 
 def executable(blob, dynamic=False):
     elf(blob, (2, 3))
-    offset = int.from_bytes(blob[32:40], "little")
+    entry, offset = struct.unpack_from("<QQ", blob, 24)
     count = int.from_bytes(blob[56:58], "little")
     require(blob[54:56] == b"\x38\0" and 64 <= offset and 0 < count <= 128
             and offset + count*56 <= len(blob), "invalid ELF program headers")
-    kinds = []
+    mapped = False
+    interpreters = 0
     for i in range(offset, offset+count*56, 56):
-        kind = int.from_bytes(blob[i:i+4], "little")
-        start = int.from_bytes(blob[i+8:i+16], "little")
-        size = int.from_bytes(blob[i+32:i+40], "little")
+        kind, flags, start, address, _, size, memory, _ = struct.unpack_from("<II6Q", blob, i)
         require(not size or start + size <= len(blob), "truncated executable segment")
-        if kind == 3:
+        if kind == 1:  # PT_LOAD
+            require(size <= memory and address + memory <= 1 << 64, "invalid load segment")
+            # An entry in zero-filled memory has no code in the file. / 零填充区没有入口代码。
+            if flags & 1 and address <= entry < address + size:
+                mapped = True
+        elif kind == 3:  # PT_INTERP
             require(blob[start:start+size] == b"/" + LOADER.encode("ascii") + b"\0",
                     "unexpected CLI interpreter")
-        kinds.append(kind)
+            interpreters += 1
+    require(entry and mapped, "invalid executable entry")
     # The busybox and guest executables are static. Only the Rust CLI uses PT_INTERP.
     # 初始程序和节点静态链接，仅 Rust 命令行程序需要动态加载器。
-    require(1 in kinds and kinds.count(3) == int(dynamic), "unexpected executable loader")
+    require(interpreters == int(dynamic), "unexpected executable loader")
 
 
 def inventory(role, entries, init):
@@ -109,7 +116,8 @@ def inventory(role, entries, init):
     executable(node)
     # Role strings catch accidental swaps. They do not authenticate a binary.
     # 角色标记用于发现误装，不能认证二进制程序。
-    require(b"READY " + role.upper().encode("ascii") + b"\0" in node, "wrong guest role")
+    markers = [r for r in ROLES if b"READY " + r.upper().encode("ascii") + b"\0" in node]
+    require(markers == [role], "wrong guest role")
     if role != "desktop":
         require(b"/bin/panel" not in node and b"/dev/fb0" not in node, "graphics in headless node")
     if role == "server":
@@ -148,20 +156,30 @@ def plain(path, directory=False):
                  stat.S_ISREG(info.st_mode) and info.st_nlink == 1), "invalid input path")
 
 
-def check(images):
+def kernel(data: bytes) -> None:
+    require(len(data) >= 1024 and data[510:512] == b"\x55\xaa" and data[514:518] == b"HdrS"
+            and data[0x236] & 1, "missing x86-64 kernel header")
+    setup = 512 * ((data[0x1f1] or 4) + 1)
+    size = 16 * int.from_bytes(data[0x1f4:0x1f8], "little")
+    require(0 < size <= len(data)-setup, "truncated kernel")
+
+
+def check(images, *, role=None, headless=False):
+    """Require exactly the requested image set. / 只接受所选角色的完整镜像集。"""
+    require(type(headless) is bool, "invalid guest selection")
+    roles = HEADLESS if headless else ROLES
+    if role is not None:
+        require(not headless and type(role) is str and role in ROLES, "invalid guest selection")
+        roles = (role,)
+    files = {"vmlinuz", *(name + ".gz" for name in roles)}
     plain(images, directory=True)
-    require({p.name for p in images.iterdir()} == FILES, "unexpected image set")
-    for name in FILES:
+    require({p.name for p in images.iterdir()} == files, "unexpected image set")
+    for name in files:
         plain(images / name)
-    kernel = regular(images / "vmlinuz")
-    require(len(kernel) >= 1024 and kernel[510:512] == b"\x55\xaa" and kernel[514:518] == b"HdrS"
-            and kernel[0x236] & 1, "missing x86-64 kernel header")
-    setup = 512 * ((kernel[0x1f1] or 4) + 1)
-    size = 16 * int.from_bytes(kernel[0x1f4:0x1f8], "little")
-    require(0 < size <= len(kernel)-setup, "truncated kernel")
+    kernel(regular(images / "vmlinuz"))
     init = regular(HERE / "init.sh", 64 << 10)
     result = {}
-    for role in ROLES:
+    for role in roles:
         try:
             entries = archive(regular(images / (role + ".gz")))
             inventory(role, entries, init)
@@ -174,10 +192,17 @@ def check(images):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("usage: python3 -B distribution/constellation/inventory.py ABS_IMAGES")
+    if len(sys.argv) == 2:
+        options = {}
+    elif sys.argv[2:] == ["--headless"]:
+        options = {"headless": True}
+    elif len(sys.argv) == 4 and sys.argv[2] == "--role":
+        options = {"role": sys.argv[3]}
+    else:
+        sys.exit("usage: python3 -B distribution/constellation/inventory.py ABS_IMAGES "
+                 "[--headless | --role edge|server|desktop]")
     try:
-        totals = check(Path(sys.argv[1]))
+        totals = check(Path(sys.argv[1]), **options)
     except ValueError as error:
         sys.exit("Invalid guest inventory / 来宾镜像清单不合格 · " + str(error))
     except (OSError, RuntimeError):
