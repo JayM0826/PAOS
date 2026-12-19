@@ -41,6 +41,10 @@ Edge 从自己的 `/proc/meminfo` 读取内存总量 `MemTotal`（T）和可用�
 
 ## 2. Download and verify / 下载与复核
 
+Use the final **batch 35** run linked from [#206](https://github.com/JayM0826/PAOS/issues/206) and the matching source commit. Preview 50501583899 predates Server trimming. Its CLI still embeds the HTML exporter and cannot pass this inventory check.
+
+使用 [#206](https://github.com/JayM0826/PAOS/issues/206) 中的**第 35 批最终工作流**与对应源码提交。预检 50501583899 早于 Server 裁剪，旧 CLI 仍含 HTML 导出模板，无法通过本版清单核验。
+
 Open [GitHub Actions](https://github.com/JayM0826/PAOS/actions/workflows/ci.yml) for the exact tested revision. Check the `rust-local-pilot (x86_64)` job and its guest archive step in the [workflow](../.github/workflows/ci.yml). Download **`paos-constellation`** from that run's artifacts. Record the run, attempt, artifact ID and independently reported ZIP digest. The separate `pc-live-x86_64` archive covers the UEFI USB experiment.
 
 在 [GitHub Actions](https://github.com/JayM0826/PAOS/actions/workflows/ci.yml) 找到目标受测提交，核对[工作流](../.github/workflows/ci.yml)中 `rust-local-pilot (x86_64)` 作业及多机归档步骤。从该次运行的 Artifacts 下载 **`paos-constellation`**。记录运行编号、尝试次数、归档 ID 和独立取得的 ZIP 摘要。另一个 `pc-live-x86_64` 归档用于 UEFI 启动盘实验。

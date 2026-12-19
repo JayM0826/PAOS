@@ -18,6 +18,16 @@ The standard CLI can export the Task Center as HTML. Build the Server CLI withou
 
 ## Reproduce / 复现
 
+For a fresh checkout, prepare Python 3.11+, Git, Bash, GNU tar and binutils (including `strip`), a C compiler, Cargo and Docker. The following one-time preparation needs network access. Run it from the trusted revision at the repository root and keep the shell open. Skip this step if both caches are ready.
+
+新环境请准备 Python 3.11 以上版本、Git、Bash、GNU tar、含 `strip` 的 binutils、C 编译器、Cargo 与 Docker。以下首次准备步骤需要联网。在可信版本的仓库根目录运行，并保留同一终端。依赖和镜像均已就绪时可跳过。
+
+```bash
+set -euo pipefail
+cargo fetch --locked
+PAOS_PC_BUILDER=$(docker build --platform linux/amd64 --pull -q - < distribution/pc/Dockerfile)
+```
+
 Use an unprivileged Linux x86_64 account, a local Linux Docker engine, the pinned Rust toolchain, cached Cargo dependencies and a prebuilt [PC builder](../pc/Dockerfile) for the same revision. Set `PAOS_PC_BUILDER` to its local image ID. Use a trusted checkout. The builder resolves runtime dependencies of the reviewed CLI with `ldd`. No physical disks, KVM, root access on the host or network are needed inside the build and test containers.
 
 使用 Linux x86_64 普通账户、本地 Linux Docker 引擎、仓库锁定的 Rust 工具链、已缓存的 Cargo 依赖，以及同一版本预建的 [PC 构建容器](../pc/Dockerfile)。将本地镜像 ID 赋给 `PAOS_PC_BUILDER`。仅使用可信源码，构建器会用 `ldd` 解析已审核的命令行程序的运行库。构建和测试容器不需要物理磁盘、KVM、宿主 root 权限或网络。
