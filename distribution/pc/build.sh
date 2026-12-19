@@ -50,7 +50,8 @@ if [[ $# == 1 && $1 == --self-test ]]; then
     exit
 fi
 
-[[ $# == 2 && $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] || fail 'expected nonroot Linux build and two arguments'
+[[ ( $# == 2 || ( $# == 3 && $3 == --probe-crash ) ) && $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] ||
+    fail 'expected nonroot Linux build with optional crash fixture'
 out=$1
 cli=$2
 [[ $out == /* && -d $out && ! -L $out && -z $(find "$out" -mindepth 1 -print -quit) ]] || fail 'need empty output directory'
@@ -98,6 +99,13 @@ fi
 if [[ -f $pc/query.c ]]; then
     sources+=("$pc/query.c")
     flags+=(-DPAOS_QUERY)
+fi
+if [[ $# == 3 ]]; then
+    # Test image only. Production input and code paths stay unchanged.
+    # 仅故障镜像链接测试函数，正式候选没有可触发的运行时开关。
+    [[ -f $pc/ui.c ]] || fail 'crash fixture requires graphics'
+    sources+=("$pc/crash_fixture.c")
+    flags+=(-Wl,--wrap=pc_draw,--wrap=waitpid)
 fi
 gcc "${flags[@]}" "${sources[@]}" -o "$root/bin/guest"
 sha256sum "${inputs[@]}" "${sources[@]}" > "$out/inputs.sha256"

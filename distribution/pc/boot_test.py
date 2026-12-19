@@ -31,7 +31,7 @@ MARKER = re.compile(r"PC (?:EFI RAM 65536 uid=1101|READY|STOP|TEXT|GUI|HOME|TASK
                     r"READ count=[0-9]+ source=/proc/meminfo|"
                     r"RECEIPT id=[0-9]+ status=(?:suggest|deny|cancel|allow) dispatch=[0-9]+ "
                     r"grants=[0-9]+ charges=[0-9]+ reason=[a-z_]+|"
-                    r"STALE|GUEST RETRY|INIT FAILED [a-z]+|STORAGE (?:BEGIN|END) "
+                    r"TEST (?:RENDER|REAP) SIGBUS|STALE|GUEST RETRY|INIT FAILED [a-z]+|STORAGE (?:BEGIN|END) "
                     r"mounts=[0-9]+ swap=[0-9]+ state=tmpfs)")
 
 
@@ -85,7 +85,7 @@ def command(image, internal, scratch):
         regular(internal)
         require(internal != image and internal.is_relative_to(Path(tempfile.gettempdir()).resolve()),
                 "use a disposable internal disk")
-        args += ["-drive", f"if=none,id=internal,format=raw,file={internal}",
+        args += ["-no-shutdown", "-drive", f"if=none,id=internal,format=raw,file={internal}",
                  "-device", "ide-hd,bus=ide.0,drive=internal"]
     return args
 
@@ -127,8 +127,11 @@ class VM:
             self.__exit__(*sys.exc_info())
             raise
 
-    def _read(self):
+    def _read(self, *, quitting=False):
         data = self.channel.readline(LIMIT + 1)
+        if quitting and not data:
+            # QMP quit can close before its reply. We still require exit code 0.
+            return None
         require(data.endswith(b"\n") and len(data) <= LIMIT, "bad or closed QMP stream")
         item = json.loads(data)
         require(isinstance(item, dict), "invalid QMP message")
@@ -140,7 +143,9 @@ class VM:
         request = {"execute": cmd, "arguments": kwargs, "id": cmd}
         self.sock.sendall(json.dumps(request).encode() + b"\r\n")
         for _ in range(128):
-            item = self._read()
+            item = self._read(quitting=True) if cmd == "quit" else self._read()
+            if item is None and cmd == "quit":
+                return None
             if "event" not in item:
                 require(item.get("id") == cmd and "return" in item, f"QMP failed: {cmd}")
                 return item["return"]
@@ -201,9 +206,30 @@ class VM:
         return rgb
 
     def shutdown(self):
-        self.final_stats = self.qmp("query-blockstats")
+        if self.internal is None:
+            self.final_stats = self.qmp("query-blockstats")
+        cursor = len(self.events)
         self.key("q")
         require(self.wait("PC STOP") == "PC STOP", "guest failed to stop")
+        if self.internal is not None:
+            # Keep the monitor alive across guest poweroff, including final I/O.
+            # 等访客关机并停止运行后再读取计数，覆盖关机阶段的写入。
+            end = time.monotonic() + 30
+            while time.monotonic() < end:
+                status = self.qmp("query-status")
+                shutdowns = [e.get("data", {}) for e in self.events[cursor:] if e["event"] == "SHUTDOWN"]
+                if shutdowns:
+                    require(len(shutdowns) == 1 and shutdowns[0].get("guest") is True
+                            and shutdowns[0].get("reason") == "guest-shutdown", "no guest poweroff")
+                    if status.get("running") is False and status.get("status") == "shutdown":
+                        break
+                time.sleep(.1)
+            else:
+                raise RuntimeError("missing stopped guest poweroff state")
+            self.final_stats = self.qmp("query-blockstats")
+            self.qmp("quit")
+            require(self.process.wait(timeout=30) == 0, "abnormal QEMU exit")
+            return
         require(self.process.wait(timeout=30) == 0, "abnormal QEMU exit")
         while not any(event["event"] == "SHUTDOWN" for event in self.events):
             self._read()
@@ -302,6 +328,8 @@ def main(out):
     rescue = HERE / "rescue.py"
     if rescue.is_file():
         subprocess.run([sys.executable, "-B", str(rescue), str(evidence)], check=True, timeout=240)
+    if (HERE / "crash_probe.py").is_file():
+        importlib.import_module("crash_probe").run(image, evidence, VM)
     require(digest(image) == before, "primary image changed")
     print("PASS PC Live QEMU UEFI removable USB, keyboard, display, refresh and guest poweroff")
 
