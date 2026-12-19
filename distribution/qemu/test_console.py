@@ -18,7 +18,7 @@ from test_snapshot_evidence import snapshot_pair
 
 def status(calls, audit, revoked=0):
     return dict(consumed_calls=calls, completed_invocations=calls,
-                audit_records=audit, revoked_grants=revoked)
+                audit_records=audit, grants=1, revoked_grants=revoked)
 
 
 class ConsoleTest(unittest.TestCase):
@@ -44,9 +44,17 @@ class ConsoleTest(unittest.TestCase):
         canceled, frozen = cancel_pair()
         stopped, completed = plan_pair()
         partial, comparisons = snapshot_pair(stopped, completed)
-        responses = iter([status(0, 1), status(0, 1), queued, saved, task, staged,
+        system = dict(arch=arch, uid=65534, cpu_count=2, mem_total_kib=493568,
+                      mem_available_kib=382976, state_total_kib=61440, state_available_kib=53248)
+        service = dict(mode="LOCAL_SIMULATION_ONLY", capabilities=[
+            dict(domain_id="domain:demo", capability_id="cap:mock-temperature",
+                 provider_id="principal:mock-sensor", version="1.0.0")])
+        initial, resumed = status(0, 1), status(1, 3)
+        responses = iter([initial, system, service, initial,
+                          initial, status(0, 1), queued, saved, task, staged,
                           canceled, stopped, partial, status(1, 3),
-                          status(1, 3), task, replay, replay, status(1, 5),
+                          resumed, system, service, resumed,
+                          resumed, task, replay, replay, status(1, 5),
                           dict(grant_id="grant:boot", status="revoked"), denied, denied,
                           dispatched, frozen, completed, comparisons, status(1, 8, 1)])
         for phase, steps in driver.SESSIONS:
@@ -69,6 +77,60 @@ class ConsoleTest(unittest.TestCase):
         for arch in ("x86_64", "aarch64"):
             self.prepare(arch)
             driver.verify_console(arch, self.root)
+
+    def test_coordinated_initial_permission_tampering(self):
+        for arch in ("x86_64", "aarch64"):
+            for phase, count in (("console-first", 4), ("console-resume", 3)):
+                for key, value in (("grants", 2), ("revoked_grants", 1)):
+                    with self.subTest(arch=arch, phase=phase, key=key):
+                        self.prepare(arch)
+                        path = self.root / (phase + ".log")
+                        lines = path.read_text().splitlines()
+                        prefix = "PAOS_REPLY status "
+                        changed = 0
+                        for i, line in enumerate(lines):
+                            if line.startswith("PAOS_REPLY task "):
+                                break
+                            if line.startswith(prefix):
+                                payload = json.loads(line[len(prefix):])
+                                payload[key] = value
+                                lines[i] = prefix + json.dumps(payload)
+                                changed += 1
+                        self.assertEqual(changed, count)
+                        path.write_text("\n".join(lines))
+                        with self.assertRaisesRegex(RuntimeError, "unexpected initial permissions"):
+                            driver.verify_console(arch, self.root)
+
+    def test_inspection_exchange_and_tampering(self):
+        for arch in ("x86_64", "aarch64"):
+            for phase, steps in driver.SESSIONS:
+                self.prepare(arch)
+                path = self.root / (phase + ".log")
+                lines = path.read_text().splitlines()
+                sent = []
+                driver.exchange(iter(lines), sent.append, phase, steps)
+                self.assertEqual(sent[:6], [b"status\n", b"system extra\n", b"system\n",
+                                            b"serviceX\n", b"service\n", b"status\n"])
+                replies = [i for i, line in enumerate(lines) if line.startswith("PAOS_REPLY ")]
+                before, bad_system, system, bad_service, service, after, initial = replies[:7]
+                self.assertEqual(lines[bad_system], "PAOS_REPLY rejected null")
+                self.assertEqual(lines[bad_service], "PAOS_REPLY rejected null")
+                other = "aarch64" if arch == "x86_64" else "x86_64"
+                for index, old, new in [
+                        (before, '"revoked_grants": 0', '"revoked_grants": 1'),
+                        (bad_system, "null", "{}"), (bad_service, "null", "{}"),
+                        (system, arch, other), (system, "65534", "0"),
+                        (system, '"cpu_count": 2', '"cpu_count": true'),
+                        (service, "principal:mock-sensor", "principal:other"),
+                        (after, '"grants": 1', '"grants": 2'),
+                        (initial, '"grants": 1', '"grants": 2')]:
+                    with self.subTest(arch=arch, phase=phase, index=index, field=old):
+                        copy = lines.copy()
+                        self.assertIn(old, copy[index])
+                        copy[index] = copy[index].replace(old, new, 1)
+                        path.write_text("\n".join(copy))
+                        with self.assertRaises(RuntimeError):
+                            driver.verify_console(arch, self.root)
 
     def test_due_exchange_and_tampering(self):
         prefix = "PAOS_REPLY due "
@@ -173,12 +235,20 @@ class ConsoleTest(unittest.TestCase):
         boot = (self.root / "console-first.log").read_text().splitlines()[0]
         for old, new in [(original.splitlines()[0], boot), ("25.3", "99"),
                          ("REVOKED", "UNAVAILABLE"), ('"replayed": true', '"replayed": false'),
-                         ('"consumed_calls": 1', '"consumed_calls": 2'),
                          (driver.READY, driver.READY + "\n" + driver.READY),
                          (driver.READY, "PAOS_READY 0"), ("PAOS_PASS", "echo PAOS_PASS")]:
             with self.subTest(new=new), self.assertRaises(RuntimeError):
                 path.write_text(original.replace(old, new, 1))
                 driver.verify_console("x86_64", self.root)
+
+        # Preserve the original resume counter check after the two inspection statuses.
+        lines = original.splitlines()
+        i = [n for n, line in enumerate(lines) if line.startswith("PAOS_REPLY status ")][2]
+        self.assertIn('"consumed_calls": 1', lines[i])
+        lines[i] = lines[i].replace('"consumed_calls": 1', '"consumed_calls": 2')
+        path.write_text("\n".join(lines))
+        with self.assertRaises(RuntimeError):
+            driver.verify_console("x86_64", self.root)
 
     def test_both_denials_are_closed_objects(self):
         path = self.prepare("x86_64")

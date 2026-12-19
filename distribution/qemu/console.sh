@@ -391,6 +391,44 @@ run_cancel() (
     esac
 )
 
+# Query the mounted guest filesystem directly, without relying on /etc/mtab.
+run_system() (
+    arch=$(busybox uname -m)
+    case "$arch" in x86_64|aarch64) ;; *) exit 1 ;; esac
+    uid=$(busybox id -u)
+    test "$uid" = 65534
+    blocks=$(busybox stat -f -c '%b %a %S' /state)
+    resources=$(printf '%s\n' "$blocks" | busybox awk '
+        function uint(v) {
+            return v ~ /^(0|[1-9][0-9]*)$/ && length(v) <= 15
+        }
+        FILENAME == "/proc/cpuinfo" && $1 == "processor" {
+            if (NF != 3 || $2 != ":" || !uint($3)) bad = 1
+            cpus++
+        }
+        FILENAME == "/proc/meminfo" && ($1 == "MemTotal:" || $1 == "MemAvailable:") {
+            if (NF != 3 || !uint($2) || $3 != "kB" || seen[$1]++) bad = 1
+            mem[$1] = $2
+        }
+        FILENAME == "-" {
+            if (++rows != 1 || NF != 3 || !uint($1) || !uint($2) || !uint($3) ||
+                $2 + 0 > $1 + 0 || $3 < 1024 || $3 % 1024) bad = 1
+            total = $1 * ($3 / 1024)
+            avail = $2 * ($3 / 1024)
+        }
+        END {
+            # Keep integer conversions within the exact range of double precision.
+            if (bad || !cpus || !seen["MemAvailable:"] || !mem["MemTotal:"] ||
+                mem["MemAvailable:"] + 0 > mem["MemTotal:"] + 0 ||
+                !total || total > 9007199254740991) exit 1
+            printf "\"cpu_count\":%d,\"mem_total_kib\":%s,\"mem_available_kib\":%s,", \
+                cpus, mem["MemTotal:"], mem["MemAvailable:"]
+            printf "\"state_total_kib\":%.0f,\"state_available_kib\":%.0f", total, avail
+        }
+    ' /proc/cpuinfo /proc/meminfo -)
+    reply system "{\"arch\":\"$arch\",\"uid\":$uid,$resources}"
+)
+
 cancel_used=0
 due_used=0
 plan_used=0
@@ -403,7 +441,7 @@ esac
 
 # Compare raw bytes. Shell read can silently discard NUL or interpret escapes.
 # Drain oversized frames through the selected delimiter without accepting a valid suffix.
-printf 'Commands (no echo): task status call receipt revoke due cancel plan snap quit\n'
+printf 'Commands (no echo): task status system service call receipt revoke due cancel plan snap quit\n'
 while :; do
     printf 'PAOS_READY 65534\n'
     frame=
@@ -449,6 +487,8 @@ while :; do
             ;;
         7461736b) result=$(paos "$db" run-status run:boot); reply task "$result" ;;
         737461747573) result=$(paos "$db" status); reply status "$result" ;;
+        73797374656d) run_system 2>/dev/null ;;
+        73657276696365) result=$(paos "$db" discover); reply service "$result" ;;
         63616c6c|72656365697074)
             if [ "$frame" = 72656365697074 ]; then
                 run=$(paos "$db" run-status run:boot)

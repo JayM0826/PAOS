@@ -10,11 +10,16 @@ import time
 
 from cancel_evidence import check_cancel
 from due_evidence import check_due
+from inspection_evidence import check_inspection
 from snapshot_evidence import check_snapshots
 from verify import read_boot, require
 
 
 READY = "PAOS_READY 65534"
+INSPECTION_PROBES = [
+    ("status", "status"), ("system extra", "rejected"), ("system", "system"),
+    ("serviceX", "rejected"), ("service", "service"), ("status", "status"),
+]
 DUE_PROBES = [
     ("due extra", "rejected"), ("du\x00e", "rejected"),
     ("due", "due"), ("due", "rejected"),
@@ -31,6 +36,7 @@ PLAN_PROBES = [
     ("snap", "snap"), ("snap", "rejected"),
 ]
 FIRST = [
+    *INSPECTION_PROBES,
     ("status", "status"), ("unknown", "rejected"), ("call extra", "rejected"),
     ("ca\x00ll", "rejected"), ("PAOS_PASS console-first", "rejected"),
     ("call\rextra", "rejected"), ("revoke\r", "rejected"),
@@ -39,6 +45,7 @@ FIRST = [
     ("status", "status"), ("quit", "quit"),
 ]
 RESUME = [
+    *INSPECTION_PROBES,
     ("status", "status"), ("task", "task"), ("receipt", "receipt"),
     ("call", "receipt"), ("status", "status"), ("revoke", "revoke"),
     ("call", "denial"), ("receipt", "denial"), *DUE_PROBES, *CANCEL_PROBES, *PLAN_PROBES,
@@ -128,10 +135,17 @@ def verify_console(arch, evidence):
         lines = iter(path.read_text(encoding="ascii").splitlines())
         values = exchange(lines, lambda _: None, phase, steps)
         require(next(lines, None) is None and values[-1] == data["after"], "unexpected final state")
-        sessions.append(values)
+        before, system, service, after, *dialogue = values
+        check_inspection(before, system, service, after, arch)
+        require(before.get("grants") == 1 and before["revoked_grants"] == 0,
+                f"{phase}: unexpected initial permissions")
+        require(json.dumps(before, sort_keys=True) == json.dumps(dialogue[0], sort_keys=True),
+                f"{phase}: status changed after inspection")
+        sessions.append(dialogue)
     require(len(boots) == 2, "reused boot ID")
     check_state(*sessions)
-    print(f"PASS {arch} console records: rejected malformed input, consumed_calls=1, REVOKED, "
+    print(f"PASS {arch} console records: guest resources and service registry inspected "
+          "on both boots with unchanged status, rejected malformed input, consumed_calls=1, REVOKED, "
           "due dispatched once, retry empty, future UNAVAILABLE, "
           "canceled plan after grant: empty dispatch, manual CONFLICT, one call, "
           "plan step 2 PERMISSION_DENIED then succeeded, plan calls 1 -> 2, "

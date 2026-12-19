@@ -57,6 +57,19 @@ Rust/SQLite 原型运行在可信本地操作者账户下。设备认证入网�
 
 Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。[C SDK](sdk/README.md) 将 binary64 读数换算为百分之一摄氏度，主机和两套仿真目标共用 [WP-020](https://github.com/JayM0826/PAOS/issues/105) 的测试向量。台架独立于 Linux 智能体运行，跨语言兼容性和实机读数仍待验证。
 
+### v0.6 Alpha 开发预览
+
+在 QEMU 中启动 `x86_64` 或 `aarch64` 版 PAOS 后，在[访客串口控制台](docs/V06-CONSOLE.md)逐条输入以下只读命令。控制台仅接受固定命令，会拒绝 `system extra` 这类带有多余参数的输入。
+
+```text
+system
+service
+status
+task
+```
+
+`system` 显示访客系统的架构、UID、CPU 数量、内存和 `/state` 存储空间。`service` 列出本地服务注册信息。服务发现不检查服务健康状况，也不授予调用权限。`status` 包含授权和已撤销授权的数量。`task` 显示 `run:boot` 的状态。
+
 ## 当前里程碑：G1 本地信任边界
 
 [第五批研发](https://github.com/JayM0826/PAOS/issues/142)在复用回执或推进计划前核对调用来源和已提交的历史，并为存储写入中断和异常快照提供[可复现测试](docs/PILOT-001.md)。Linux 后台仍按连接账户识别调用方。[应用身份提案](spec/adr/ADR-030-application-identity.md)离线验证了混合发送、连接转交和重新准入。
