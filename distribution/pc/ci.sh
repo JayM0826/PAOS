@@ -166,11 +166,11 @@ docker build --pull --platform linux/amd64 --iidfile "$artifact/environment-imag
     < "$pc/Dockerfile" 2>&1 | tee "$artifact/environment.log"
 builder=$(cat "$artifact/environment-image.txt")
 [[ $builder =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'missing environment image ID'
-run=(docker run --rm --pull=never --platform linux/amd64 --user "$(id -u):$(id -g)"
+base=(docker run --rm --pull=never --platform linux/amd64 --user "$(id -u):$(id -g)"
     --network none --cap-drop=ALL --security-opt no-new-privileges --workdir /src
     --env SOURCE_DATE_EPOCH --env GITHUB_SHA
-    --mount "type=bind,source=$work/src,target=/src,readonly"
-    --mount "type=bind,source=$work/inputs,target=/inputs,readonly")
+    --mount "type=bind,source=$work/src,target=/src,readonly")
+run=("${base[@]}" --mount "type=bind,source=$work/inputs,target=/inputs,readonly")
 tests=0
 "${run[@]}" "$builder" python3 -B -m unittest discover -s distribution/pc 2>&1 |
     tee "$artifact/tests.log" || tests=$?
@@ -218,6 +218,13 @@ mkdir -m 0700 -- "$lab"
 printf '%s\n' "$commit" > "$lab/source.txt"
 "${run[@]}" "$builder" python3 -B -m unittest discover -s distribution/constellation -v 2>&1 |
     tee "$lab/tests.log"
+# Build from a source tree that cannot access UI assets via relative includes.
+# 从不含界面资源的源码副本构建无屏程序，常规 PC 镜像保留独立输入。
+mkdir -m 0700 -- "$work/headless" "$work/trimmed"
+CARGO_TARGET_DIR="$work/rust-lab" python3 -B tools/verify_core_headless.py --build "$work/headless"
+strip --strip-debug -o "$work/trimmed/paos" "$work/headless/paos"
+chmod 0555 "$work/trimmed/paos"
+run=("${base[@]}" --mount "type=bind,source=$work/trimmed,target=/inputs,readonly")
 mkdir -m 0700 -- "$lab/images" "$lab/headless"
 "${run[@]}" --mount "type=bind,source=$lab/images,target=/images" "$builder" \
     bash distribution/constellation/build.sh /images /inputs/paos
