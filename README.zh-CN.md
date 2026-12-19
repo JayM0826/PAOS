@@ -59,7 +59,7 @@ Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用
 
 ### v0.6 Alpha 开发预览
 
-在 QEMU 中启动 `x86_64` 或 `aarch64` 版 PAOS 后，在[访客串口控制台](docs/V06-CONSOLE.md)逐条输入以下只读命令。控制台仅接受固定命令，会拒绝 `system extra` 这类带有多余参数的输入。
+在 QEMU 中启动 `x86_64` 或 `aarch64` 版 PAOS 后，在[访客串口控制台](docs/V06-CONSOLE.md)逐条输入以下只读命令。这些命令会拒绝 `system extra` 这类带有多余参数的输入。
 
 ```text
 system
@@ -69,6 +69,8 @@ task
 ```
 
 `system` 显示访客系统的架构、UID、CPU 数量、内存和 `/state` 存储空间。`service` 列出本地服务注册信息。服务发现不检查服务健康状况，也不授予调用权限。`status` 包含授权和已撤销授权的数量。`task` 显示 `run:boot` 的状态。
+
+可用 `ask show memory usage`（预期 `system`）或 `ask 查看任务进度`（预期 `task`）试用可选的[本地 CPU 分类器](docs/V06-INFERENCE.md)。这项实验性诊断只预测标签，不生成回答、不授权、不执行命令。回复不含原文，但串口通信可能被记录，请只用公开示例。`ask ` 后的文本按 UTF-8 编码须为 1–96 字节，不能含控制字符或全为空白。
 
 ## 当前里程碑：G1 本地信任边界
 
