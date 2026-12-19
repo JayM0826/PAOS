@@ -6,15 +6,17 @@
 
 Windows Python 3.11 passed 31 of 33 Forge tests with two platform skips. CI builds five plans and the trimmed Micro variant, compares PC and Linux outputs against independent builds, and checks all six records before boot. / Windows 的 33 项构建测试中 31 项通过，2 项受平台限制跳过。CI 构建五种组合及 Micro 精简版，与独立构建核对 PC 和 Linux 产物，在协同实验前检查全部六份清单。
 
-Implementation / 实现 `3bd5d053ea`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/214). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
+Implementation / 实现 `fa1ea7834b`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/214). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
 
 ## 2026-12-19 · Batch 37 · Boot a Cortex-M Micro image / 构建并启动 Cortex-M Micro 固件
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/213) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060/062 · REQ-005/006/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PROFILES-36-40.md)
 
+[First Linux run](https://github.com/JayM0826/PAOS/actions/runs/50514781307) passed 26 tests but timed out on UART. Re-arm RX before READY and repeat the emulator run. / 首次 Linux 运行通过 26 项测试，随后串口超时。就绪前重新唤醒接收端并复测。
+
 Windows host tests passed 25 of 26 with one POSIX skip. Local Clang and LLD produced repeatable ARM images with and without the diagnostic strings. Verify both boots and denial paths in Linux CI. / Windows 本地 26 项中 25 项通过，1 项限 POSIX。Clang 和 LLD 重复构建两版 ARM 固件，验证诊断字符串随裁剪移除。两版启动与拒绝路径由 Linux CI 另验。
 
-Implementation / 实现 `0950f884f0`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/213). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
+Implementation / 实现 `cfaebd2073`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/213). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
 
 ## 2026-12-19 · Batch 36 · Profile and build selection / 分离运行规格、硬件和界面
 
