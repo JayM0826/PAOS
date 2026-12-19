@@ -1,6 +1,6 @@
 """Offline inventory of the three direct-boot lab images / 三来宾镜像离线清单。
 
-python3 -B distribution/constellation/inventory.py ABS_IMAGES
+python3 -B distribution/constellation/inventory.py ABS_IMAGES [--headless | --role edge|server|desktop]
 Never unpack to disk or run an input. This checks the builder's layout, not
 binary provenance, complete runtime dependencies or boot success.
 不解包到磁盘，不执行输入。清单核验不能证明二进制来源、完整运行依赖或启动成功。
@@ -11,7 +11,8 @@ import stat
 import sys
 import zlib
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from distribution.pc.state_pack import LIMIT, regular, require, valid
 
 
@@ -19,8 +20,8 @@ HERE = Path(__file__).resolve().parent
 TASK_CENTER = HERE.parents[1] / "applications/task-center/index.html"
 HTML_MARKERS = (b"<title>PAOS Task Center</title>",
                 b'<script id="paos-data" type="application/json">', b"/*__PAOS_DATA__*/")
-ROLES = ("edge", "server", "desktop")
-FILES = {"vmlinuz", *(role + ".gz" for role in ROLES)}
+HEADLESS = ("edge", "server")
+ROLES = (*HEADLESS, "desktop")
 # Pinned Debian builder and CLI. Review the inventories again on upgrades.
 # 适用于锁定的构建环境及 CLI，升级依赖时须重新审核清单。
 LOADER = "lib64/ld-linux-x86-64.so.2"
@@ -148,20 +149,30 @@ def plain(path, directory=False):
                  stat.S_ISREG(info.st_mode) and info.st_nlink == 1), "invalid input path")
 
 
-def check(images):
+def kernel(data: bytes) -> None:
+    require(len(data) >= 1024 and data[510:512] == b"\x55\xaa" and data[514:518] == b"HdrS"
+            and data[0x236] & 1, "missing x86-64 kernel header")
+    setup = 512 * ((data[0x1f1] or 4) + 1)
+    size = 16 * int.from_bytes(data[0x1f4:0x1f8], "little")
+    require(0 < size <= len(data)-setup, "truncated kernel")
+
+
+def check(images, *, role=None, headless=False):
+    """Require exactly the requested image set. / 只接受所选角色的完整镜像集。"""
+    require(type(headless) is bool, "invalid guest selection")
+    roles = HEADLESS if headless else ROLES
+    if role is not None:
+        require(not headless and type(role) is str and role in ROLES, "invalid guest selection")
+        roles = (role,)
+    files = {"vmlinuz", *(name + ".gz" for name in roles)}
     plain(images, directory=True)
-    require({p.name for p in images.iterdir()} == FILES, "unexpected image set")
-    for name in FILES:
+    require({p.name for p in images.iterdir()} == files, "unexpected image set")
+    for name in files:
         plain(images / name)
-    kernel = regular(images / "vmlinuz")
-    require(len(kernel) >= 1024 and kernel[510:512] == b"\x55\xaa" and kernel[514:518] == b"HdrS"
-            and kernel[0x236] & 1, "missing x86-64 kernel header")
-    setup = 512 * ((kernel[0x1f1] or 4) + 1)
-    size = 16 * int.from_bytes(kernel[0x1f4:0x1f8], "little")
-    require(0 < size <= len(kernel)-setup, "truncated kernel")
+    kernel(regular(images / "vmlinuz"))
     init = regular(HERE / "init.sh", 64 << 10)
     result = {}
-    for role in ROLES:
+    for role in roles:
         try:
             entries = archive(regular(images / (role + ".gz")))
             inventory(role, entries, init)
@@ -174,10 +185,17 @@ def check(images):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("usage: python3 -B distribution/constellation/inventory.py ABS_IMAGES")
+    if len(sys.argv) == 2:
+        options = {}
+    elif sys.argv[2:] == ["--headless"]:
+        options = {"headless": True}
+    elif len(sys.argv) == 4 and sys.argv[2] == "--role":
+        options = {"role": sys.argv[3]}
+    else:
+        sys.exit("usage: python3 -B distribution/constellation/inventory.py ABS_IMAGES "
+                 "[--headless | --role edge|server|desktop]")
     try:
-        totals = check(Path(sys.argv[1]))
+        totals = check(Path(sys.argv[1]), **options)
     except ValueError as error:
         sys.exit("Invalid guest inventory / 来宾镜像清单不合格 · " + str(error))
     except (OSError, RuntimeError):

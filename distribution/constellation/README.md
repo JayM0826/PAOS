@@ -12,62 +12,84 @@ Each role cold-boots the same x86_64 Linux kernel with its own initramfs in a se
 
 [Desktop walkthrough and archive verification / 桌面演示与归档复验](../../docs/THREE-GUEST-DEMO.md)
 
-The standard CLI can export the Task Center as HTML. Build the Server CLI without default features in a copy containing no application assets. Check the three-role inventory in `full` mode. The two-role `headless` test has no Desktop archive and verifies its own transcript. Only a successful node exit requests poweroff. A failed exit resets the guest and fails the lab.
+The standard CLI can export the Task Center as HTML. Build the Server CLI without default features in a copy containing no application assets. Only a successful node exit requests poweroff. A failed exit resets the guest and fails the lab.
 
-常规命令行可导出任务中心 HTML。Server 在不含应用资源的独立源码副本中禁用默认特性编译。三角色清单检查适用于 `full` 模式。双机 `headless` 不含桌面归档，单独核验交互记录。仅节点正常退出时请求关机，异常退出将重置访客并判定实验失败。
+常规命令行可导出任务中心 HTML。Server 在不含应用资源的独立源码副本中禁用默认特性编译。仅节点正常退出时请求关机，异常退出将重置访客并判定实验失败。
+
+## Select guests / 选择访客
+
+Pass the same option to `build.sh` and `inventory.py`. Both use an absolute directory. The verifier requires exactly the listed archives and `vmlinuz`. Names identify lab duties. A passing inventory alone establishes neither boot success nor Profile conformance.
+
+为 `build.sh` 和 `inventory.py` 传入相同的选项和目录绝对路径。目录中只允许下表所列的归档与 `vmlinuz`，缺一不可。角色名表示实验分工。清单通过不能证明启动成功或符合 Profile 要求。
+
+| Demo mode / 示例模式 | Option / 选项 | Archives / 归档 | Probe / 验证 |
+| --- | --- | --- | --- |
+| `full` | default / 默认 | `edge.gz`, `server.gz`, `desktop.gz` | Three guests / 三机 |
+| `headless` | `--headless` | `edge.gz`, `server.gz` | Two guests / 双机 |
+| `edge` | `--role edge` | `edge.gz` | Collector inventory / 采集端清单 |
+| `server` | `--role server` | `server.gz` | Server inventory / 服务端清单 |
+| `desktop` | `--role desktop` | `desktop.gz` | Desktop inventory / 桌面清单 |
+
+Keep the literal second argument `/inputs/paos` for every build. Only builds containing Server access the file. For Python callers, use `distribution.constellation.inventory.check(images, role="edge")` with an absolute `Path`, substitute another role, use `headless=True` for the pair or omit both options for all three. Mixing the options fails.
+
+构建时第二个参数始终填写 `/inputs/paos`，仅包含 Server 的构建会访问这个文件。Python 调用示例为 `distribution.constellation.inventory.check(images, role="edge")`，其中 `images` 是绝对路径 `Path`。可替换角色名，双机使用 `headless=True`，三机省略两个选项。混用选项会失败。
 
 ## Reproduce / 复现
 
-For a fresh checkout, prepare Python 3.11+, Git, Bash, GNU tar and binutils (including `strip`), a C compiler, Cargo and Docker. The following one-time preparation needs network access. Run it from the trusted revision at the repository root and keep the shell open. Skip this step if both caches are ready.
+Prepare Git, Bash, GNU tar and Docker. Builds containing Server also need Python 3.11+, binutils (including `strip`), a C compiler, the pinned Rust toolchain and cached Cargo dependencies. The following one-time preparation needs network access. Run it from the trusted revision at the repository root and keep the shell open. Skip this step if the required caches are ready.
 
-新环境请准备 Python 3.11 以上版本、Git、Bash、GNU tar、含 `strip` 的 binutils、C 编译器、Cargo 与 Docker。以下首次准备步骤需要联网。在可信版本的仓库根目录运行，并保留同一终端。依赖和镜像均已就绪时可跳过。
+准备 Git、Bash、GNU tar 和 Docker。包含 Server 时还需 Python 3.11 以上版本、含 `strip` 的 binutils、C 编译器、锁定的 Rust 工具链与 Cargo 依赖缓存。以下首次准备步骤需要联网。在可信版本的仓库根目录运行，并保留同一终端。所需缓存均已就绪时可跳过。
 
 ```bash
 set -euo pipefail
-cargo fetch --locked
+cargo fetch --locked  # Skip for edge or desktop alone. / 单独构建 edge 或 desktop 时跳过本行。
 PAOS_PC_BUILDER=$(docker build --platform linux/amd64 --pull -q - < distribution/pc/Dockerfile)
 ```
 
-Use an unprivileged Linux x86_64 account, a local Linux Docker engine, the pinned Rust toolchain, cached Cargo dependencies and a prebuilt [PC builder](../pc/Dockerfile) for the same revision. Set `PAOS_PC_BUILDER` to its local image ID. Use a trusted checkout. The builder resolves runtime dependencies of the reviewed CLI with `ldd`. No physical disks, KVM, root access on the host or network are needed inside the build and test containers.
+Use an unprivileged Linux x86_64 account, a local Linux Docker engine and a prebuilt [PC builder](../pc/Dockerfile) for the same revision. Set `PAOS_PC_BUILDER` to its local image ID. Use a trusted checkout. The builder resolves runtime dependencies of the reviewed CLI with `ldd`. No physical disks, KVM, root access on the host or network are needed inside the build and test containers.
 
-使用 Linux x86_64 普通账户、本地 Linux Docker 引擎、仓库锁定的 Rust 工具链、已缓存的 Cargo 依赖，以及同一版本预建的 [PC 构建容器](../pc/Dockerfile)。将本地镜像 ID 赋给 `PAOS_PC_BUILDER`。仅使用可信源码，构建器会用 `ldd` 解析已审核的命令行程序的运行库。构建和测试容器不需要物理磁盘、KVM、宿主 root 权限或网络。
+使用 Linux x86_64 普通账户、本地 Linux Docker 引擎，以及同一版本预建的 [PC 构建容器](../pc/Dockerfile)。将本地镜像 ID 赋给 `PAOS_PC_BUILDER`。仅使用可信源码，构建器会用 `ldd` 解析已审核的命令行程序的运行库。构建和测试容器不需要物理磁盘、KVM、宿主 root 权限或网络。
 
-Run from the repository root in Bash. Batch 33 uses `--headless`. For a revision containing Desktop and the panel, change `mode=headless` to `mode=full` and rerun in a fresh directory. The default build requires all three roles.
+Run from the repository root in Bash. Set `mode` to one value from the table. Each run uses a fresh directory.
 
-在仓库根目录使用 Bash 执行。第 33 批使用 `--headless`。在包含桌面和面板源码的版本上，将 `mode=headless` 改成 `mode=full`，重新执行并使用新目录。默认构建缺少任何角色都会失败。
+在仓库根目录使用 Bash 执行。将 `mode` 设为上表中的一种模式，每次使用新目录。
 
 ```bash
 set -euo pipefail
 mode=headless
+case "$mode" in
+    full) extra=(); probe=run.py ;;
+    headless) extra=(--headless); probe=headless.py ;;
+    edge|server|desktop) extra=(--role "$mode"); probe= ;;
+    *) exit 2 ;;
+esac
 test "$(id -u)" -ne 0
 test -n "${PAOS_PC_BUILDER:?}"
 work=$(mktemp -d)
-mkdir "$work"/{src,inputs,images,results}
+mkdir "$work"/{src,images,results}
 git rev-parse HEAD > "$work/commit"
 git archive "$(cat "$work/commit")" | tar -xf - -C "$work/src"
-mkdir "$work/headless"
-(cd "$work/src" && CARGO_TARGET_DIR="$work/target" python3 -B tools/verify_core_headless.py --build "$work/headless")
-strip --strip-debug -o "$work/inputs/paos" "$work/headless/paos"
-chmod 0555 "$work/inputs/paos"
+inputs=()
+if [[ $mode == full || $mode == headless || $mode == server ]]; then
+    mkdir "$work"/{inputs,headless}
+    (cd "$work/src" && CARGO_TARGET_DIR="$work/target" python3 -B tools/verify_core_headless.py --build "$work/headless")
+    strip --strip-debug -o "$work/inputs/paos" "$work/headless/paos"
+    chmod 0555 "$work/inputs/paos"
+    inputs=(--mount "type=bind,source=$work/inputs,target=/inputs,readonly")
+fi
 lab=(docker run --rm --pull=never --platform linux/amd64 --network none
      --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt no-new-privileges
      --workdir /src --mount "type=bind,source=$work/src,target=/src,readonly")
-extra=()
-probe=run.py
-if [[ $mode == headless ]]; then
-    extra=(--headless)
-    probe=headless.py
-fi
-"${lab[@]}" --mount "type=bind,source=$work/inputs,target=/inputs,readonly" \
+"${lab[@]}" "${inputs[@]}" \
     --mount "type=bind,source=$work/images,target=/images" "$PAOS_PC_BUILDER" \
     bash distribution/constellation/build.sh /images /inputs/paos "${extra[@]}"
-if [[ $mode == full ]]; then
-    "${lab[@]}" --mount "type=bind,source=$work/images,target=/images,readonly" \
-        "$PAOS_PC_BUILDER" python3 -B distribution/constellation/inventory.py /images
-fi
 "${lab[@]}" --mount "type=bind,source=$work/images,target=/images,readonly" \
-    --mount "type=bind,source=$work/results,target=/results" "$PAOS_PC_BUILDER" \
-    python3 -B "distribution/constellation/$probe" /images /results
+    "$PAOS_PC_BUILDER" python3 -B distribution/constellation/inventory.py /images "${extra[@]}"
+if [[ -n $probe ]]; then
+    "${lab[@]}" --mount "type=bind,source=$work/images,target=/images,readonly" \
+        --mount "type=bind,source=$work/results,target=/results" "$PAOS_PC_BUILDER" \
+        python3 -B "distribution/constellation/$probe" /images /results
+fi
 (cd "$work/images" && sha256sum vmlinuz *.gz)
 printf '%s\n' "$work"
 ```

@@ -2,18 +2,25 @@
 # Isolated direct-kernel guests. No PC image is read or modified.
 # 只构建独立直启访客，不读取或修改 PC 启动盘。
 set -euo pipefail
+shopt -u nocasematch
 umask 022
 export LC_ALL=C TZ=UTC
-if [[ $# -ne 2 && ! ( $# -eq 3 && $3 == --headless ) ]]; then
-    echo 'usage: bash distribution/constellation/build.sh ABS_EMPTY_OUT /inputs/paos [--headless]' >&2
+if [[ $# -eq 2 ]]; then
+    roles=(edge server desktop)
+elif [[ $# -eq 3 && $3 == --headless ]]; then
+    roles=(edge server)
+elif [[ $# -eq 4 && $3 == --role && ( $4 == edge || $4 == server || $4 == desktop ) ]]; then
+    roles=("$4")
+else
+    echo 'usage: bash distribution/constellation/build.sh ABS_EMPTY_OUT /inputs/paos [--headless | --role edge|server|desktop]' >&2
     exit 2
 fi
 [[ $EUID -ne 0 && $(uname -sm) == 'Linux x86_64' && $2 == /inputs/paos ]] || {
-    echo 'expected nonroot Linux x86_64 builder with the reviewed CLI at /inputs/paos' >&2
+    echo 'expected nonroot Linux x86_64 builder and literal /inputs/paos argument' >&2
     exit 1
 }
 
-python3 -B - "$@" <<'PY'
+python3 -B - "$1" "$2" "${roles[@]}" <<'PY'
 import gzip
 from pathlib import Path, PurePosixPath
 import stat
@@ -94,11 +101,14 @@ def archive(role, release, cli, work):
 
 
 def main():
-    out, cli = map(Path, sys.argv[1:3])
-    roles = ["edge", "server"] if len(sys.argv) == 4 else ["edge", "server", "desktop"]
+    out, roles = Path(sys.argv[1]), sys.argv[3:]
     require(out.is_absolute() and out.resolve() == out and out.is_dir() and not any(out.iterdir()),
             "expected an empty absolute output directory")
-    require(cli.resolve() == cli and cli.is_file() and cli.stat().st_mode & 0o111, "missing CLI")
+    # Only Server needs the CLI mount. / 只有 Server 需要挂载命令行程序。
+    cli = None
+    if "server" in roles:
+        cli = Path(sys.argv[2])
+        require(cli.resolve() == cli and cli.is_file() and cli.stat().st_mode & 0o111, "missing CLI")
     for name in roles + (["panel"] if "desktop" in roles else []):
         regular(SOURCE / (name + ".c"))
     kernels = list(Path("/boot").glob("vmlinuz-*-amd64"))

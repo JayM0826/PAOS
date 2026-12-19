@@ -3,6 +3,8 @@ import gzip
 import io
 from pathlib import Path
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -68,18 +70,23 @@ def newc(entries):
     return stream.getvalue()
 
 
+def kernel_image():
+    kernel = bytearray(1536)
+    kernel[0x1f1] = 1
+    kernel[0x1f4] = 32
+    kernel[510:512] = b"\x55\xaa"
+    kernel[514:518] = b"HdrS"
+    kernel[0x236] = 1
+    return kernel
+
+
 class Inventory(unittest.TestCase):
     def test_three_images_and_kernel(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(inv, "HERE", Path(tmp)):
             (Path(tmp)/"init.sh").write_bytes(INIT)
             root = Path(tmp).resolve()/"images"
             root.mkdir()
-            kernel = bytearray(1536)
-            kernel[0x1f1] = 1
-            kernel[0x1f4] = 32
-            kernel[510:512] = b"\x55\xaa"
-            kernel[514:518] = b"HdrS"
-            kernel[0x236] = 1
+            kernel = kernel_image()
             (root/"vmlinuz").write_bytes(kernel)
             for role in ("edge","server","desktop"):
                 (root/(role+".gz")).write_bytes(gzip.compress(newc(guest(role))))
@@ -156,6 +163,71 @@ class Inventory(unittest.TestCase):
             inv.inventory("server",server | {"lib/x86_64-linux-gnu/libX11.so.6":(PUBLIC,binary(3))},INIT)
         with self.assertRaises(ValueError):
             inv.inventory("server",server | {"bin/paos":(PUBLIC,binary(3,b"/bad\0",True))},INIT)
+
+
+class Selection(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        (self.root / "vmlinuz").write_bytes(kernel_image())
+
+    def add_guest(self, role):
+        entries = guest(role)
+        entries["init"] = (PRIVATE, (inv.HERE / "init.sh").read_bytes())
+        (self.root / (role + ".gz")).write_bytes(gzip.compress(newc(entries)))
+
+    def verify_cli(self, *args):
+        return subprocess.run([sys.executable, "-B", inv.HERE / "inventory.py", self.root, *args],
+                              capture_output=True, timeout=10)
+
+    def test_one_role_at_a_time(self):
+        for role, count in (("edge", 8), ("server", 16), ("desktop", 17)):
+            with self.subTest(role=role):
+                self.add_guest(role)
+                self.assertEqual(inv.check(self.root, role=role), {role: count})
+                result = self.verify_cli("--role", role)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"{role}={count}".encode(), result.stdout)
+                with self.assertRaisesRegex(ValueError, "image set"):
+                    inv.check(self.root)
+                (self.root / (role + ".gz")).unlink()
+
+    def test_only_edge_and_server_are_headless(self):
+        self.add_guest("edge")
+        with self.assertRaisesRegex(ValueError, "image set"):
+            inv.check(self.root, headless=True)
+        self.add_guest("server")
+        self.assertEqual(inv.check(self.root, headless=True), {"edge": 8, "server": 16})
+        self.assertEqual(self.verify_cli("--headless").returncode, 0)
+        with self.assertRaisesRegex(ValueError, "image set"):
+            inv.check(self.root, role="edge")
+        self.add_guest("desktop")
+        with self.assertRaisesRegex(ValueError, "image set"):
+            inv.check(self.root, headless=True)
+
+    def test_single_image_still_checks_contents(self):
+        self.add_guest("server")
+        (self.root / "server.gz").rename(self.root / "edge.gz")
+        with self.assertRaisesRegex(ValueError, "wrong guest role"):
+            inv.check(self.root, role="edge")
+        self.add_guest("edge")
+        (self.root / "vmlinuz").write_bytes(kernel_image()[:-1])
+        with self.assertRaisesRegex(ValueError, "truncated kernel"):
+            inv.check(self.root, role="edge")
+
+    def test_reject_unknown_or_ambiguous_selection(self):
+        self.add_guest("edge")
+        for options in ({"role": ""}, {"role": "../edge"}, {"role": ["edge"]}, {"headless": 1},
+                        {"role": "edge", "headless": True}):
+            with self.subTest(options=options), self.assertRaisesRegex(ValueError, "selection"):
+                inv.check(self.root, **options)
+        for args in (("--role",), ("--role", "EDGE"), ("--role", "../edge"),
+                     ("--role", "edge", "--headless"), ("--role", "edge", "--role", "edge")):
+            with self.subTest(args=args):
+                self.assertNotEqual(self.verify_cli(*args).returncode, 0)
+                if sys.platform.startswith("linux"):
+                    result = subprocess.run(["bash", inv.HERE / "build.sh", self.root, "/inputs/paos", *args],
+                                            capture_output=True, timeout=10)
+                    self.assertEqual(result.returncode, 2, result.stderr)
 
 
 if __name__ == "__main__":
