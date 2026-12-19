@@ -110,7 +110,8 @@ class Indicator:
         data = b""
         while b"\n" not in data:
             require(len(data) <= MAX_REPLY, "oversized UART reply")
-            require(select.select([self.proc.stdout], [], [], remaining(end))[0], "UART read timeout")
+            require(select.select([self.proc.stdout], [], [], remaining(end))[0],
+                    f"UART read timeout phase={self.phase} sent={self.sent} received={len(data)}")
             part = os.read(self.proc.stdout.fileno(), MAX_REPLY + 2)
             require(part, "UART ended early")
             data += part

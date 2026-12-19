@@ -177,7 +177,7 @@ class Transport(unittest.TestCase):
     def test_silent_guest_timeout_reaps_and_closes_both_pipes(self):
         self.ready.side_effect = None
         self.ready.return_value = ([], [], [])
-        with self.assertRaisesRegex(link.Failure, "timeout"), self.node as node:
+        with self.assertRaisesRegex(link.Failure, "timeout phase=boot sent=0 received=0"), self.node as node:
             node.receive()
         self.proc.kill.assert_called_once()
         self.proc.wait.assert_called_once_with(timeout=5)

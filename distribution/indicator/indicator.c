@@ -31,6 +31,10 @@ _Noreturn void reset(void)
 {
     uart0->baud_divisor = 217; /* 25 MHz / 115200 */
     uart0->control = TX_ENABLE | RX_ENABLE;
+    /* Re-arm the emulator's input watch after enabling RX. The host must
+     * wait for READY, so no request may be pending at this point.
+     * 启用后读一次数据寄存器，唤醒仿真接收端。主机须等到就绪帧才可发送。 */
+    (void)uart0->data;
     session(receive, send);
     while (uart0->state & TX_FULL) {}
     uart0->control = 0;
