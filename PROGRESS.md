@@ -1,5 +1,15 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 34 · Finish a three-guest task with Desktop detached / 三台访客在桌面退出后完成任务
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/205) · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/UI-31-35.md)
+
+[Preview 50501583899](https://github.com/JayM0826/PAOS/actions/runs/50501583899) showed the controller at PID 137 and a panel change from 138 to 139. The recorded result arrived on the same run between panel exit and restoration. All 12 archived files and four frames were checked independently. Recheck the integrated build. The lab uses an isolated relay. The demonstration deliberately withholds the sample until the panel has exited. The later batch also exercises delivery with the panel left open.
+
+组合预检的控制器 PID 为 137，面板从 138 换到 139，面板退出后收到同一运行的结果。独立核验了 12 个归档文件与四帧画面。集成版本另验。隔离中继为演示刻意等面板退出再启动采样，下一批同时覆盖面板保持打开时交付。
+
+Implementation / 实现 `e8aac85503`. [PR and main results / PR 与主线结果](https://github.com/JayM0826/PAOS/issues/205). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未运行。
+
 ## 2026-12-19 · Batch 33 · Boot two independent headless roles / 启动两个独立无屏节点
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/204) · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/UI-31-35.md)
