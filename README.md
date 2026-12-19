@@ -6,7 +6,7 @@
 
 [简体中文](README.zh-CN.md) · [Architecture v0.5](spec/en/PAOS-Architecture-v0.5-en.md) · [Hardware ports](hardware/README.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Developer guide](docs/CODEX-START.md)
 
-**[PAOS PC Live · x86_64](distribution/pc/README.md)** is the v0.6 development candidate for an offline UEFI PC in QEMU. The [guide](distribution/pc/LIVE.md) covers image verification, booting from read-only virtual USB and using the guest screen and keyboard. Check the [evidence](PROGRESS.md) for the tested revision. Physical testing remains `blocked / not_run`.
+**[PAOS PC Live · x86_64](distribution/pc/README.md)** is the v0.6 development candidate for an offline UEFI PC in QEMU. [Build or verify the image](distribution/pc/LIVE.md), then use the [offline checklist](distribution/pc/UNIFIED.md) to review boot without a serial port, the System page and local confirmation. Check the [evidence](PROGRESS.md) for the tested revision. Physical testing remains `blocked / not_run`.
 
 ## Lakeside · PAOS concept film
 
@@ -51,7 +51,9 @@ Services declare the intelligence each operation needs. PAOS evaluates on-device
 
 The [offline planner](tools/placement/README.md) compares [25 scenarios](spec/proposals/wp-033-intelligence.json) across three fictional configurations. The [service directory](tools/service_directory/README.md) checks five ways an operation can declare its intelligence needs. Built-in and third-party clients with equal grants see the same services.
 
-With the [spec dependencies](spec/requirements.txt) installed, run `python -B cts/run.py intelligence`. In one simulation, an editor requests a code change. After permission to transfer data to the cloud is withdrawn, the scheduler selects a personal-domain device. When that device goes offline, the result is `NO_MATCH`. Real evaluation, publication, dispatch and budget reservations remain planned.
+With the [spec dependencies](spec/requirements.txt) installed, run `python -B cts/run.py intelligence`. In one simulation, an editor requests a code change. After permission to transfer data to the cloud is withdrawn, the scheduler selects a personal-domain device. When that device goes offline, the result is `NO_MATCH`.
+
+The [local routing experiment](docs/V06-ROUTING.md) scores two CPU profiles on six fixed examples and can dispatch one local classification. Those scores apply only to this task. General model ratings, production service publication, authenticated cross-domain dispatch and durable budget reservations remain future work.
 
 ## Local pilot and device testing
 
@@ -76,11 +78,19 @@ Try the optional [local CPU classifier](docs/V06-INFERENCE.md) with `ask show me
 
 To try [rated local routing](docs/V06-ROUTING.md), enter `route show memory usage`. The built-in `standard` operation compares two CPU profiles against its accuracy and memory requirements. Expect one local classification (`system`). Repeat with `limit show memory usage` to lower the budget from 8192 to 1024 KiB. Neither profile fits, so expect `NO_MATCH` and zero dispatches. Both commands follow the same input rules as `ask`. Neither reads memory statistics or grants authority.
 
+### PC Live · Offline acceptance for batches 26–30
+
+The [integration plan](management/PC-26-30.md) requires three separate boot checks for the same read-only virtual USB image. Use the [walkthrough](distribution/pc/UNIFIED.md) to compare the regular boot with a cold boot without a serial port and a fresh boot for the System page.
+
+- Press `4` to view non-loopback interfaces, block device mounts, swap entries and the RAM state volume's capacity. `R` refreshes the sample. `L` switches language and `T` enters text mode without resampling. `Q` shuts down. Unavailable values must stay distinct from measured zeroes.
+- For the memory question, wait for the prompt before pressing `Y`. An answer queued before the prompt is ready must cancel the request without a new target read. A model launch still consumes one local credit.
+- Check the three ordered summaries in `boot.log` and compare all three System screenshots with the SHA-256 values in `evidence/system.json` and `SHA256SUMS`. A single successful boot cannot establish acceptance.
+
 ### PC Live · Review the candidate for batches 21–25
 
 1. **Verify the image.** Follow the [PC Live guide](distribution/pc/LIVE.md) to check the `pc-live-x86_64` CI artifact against the tested commit and expected image SHA-256, or reproduce both builds and the QEMU lab on Linux. A failed job may upload diagnostics alone.
 2. **Compare the two ways to read memory.** In the guest, press `1` for device memory. Press `a` to select “Show memory usage” and `n` to cancel without another target read. Try `a`, then `y` to confirm. After the permission check, compare the result with `1`. Both views must show the same guest snapshot from `/proc/meminfo`. Use `r` to refresh. Manual navigation must work without a model.
-3. **Check recovery.** Review [keyboard navigation and graphical fallback](distribution/pc/README.md), [disk protection and rescue](distribution/pc/READINESS.md) and both architecture regressions. Live state resets on reboot. The [host receipt experiment](distribution/pc/RECEIPTS.md) tests retries separately.
+3. **Check recovery.** Review [keyboard navigation and graphical fallback](distribution/pc/README.md), [disk protection and rescue](distribution/pc/READINESS.md) and both architecture regressions. Live state resets on reboot. The [receipt experiments](distribution/pc/RECEIPTS.md) test interrupted host transactions and replay on an isolated virtual volume separately.
 
 The [v0.6–v1.0 roadmap](docs/PAOS-LIVE-ROADMAP.md#en) separates emulation, device qualification and release criteria. This candidate carries no installation or hardware support claim.
 

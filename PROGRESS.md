@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 30 · Verify the integrated USB candidate / 统一启动盘整包复验
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/196) · G1/G3/G5/G6 · WP-060/062/033B · REQ-089–105 · ADR-031 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PC-26-30.md)
+
+Review the same USB image across the original boot, a separate serial-free boot and the bilingual System walkthrough. Verify recovery and isolated state separately. See [the final evidence](https://github.com/JayM0826/PAOS/issues/196) after merge. No hardware is activated.
+
+核对同一 U 盘镜像在常规启动、无串口独立启动和双语系统页演示中的证据。恢复与独立状态实验分列。合并后最终结果见任务单。未操作实机。
+
+The preflight [50493852146](https://github.com/JayM0826/PAOS/actions/runs/50493852146) supplied 75 hashed files and 34 frames. The final offline verifier rejected changed log order and replaced screenshots. All 15 local non-Rust command groups on the same implementation passed. The guest and image inputs are unchanged since the preflight.
+
+组合预检提供 75 项文件摘要和 34 张截图。最终离线检查已拒绝篡改的日志顺序和替换画面。同一实现通过 15 组本机非 Rust 入口检查。预检后未更改来宾和镜像构建输入。
+
+Implementation / 实现 `303cc85077`. Final PR and main evidence belongs on the tracking issue. Only emulation is in scope. All 118 CTS and 10 language evaluations remain `not_run`. / 正式 PR 及主线实测回填任务单。仅限仿真。118 项 CTS 和 10 项语言评估仍未运行。
+
 ## 2026-12-19 · Batch 29 · Prevent premature confirmation / 防止提前确认
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/195) · G3/G5 · WP-011/033B · REQ-089–105 · ADR-031 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PC-26-30.md)

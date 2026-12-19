@@ -13,8 +13,10 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
 if __package__:
+    from . import boot_records
     from . import question_test as question, readiness as r, visual
 else:
+    import boot_records
     import question_test as question
     import readiness as r
     import visual
@@ -301,6 +303,9 @@ def review(root, commit, sha):
               and ".." not in root.parts and all(":" not in p for p in root.parts[1:]))
     files = r.Archive(root)
     inventory(root, files)
+    # A complete standard boot cannot stand in for the other two boots.
+    # 常规启动成功不能替代无串口和系统页两次独立启动。
+    boot_records.verify(files.read("boot.log", boot_records.LIMIT), sha)
     base = r.review(root, commit, sha)
     r.require(base["packet"] == "emulation_records_matched" and base["display"] == "PC GUI")
     check_inputs(files)
