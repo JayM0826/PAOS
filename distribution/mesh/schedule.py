@@ -212,7 +212,10 @@ class Session:
             candidates = _evaluate(offers, by_peer)
             self._record = self._record._replace(candidates=candidates)
             peer, reason = _winner(candidates)
-            self._lease = min(self._expires, time.monotonic_ns() + 60_000_000_000)
+            now = time.monotonic_ns()
+            if now >= self._expires:
+                raise ValueError("EXPIRED")
+            self._lease = min(self._expires, now + 60_000_000_000)
             self._record = self._record._replace(state="RESERVED", reason=reason, selected=peer, held=1)
             return peer
 

@@ -255,6 +255,15 @@ class SessionTests(unittest.TestCase):
                         session.dispatch(A, OFFERS)
 
     @patch.object(m.time, "monotonic_ns")
+    def test_expiry_while_evaluating_offers_cannot_create_a_hold(self, clock):
+        clock.side_effect = (0, 239_999_999_999, 240_000_000_000)
+        session = m.Session()
+        with self.assertRaisesRegex(ValueError, "EXPIRED"):
+            session.reserve(OFFERS)
+        record = session.audit()
+        self.assertEqual((record.state, record.held, record.dispatches), ("REJECTED", 0, 0))
+
+    @patch.object(m.time, "monotonic_ns")
     def test_half_open_lease_and_session_expiry(self, clock):
         second = 1_000_000_000
         clock.return_value = 0
