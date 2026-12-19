@@ -10,7 +10,7 @@
 
 **[Three-guest demonstration](docs/THREE-GUEST-DEMO.md)** · In a [branch preflight](https://github.com/JayM0826/PAOS/actions/runs/50501583899), the Desktop panel exited before Edge sampled its memory. Server analyzed the sample offline. A new panel displayed the result kept by the original Desktop service. See [#206](https://github.com/JayM0826/PAOS/issues/206) for final verification on main.
 
-**[Profile selection](distribution/forge/PROFILES.md)** · Run `python -B -m distribution.forge.catalog list` to see the supported combinations of profile, target, role and interface. A plan lists the obligations of a profile. Only separate tests can establish that a device meets them.
+**[Build and verify](distribution/forge/README.md)** · Run `python -B -m distribution.forge list` for the [five supported selections](distribution/forge/PROFILES.md). Compare a PC disk, individual Linux roles and two Cortex-M3 firmware variants. The smaller firmware keeps the status indicator and drops the version query. Plans list profile requirements. Conformance remains unverified.
 
 ## Lakeside · PAOS concept film
 
