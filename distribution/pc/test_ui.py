@@ -67,7 +67,7 @@ class Catalogue(unittest.TestCase):
         chars = font.alphabet()
         self.assertEqual(chars, sorted(set(chars)))
         self.assertEqual(chars[:95], list(map(chr, range(32, 127))))
-        self.assertTrue(set("内存快照编号运行时间任务服务确认取消") <= set(chars))
+        self.assertTrue(set("内存快照编号运行时间任务服务确认取消本机命令已找到未秒派发每会话限次不退仅英文文本") <= set(chars))
         self.assertLess(len(chars), 512)
 
 

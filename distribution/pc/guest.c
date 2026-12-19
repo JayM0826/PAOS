@@ -55,9 +55,9 @@ static void details(FILE *out, enum page page, const struct sample *s)
         fprintf(out, "Visible processes %u   Console PID %u\r\n", v->tasks, v->pid);
     } else if (page == SERVICES) {
         fprintf(out, "PID 1 %s   Operator console running (PID %u)\r\n"
-                "Optional /bin/paos %s\r\n",
+                "Local command /bin/paos %s\r\n",
                 s->init_present ? "visible" : "unavailable", v->pid,
-                v->model_present ? "executable" : "unavailable");
+                v->model_present ? "executable" : "missing or not executable");
     }
 }
 
@@ -194,23 +194,28 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
         if (!drawn) {
             if (!text_mode(input, &fb))
                 return 1;
-            fprintf(out, "\033[2J\033[HPAOS Live | %s | read-only | RAM only | %s\r\n",
-                    names[page], zh ? "ZH (ASCII fallback)" : "EN");
+            fprintf(out, "\033[2J\033[HPAOS Live | %s | read-only | RAM only | ASCII until restart\r\n",
+                    names[page]);
             if (failed)
                 fputs("Unavailable or stale. Press R to retry or 0 for home.\r\n", out);
             else if (v->denied)
                 fputs("Request denied. Use 1 for manual inspection.\r\n", out);
             else if (page == CONFIRM)
-                fputs("Show memory usage once? Y confirm   N cancel\r\n", out);
+                fputs("Show memory usage once? Confirm within 60 s of pressing A.\r\n"
+                      "A uses one of 8 launches per session. Cancelling still counts.\r\n"
+                      "Y Confirm one local read   N Cancel   Q Power off\r\n", out);
             else if (page != HOME)
                 details(out, page, s);
             else
                 fputs("Local guest. Session resets on restart.\r\n", out);
-            fputs("0 Home  1 Device  2 Tasks  3 Services  R Refresh  L Language\r\n"
-                  "T Text  H Help/Home  Q Shut down\r\n", out);
+            if (page != CONFIRM) {
+                fputs("0 Home  1 Device  2 Tasks  3 Services  Q Power off\r\n", out);
+                if (page != HOME)
+                    fputs("R Refresh\r\n", out);
 #ifdef PAOS_QUERY
-            fputs("A Ask about memory\r\n", out);
+                fputs("A Ask about memory usage   /   8 per session. Cancellations count.\r\n", out);
 #endif
+            }
             if (fflush(out) || ferror(out))
                 return 1;
         }

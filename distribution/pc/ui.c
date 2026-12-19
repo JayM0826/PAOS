@@ -148,7 +148,8 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
     const char *titles[] = {TR("System overview", "系统概览"), TR("Memory", "内存"),
                             TR("Guest tasks", "本机任务"), TR("Local services", "本机服务"),
                             TR("Show memory usage?", "查看内存用量？"), TR("Memory result", "内存查询结果")};
-    const char *model = v->model_present ? TR("Ready", "可用") : TR("Absent", "未安装");
+    const char *command = TR("Local command", "本机命令");
+    const char *status = v->model_present ? TR("Found", "已找到") : TR("Missing", "未找到");
     int sampled = v->sample_id != 0;
     for (int i = 0; i < c->width * c->height; ++i)
         c->pixels[i] = NAVY;
@@ -159,9 +160,9 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
     label(c, 191, 33, 54, SMALL, TEAL, "LIVE");
     label(c, 304, 34, 169, SMALL, MUTED, TR("Local operator", "本机操作者"));
     box(c, 477, 16, 1, 22, OUTLINE);
-    label(c, 503, 34, 156, SMALL, MUTED, TR("Optional model", "可选模型"));
+    label(c, 503, 34, 150, SMALL, MUTED, command);
     card(c, 657, 21, 10, 10, 5, v->model_present ? TEAL : AMBER);
-    label(c, 677, 34, 75, SMALL, v->model_present ? TEAL : AMBER, model);
+    label(c, 677, 34, 75, SMALL, v->model_present ? TEAL : AMBER, status);
 
     for (int i = 0; i < 4; ++i) {
         int x = 192 * i;
@@ -182,10 +183,15 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
         metric(c, 384, 215, TR("Available / KiB", "可用内存 / KiB"), v->available_kib, sampled);
         metric(c, 24, 320, TR("Snapshot ID", "快照编号"), v->sample_id, sampled);
         metric(c, 384, 320, TR("Uptime / ms", "运行时间 / ms"), v->uptime_ms, sampled);
-        if (page == CONFIRM)
-            note = sampled ? TR("Previous snapshot. Confirm one new local read.", "上次快照。确认后重新读取一次本机内存。") :
-                             TR("No data read yet. Confirm one local read.", "尚未读取数据。确认后读取一次本机内存。");
-        else {
+        if (page == CONFIRM) {
+            const char *prompt = sampled ?
+                TR("Previous snapshot. Confirm one new local read within 60 s of pressing A.", "上次快照。按 A 后 60 秒内确认，重新读取一次本机内存。") :
+                TR("No data read yet. Confirm one local read within 60 s of pressing A.", "尚未读取。按 A 后 60 秒内确认，读取一次本机内存。");
+            label(c, 24, 438, 704, SMALL, TEAL, prompt);
+            label(c, 24, 466, 704, SMALL, MUTED,
+                  TR("A uses one of 8 launches per session. Cancelling still counts.", "按 A 派发一次，每会话限 8 次，取消不退。"));
+            note = "";
+        } else {
             char line[96];
             snprintf(line, sizeof line, TR("Online CPUs  %u       Used  %llu KiB", "在线处理器  %u       已用  %llu KiB"),
                      v->cpus, v->total_kib - v->available_kib);
@@ -210,8 +216,8 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
         label(c, 406, 321, 316, MEDIUM, v->init_present ? TEAL : AMBER,
               v->init_present ? TR("Visible", "可见") : TR("Unavailable", "不可用"));
         box(c, 24, 343, 704, 1, OUTLINE);
-        label(c, 24, 392, 362, MEDIUM, INK, TR("Optional model", "可选模型"));
-        label(c, 406, 392, 316, MEDIUM, v->model_present ? TEAL : AMBER, model);
+        label(c, 24, 392, 362, MEDIUM, INK, command);
+        label(c, 406, 392, 316, MEDIUM, v->model_present ? TEAL : AMBER, status);
         snprintf(line, sizeof line, "/proc/1     /bin/paos     /proc/uptime  %llu ms", v->uptime_ms);
         label(c, 24, 458, 700, SMALL, MUTED, line);
         note = "";
@@ -224,7 +230,7 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
         label(c, 41, 395, 174, SMALL, TEAL, TR("1   View memory", "1   查看内存"));
 #ifdef PAOS_QUERY
         note = v->denied ? TR("Request denied. Press 1 for manual inspection.", "请求未获授权。按 1 手动查看。") :
-                           TR("A   Ask about memory usage", "A   询问内存用量");
+                           TR("A   Ask about memory usage   /   8 per session. Cancellations count.", "A   询问内存用量   /   每会话限 8 次，取消不退。");
 #else
         note = TR("Use the number keys to switch views.", "使用数字键切换页面。");
 #endif
@@ -234,7 +240,7 @@ static void compose(struct canvas *c, enum page page, const struct live_view *v,
     label(c, 0, 545, 250, SMALL, TEAL, page == CONFIRM ?
           TR("Y Confirm    N Cancel", "Y 确认    N 取消") : TR("R Refresh", "R 刷新"));
     label(c, 262, 545, 160, SMALL, INK, TR("L 中文", "L English"));
-    label(c, 430, 545, 148, SMALL, INK, TR("T Text", "T 文本"));
+    label(c, 430, 545, 148, SMALL, INK, TR("T ASCII only", "T 仅英文文本"));
     label(c, 589, 545, 163, SMALL, INK, TR("Q Power off", "Q 关机"));
 }
 
