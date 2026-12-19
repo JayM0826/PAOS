@@ -3,11 +3,12 @@
 #include <limits.h>
 #ifdef __linux__
 #include <poll.h>
+#include <sys/ioctl.h>
+#include <termios.h>
 #ifdef PAOS_GUI
 #include <errno.h>
 #include <linux/kd.h>
 #include <signal.h>
-#include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <time.h>
 #endif
@@ -71,30 +72,38 @@ static void details(FILE *out, enum page page, const struct sample *s)
 
 /* Only wait briefly between escape bytes. Timeout ends the sequence without
  * setting stream EOF. / 序列字节间超时后恢复普通按键读取，不关闭输入流。 */
-static int continuation(FILE *input)
+static int next_byte(FILE *input, int *left, int continuation)
 {
+    /* A saved queue length cannot consume a key typed after the frame.
+     * 清理旧输入时只读队列快照中的字节。 */
+    if (left) {
+        if (!*left)
+            return EOF;
+        --*left;
+    } else if (continuation) {
 #ifdef __linux__
-    struct pollfd fd = { .fd = fileno(input), .events = POLLIN };
-    if (poll(&fd, 1, 150) <= 0)
-        return EOF;
+        struct pollfd fd = { .fd = fileno(input), .events = POLLIN };
+        if (poll(&fd, 1, 150) <= 0)
+            return EOF;
 #endif
+    }
     return fgetc(input);
 }
 
 /* Consume terminal keys before case folding or dispatch. Never buffer payloads.
  * 在大小写转换和按键分发前跳过终端序列，不缓存内容。 */
-static int read_key(FILE *input)
+static int read_key(FILE *input, int *left)
 {
     for (;;) {
-        int c = fgetc(input);
+        int c = next_byte(input, left, 0);
         /* A new ESC restarts an incomplete keyboard sequence. */
         if (c == 0x1b) {
             do {
-                c = continuation(input);
+                c = next_byte(input, left, 1);
             } while (c == 0x1b);
             if (c == ']' || c == 'P' || c == '^' || c == '_' || c == 'X') {
                 int osc = c == ']', previous = 0;
-                while ((c = continuation(input)) != EOF) {
+                while ((c = next_byte(input, left, 1)) != EOF) {
                     if ((osc && c == '\a') || (previous == 0x1b && c == '\\') || c == 0x9c)
                         break;
                     previous = c;
@@ -103,7 +112,7 @@ static int read_key(FILE *input)
             }
             if (c != '[' && c != 'O') {
                 while (c >= 0x20 && c <= 0x2f)
-                    c = continuation(input);
+                    c = next_byte(input, left, 1);
                 continue;
             }
         } else if (c != 0x9b && c != 0x8f) {
@@ -112,15 +121,41 @@ static int read_key(FILE *input)
 
         /* CSI, SS3 and Linux console F1–F5 (ESC [ [ A through E). */
         int csi = c == '[' || c == 0x9b;
-        c = continuation(input);
+        c = next_byte(input, left, 1);
         if (csi && c == '[')
-            c = continuation(input);
+            c = next_byte(input, left, 1);
         while (c != EOF && c != 0x1b && (c < 0x40 || c > 0x7e))
-            c = continuation(input);
-        if (c == 0x1b)
-            ungetc(c, input);
+            c = next_byte(input, left, 1);
+        if (c == 0x1b) {
+            if (ungetc(c, input) == EOF)
+                return EOF;
+            if (left)
+                ++*left;
+        }
     }
 }
+
+#if defined(PAOS_QUERY) && defined(__linux__)
+/* After a real frame, retain only a standalone shutdown key. Never scan raw
+ * bytes for Q: escape sequences may contain it. No terminal input is stored.
+ * 显示完成后仅保留独立关机键。转义序列里的 Q 不是关机请求。 */
+static int queued_action(FILE *input, int drawn)
+{
+    int fd = fileno(input), left;
+    if ((!drawn && tcdrain(fd)) || ioctl(fd, FIONREAD, &left) || left < 0)
+        return EOF;
+    if (!left)
+        return 0;
+    while (left) {
+        int key = read_key(input, &left);
+        if (key == 'q' || key == 'Q')
+            return 'q';
+        if (feof(input) || ferror(input))
+            return EOF;
+    }
+    return 'n';
+}
+#endif
 
 #ifdef PAOS_GUI
 /* A bad mapping can raise SIGBUS. Only the short-lived child touches pixels.
@@ -179,6 +214,13 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
     int failed = 0, stale = 0, zh = 0;
 #ifdef PAOS_QUERY
     unsigned long long reads = 0;
+#ifdef __linux__
+    int tty_input = isatty(fileno(input)), query_frame = 0, held_a = 0;
+#ifndef GUEST_FIXTURE
+    if (!tty_input)
+        return 1;
+#endif
+#endif
 #endif
 #ifdef __linux__
     /* Keep all unread bytes visible to poll. / 避免预读隐藏待处理字节。 */
@@ -227,6 +269,19 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
             if (fflush(out) || ferror(out))
                 return 1;
         }
+        int key = 0;
+#if defined(PAOS_QUERY) && defined(__linux__)
+        /* Publish the page marker only after draining the rendered prompt.
+         * Neither a held key nor a queued answer establishes fresh consent.
+         * 仅在画面就绪且已处理旧输入后报告页面。连发与预输入不能确认。 */
+        if (tty_input && query_frame) {
+            int queued = queued_action(input, drawn);
+            if (queued == EOF)
+                return 1;
+            if (queued == 'q' || page == CONFIRM)
+                key = queued;
+        }
+#endif
         fprintf(log, "PC %s\n", drawn ? "GUI" : "TEXT");
         if (failed)
             fputs("PC STALE\n", log);
@@ -250,27 +305,44 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
         if (fflush(log) || ferror(log))
             return 1;
 
-        int key;
-        do {
-            key = read_key(input);
+        while (!key) {
+            key = read_key(input, NULL);
             if (key == EOF)
                 return 1;
             if (key >= 'A' && key <= 'Z')
                 key += 'a' - 'A';
-        } while (!key || !strchr("01234rlth?q"
+            if (!key || !strchr("01234rlth?q"
 #ifdef PAOS_QUERY
                                  "ayn"
 #endif
-                                 , key));
-
-        if (key == 'l') {
-            zh = !zh;
-            continue;
+                                 , key)) {
+                key = 0;
+                continue;
+            }
+#if defined(PAOS_QUERY) && defined(__linux__)
+            /* A TTY supplies bytes, not key-up events. Re-arm only on a
+             * different operator action. / 必须收到不同的操作才能再次派发。 */
+            if (tty_input && key == 'a' && held_a)
+                key = page == CONFIRM ? 'n' : 0;
+            else
+                held_a = key == 'a';
+#endif
         }
-        if (key == 't') {
-            if (!text_mode(input, &fb))
+
+#if defined(PAOS_QUERY) && defined(__linux__)
+        query_frame = page == CONFIRM || key == 'a';
+#endif
+        if (key == 'l' || key == 't') {
+            if (key == 'l')
+                zh = !zh;
+            else if (!text_mode(input, &fb))
                 return 1;
-            continue;
+#if defined(PAOS_QUERY) && defined(__linux__)
+            if (tty_input && page == CONFIRM)
+                key = 'n';
+#endif
+            if (key != 'n')
+                continue;
         }
 #ifdef PAOS_QUERY
         /* Leaving the prompt consumes the pending choice. / 离开确认页即取消。 */
@@ -364,7 +436,6 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
 #include <grp.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
-#include <termios.h>
 #include "system_status.h"
 
 static int model_available(void)

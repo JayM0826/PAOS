@@ -213,6 +213,32 @@ class GuestSession(unittest.TestCase):
         self.assertEqual(self.keys("a\x1b[1;2ynq"), self.keys("anq"))
         self.assertEqual(self.keys("\x1b[13", code=1), self.keys("", code=1))
 
+    def test_queue_parser_stops_exactly_at_the_frame_boundary(self):
+        """A split control key cannot eat a subsequent fresh command."""
+        source = "#define main fixture_entry\n" + FIXTURE + r"""
+#undef main
+int main(int argc, char **argv)
+{
+    if (argc != 2) return 1;
+    int left = atoi(argv[1]);
+    while (left > 0) {
+        int key = read_key(stdin, &left);
+        if (key != EOF) putchar(key);
+    }
+    printf("|%c", read_key(stdin, NULL));
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            exe = build(folder, "prefix", source)
+            for queued, visible in ((b"ayq", b"ayq"), (b"\x1bOQ", b""), (b"\x1b]q", b""),
+                                    (b"\x1b[13", b""), (b"\x1b[1\x1bOQq", b"q"),
+                                    (b"\x1b[[A", b""), (b"\x1bPq\x1b\\Q", b"Q")):
+                with self.subTest(queued=queued):
+                    output = subprocess.check_output([exe, str(len(queued))],
+                                                     input=queued + b"Y", timeout=5)
+                    self.assertEqual(output, visible + b"|Y")
+
     def test_confirmation_and_replay(self):
         for keys, mode in [("yq", ""), ("anyq", ""), ("a0yq", ""), ("ayq", "deny")]:
             screen, log = self.keys(keys, mode)
