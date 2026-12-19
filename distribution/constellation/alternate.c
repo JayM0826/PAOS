@@ -71,7 +71,7 @@ static int count(const char **cursor, unsigned *value)
     return 1;
 }
 
-enum stage { EMPTY, IDLE, FINAL };
+enum stage { EMPTY, IDLE, BUSY, DONE };
 
 static int render(enum stage *stage, const char *line, char text[96])
 {
@@ -79,11 +79,13 @@ static int render(enum stage *stage, const char *line, char text[96])
         *stage = IDLE;
         return snprintf(text, 96, "Edge memory | ready\n");
     }
-    if (*stage != FINAL && !strcmp(line, "BUSY 1")) {
-        *stage = FINAL;
+    if ((*stage == EMPTY || *stage == IDLE) && !strcmp(line, "BUSY 1")) {
+        *stage = BUSY;
         return snprintf(text, 96, "Edge memory | task 1 pending\n");
     }
-    if (*stage != EMPTY || strncmp(line, "DONE 1 ", 7))
+    /* A fresh viewer restores a stored result. An open one completes in place.
+     * 新面板可直接恢复已有结果，已在等待的面板也可原地完成一次。 */
+    if ((*stage != EMPTY && *stage != BUSY) || strncmp(line, "DONE 1 ", 7))
         return -1;
     const char *p = line + 7;
     unsigned total, available;
@@ -92,9 +94,10 @@ static int render(enum stage *stage, const char *line, char text[96])
     const char *pressure = 5u * available < total ? "LOW" : "NORMAL";
     if (strcmp(pressure, p))
         return -1;
-    *stage = FINAL;
-    return snprintf(text, 96, "Edge memory | task 1 | %u of %u KiB available | %s\n",
-                    available, total, pressure);
+    const char *suffix = *stage == BUSY ? " complete" : "";
+    *stage = DONE;
+    return snprintf(text, 96, "Edge memory | task 1%s | %u of %u KiB available | %s\n",
+                    suffix, available, total, pressure);
 }
 
 static int emit(int fd, const char *data, int size)

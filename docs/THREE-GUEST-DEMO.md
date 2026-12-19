@@ -23,6 +23,10 @@ Desktop panel        Desktop service         Edge                  Server
 
 **图示说明。** 箭头表示逻辑流程。实验主机中继固定串口报文，使用 QEMU 控制接口（QMP）发送按键并截屏。来宾不接网卡或磁盘，宿主不弹出交互窗口。脚本自动完成操作，下列按键用于对照记录。
 
+**Why wait for X?** The demonstration delays the relay until the panel exits and the screen clears so reviewers can verify that work continues without a GUI. The Desktop service can also receive the result while the panel stays open. In that case, the same panel updates from pending to complete once. Closing the panel grants no permissions.
+
+**为什么等待 X？** 演示脚本等到面板退出并清屏才放行中继，以便核实后台工作在无界面时仍能继续。面板保持打开时，Desktop 服务也能接收结果，原面板从等待状态直接更新至完成状态一次。关闭面板不授予任何权限。
+
 | Step / 步骤 | Screen in `evidence/` / 画面 | What to verify / 核查要点 |
 | --- | --- | --- |
 | Ready / 就绪 | `ready.png` | A panel exists. No memory values yet. / 面板已启动，尚无内存读数。 |
@@ -98,18 +102,19 @@ The live run also checks the rendered text and guest shutdown. Reject an early s
 
 ## 4. Test a different front end / 换用另一种前端
 
-The [Linux host test](../distribution/constellation/test_alternate.py) uses GCC, a pseudo-terminal, `/proc`, the matching font and Pillow. It runs one Desktop controller with a private temporary display buffer. Check the named test in `tests.log` or run it from the same checkout.
+The [Linux host tests](../distribution/constellation/test_alternate.py) use GCC, a pseudo-terminal, `/proc`, the matching font and Pillow. Each runs one Desktop controller with a private temporary display buffer. Check the named tests in `tests.log` or run them from the same checkout.
 
-[Linux 主机测试](../distribution/constellation/test_alternate.py)需要 GCC、伪终端、`/proc`、配套字体和 Pillow。一个 Desktop 控制器使用独立的临时显示缓冲。可核对 `tests.log` 中下列用例，或在同一份源码上运行。
+[Linux 主机测试](../distribution/constellation/test_alternate.py)需要 GCC、伪终端、`/proc`、配套字体和 Pillow。每项测试运行一个 Desktop 控制器，使用独立的临时显示缓冲。可核对 `tests.log` 中下列用例，或在同一份源码上运行。
 
 ```bash
 python3 -B distribution/constellation/test_alternate.py -v \
-    Replacement.test_graphics_to_text_to_graphics_without_resubmission
+    Replacement.test_graphics_to_text_to_graphics_without_resubmission \
+    Replacement.test_text_completes_without_detach
 ```
 
-Require the test to run without a skip. It substitutes a fixed sample and checks graphical → ASCII → graphical presentation with one stored result. The three-guest demo restarts the graphical panel. It does not switch to ASCII or inject a crash. The [controller fault test](../distribution/constellation/test_desktop.py) is separate.
+Require both tests to run without skips. They use fixed samples. The first checks graphical → ASCII → graphical presentation with one stored result. The second delivers a result to an open text panel and checks that its PID stays the same. The three-guest demo restarts the graphical panel. It does not switch to ASCII or inject a crash. The [controller fault test](../distribution/constellation/test_desktop.py) is separate.
 
-须确认该项实际执行且没有跳过。它使用固定样本，核对图形 → ASCII 文本 → 图形三次呈现沿用同一份结果。三机演示重启的是图形面板，不会切换至文本界面或注入崩溃。[控制器故障测试](../distribution/constellation/test_desktop.py)另行判定。
+须确认两项均实际执行且没有跳过。两项测试均使用固定样本。第一项核对图形 → ASCII 文本 → 图形三次呈现沿用同一份结果。第二项将结果送到保持打开的文本面板，核对面板进程号不变。三机演示重启的是图形面板，不会切换至文本界面或注入崩溃。[控制器故障测试](../distribution/constellation/test_desktop.py)另行判定。
 
 All state is volatile. The host relay exposes no public RPC. This experiment cannot establish peer authentication, durable recovery, hardware support or system CTS completion. Physical testing remains `not_run`.
 
