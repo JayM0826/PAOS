@@ -1,0 +1,53 @@
+{
+  "format": "paos-pc-live-1",
+  "id": "pc-live-x86_64",
+  "revision": "preview-1",
+  "arch": "x86_64",
+  "firmware": "UEFI-x64",
+  "policy": "preserve-existing",
+  "network": false,
+  "activation_allowed": false,
+  "image": {
+    "role": "pc-uefi",
+    "name": "paos-live-x86_64.img",
+    "format": "raw",
+    "transport": "usb-read-only",
+    "partition_table": "GPT",
+    "partitions": [
+      {
+        "type": "ESP",
+        "filesystem": "FAT32",
+        "start_mib": 1,
+        "entry": "/EFI/BOOT/BOOTX64.EFI",
+        "payload": ["GRUB-x64", "linux-amd64", "initramfs"]
+      }
+    ]
+  },
+  "session": {
+    "storage": "tmpfs",
+    "limit_mib": 64,
+    "reset_on_boot": true,
+    "internal_mount": false,
+    "swap": false,
+    "disk_fallback": false
+  },
+  "required_drivers": {
+    "controller": "xhci_pci",
+    "storage": "usb_storage",
+    "disk": "sd_mod",
+    "input": "usbhid",
+    "keyboard": "hid_generic",
+    "display": "simpledrm",
+    "console": "fbcon",
+    "terminal": "vt",
+    "shutdown": "acpi",
+    "recovery_storage": "nvme"
+  },
+  "external": {
+    "snapshot": "debian-trixie-20261123T000000Z",
+    "boot": ["linux-image-amd64", "matching-kernel-modules", "grub-efi-amd64-bin", "busybox-static"],
+    "build": ["gcc", "cpio", "kmod", "dosfstools", "mtools", "gdisk"],
+    "emulation_only": ["qemu-system-x86", "ovmf"],
+    "unresolved": ["physical-firmware", "secure-boot-trust", "independent-rescue", "shared-power-risk"]
+  }
+}
