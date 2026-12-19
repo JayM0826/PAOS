@@ -65,6 +65,19 @@ class Evidence(unittest.TestCase):
                 self.assertEqual(self.file.stat().st_mtime_ns, before)
                 self.file.unlink()
 
+    def test_recomputed_reason_is_bound_to_eligible_offers(self):
+        for amount, reason in ((49152, "AVAILABLE_KIB"), (32768, "PEER_ID"), (0, "ONLY_ELIGIBLE")):
+            peer = "server-b" if amount > 32768 else "server-a"
+            result = evidence.save(*self.paths, *exchange(selected=peer, b=amount))
+            self.assertEqual(result["recomputed"], dict(
+                selected=peer, reason=reason, policy="mesh-memory-v1"))
+            for key in ("selected", "reason", "policy"):
+                changed = result["recomputed"] | {key: "invented"}
+                self.file.write_bytes(four.encode(result | {"recomputed": changed}))
+                with self.assertRaises(ValueError):
+                    evidence.check(*self.paths)
+            self.file.unlink()
+
     def test_greetings_can_arrive_in_any_order(self):
         rows, outcome = exchange()
         for greetings in permutations(rows[:4]):

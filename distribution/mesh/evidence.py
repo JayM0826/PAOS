@@ -27,7 +27,7 @@ def _snapshot(transcript):
     return rows
 
 
-def _replay(transcript):
+def _reconstruct(transcript):
     rows = iter(transcript)
     greetings = [[peer, "rx", "READY " + role] for peer, role in ROLES.items()]
     if sorted(next(rows) for _ in ROLES) != sorted(greetings):
@@ -51,7 +51,7 @@ def _replay(transcript):
     for peer in ("server-a", "server-b"):
         expect(peer, "tx", "OFFER 1")
         offers[peer] = memory(peer, "CAPACITY")
-    selected = schedule.choose(offers)
+    selected, reason = schedule.explain(offers)
     expect("edge", "tx", "READ 1")
     total, available = memory("edge", "SAMPLE")
     expect(selected, "tx", f"SAMPLE 1 {total} {available}")
@@ -65,12 +65,19 @@ def _replay(transcript):
         expect(peer, "rx", "BYE " + role)
     for peer in ROLES:
         expect(peer, "shutdown", "host-terminated" if peer == "micro" else "guest-shutdown")
-    return dict(selected=selected, total_kib=total, available_kib=available, pressure=pressure, ack=ack)
+    outcome = dict(selected=selected, total_kib=total, available_kib=available, pressure=pressure, ack=ack)
+    # Strings only. Report the recomputed selection, never a live grant or receipt of payment.
+    # 仅以字符串记录复算依据，不推定现场授权或支付事实。
+    return outcome, dict(policy=schedule.Decision().revision, reason=reason, selected=selected)
+
+
+def _replay(transcript):
+    return _reconstruct(transcript)[0]
 
 
 def _report(images, elf, transcript, outcome):
     transcript = _snapshot(transcript)
-    expected = _replay(transcript)
+    expected, recomputed = _reconstruct(transcript)
     # In Python True == 1 == 1.0. / 拒绝等值的布尔型和浮点型替换。
     if (type(outcome) is not dict or len(outcome) != len(expected)
             or any(type(key) is not str for key in outcome)
@@ -78,7 +85,7 @@ def _report(images, elf, transcript, outcome):
         raise ValueError("mesh outcome mismatch")
     linux, arm = four.inputs(images, elf)
     return dict(schema="paos.mesh.v1", scope="offline-consistency-only", physical="not_run",
-                images_sha256=linux, elf_sha256=arm, transcript=transcript,
+                images_sha256=linux, elf_sha256=arm, transcript=transcript, recomputed=recomputed,
                 transcript_sha256=machines.sha(four.encode(transcript)), outcome=expected)
 
 

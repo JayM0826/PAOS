@@ -144,9 +144,14 @@ def _winner(candidates):
     return first.peer, reason
 
 
+def explain(offers: Offers) -> tuple[str, str]:
+    """Default policy only, no grant or hold. / 复算默认策略，不授权或预留。"""
+    return _winner(_evaluate(offers, _grants(LAB, SERVICES)))
+
+
 def choose(offers: Offers) -> str:
     """Pure replay of the default host policy. / 仅回放默认策略，不授予执行权。"""
-    return _winner(_evaluate(offers, _grants(LAB, SERVICES)))[0]
+    return explain(offers)[0]
 
 
 _UNCHANGED = object()
