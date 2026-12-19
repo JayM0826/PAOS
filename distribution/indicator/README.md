@@ -50,7 +50,7 @@ python3 -B -m distribution.indicator.link "$trim/indicator.elf" --omit-diagnosti
 ## Serial exchange / 串口交互
 
 Wait for `READY MICRO` once per boot. Send one ASCII command at a time.
-Every command and reply ends with LF only. The maximum payload is 13 bytes.
+Every command and reply ends with LF only. A request can contain up to 13 bytes before LF.
 The first valid `SHOW` sets the value until reset. Diagnostics never consume a write.
 
 每次启动先等待一次 `READY MICRO`。每次发送一条 ASCII 命令。
