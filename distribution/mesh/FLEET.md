@@ -6,6 +6,8 @@ Use a trusted, matching build on Linux as an unprivileged user. The [Constellati
 
 Use absolute paths and a new empty evidence directory. The second command checks the saved `mesh.json` offline. Keep the directory private because the transcript contains guest memory figures.
 
+CI archives only disposable lab measurements in the mesh record. Never include real user data. A Linux guest can time out after 60 seconds waiting for a frame even if the host discovery deadline has time left. A slow peer can therefore stop this run. / CI 的网关记录只包含一次性实验来宾数据，禁止加入用户数据。Linux 来宾等帧达到 60 秒会超时，此时宿主发现期限可能尚未到达。启动较慢的端点可能导致本次实验中止。
+
 使用绝对路径和新建的空证据目录。第二条命令离线检查保存的 `mesh.json`。记录中含来宾内存读数，请妥善保管目录。
 
 ```sh

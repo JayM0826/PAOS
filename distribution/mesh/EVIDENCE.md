@@ -1,5 +1,9 @@
 # Verify a headless mesh run / 离线复核无屏协同记录
 
+The `recomputed` field names the default policy revision, chosen peer and reason. `ONLY_ELIGIBLE` means the other offer failed eligibility. `AVAILABLE_KIB` uses the larger available memory value. `PEER_ID` breaks a tie. The replay derives these fields from both capacity frames and the trusted checkout. They cannot attest to the live grant, TLS session or settlement.
+
+`recomputed` 记录默认策略版本、所选节点和选择依据。`ONLY_ELIGIBLE` 表示仅有一方符合条件，`AVAILABLE_KIB` 表示可用内存更多，`PEER_ID` 表示容量相同按标识决定。复核时根据两条容量消息和可信源码重新计算，无法据此认证现场授权、TLS 会话或结算。
+
 [Batch 45 / 第 45 批](https://github.com/JayM0826/PAOS/issues/226) · [Image inventory / 镜像清单](../constellation/README.md) · [Minimal firmware / 精简固件](../indicator/README.md)
 
 Use the trusted source revision for the run, Python 3.11+ and Pillow. Set the following variables to absolute local paths without links. Keep the inputs read-only. Check the archive digest against a trusted source separately.

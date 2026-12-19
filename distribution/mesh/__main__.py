@@ -4,7 +4,6 @@ from pathlib import Path
 import sys
 
 from distribution.constellation import four, machines
-from distribution.indicator import link
 from . import evidence, fleet
 
 
@@ -14,7 +13,7 @@ def verify(images, elf, folder, *, offline):
         identity = four.inputs(images, elf)
         transcript, outcome = fleet.run(images, elf)
         machines.require(identity == four.inputs(images, elf), "changed inputs")
-        saved = evidence.save(images, elf, folder, transcript, outcome)
+        saved = evidence.save(images, elf, folder, transcript, outcome, expected_inputs=identity)
         machines.require((saved["images_sha256"], saved["elf_sha256"]) == identity,
                          "different recorded inputs")
     checked = evidence.check(images, elf, folder)
@@ -31,8 +30,10 @@ def main():
     args = parser.parse_args()
     try:
         data = verify(args.images, args.elf, args.folder, offline=args.check)
-    except (machines.Failure, link.Failure, ValueError, OSError) as exc:
-        print("FAIL mesh", type(exc).__name__, str(exc), file=sys.stderr)
+    except Exception as exc:
+        # Subprocess errors can contain local paths and command arguments.
+        # 子进程异常可能携带本地路径和命令参数。
+        print("FAIL mesh", type(exc).__name__, file=sys.stderr)
         return 1
     result = data["outcome"]
     print("PASS mesh", "offline consistency only" if args.check else "live QEMU gateway mTLS",

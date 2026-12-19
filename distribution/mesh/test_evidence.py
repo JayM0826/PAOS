@@ -78,6 +78,13 @@ class Evidence(unittest.TestCase):
                     evidence.check(*self.paths)
             self.file.unlink()
 
+    def test_replaced_inputs_cannot_publish_a_different_identity(self):
+        linux, elf = four.inputs(self.images, self.elf)
+        for changed in ((linux, "f" * 64), (linux | {"vmlinuz": "e" * 64}, elf)):
+            with self.assertRaisesRegex(ValueError, "changed recording inputs"):
+                evidence.save(*self.paths, *exchange(), expected_inputs=changed)
+            self.assertFalse(self.file.exists())
+
     def test_greetings_can_arrive_in_any_order(self):
         rows, outcome = exchange()
         for greetings in permutations(rows[:4]):

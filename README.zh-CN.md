@@ -4,6 +4,8 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+**[两台服务器，任务交给谁？](distribution/mesh/README.md)** 两台无屏 Full 服务器报告可用内存，控制器先核对服务需求，再把 Edge 样本交给其中一台。Cortex-M3 指示器确认结果。可[本地重建](distribution/local/README.md)或[复核 26 条记录](distribution/mesh/EVIDENCE.md)。本地网关之间使用双向 TLS，串口仍在受信实验环境内。
+
 [English](README.md) · [架构规范 v0.5](spec/zh/PAOS-Architecture-v0.5-zh.md) · [硬件适配](hardware/README.md#zh) · [开发路线](ROADMAP.md) · [验证记录](PROGRESS.md) · [开发指南](docs/CODEX-START.md)
 
 **[PAOS PC Live · x86_64](distribution/pc/README.md)** 是 v0.6 开发阶段的候选镜像，面向 QEMU 中断网的 UEFI 虚拟电脑。[构建或校验镜像](distribution/pc/LIVE.md)后，按[离线验收指南](distribution/pc/UNIFIED.md)复核无串口启动、系统状态页和本地确认。请按受测提交核对[验证记录](PROGRESS.md)。实机测试保持 `blocked / not_run`。

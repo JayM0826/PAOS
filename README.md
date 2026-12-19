@@ -4,6 +4,8 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+**[Which server gets the task?](distribution/mesh/README.md)** Two headless Full servers report their available memory. The controller checks service requirements and sends the Edge sample to one server. A Cortex-M3 indicator acknowledges the decision. [Rebuild locally](distribution/local/README.md) or [verify the 26 events](distribution/mesh/EVIDENCE.md). Mutual TLS protects the local gateway exchange. The serial links remain inside the trusted lab.
+
 [简体中文](README.zh-CN.md) · [Architecture v0.5](spec/en/PAOS-Architecture-v0.5-en.md) · [Hardware ports](hardware/README.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Developer guide](docs/CODEX-START.md)
 
 **[PAOS PC Live · x86_64](distribution/pc/README.md)** is the v0.6 development candidate for an offline UEFI PC in QEMU. [Build or verify the image](distribution/pc/LIVE.md), then use the [offline checklist](distribution/pc/UNIFIED.md) to review boot without a serial port, the System page and local confirmation. Check the [evidence](PROGRESS.md) for the tested revision. Physical testing remains `blocked / not_run`.

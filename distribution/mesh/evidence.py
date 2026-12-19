@@ -106,10 +106,12 @@ def prepare(images: Path, elf: Path, folder: Path) -> None:
             raise ValueError("expected an empty mesh evidence directory")
 
 
-def save(images: Path, elf: Path, folder: Path, transcript, outcome) -> dict:
+def save(images: Path, elf: Path, folder: Path, transcript, outcome, *, expected_inputs=None) -> dict:
     """Validate before creating a fresh record. / 验证成功后才新建记录。"""
     prepare(images, elf, folder)
     data = _report(images, elf, transcript, outcome)
+    if expected_inputs is not None and (data["images_sha256"], data["elf_sha256"]) != expected_inputs:
+        raise ValueError("changed recording inputs")
     with (folder / REPORT).open("xb") as stream:
         stream.write(four.encode(data))
     return data
