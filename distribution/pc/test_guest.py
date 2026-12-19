@@ -20,7 +20,7 @@ FIXTURE = r"""
 #include "guest.c"
 #include <stdlib.h>
 
-static int reads, pending, deny, broken, absent, fault;
+static int reads, pending, deny, broken, absent, fault, status_reads;
 static int model_available(void) { return !absent; }
 
 static int collect(enum page p, struct sample *s)
@@ -35,6 +35,16 @@ static int collect(enum page p, struct sample *s)
     if (p == SERVICES) {
         s->init_present = 1;
         return 1;
+    }
+    if (p == SYSTEM) {
+        int n = status_reads++;
+        s->view.uptime_ms = 9580 + n * 10;
+        s->view.interfaces = n;
+        s->view.mounts = 2 * n;
+        s->view.swaps = 3 * n;
+        s->view.state_kib = 65536 + n;
+        s->view.system_valid = !absent;
+        return !(broken && n == 1);
     }
     s->cpus = 2;
     s->view.uptime_ms += ++reads;
@@ -68,7 +78,7 @@ int pc_draw(int fb, enum page page, const struct live_view *v, int zh)
     if (page == DEVICE && fault == 1) raise(SIGBUS);
     if (page == DEVICE && fault == 2) pause();
 #endif
-    if (zh) return -1;
+    if (zh && page != SYSTEM) return -1;
     return 0;
 }
 
@@ -117,6 +127,40 @@ class GuestSession(unittest.TestCase):
         self.assertEqual(result.returncode, code)
         self.assertTrue(result.stderr.isascii())
         return result.stdout, result.stderr.splitlines()
+
+    def test_system_refresh_language_and_text_share_one_snapshot(self):
+        first = "PC SYSTEM ms=9580 interfaces=0 mounts=0 swaps=0 state_kib=65536"
+        next_sample = "PC SYSTEM ms=9590 interfaces=1 mounts=2 swaps=3 state_kib=65537"
+        screen, log = self.keys("4rltq", "gui")
+        self.assertEqual(log, ["PC READY", "PC GUI", "PC HOME", "PC GUI", first,
+                               "PC GUI", next_sample, "PC GUI", next_sample,
+                               "PC TEXT", next_sample, "PC STOP"])
+        for field in ("4 System", "Non-loopback interfaces 1", "Block device mounts 2",
+                      "Swap entries 3", "RAM state volume size (KiB) 65537",
+                      "reads=0 pending=0"):
+            self.assertIn(field, screen)
+        self.assertEqual(self.keys("4q")[1], [
+            "PC READY", "PC TEXT", "PC HOME", "PC TEXT", first, "PC STOP"])
+
+    def test_unavailable_system_clears_old_values_and_retries(self):
+        screen, log = self.keys("4rltRq", "broken")
+        self.assertEqual(log.count("PC SYSTEM unavailable"), 3)
+        self.assertEqual(screen.count("System status unavailable"), 3)
+        self.assertEqual(screen.count("Non-loopback interfaces"), 2)
+        self.assertEqual(screen.count("snapshot at uptime"), 2)
+        self.assertNotIn("65537", screen)
+        self.assertEqual(log[-2], "PC SYSTEM ms=9600 interfaces=2 mounts=4 swaps=6 state_kib=65538")
+        screen, log = self.keys("4tq", "absent")
+        self.assertEqual(log[-5:], ["PC TEXT", "PC SYSTEM unavailable",
+                                    "PC TEXT", "PC SYSTEM unavailable", "PC STOP"])
+        self.assertNotIn("Non-loopback interfaces", screen)
+
+    def test_system_cancels_confirmation_and_preserves_device(self):
+        screen, log = self.keys("1a4r1q")
+        self.assertIn("PC CANCEL", log)
+        self.assertIn("reads=1 pending=0", screen)
+        self.assertEqual(log.count("PC DEVICE id=1 ms=101 total=100 available=40"), 2)
+        self.assertEqual(log.count("PC READ count=1 source=/proc/meminfo"), 1)
 
     def test_navigation_refresh_restart(self):
         first = "PC DEVICE id=1 ms=101 total=100 available=40"
