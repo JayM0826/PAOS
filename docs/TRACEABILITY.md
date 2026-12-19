@@ -1,5 +1,7 @@
 # Pilot requirements traceability
 
+[GUI independence / 图形界面独立](../spec/adr/ADR-032-ui-independence.md) · G0/G1/G4/G6 · REQ-003/009/014/018/030/053/067/069–071/091–093 · CTS-003/009/014/030/041/061/076/078–080/102/103. Headless builds, UI replacement, crash isolation and the three-guest serial lab are distinct acceptance targets. No CTS status changes. / 无图形构建、界面替换、崩溃隔离和三来宾串口实验分别验收。系统 CTS 状态不变。
+
 [PC Live 26–30](../management/PC-26-30.md) · REQ-089–093, REQ-097–105 · G1/G3/G5/G6 · ADR-021/028/029/031. Emulation contributes partial evidence only. / PC 仿真仅提供局部证据，系统 CTS 仍未运行。
 
 Canonical requirements and tests live in `spec/contract.json` and `spec/tests/acceptance.json`. The pilot uses extra local IDs; mappings below indicate **partial relevance**, not completed REQ or CTS. All canonical tests remain `not_run`. A real CTS result must include environment, target, revision, output and reviewer.

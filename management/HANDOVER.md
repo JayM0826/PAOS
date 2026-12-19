@@ -1,43 +1,41 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-19
-Branch / 分支 · `native/paos-30`
-Baseline / 基线 · `303cc850770e2e22e1d839e5325beca3c4a27a17`
+Branch / 分支 · `native/paos-31`
+Baseline / 基线 · `a92e105b3516f5ef0ff355c01366b3ab4af34f45`
 
 ## Scope / 范围
 
-Batch 30 · Verify the integrated USB candidate / 统一启动盘整包复验 · #196 · G1/G3/G5/G6 · WP-060/062/033B · REQ-089–105 · ADR-031
+Batch 31 · Make the six UI independence rules testable / 确立六条界面解耦规范 · #202 · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032
 
-Rebuild twice, verify graphical and textual readings, no-UART boot, disk protection, recovery, query flow and both architecture labs. / 复建两次，核对图形和文本读数、无串口启动、内盘保护、恢复、查询链与双架构回归。
+Compare the two architecture texts and ADR-032. Require failure tests, replaceable front ends and real headless builds without changing CTS status. / 核对两版架构与 ADR-032，明确可替换前端、无屏构建和故障反例，保留 CTS 原状态。
 
 ## Evidence / 证据
 
-Review the same USB image across the original boot, a separate serial-free boot and the bilingual System walkthrough. Verify recovery and isolated state separately. See [the final evidence](https://github.com/JayM0826/PAOS/issues/196) after merge. No hardware is activated.
+The two architecture editions and ADR-032 now distinguish a renderer fallback, a closed desktop, a service restart and a headless image. The specification, layout, pilot, bilingual and handover checks passed on the architecture change. Runtime verification follows in 32–35.
 
-核对同一 U 盘镜像在常规启动、无串口独立启动和双语系统页演示中的证据。恢复与独立状态实验分列。合并后最终结果见任务单。未操作实机。
+两版规范和 ADR-032 分列渲染回退、桌面退出、服务重启与无屏镜像。架构改动已通过规范、布局、原型、双语和交接检查。运行验收分配给第 32–35 批。
 
-The preflight [50493852146](https://github.com/JayM0826/PAOS/actions/runs/50493852146) supplied 75 hashed files and 34 frames. The final offline verifier rejected changed log order and replaced screenshots. All 15 local non-Rust command groups on the same implementation passed. The guest and image inputs are unchanged since the preflight.
+Implementation / 实现 `a92e105b35`. [PR and main results / PR 与主线结果](https://github.com/JayM0826/PAOS/issues/202). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未运行。
 
-组合预检提供 75 项文件摘要和 34 张截图。最终离线检查已拒绝篡改的日志顺序和替换画面。同一实现通过 15 组本机非 Rust 入口检查。预检后未更改来宾和镜像构建输入。
-
-[Previous PR / 上批 PR](https://github.com/JayM0826/PAOS/pull/200) · [Final checks / 本批最终核验](https://github.com/JayM0826/PAOS/issues/196)
+[Previous PR / 上批 PR](https://github.com/JayM0826/PAOS/pull/201) · [Final checks / 本批最终核验](https://github.com/JayM0826/PAOS/issues/202)
 
 ## Pending and blockers / 遗留与阻塞
 
-Stop after the final image review. A new batch needs owner authorization. / 完成镜像核验后停止，新增批次须获所有者授权。 Live uses RAM. No installation, signing, production trust or CTS claims. / Live 使用内存，不涉及安装、签名、生产信任或 CTS 通过声明。
+Emulator only through batch 35. No device activation, external RPC, signing or release. / 仅仿真至第 35 批。无实机启用、外部 RPC、签名或发行。 RAM only. No persistent or production claims. / 限内存状态，无持久化或生产承诺。
 
 ## Resume / 恢复
 
-Read [current priorities](CURRENT.md) and [the plan](PC-26-30.md). Check remote main, PR and CI. Keep BatchRelay and continuous mode off. / 阅读当前优先级和研发计划，核对远端主线、PR 与 CI，保持 BatchRelay 与持续模式关闭。
+Read [current priorities](CURRENT.md) and [the plan](UI-31-35.md). Verify revision, PR and CI. Keep BatchRelay and continuous mode off. / 阅读当前优先级和计划，核对版本、PR 和 CI。保持 BatchRelay 与持续模式关闭。
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 31
-- Agent limit / 子 Agent 上限 · 1
-- Milestone / 里程碑 · Hold for a new mandate / 等待新授权
-- Acceptance / 验收 · Review the exact merged image and open hardware gaps. / 查验合并主线镜像与实机缺项。
-- Budget / 预算 · Pending owner decision. / 待所有者决定。
-- Architecture / 架构 · Preserve offline, unprivileged local behavior and explicit consent. / 保持断网、降权的本地行为及明确确认。
-- Evidence / 证据 · Consult issue #196 and verify CI at the merged SHA. / 查看任务单及合并提交对应的 CI。
-- Blockers / 阻塞 · Stop after the final image review. A new batch needs owner authorization. / 完成镜像核验后停止，新增批次须获所有者授权。
-- First step / 第一步 · Stay stopped pending authorization. / 保持停止，等待新授权。
+- Batch / 批次 · 32
+- Agent limit / 子 Agent 上限 · 8
+- Milestone / 里程碑 · Separate the PC session from its front end / 拆分 PC 会话与前端
+- Acceptance / 验收 · Restart the UI in the PC guest, retain the service and its query budget. Exercise failures and explicit shutdown. Keep the USB checks. / 在 PC 访客重启前端，保留服务和查询额度，验证异常与显式关机并复测 USB。
+- Budget / 预算 · One package with independent review, repair and rechecks. / 一个工作包，独立审核、修复及复验。
+- Architecture / 架构 · Separate services from replaceable interfaces. Keep the lab offline. / 服务和可替换界面分离，实验断网。
+- Evidence / 证据 · Consult issue #202 and verify CI at the merged SHA. / 查看任务单与合并版本 CI。
+- Blockers / 阻塞 · Emulator only through batch 35. No device activation, external RPC, signing or release. / 仅仿真至第 35 批。无实机启用、外部 RPC、签名或发行。
+- First step / 第一步 · Reconcile Git, issue #203 and previous main checks. / 核对 Git、任务单和前次主线结果。

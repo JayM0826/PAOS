@@ -1,5 +1,15 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 31 · Make the six UI independence rules testable / 确立六条界面解耦规范
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/202) · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/UI-31-35.md)
+
+The two architecture editions and ADR-032 now distinguish a renderer fallback, a closed desktop, a service restart and a headless image. The specification, layout, pilot, bilingual and handover checks passed on the architecture change. Runtime verification follows in 32–35.
+
+两版规范和 ADR-032 分列渲染回退、桌面退出、服务重启与无屏镜像。架构改动已通过规范、布局、原型、双语和交接检查。运行验收分配给第 32–35 批。
+
+Implementation / 实现 `a92e105b35`. [PR and main results / PR 与主线结果](https://github.com/JayM0826/PAOS/issues/202). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未运行。
+
 ## 2026-12-19 · Batch 30 · Verify the integrated USB candidate / 统一启动盘整包复验
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/196) · G1/G3/G5/G6 · WP-060/062/033B · REQ-089–105 · ADR-031 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PC-26-30.md)
