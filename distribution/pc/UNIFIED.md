@@ -8,9 +8,9 @@ Use this checklist for one x86_64 UEFI candidate at a time. Each section describ
 
 ## 1. Boot without serial diagnostics / 无串口启动
 
-[26 · #192](https://github.com/JayM0826/PAOS/issues/192) · Follow [LIVE.md](LIVE.md) to reproduce the Linux CI lab. Keep the original instrumented boot. Require a second cold boot of the same read-only virtual USB image with fresh firmware variables, networking disabled and QEMU `-serial none`. Neither boot needs an internal disk or external state volume. Losing the diagnostic port must leave the local display and keyboard usable.
+[26 · #192](https://github.com/JayM0826/PAOS/issues/192) · Follow [LIVE.md](LIVE.md) to reproduce the Linux CI lab. Keep the original instrumented boot. Require a second cold boot of the same read-only virtual USB image with fresh firmware variables, networking disabled and QEMU `-serial none`. Neither boot needs an internal disk or external state volume. Booting without a UART must leave the local display and keyboard usable. Removing a port during a session is untested.
 
-按 [LIVE.md](LIVE.md) 复现 Linux CI 实验。保留原有带串口日志的启动。用同一份只读虚拟 U 盘镜像另做一次冷启动，使用全新固件变量、禁用网络并指定 QEMU `-serial none`。两次都无需内盘或外置状态卷。没有诊断串口时，本地显示和键盘仍须可用。
+按 [LIVE.md](LIVE.md) 复现 Linux CI 实验。保留原有带串口日志的启动。用同一份只读虚拟 U 盘镜像另做一次冷启动，使用全新固件变量、禁用网络并指定 QEMU `-serial none`。两次都无需内盘或外置状态卷。在缺少诊断串口时冷启动，本地显示和键盘仍须可用。未测试运行中移除串口。
 
 - Wait for the guest home screen. Press `1` → `R` → `0` → `Q`, allowing each screen to settle. Check the memory page, sample ID advancing from 1 to 2, return to Home and guest-requested poweroff.
 - 等待来宾主页出现。依次按 `1` → `R` → `0` → `Q`，每步等待画面稳定。核对内存页、快照编号从 1 增至 2、返回主页和来宾主动关机。
