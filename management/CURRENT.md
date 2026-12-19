@@ -1,5 +1,17 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · PC Live rollout / PC Live 研发启动
+
+Batch 20 merged via [#180](https://github.com/JayM0826/PAOS/pull/180) at `3198de3`. Main CI runs [50462659156](https://github.com/JayM0826/PAOS/actions/runs/50462659156) and [50462659111](https://github.com/JayM0826/PAOS/actions/runs/50462659111) passed. / 第二十批已合并，主线两项工作流复验通过。
+
+The owner authorized batches 21–25 under BatchRelay v0.6. Follow the [Live roadmap](../docs/PAOS-LIVE-ROADMAP.md) and [integration contract](../distribution/pc/CONTRACT.md). Develop independent modules across batches with up to eight agents. Check each candidate against its actual predecessor. Review, test and merge in order. Stop after 25. No continuous mode, physical operations or public release.
+
+所有者已授权 BatchRelay v0.6 执行第二十一至二十五批，取代此前第二十批停止安排。遵循 [Live 路线](../docs/PAOS-LIVE-ROADMAP.md)和[集成约定](../distribution/pc/CONTRACT.md)，最多八个 Agent 跨批次分模块并行，逐批在实际前序主线上复验、审核与合并。第二十五批后停止。不开启持续模式，不操作实物设备，不公开发行。
+
+21 · PC profile / PC 配置 → 22 · virtual USB cold boot / 虚拟 U 盘冷启动 → 23 · protection and rescue / 保护与救援 → 24 · guest graphics / 访客图形界面 → 25 · confirmed local query / 确认后本机查询。
+
+### Earlier record / 前序记录
+
 2026-12-19 · [Management / 研发管理 #145](https://github.com/JayM0826/PAOS/issues/145) · [Handover / 交接](HANDOVER.md) · [Evidence / 证据](../PROGRESS.md) · [Batch rules / 批次规则](BATCHES.md)
 
 ## v0.6 Alpha development plan / 研发计划
