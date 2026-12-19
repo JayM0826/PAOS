@@ -1,5 +1,15 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · Batch 29 · Prevent premature confirmation / 防止提前确认
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/195) · G3/G5 · WP-011/033B · REQ-089–105 · ADR-031 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PC-26-30.md)
+
+Linux terminal checks discard input already queued at the end of prompt rendering. Cancellation and the normal confirmed read remain distinct. The PTY tests passed in the combined preflight [50493150578](https://github.com/JayM0826/PAOS/actions/runs/50493150578). Terminal bytes do not identify a physical key release.
+
+Linux 终端在确认提示绘制完成时拒绝此前排队的输入。取消与确认读取相互独立。组合预检已运行伪终端测试。仅凭终端字节无法识别实体按键松开事件。
+
+Implementation / 实现 `86f2f352d9`. Final PR and main evidence belongs on the tracking issue. Only emulation is in scope. All 118 CTS and 10 language evaluations remain `not_run`. / 正式 PR 及主线实测回填任务单。仅限仿真。118 项 CTS 和 10 项语言评估仍未运行。
+
 ## 2026-12-19 · Batch 28 · One image with a live System page / 一张镜像中的实时系统页
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/194) · G1/G6 · WP-053A/060 · REQ-089–105 · ADR-031 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PC-26-30.md)
