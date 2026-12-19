@@ -96,6 +96,25 @@ def verify_frame(image, phase, total=0, available=0, pressure=None):
     expected = mask.load()
     screen = image.convert("RGB")
     pixels = screen.load()
+
+    # Check flat interiors, clear of rounded edges and text. Allow one RGB565
+    # step per channel. / 只检查纯色内部，避开文字与圆角，允许 RGB565 一级量化误差。
+    accent = (0xffc672 if low else 0x57e1c5) if done else 0x83baff if busy else 0xadbed3
+    for x0, y0, x1, y1, color in [
+        (20, 100, 40, 160, 0x081321),     # Background / 背景
+        (350, 25, 430, 59, 0x0c1b2c),     # Header / 顶栏
+        (371, 370, 489, 387, 0x102338),   # Sample area / 采样区
+        (97, 270, 101, 276, 0x83baff),    # Desktop / 桌面
+        (420, 254, 430, 264, 0x57e1c5),   # Edge / 边缘节点
+        (747, 246, 763, 249, 0xc1aaff),   # Server / 服务器
+        (811, 130, 817, 136, accent),     # State / 当前状态
+    ]:
+        rgb = (color >> 16, color >> 8 & 255, color & 255)
+        for y in range((y0*dh+H-1)//H, (y1*dh+H-1)//H):
+            for x in range((x0*dw+W-1)//W, (x1*dw+W-1)//W):
+                if any(abs(a-b) > 8 for a, b in zip(rgb, pixels[left+x, top+y])):
+                    raise ValueError(f"wrong {phase} panel color at ({x+left}, {y+top})")
+
     for x0, y0, x1, y1 in boxes:
         for y in range((y0*dh+H-1)//H, (y1*dh+H-1)//H):
             sy = y*H//dh
@@ -228,6 +247,17 @@ class Panel(unittest.TestCase):
             edited.paste("black", region)
             with self.assertRaises(ValueError):
                 verify_frame(edited, "restored", 2048, 600, "NORMAL")
+
+    def test_wrong_color_channels_or_status(self):
+        from PIL import Image
+
+        shot = self.frame(b"DONE 1 100 17 LOW\n")
+        red, green, blue = shot.split()
+        with self.assertRaisesRegex(ValueError, "panel color"):
+            verify_frame(Image.merge("RGB", (blue, green, red)), "restored", 100, 17, "LOW")
+        shot.paste("#57e1c5", (811, 130, 817, 136))
+        with self.assertRaisesRegex(ValueError, "panel color"):
+            verify_frame(shot, "restored", 100, 17, "LOW")
 
     def test_malformed_or_stale_updates(self):
         for packet in (b"", b"IDLE", b"\n", b"IDLE\r\n", b"IDLE\0\n", b"A"*64+b"\n",
