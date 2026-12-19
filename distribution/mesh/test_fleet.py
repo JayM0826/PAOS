@@ -241,6 +241,22 @@ class Fleet(unittest.TestCase):
         rig.nodes["micro"].send.assert_not_called()
         rig.session.settle.assert_not_called()
 
+    def test_revoked_while_waiting_for_result_stops_before_gateway(self):
+        rig = Rig()
+
+        def replies():
+            yield "READY SERVER"
+            yield "CAPACITY 1 102400 20480"
+            rig.registry.revoke("server-b")
+            yield "RESULT 1 100 20 NORMAL"
+
+        rig.rows["server-b"] = replies()
+        with self.assertRaises(ValueError):
+            rig.run()
+        self.assertFalse(any(call.args[1].startswith("RESULT ")
+                             for call in rig.gateway.exchange.call_args_list))
+        rig.session.settle.assert_not_called()
+
     def test_only_complete_clean_exit_returns_evidence(self):
         for fault in ("ack", "idle", "linux", "micro", "image"):
             rig = Rig()

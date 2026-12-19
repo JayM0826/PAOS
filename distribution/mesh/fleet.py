@@ -64,14 +64,21 @@ class _Relay:
         require(type(checked) is str and checked == line, "changed gateway frame")
         return checked
 
+    def _authorize(self, peer, guard):
+        self.registry.require(peer)
+        self.links.require(peer)
+        if guard is not None:
+            guard()
+
     def receive(self, peer, *, greeting=False, guard=None):
-        line = self._exchange(peer, self.guests[peer].receive(), reverse=True)
+        raw = self.guests[peer].receive()
+        if not greeting:
+            self._authorize(peer, guard)
+        line = self._exchange(peer, raw, reverse=True)
         if greeting:
             self.registry.observe(peer, line)
         else:
-            self.registry.require(peer)
-        if guard is not None:
-            guard()
+            self._authorize(peer, guard)
         self.events.append([peer, "rx", line])
         return line
 
@@ -88,9 +95,7 @@ class _Relay:
                 machines.remaining(deadline)
 
     def send(self, peer, line, *, guard, dispatch=None):
-        self.registry.require(peer)
-        if guard is not None:
-            guard()
+        self._authorize(peer, guard)
         checked = self._exchange(peer, line, reverse=False)
 
         def authorize():
