@@ -8,8 +8,9 @@ PAOS v0.5 · Native intelligence and independent builds / 原生智能与独立�
 |---|---|---|
 | 完整架构 / Architecture (44 chapters) | [中文](spec/zh/PAOS-Architecture-v0.5-zh.md) | [EN](spec/en/PAOS-Architecture-v0.5-en.md) |
 | PAOS Live · v0.6–v1.0 | [版本路线与第 21–25 批验收](docs/PAOS-LIVE-ROADMAP.md#zh) | [Versions and acceptance for batches 21–25](docs/PAOS-LIVE-ROADMAP.md#en) |
+| PC Live · 第 26–30 批 / Batches 26–30 | [集成计划](management/PC-26-30.md) · [无串口启动、系统页与确认验收](distribution/pc/UNIFIED.md) | [Integration plan](management/PC-26-30.md) · [Offline checks for serial-free boot, System and confirmation](distribution/pc/UNIFIED.md) |
 | PC Live · x86_64 | [候选镜像校验与 QEMU 演示](distribution/pc/LIVE.md) · [键盘与回退](distribution/pc/README.md) | [Candidate verification and QEMU demo](distribution/pc/LIVE.md) · [Keyboard and fallback](distribution/pc/README.md) |
-| 保护与恢复 / Protection and recovery | [仿真证据与实机缺项](distribution/pc/READINESS.md) · [主机回执实验](distribution/pc/RECEIPTS.md) | [Emulation evidence and hardware gaps](distribution/pc/READINESS.md) · [Host receipt experiment](distribution/pc/RECEIPTS.md) |
+| 保护与恢复 / Protection and recovery | [仿真证据与实机缺项](distribution/pc/READINESS.md) · [主机与虚拟状态卷回执实验](distribution/pc/RECEIPTS.md) | [Emulation evidence and hardware gaps](distribution/pc/READINESS.md) · [Host and virtual volume receipt experiments](distribution/pc/RECEIPTS.md) |
 | v0.6 · 第 18–20 批实验 / Lab results | [串口](docs/V06-CONSOLE.md) · [推理](docs/V06-INFERENCE.md) · [路由](docs/V06-ROUTING.md) | [Console](docs/V06-CONSOLE.md) · [Inference](docs/V06-INFERENCE.md) · [Routing](docs/V06-ROUTING.md) |
 | 原生智能 / Native intelligence | [协议](spec/adr/ADR-029-intelligence.md#zh) · [验收](localization/acceptance.zh-CN.md) | [Protocol](spec/adr/ADR-029-intelligence.md) · [Messages](spec/proposals/wp-033-exchange.json) |
 | 软硬件协同 / Co-design | [现有设备与参考终端](hardware/README.md#zh) · [决策](spec/adr/ADR-028-open-hardware.md#zh) | [Existing devices and reference terminal](hardware/README.md) · [Decision](spec/adr/ADR-028-open-hardware.md) |

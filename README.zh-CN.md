@@ -6,7 +6,7 @@
 
 [English](README.md) · [架构规范 v0.5](spec/zh/PAOS-Architecture-v0.5-zh.md) · [硬件适配](hardware/README.md#zh) · [开发路线](ROADMAP.md) · [验证记录](PROGRESS.md) · [开发指南](docs/CODEX-START.md)
 
-**[PAOS PC Live · x86_64](distribution/pc/README.md)** 是 v0.6 开发阶段的候选镜像，面向 QEMU 中断网的 UEFI 虚拟电脑。[使用指南](distribution/pc/LIVE.md)介绍如何校验镜像、从只读虚拟 U 盘启动，以及使用来宾屏幕和键盘。请按受测提交核对[验证记录](PROGRESS.md)。实机测试保持 `blocked / not_run`。
+**[PAOS PC Live · x86_64](distribution/pc/README.md)** 是 v0.6 开发阶段的候选镜像，面向 QEMU 中断网的 UEFI 虚拟电脑。[构建或校验镜像](distribution/pc/LIVE.md)后，按[离线验收指南](distribution/pc/UNIFIED.md)复核无串口启动、系统状态页和本地确认。请按受测提交核对[验证记录](PROGRESS.md)。实机测试保持 `blocked / not_run`。
 
 ## 《湖畔》· PAOS 概念短片
 
@@ -51,7 +51,9 @@ PAOS 的愿景是让每个人都能自主掌控自己的计算环境，让它随
 
 [离线调度原型](tools/placement/README.md#zh)在 [25 个场景](spec/proposals/wp-033-intelligence.json)中比较三项模拟配置。[服务目录](tools/service_directory/README.md)检查操作声明智能需求的五种方式。内置与第三方客户端获得同等权限后，能发现相同的服务。
 
-安装[规范检查依赖](spec/requirements.txt)后，运行 `python -B cts/run.py intelligence`。在一项模拟实验中，编辑器请求修改代码。撤销向云端传输数据的许可后，调度器改选个人计算域内的设备。该设备也离线后，结果为 `NO_MATCH`。真实评价、发布、派发和预算预留仍待实现。
+安装[规范检查依赖](spec/requirements.txt)后，运行 `python -B cts/run.py intelligence`。在一项模拟实验中，编辑器请求修改代码。撤销向云端传输数据的许可后，调度器改选个人计算域内的设备。该设备也离线后，结果为 `NO_MATCH`。
+
+[本地路由实验](docs/V06-ROUTING.md)使用六个固定样例为两种 CPU 配置评分，并可派发一次本地意图分类。得分只适用于该任务。通用模型评级、生产环境的服务发布、经身份认证的跨域派发和持久化预算预留仍待实现。
 
 ## 本地原型与设备验证
 
@@ -76,11 +78,19 @@ task
 
 输入 `route show memory usage` 试用[按评分选择本地模型](docs/V06-ROUTING.md)。内置的 `standard` 操作按准确率和内存要求筛选两种 CPU 配置，预期在本地分类一次，返回 `system`。再输入 `limit show memory usage`，将预算从 8192 KiB 降至 1024 KiB。两种配置都超出预算，预期返回 `NO_MATCH`，派发次数为零。两条命令沿用 `ask` 的输入规则，均不读取内存统计数据，也不授予权限。
 
+### PC Live · 第 26–30 批离线验收
+
+[集成计划](management/PC-26-30.md)要求对同一份只读虚拟 U 盘镜像分别做三次启动检查。按[操作指南](distribution/pc/UNIFIED.md)对照常规启动、无串口冷启动和系统页独立启动。
+
+- 按 `4` 查看非回环网络接口数、块设备挂载数、交换项数和内存状态卷容量。按 `R` 刷新，按 `L` 切换语言，按 `T` 进入文本模式。后两项应沿用快照。按 `Q` 关机。数据不可用时不得显示为实测零值。
+- 查询内存时，等确认页就绪再按 `Y`。提前排队的确认键应取消本次请求，不新增目标读取。已发生的模型派发仍消耗一次本地额度。
+- 按顺序核对 `boot.log` 中的三条启动摘要，将系统页的三张截图分别与 `evidence/system.json` 和 `SHA256SUMS` 中的 SHA-256 比对。单次启动成功不能证明验收通过。
+
 ### PC Live · 第 21–25 批候选镜像复核
 
 1. **校验镜像。** 按[使用指南](distribution/pc/LIVE.md)对照受测提交与预期镜像 SHA-256，核对 CI 归档 `pc-live-x86_64`，也可在 Linux 上复现两次构建和 QEMU 实验。失败的作业可能只上传诊断材料。
 2. **对照两种内存查询入口。** 在来宾界面按 `1` 查看设备内存。按 `a` 选择“查看内存用量”，再按 `n` 取消，此时不应新增目标读取。再次按 `a`，然后按 `y` 确认。通过权限检查后，按 `1` 对照查询结果。两处应显示来自来宾 `/proc/meminfo` 的同一快照。按 `r` 刷新。无模型时仍须支持手动导航。
-3. **复核故障恢复。** 检查[键盘操作与图形回退](distribution/pc/README.md)、[内盘保护与救援](distribution/pc/READINESS.md)和双架构回归。Live 会话重启后清空。重试行为另由[主机回执实验](distribution/pc/RECEIPTS.md)验证。
+3. **复核故障恢复。** 检查[键盘操作与图形回退](distribution/pc/README.md)、[内盘保护与救援](distribution/pc/READINESS.md)和双架构回归。Live 会话重启后清空。[回执实验](distribution/pc/RECEIPTS.md)另行验证主机事务中断和隔离虚拟卷上的重放。
 
 [v0.6–v1.0 路线图](docs/PAOS-LIVE-ROADMAP.md#zh)分别规定仿真、设备适配和发行条件。当前候选镜像尚未验证安装或实机支持。
 

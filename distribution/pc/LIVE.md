@@ -6,6 +6,10 @@
 
 **第 25 批复核虚拟 U 盘候选镜像。** PAOS 经 UEFI 和 GRUB 启动 Linux 内核，进入内存会话。来宾自行绘制画面并读取本机数据。本文仅用于隔离仿真。实机激活保持 `blocked`，实机证据保持 `not_run`。
 
+**Batches 26–30** extend this procedure with the [integration plan](../../management/PC-26-30.md) and [offline checklist](UNIFIED.md). Review each archive with the checker from its own tested revision. Keep older archives intact.
+
+**第 26–30 批**在此基础上增加[集成计划](../../management/PC-26-30.md)和[离线验收清单](UNIFIED.md)中的检查。每份归档使用对应受测提交中的工具复核，历史归档保持原样。
+
 ## 1. Identify and verify the export / 确认归档并校验
 
 In [CI](../../.github/workflows/ci.yml), find `rust-local-pilot (x86_64)` and the `pc-live-x86_64` artifact for the exact revision. Record the run, attempt, artifact ID, source commit and archive digest. Check the PC build step itself. CI can upload diagnostics after failure. A successful upload alone proves nothing about boot.
@@ -21,7 +25,7 @@ Use Bash, GNU coreutils and unzip on Linux as an ordinary user in a trusted chec
 | `PAOS_RUN` | Absolute local directory containing `pc-live-x86_64.zip`. No links, commas or `..` segments. / 存放该 ZIP 的本地绝对目录，不含链接、逗号或上级目录跳转。 |
 | `PAOS_COMMIT` | Full 40-character SHA of the tested checkout. / 实际受测源码的 40 位提交 SHA。 |
 | `PAOS_ZIP_SHA256` | SHA-256 of the downloaded archive from trusted artifact metadata. / 从可信归档元数据取得的 ZIP 文件摘要。 |
-| `PAOS_IMAGE_SHA256` | Expected digest of the raw image from a separate trusted record. The ZIP digest covers different bytes. / 从独立可信记录取得的原始镜像摘要。ZIP 摘要对应另一份字节流。 |
+| `PAOS_IMAGE_SHA256` | Raw image digest from an independent trusted record, such as `PAOS_LIVE_IMAGE_SHA256` in the corresponding successful PC job log. The ZIP has a separate digest. / 从独立可信记录取得原始镜像摘要，例如对应成功作业的 PC 日志中的 `PAOS_LIVE_IMAGE_SHA256`。ZIP 另有摘要。 |
 
 Verify the ZIP before extracting into a fresh folder. Run the offline check with Python 3.11+ and Pillow. The offline check itself needs no display, font package or QEMU. / 先验 ZIP，再解压到新目录。离线检查使用 Python 3.11 以上版本和 Pillow。该离线检查不需要显示设备、字体包或 QEMU。
 
@@ -55,6 +59,22 @@ Stop on any error. The root must contain `paos-live-x86_64.img` (192 MiB), `exit
 Exit 0 means the checked emulation records, images and pixel digests agree. The verifier does not repeat the CI glyph checks. A rejection, missing file, changed digest or source mismatch stops the review. Check the run independently. The included checksum list cannot authenticate itself. Keep this directory unchanged throughout review.
 
 退出码 0 只表示受检仿真记录、画面与像素摘要一致。该工具不重复执行 CI 字形校验。工具拒绝、文件缺失、摘要变化或提交不一致均须停止。独立核对原始运行记录，归档内的校验和清单无法自证来源。复核期间保持目录不变。
+
+### Batch 30 acceptance / 第 30 批验收条件
+
+Require exit 0 and `system=matched`. In `boot.log`, match `PAOS_LIVE_IMAGE_SHA256` to the independent image digest. Require each summary below exactly once in order. Stop if any record is missing, repeated or inconsistent.
+
+要求退出码为 0 且返回 `system=matched`。核对 `boot.log` 中的 `PAOS_LIVE_IMAGE_SHA256` 与独立取得的镜像摘要一致。以下三条启动摘要须依次出现且各出现一次。缺失、重复或记录不一致时停止验收。
+
+| Log prefix / 日志前缀 | Required observation / 必验内容 |
+| --- | --- |
+| `PASS PC Live QEMU` | UEFI USB boot, keyboard, display, refresh and poweroff. / UEFI 虚拟 U 盘启动、键盘、显示、刷新和关机。 |
+| `PASS PC NO UART` | Same image digest, positive `usb_bytes_read`, device refresh, return home and shutdown without a serial port. / 无串口启动，镜像摘要相同，`usb_bytes_read` 为正，设备页刷新后返回主页并关机。 |
+| `PASS PC SYSTEM` | Fresh USB boot, `4rltq`, English, Chinese, ASCII and shutdown. / 独立从虚拟 U 盘启动，按 `4rltq` 检查英文、中文、ASCII 画面和关机。 |
+
+In `evidence/system.json`, match the digests for the image, firmware and initial firmware variables to `evidence/boot.json`. For each of `system-en.png`, `system-zh.png` and `system-text.png` in `evidence/`, compare the SHA-256 of the original PNG bytes with the digests listed by filename in `screens_sha256` and by path in `SHA256SUMS`. Read all four values against the refreshed sample. The initial System sample and the no-UART run have no exported screenshots.
+
+将 `evidence/system.json` 的镜像、固件和初始固件变量摘要与 `evidence/boot.json` 比对。逐一核对 `evidence/` 下的 `system-en.png`、`system-zh.png` 和 `system-text.png`，原始 PNG 文件的 SHA-256 须与 `screens_sha256` 中对应文件名和 `SHA256SUMS` 中对应路径的摘要均一致。将每张图的四项数值与刷新后的样本对照。系统页首次采样和无串口启动均不导出截图。
 
 ## 2. Rebuild twice and rerun the lab / 双构建并重跑仿真
 
@@ -126,13 +146,20 @@ Focus the guest window. Wait for each screen. The serial port is output only. / 
 | `1` → `2` → `3` → `1` | Inspect device memory, tasks and services. Returning to memory retains the sample. / 查看设备内存、任务和服务，回到内存页复用原快照。 |
 | `r` → `0` | Refresh on the device page, then return Home. / 在设备页刷新，再返回主页。 |
 | `a` → `n` | Request the preset “Show memory usage” and cancel. No new target read. / 选择预设的“查看内存用量”后取消，不新增目标读取。 |
-| `a` → `y` → `1` | Confirm within 60 seconds. Compare the result and manual view. ID, time, total and available KiB must all match. / 60 秒内确认。结果与手动入口的编号、时间、总量和可用量须完全相同。 |
+| `a` → `y` → `1` | Wait for the prompt and press a fresh `y` within 60 seconds of `a`. The result and manual view must match on ID, time, total and available KiB. / 等确认页就绪，在按 `a` 后 60 秒内重新按 `y`。结果与手动入口的编号、时间、总量和可用量须完全相同。 |
 | `r` | The ID and uptime in ms advance. Total stays fixed. Available memory must stay between zero and total. / 编号和启动后毫秒数递增，总量不变，可用量在零至总量之间。 |
 | `t` → `2` → `0` → `q` | Enter the text console, inspect tasks, return Home and shut down cleanly. / 回退到文本控制台、查看任务、返回主页并受控关机。 |
 
 The fixed question invokes a local intent router. Each launched request uses one of eight volatile credits, even if later cancelled. This is a logical quota with zero monetary charge. The suggestion cannot grant a read. Confirmation rechecks eligibility. Manual navigation stays available on denial. The default Live session keeps its state in RAM and loses it at shutdown.
 
 固定问题调用本地意图路由。易失会话共有八次派发额度，派发后即使取消也会消耗一次。额度为逻辑计数，货币费用为零。建议本身不授权读取，确认时重新检查资格。拒绝后仍可手动浏览。默认 Live 会话仅在内存中保存状态，关机后清空。
+
+For batch 30, a `y` queued before the prompt is ready must cancel the request without granting access or reading the target. Check the [controlled terminal tests](UNIFIED.md) for input timing. Then repeat the VM command twice with fresh firmware variables for each run.
+
+第 30 批要求确认页就绪前已排队的 `y` 使请求取消，不授权、不读取目标。输入时序以[受控终端测试](UNIFIED.md)为准。再分别运行两次上面的虚拟机命令，每次使用全新的固件变量副本。
+
+1. Replace `-serial "file:$vm/serial"` with `-serial none`. Press `1 → r → 0 → q` to inspect memory, refresh, return home and shut down. / 将 `-serial "file:$vm/serial"` 替换为 `-serial none`，按 `1 → r → 0 → q` 查看内存、刷新、返回主页并关机。
+2. Restore the original command. Press `4 → r → l → t → q`. In this isolated VM expect zero non-loopback interfaces, zero block device mounts, zero swap entries and a 65536 KiB RAM state volume. Refresh must advance uptime. Language and text mode changes must retain the refreshed sample. Unavailable fields display `--` on the graphical page. / 恢复原命令，按 `4 → r → l → t → q`。本隔离虚拟机预期非回环接口、块设备挂载和交换项均为零，内存状态卷容量为 65536 KiB。刷新后启动时长须递增，切换语言和文本模式须沿用刷新后的样本。图形页用 `--` 表示不可用。
 
 ## 4. Inspect failures and recovery / 排查故障与恢复
 
