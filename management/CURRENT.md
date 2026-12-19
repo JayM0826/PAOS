@@ -1,5 +1,17 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · Native graphical home and service visibility / 原生图形主页与服务可见性
+
+Batch 24 · Native graphical home and service visibility / 原生图形主页与服务可见性 · #186 · G1/G3/G5/G6 WP-053A/060 · REQ-031/089–093/098 · ADR-028/029
+
+Render guest data in English and Chinese. Keep navigation, console access and caller-filtered discovery independent from model authority. / 在访客系统直接绘制中英文界面。导航、文本回退及按调用者过滤的服务发现均不依赖模型授权。
+
+Batch 23 merged via #189 at `6b5bdeb`. The prior PC probe 50486156556 recorded zero internal writes and matching disk digests. Probe `b4aaed2` passed QMP screens and a separate renderer crash boot in 50486359599. / 第二十三批已合并，保护预检记录内盘零写入且摘要一致。图形预检通过 QMP 画面与独立渲染崩溃启动验证。
+
+Retest the final tree in CI. Pointer input, physical display compatibility, production model authorization and CTS remain unverified. / 最终树仍须 CI 复验。指针输入、实体显示兼容性、生产模型授权和 CTS 未验证。
+
+### Earlier checkpoints / 历史交接
+
 ## 2026-12-19 · Internal disk protection and rescue / 内盘保护和救援仿真
 
 Batch 23 · Internal disk protection and rescue / 内盘保护和救援仿真 · #185 · G6 WP-062 · G3 WP-033A/B · REQ-089–093/094–105 · ADR-028/029

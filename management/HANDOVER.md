@@ -1,22 +1,22 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-19
-Branch / 分支 · `native/paos-23`
-Baseline / 基线 · `2223a07b8867517b61eb41d3d56862504e78a6e8`
+Branch / 分支 · `native/paos-24`
+Baseline / 基线 · `22ae129d16a1d1ddcd43b8a0801083923637b593`
 
 ## Scope / 范围
 
-Batch 23 · Internal disk protection and rescue / 内盘保护和救援仿真 · #185 · G6 WP-062 · G3 WP-033A/B · REQ-089–093/094–105 · ADR-028/029
+Batch 24 · Native graphical home and service visibility / 原生图形主页与服务可见性 · #186 · G1/G3/G5/G6 WP-053A/060 · REQ-031/089–093/098 · ADR-028/029
 
-Monitor a writable disposable SATA disk until guest shutdown, require volatile reset and compare firmware entries. Test missing and damaged USB, a separate RAM rescue path and six-vector rating changes. / 监控可写虚拟 SATA 盘直至关机，检查易失复位及固件启动项。覆盖缺失和损坏介质、独立内存救援路径及六题评级变化。
+Render guest data in English and Chinese. Keep navigation, console access and caller-filtered discovery independent from model authority. / 在访客系统直接绘制中英文界面。导航、文本回退及按调用者过滤的服务发现均不依赖模型授权。
 
 ## Evidence / 证据
 
-Batch 22 merged via #188 at `02ab823`. Probe `32b6ef0` passed PC run 50486156556. The final checks strengthen marker ordering and refusal of inconsistent samples. Local PC suite ran 61 tests with six platform skips. / 第二十二批已合并，预检通过 PC 实验。最终检查加强了标记顺序与样本一致性核验，本地执行 61 项，6 项平台跳过。
+Batch 23 merged via #189 at `6b5bdeb`. The prior PC probe 50486156556 recorded zero internal writes and matching disk digests. Probe `b4aaed2` passed QMP screens and a separate renderer crash boot in 50486359599. / 第二十三批已合并，保护预检记录内盘零写入且摘要一致。图形预检通过 QMP 画面与独立渲染崩溃启动验证。
 
 ## Pending and blockers / 遗留与阻塞
 
-Direct kernel rescue tests a separate virtual path only. Physical media, independent hardware recovery and CTS remain untested. Recheck final CI. / 内核直启救援仅验证独立虚拟路径。实物介质、独立硬件救援与 CTS 未测，仍须复验最终 CI。
+Retest the final tree in CI. Pointer input, physical display compatibility, production model authorization and CTS remain unverified. / 最终树仍须 CI 复验。指针输入、实体显示兼容性、生产模型授权和 CTS 未验证。
 
 ## Resume / 恢复
 
@@ -24,12 +24,12 @@ Use [batch rules](BATCHES.md) and [evidence](../PROGRESS.md). Direct coordinatio
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 24
+- Batch / 批次 · 25
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · Native graphical home and service visibility / 原生图形主页与服务可见性
-- Acceptance / 验收 · Navigate guest-native bilingual pages. Require working text recovery and filtered service visibility. / 验证原生双语页面导航、文本恢复与服务可见性。
+- Milestone / 里程碑 · Confirmed local query and Live candidate / 本机查询与 Live 候选
+- Acceptance / 验收 · Check confirmed and manual snapshots, refusals, restart replay and the final disk digest. / 核对确认与手动快照、拒绝、重启回放及最终磁盘摘要。
 - Budget / 预算 · Up to 240 minutes, 24 turns, 2 repair cycles. Cost unknown. / 最多 240 分钟、24 轮、两轮修复，成本未知。
-- Architecture / 架构 · Use a supervised framebuffer renderer and retain manual controls. / 监督帧缓冲渲染并保留手动控制。
-- Evidence / 证据 · Inspect screenshots against guest values. Exercise an isolated crash image. / 对照访客数值检查截图，验证独立故障镜像。
+- Architecture / 架构 · Keep the default image volatile. Separate the disposable virtual state test. / 正式候选仅使用内存状态，独立实验使用临时虚拟状态卷。
+- Evidence / 证据 · Capture the source, guest screens, receipts, recovery and both architecture runs. / 记录来源、访客画面、回执、恢复与双架构作业。
 - Blockers / 阻塞 · None. / 无。
 - First step / 第一步 · Check main, CI and ownership. / 核对主线精确提交、CI 和文件归属。
