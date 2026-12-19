@@ -1,5 +1,17 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · Internal disk protection and rescue / 内盘保护和救援仿真
+
+Batch 23 · Internal disk protection and rescue / 内盘保护和救援仿真 · #185 · G6 WP-062 · G3 WP-033A/B · REQ-089–093/094–105 · ADR-028/029
+
+Monitor a writable disposable SATA disk until guest shutdown, require volatile reset and compare firmware entries. Test missing and damaged USB, a separate RAM rescue path and six-vector rating changes. / 监控可写虚拟 SATA 盘直至关机，检查易失复位及固件启动项。覆盖缺失和损坏介质、独立内存救援路径及六题评级变化。
+
+Batch 22 merged via #188 at `02ab823`. Probe `32b6ef0` passed PC run 50486156556. The final checks strengthen marker ordering and refusal of inconsistent samples. Local PC suite ran 61 tests with six platform skips. / 第二十二批已合并，预检通过 PC 实验。最终检查加强了标记顺序与样本一致性核验，本地执行 61 项，6 项平台跳过。
+
+Direct kernel rescue tests a separate virtual path only. Physical media, independent hardware recovery and CTS remain untested. Recheck final CI. / 内核直启救援仅验证独立虚拟路径。实物介质、独立硬件救援与 CTS 未测，仍须复验最终 CI。
+
+### Earlier checkpoints / 历史交接
+
 ## 2026-12-19 · Virtual USB cold boot / 虚拟 U 盘冷启动
 
 Batch 22 · Virtual USB cold boot / 虚拟 U 盘冷启动 · #184 · G6 WP-060/061 · G3/G5 WP-033B/053A · REQ-089–093/098/104 · ADR-028/029
