@@ -8,7 +8,7 @@
 
 Windows host tests passed 25 of 26 with one POSIX skip. Local Clang and LLD produced repeatable ARM images with and without the diagnostic strings. Verify both boots and denial paths in Linux CI. / Windows 本地 26 项中 25 项通过，1 项限 POSIX。Clang 和 LLD 重复构建两版 ARM 固件，验证诊断字符串随裁剪移除。两版启动与拒绝路径由 Linux CI 另验。
 
-Implementation / 实现 `0950f884f0`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/213). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
+Implementation / 实现 `cfaebd2073`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/213). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
 
 ## 2026-12-19 · Batch 36 · Profile and build selection / 分离运行规格、硬件和界面
 

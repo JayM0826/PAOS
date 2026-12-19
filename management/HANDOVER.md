@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-19
 Branch / 分支 · `native/paos-37`
-Baseline / 基线 · `0950f884f0dfc53e88eafd50b4be19fc33491142`
+Baseline / 基线 · `cfaebd2073e98fcd5da1ca92090eaecfbab31048`
 
 ## Scope / 范围
 
@@ -16,7 +16,7 @@ Cross-compile an isolated bare-metal status indicator. Boot in QEMU, verify one 
 
 Windows host tests passed 25 of 26 with one POSIX skip. Local Clang and LLD produced repeatable ARM images with and without the diagnostic strings. Verify both boots and denial paths in Linux CI. / Windows 本地 26 项中 25 项通过，1 项限 POSIX。Clang 和 LLD 重复构建两版 ARM 固件，验证诊断字符串随裁剪移除。两版启动与拒绝路径由 Linux CI 另验。
 
-Implementation / 实现 `0950f884f0`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/213). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
+Implementation / 实现 `cfaebd2073`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/213). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
 
 [Previous PR / 上批 PR](https://github.com/JayM0826/PAOS/pull/217) · [Tracking / 跟踪](https://github.com/JayM0826/PAOS/issues/213)
 
