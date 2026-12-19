@@ -330,6 +330,11 @@ def main(out):
         subprocess.run([sys.executable, "-B", str(rescue), str(evidence)], check=True, timeout=240)
     if (HERE / "crash_probe.py").is_file():
         importlib.import_module("crash_probe").run(image, evidence, VM)
+    if (HERE / "query.c").is_file():
+        # A different initrd boots without the Live disk. State can only
+        # survive between these two disposable, offline diagnostic guests.
+        # 两次独立诊断启动共用临时状态卷，均不挂载正式 Live 镜像。
+        importlib.import_module("state_lab").run(out, evidence)
     require(digest(image) == before, "primary image changed")
     print("PASS PC Live QEMU UEFI removable USB, keyboard, display, refresh and guest poweroff")
 

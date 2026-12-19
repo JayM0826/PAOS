@@ -7,6 +7,8 @@ struct live_view {
     unsigned long long sample_id, uptime_ms, total_kib, available_kib;
     unsigned int pid, tasks;
     int model_present;
+    unsigned int cpus;
+    int init_present, denied;
 };
 
 /* guest.c owns the session, samples and device descriptors.
