@@ -1,5 +1,13 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · Batch 43 · Mutual TLS between local gateways / 本地网关双向认证
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/224) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-004/009/022–024 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)
+
+Linux passed 22 discovery and gateway tests with warnings as errors. Windows passed 12 transport tests. The isolated builder now explicitly supplies OpenSSL. Both gateways verify identities using temporary credentials. Physical guests and their serial segments remain unauthenticated. / 本地 Linux 以警告作错误通过 22 项发现与网关测试，Windows 通过 12 项传输测试。构建器显式安装 OpenSSL，网关双向核对临时凭据。物理设备和串口段尚未认证。
+
+Implementation / 实现 `3af7308a11`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/224). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项 CTS 与 10 项语言评估未运行。
+
 ## 2026-12-19 · Batch 42 · Discover live peers and server capacity / 自动发现与容量采集
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/223) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-004/009/022–024 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)
