@@ -218,6 +218,22 @@ mkdir -m 0700 -- "$lab"
 printf '%s\n' "$commit" > "$lab/source.txt"
 "${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/forge -v 2>&1 |
     tee "$lab/forge-tests.log"
+# Keep firmware outside PC Live and never attach Linux storage to the board.
+# 固件与 PC Live 分开归档。仿真板不接入 Linux 存储。
+"${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/indicator -v 2>&1 |
+    tee "$lab/indicator-tests.log"
+for variant in indicator minimal; do
+    flags=()
+    if [[ $variant == minimal ]]; then flags+=(--omit-diagnostics); fi
+    mkdir -m 0700 -- "$lab/$variant"
+    "${base[@]}" --mount "type=bind,source=$lab/$variant,target=/firmware" "$builder" \
+        bash distribution/indicator/build.sh /firmware "${flags[@]}"
+    "${base[@]}" --mount "type=bind,source=$lab/$variant,target=/firmware,readonly" "$builder" \
+        python3 -B -m distribution.indicator.link /firmware/indicator.elf "${flags[@]}" 2>&1 |
+        tee "$lab/$variant.log"
+done
+[[ $(stat -c %s "$lab/minimal/indicator.elf") -lt $(stat -c %s "$lab/indicator/indicator.elf") ]] ||
+    fail 'diagnostic omission did not reduce the ELF'
 "${run[@]}" "$builder" python3 -B -m unittest discover -s distribution/constellation -v 2>&1 |
     tee "$lab/tests.log"
 # Build from a source tree that cannot access UI assets via relative includes.
