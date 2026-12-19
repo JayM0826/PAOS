@@ -12,7 +12,8 @@ From a clean Linux amd64 checkout with Docker and the pinned Rust toolchain, bui
 
 ```bash
 cargo build --workspace --locked
-dest="$(mktemp -d)/pc-live-x86_64"
+export RUNNER_TEMP="$(mktemp -d)"
+dest="$RUNNER_TEMP/pc-live-x86_64"
 GITHUB_SHA="$(git rev-parse HEAD)" bash distribution/pc/ci.sh "$dest"
 (cd "$dest" && sha256sum --check SHA256SUMS && cat rebuild.sha256 result.txt)
 ```
