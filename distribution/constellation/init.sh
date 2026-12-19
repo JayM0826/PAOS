@@ -37,5 +37,8 @@ fi
 # The node opens fixed devices then drops privileges. Never restart a request.
 # 节点自行打开固定设备后降权。退出后关机，不重试请求。
 cd /state || shutdown
-/bin/node
-shutdown
+# Only an orderly node exit counts as guest shutdown.
+# 即使已传完最后一帧，节点收尾失败也必须拒绝验收。
+/bin/node && shutdown
+/busybox reboot -f
+while :; do /busybox sleep 60; done
