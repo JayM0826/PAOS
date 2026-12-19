@@ -16,6 +16,7 @@ Start at the guest home screen. Give the virtual PC keyboard focus and press one
 | `1` | Open Device. The first visit reads guest memory. Returning keeps the sample. | 打开设备页。首次读取访客内存，返回时沿用快照。 |
 | `2` | Show the visible process count and console PID. | 查看可见进程数和控制台进程号。 |
 | `3` | Check the console, PID 1 and whether `/bin/paos` is executable. | 查看控制台、初始化进程以及 `/bin/paos` 是否可执行。 |
+| `4` | Read four system values through the restricted Rust command. Failure clears old readings. | 通过受限 Rust 命令读取四项系统数据。读取失败会清除旧值。 |
 | `R` | Refresh the current data page. | 刷新当前数据页。 |
 | `L` | Switch between English and Chinese in graphics mode. | 在图形界面切换中英文。 |
 | `T` | Leave graphics for the rest of this session. Keep the current sample. | 本次会话切至文本模式，保留当前快照。 |
