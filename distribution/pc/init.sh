@@ -14,7 +14,9 @@ shutdown() {
 
 failed() {
     echo "PC INIT FAILED $1" >&2
-    shutdown
+    # A failed prerequisite cannot authorize poweroff or an interactive shell.
+    # 前置检查失败不代表关机授权，也不启动交互式命令行。
+    while :; do /busybox sleep 60; done
 }
 
 /busybox mount -t devtmpfs -o nosuid,noexec devtmpfs /dev || failed dev
@@ -80,12 +82,14 @@ for node in /sys/block/sd*/device; do
     esac
 done
 
-# guest opens fixed devices and drops privileges. Retry once without replaying input.
-# guest 打开固定设备后降权。异常时仅重启一次，不重放输入。
-if ! /bin/guest; then
-    echo 'PC GUEST RETRY'
+# Only a verified Q request can power off. Never reset the launch budget on
+# controller failure. Restart in manual mode with routing permanently disabled.
+# 仅接受已核验的 Q 关机请求。控制器故障后保留手动界面，禁止重置派发额度。
+/bin/sessiond
+while [ "$?" -ne 64 ]; do
+    echo 'PC SESSION unavailable'
     /busybox sleep 1
-    /bin/guest || failed guest
-fi
+    PAOS_UI_RECOVERY=1 /bin/sessiond
+done
 storage_guard END
 shutdown
