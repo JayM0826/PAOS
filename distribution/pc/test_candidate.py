@@ -47,6 +47,13 @@ def png(tag, sample=0, gui=True, system=False):
 def records(image):
     files = fixture.evidence(image, gui=True, query=True)
     files.update({name: b"fixture" for name in c.EXTRA})
+    files["boot.log"] = (
+        f"PAOS_LIVE_IMAGE_SHA256={image}\n"
+        "PASS PC Live QEMU UEFI removable USB, keyboard, display, refresh and guest poweroff\n"
+        f"PASS PC NO UART UEFI USB image_sha256={image} usb_bytes_read=2048 "
+        "home device refresh home guest-shutdown\n"
+        "PASS PC SYSTEM UEFI USB 4rltq English Chinese text guest-shutdown\n"
+    ).encode("ascii")
     files.update({name: b"" for name in (*c.EMPTY, "first.log")})
     files["smoke/intent-manifest.json"] = fixture.encode(
         dict(service="paos.local.intent", standard="status-v1", local_only=True, charge=0))
@@ -186,6 +193,13 @@ class Candidate(unittest.TestCase):
         table = c.r.checksums(sums.read_bytes())
         table["./" + name] = fixture.sha(value)
         sums.write_bytes(fixture.manifest(table))
+
+    def test_rehashed_boot_record_needs_all_three_runs(self):
+        lines = self.data["boot.log"].splitlines(keepends=True)
+        for index in (2, 3):
+            with self.subTest(index=index):
+                self.replace("boot.log", b"".join(lines[:index] + lines[index + 1:]))
+                self.cli(1, self.root, "--commit", fixture.COMMIT, "--image-sha256", self.sha)
 
     def test_rehashed_inconsistencies(self):
         for name, field, value in (
