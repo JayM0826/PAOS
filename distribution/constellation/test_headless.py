@@ -75,7 +75,7 @@ class Headless(unittest.TestCase):
 
     def test_exact_forwarding_and_twenty_percent_boundary(self):
         for total, available, pressure in ((1, 0, "LOW"), (100, 19, "LOW"), (100, 20, "NORMAL"),
-                                           (16777216, 16777216, "NORMAL")):
+                                           (786432, 786432, "NORMAL")):
             sample = f"SAMPLE 1 {total} {available}"
             nodes = guests(sample, f"RESULT 1 {total} {available} {pressure}")
             record = host.report(self.digests, lab.Relay(guests=nodes))
@@ -90,11 +90,24 @@ class Headless(unittest.TestCase):
 
     def test_invalid_sample_is_never_forwarded(self):
         for sample in ("SAMPLE 2 100 20", "SAMPLE 1 0 0", "SAMPLE 1 10 11", "SAMPLE 1 0100 20",
-                       "SAMPLE 1 100 00", "SAMPLE 1 16777217 0", "SAMPLE 1 10 1\nSTOP"):
+                       "SAMPLE 1 100 00", "SAMPLE 1 786433 0", "SAMPLE 1 16777216 0",
+                       "SAMPLE 1 16777217 0", "SAMPLE 1 10 1\nSTOP"):
             nodes = guests(sample=sample)
             with self.subTest(sample=sample), self.assertRaises(lab.Failure):
                 host.dialogue(lab.Relay(guests=nodes))
             nodes["server"].send.assert_not_called()
+
+    def test_replay_rejects_consistent_sample_above_guest_capacity(self):
+        # An internally consistent transcript can still exceed QEMU's RAM.
+        # 即使收发记录与结果一致，也不能超过分配给访客的内存。
+        nodes = guests("SAMPLE 1 786432 0", "RESULT 1 786432 0 LOW")
+        record = host.report(self.digests, lab.Relay(guests=nodes))
+        record["outcome"]["total_kib"] = 786433
+        for frame in record["transcript"]:
+            frame[2] = frame[2].replace("786432", "786433")
+        self.path.write_bytes(json.dumps(record).encode())
+        with self.assertRaisesRegex(lab.Failure, "impossible edge memory"):
+            host.run(self.images, self.results, True)
 
     def test_wrong_result_or_unsolicited_output_fails(self):
         for result in ("RESULT 2 100 20 NORMAL", "RESULT 1 100 20 LOW",
@@ -142,6 +155,27 @@ class Headless(unittest.TestCase):
         with patch.object(lab.select, "select", return_value=([], [], [])), \
                 patch.object(vm, "qmp", return_value={"running": False}), self.assertRaises(lab.Failure):
             vm.receive()
+
+    def test_bye_can_arrive_during_status_query(self):
+        for tail in (b"", b"unexpected\n"):
+            vm = machine()
+            vm.sock.recv.side_effect = [
+                b'{"event":"SHUTDOWN","data":{"guest":true,"reason":"guest-shutdown"}}\n'
+                b'{"id":1,"return":{"status":"shutdown","running":false}}\n',
+                b'{"id":2,"return":{"status":"shutdown","running":false}}\n']
+            vm.proc.wait.return_value = 0
+            vm.proc.stdout.read.return_value = b""
+            with patch.object(lab.select, "select", side_effect=[
+                    ([], [], []), ([vm.proc.stdout], [], [])]) as poll, \
+                    patch.object(lab.os, "read", return_value=b"BYE EDGE\n" + tail):
+                self.assertEqual(vm.receive(), "BYE EDGE")
+                self.assertEqual(poll.call_args.args[-1], 0)
+            if tail:
+                with self.assertRaisesRegex(lab.Failure, "trailing frames"):
+                    vm.shutdown()
+            else:
+                vm.shutdown()
+                vm.proc.wait.assert_called_once()
 
     def test_guest_shutdown_event_exit_and_no_trailing_output(self):
         for reason, code, tail in (("guest-shutdown", 0, b""), ("host-qmp-quit", 0, b""),

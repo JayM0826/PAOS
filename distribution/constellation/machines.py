@@ -160,9 +160,12 @@ class Guest:
                 # -no-shutdown keeps stdout open even after early poweroff.
                 # 提前关机不会关闭管道，主动查验运行状态。
                 status = self.qmp("query-status")
-                require(status.get("running") is True and not self.powered_off,
+                if status.get("running") is True and not self.powered_off:
+                    continue
+                # BYE may have arrived while QMP reported the poweroff.
+                # 关机状态与串口独立，判定缺帧前再次检查已到达的数据。
+                require(select.select([self.proc.stdout], [], [], 0)[0],
                         self.role + " stopped before expected frame")
-                continue
             part = os.read(self.proc.stdout.fileno(), 256)
             require(part, self.role + " serial EOF")
             self.serial += part
@@ -250,7 +253,8 @@ class Relay:
         match = re.fullmatch(r"SAMPLE 1 ([1-9][0-9]{0,7}) (0|[1-9][0-9]{0,7})", sample)
         require(match, "invalid edge sample")
         total, available = map(int, match.groups())
-        require(available <= total <= 16777216, "impossible edge memory")
+        # QEMU receives MiB, the guest reports KiB. / 以访客实际分配的内存为上限。
+        require(available <= total <= MEMORY * 1024, "impossible edge memory")
         self.step("server", "tx", sample)
         result = self.step("server", "rx")
         match = re.fullmatch(r"RESULT 1 ([1-9][0-9]{0,7}) (0|[1-9][0-9]{0,7}) (NORMAL|LOW)", result)
