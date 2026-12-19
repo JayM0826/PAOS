@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-19
 Branch / 分支 · `native/paos-31`
-Baseline / 基线 · `95d73cf3b84b4c2f5b66bad08795c81be383174c`
+Baseline / 基线 · `a92e105b3516f5ef0ff355c01366b3ab4af34f45`
 
 ## Scope / 范围
 
@@ -16,7 +16,7 @@ The two architecture editions and ADR-032 now distinguish a renderer fallback, a
 
 两版规范和 ADR-032 分列渲染回退、桌面退出、服务重启与无屏镜像。架构改动已通过规范、布局、原型、双语和交接检查。运行验收分配给第 32–35 批。
 
-Implementation / 实现 `95d73cf3b8`. [PR and main results / PR 与主线结果](https://github.com/JayM0826/PAOS/issues/202). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未运行。
+Implementation / 实现 `a92e105b35`. [PR and main results / PR 与主线结果](https://github.com/JayM0826/PAOS/issues/202). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未运行。
 
 [Previous PR / 上批 PR](https://github.com/JayM0826/PAOS/pull/201) · [Final checks / 本批最终核验](https://github.com/JayM0826/PAOS/issues/202)
 
