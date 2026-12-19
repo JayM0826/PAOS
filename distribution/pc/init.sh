@@ -46,6 +46,31 @@ done
 [ -c /dev/tty1 ] || failed console
 cd /state || failed state
 
+# Check the namespace seen by the guest before and after its session.
+# 会话前后均核验访客实际挂载和交换状态。
+storage_guard() {
+    /busybox awk '$3 !~ /^0:/ {bad=1}
+                  $5=="/state" && $0 ~ / - tmpfs tmpfs / {live++}
+                  $5=="/sys/firmware/efi/efivars" {bad=1}
+                  END {exit (NR==0 || bad || live!=1)}' /proc/self/mountinfo || failed mounts
+    /busybox awk 'NR==1 && $1=="Filename" {header=1}
+                  END {exit (!header || NR!=1)}' /proc/swaps || failed swap
+    echo "PC STORAGE $1 mounts=0 swap=0 state=tmpfs"
+}
+contents=$(/busybox ls -A /state) || failed state
+[ -z "$contents" ] || failed inherited
+storage_guard BEGIN
+
+# Report only presence. Never open a block device or expose its identity.
+# 仅报告可见性，不打开块设备或输出设备身份。
+for node in /sys/block/sd*/device; do
+    [ -e "$node" ] || continue
+    device=$(/busybox readlink -f "$node") || failed topology
+    case "$device" in
+        */ata[0-9]*/*) echo PAOS_SATA_VISIBLE=1; break ;;
+    esac
+done
+
 # guest opens fixed devices and drops privileges. Retry once without replaying input.
 # guest 打开固定设备后降权。异常时仅重启一次，不重放输入。
 if ! /bin/guest; then
@@ -53,4 +78,5 @@ if ! /bin/guest; then
     /busybox sleep 1
     /bin/guest || failed guest
 fi
+storage_guard END
 shutdown

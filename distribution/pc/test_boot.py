@@ -1,5 +1,6 @@
 """Offline negative controls. These fixtures cannot demonstrate a USB boot."""
 import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -26,6 +27,7 @@ class BootChecks(unittest.TestCase):
         for forbidden in ("-kernel", "-initrd", "-cdrom", "-boot", "-append", "-bios", "-hda"):
             self.assertNotIn(forbidden, args)
         self.assertNotIn("bootindex", " ".join(args))
+        self.assertNotIn("-no-shutdown", args)
         self.assertEqual([args[i+1] for i, a in enumerate(args) if a == "-drive"], [
             f"if=pflash,unit=0,format=raw,readonly=on,file={boot.CODE}",
             f"if=pflash,unit=1,format=raw,file={self.root}/vars.fd",
@@ -94,6 +96,59 @@ class BootChecks(unittest.TestCase):
         self.vm.events = [{"event": "SHUTDOWN", "data": {"guest": False, "reason": "host-signal"}}]
         with self.assertRaisesRegex(RuntimeError, "guest poweroff"):
             self.vm.shutdown()
+
+    def monitored(self, messages, rc=0):
+        internal = self.root / "disposable.raw"
+        internal.write_bytes(b"fixture")
+        self.assertIn("-no-shutdown", boot.command(None, internal, self.root))
+        vm = boot.VM(self.image, self.root, internal=internal)
+        vm.sock = Mock()
+        vm.channel = io.BytesIO(b"".join(json.dumps(item).encode() + b"\n" for item in messages))
+        vm.wait = Mock(return_value="PC STOP")
+        vm.process = Mock()
+        vm.process.wait.return_value = rc
+        return vm
+
+    @patch.object(boot.time, "sleep")
+    def test_shutdown_only_write_reaches_final_stats(self, _sleep):
+        def stats(writes):
+            return {"id": "query-blockstats", "return": [
+                {"device": "internal", "stats": {"wr_operations": writes, "wr_bytes": writes * 512}}]}
+
+        vm = self.monitored([
+            stats(0), {"id": "send-key", "return": {}},
+            {"id": "query-status", "return": {"running": True, "status": "running"}},
+            {"event": "SHUTDOWN", "data": {"guest": True, "reason": "guest-shutdown"}},
+            {"event": "STOP"},
+            {"id": "query-status", "return": {"running": False, "status": "shutdown"}},
+            stats(1), {"id": "quit", "return": {}}])
+        self.assertEqual(vm.qmp("query-blockstats"), stats(0)["return"])
+        vm.shutdown()
+        self.assertEqual(vm.final_stats, stats(1)["return"])
+        commands = [json.loads(call.args[0])["execute"] for call in vm.sock.sendall.call_args_list]
+        self.assertEqual(commands, ["query-blockstats", "send-key", "query-status",
+                                    "query-status", "query-blockstats", "quit"])
+        vm.process.wait.assert_called_once_with(timeout=30)
+
+    @patch.object(boot.time, "sleep")
+    def test_monitored_poweroff_requires_guest_and_clean_exit(self, _sleep):
+        for guest, reason, rc, error in ((False, "host-signal", 0, "guest poweroff"),
+                                         (True, "guest-reset", 0, "guest poweroff"),
+                                         (True, "guest-shutdown", 1, "abnormal QEMU exit"),
+                                         (True, "guest-shutdown", 0, None)):
+            with self.subTest(reason=reason, rc=rc):
+                # EOF instead of a quit reply is legal only after the final sample.
+                vm = self.monitored([
+                    {"event": "SHUTDOWN", "data": {"guest": guest, "reason": reason}},
+                    {"id": "send-key", "return": {}},
+                    {"id": "query-status", "return": {"running": False, "status": "shutdown"}},
+                    {"id": "query-blockstats", "return": []}], rc)
+                if error:
+                    with self.assertRaisesRegex(RuntimeError, error):
+                        vm.shutdown()
+                else:
+                    vm.shutdown()
+                    self.assertEqual(vm.final_stats, [])
 
     def test_primary_media_must_be_read_only_and_used(self):
         self.vm.initial_vars = b"fresh"
