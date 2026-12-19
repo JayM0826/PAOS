@@ -1,8 +1,8 @@
 # PAOS engineering roadmap
 
-**v0.6 · [PC Live 26–30](management/PC-26-30.md)** · Boot without a serial port, expose live Rust observations in the guest, check input timing and verify one USB candidate. Physical validation remains separate.
+**v0.6 · [Batches 31–35](management/UI-31-35.md)** · Follow the [three-guest demonstration](docs/THREE-GUEST-DEMO.md). A [branch preflight](https://github.com/JayM0826/PAOS/actions/runs/50501583899) demonstrated a memory check with the Desktop panel closed. Track final main verification in [#206](https://github.com/JayM0826/PAOS/issues/206). Work beyond batch 35 requires a new mandate.
 
-**[第二十六至三十批](management/PC-26-30.md)** · 无串口启动、来宾界面接入 Rust 实测、确认时序和统一启动盘验收，实机另验。
+**v0.6 · [第 31–35 批](management/UI-31-35.md)** · [三机演示](docs/THREE-GUEST-DEMO.md)在[分支预检](https://github.com/JayM0826/PAOS/actions/runs/50501583899)中展示了 Desktop 面板关闭期间完成的内存检查。主线最终复验见 [#206](https://github.com/JayM0826/PAOS/issues/206)。第 35 批之后的工作须另获授权。
 
 For each batch, use the [delivery rules](management/BATCHES.md) and [current priorities](management/CURRENT.md) to choose one demonstrable outcome and record its budget, architecture review and handover.
 
@@ -10,15 +10,21 @@ The canonical Gate numbering is **G0-G7** (v0.5 section 22), product Gates V0-V4
 
 ## v0.6–v1.0 · PC Live and subsequent releases
 
-The [Live roadmap](docs/PAOS-LIVE-ROADMAP.md#en) sets acceptance criteria for the OS, hardware and boot, graphics and intelligence tracks. Batch 20 delivered local intent routing. Batches 21–25 target an x86_64 disk image and emulation evidence. Physical tests remain `blocked / not_run`. Neither a matching readiness packet nor a successful emulation authorizes hardware activation.
+The [Live roadmap](docs/PAOS-LIVE-ROADMAP.md#en) sets acceptance criteria for the OS, hardware and boot, graphics and intelligence tracks. Batch 20 delivered local intent routing. Keep the UEFI USB candidate separate from the direct-kernel QEMU lab. The lab uses a fixed serial relay with guest networking disabled. Physical tests remain `blocked / not_run`. Emulation cannot authorize hardware activation.
 
-| Batch | Planned outcome | Required evidence |
+| Batch | Acceptance target | Required evidence |
 | --- | --- | --- |
 | 21 | PC target and in-memory session | Driver and recovery inventory, read-only status, route replay checks |
 | 22 | UEFI cold boot from virtual USB | Two independent builds, offline keyboard queries and shutdown, precise routing probes on both existing lab architectures |
 | 23 | PC protection and rescue in emulation | No virtual internal disk writes, independent rescue, physical readiness gaps, score recomputation and reselection |
 | 24 | Native guest home screen | Keyboard navigation, fallback to console, service visibility and operation declarations |
 | 25 | Integrated Live candidate | Image and digest, authorized read-only data, quota denials and receipt recovery on separate virtual media |
+| [26–30](management/PC-26-30.md) | One USB candidate | Boot without a serial port, show live status and check confirmation timing |
+| 31 | [GUI independence](spec/adr/ADR-032-ui-independence.md) | Six bilingual principles, counterexamples and migration rules |
+| 32 | PC service continuity | Replace the UI without resetting the service's launch count or reusing pending consent |
+| 33 | Two headless guests | Edge samples its own memory. Server checks the preset intent offline and marks less than 20% available as `LOW` |
+| 34 | Three guests, one task | After panel exit, the Desktop service stores the result. A new panel retrieves it without another request |
+| 35 | Replacement and failure checks | Test alternative clients and crashes separately. Repeat the demo and PC recovery checks against the exact main revision |
 
 Later targets are v0.7 external state and daily trials, v0.8 optional installation and rollback, v0.9 isolated apps and model packages, then v1.0 with a defined support and maintenance scope. The V1 assistant device gate requires separate evidence.
 
@@ -82,15 +88,21 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 
 ## v0.6–v1.0 · PC Live 与后续版本
 
-[Live 研发路线](docs/PAOS-LIVE-ROADMAP.md#zh)给出系统本体、硬件与启动、图形与交互、智能核心四线的验收条件。第 20 批已交付本地意图路由。第 21–25 批计划交付 x86_64 磁盘镜像和仿真证据。实机测试保持 `blocked / not_run`。准入材料匹配或仿真通过均不授权实机激活。
+[Live 研发路线](docs/PAOS-LIVE-ROADMAP.md#zh)给出系统本体、硬件与启动、图形与交互、智能核心四线的验收条件。第 20 批已交付本地意图路由。UEFI 启动盘候选与直接加载内核的 QEMU 多机实验分开验收。后者禁用来宾网络，只使用固定串口中继。实机测试保持 `blocked / not_run`，仿真不能授权实机激活。
 
-| 批次 | 计划成果 | 必需证据 |
+| 批次 | 验收目标 | 必需证据 |
 | --- | --- | --- |
 | 21 | PC 目标与内存会话 | 驱动与救援清单、只读状态、路由回放检查 |
 | 22 | UEFI 从虚拟 U 盘冷启 | 独立双构建、断网键盘查询和关机、原有双架构实验精确路由探针 |
 | 23 | PC 仿真保护与救援 | 模拟内盘零写入、独立救援、实机准入缺项、评分复算与重选 |
 | 24 | 来宾原生图形首页 | 键盘导航、回退控制台、服务可见范围与操作声明 |
 | 25 | 集成 Live 候选 | 镜像与摘要、授权只读查询、额度拒绝、独立虚拟介质上的回执恢复 |
+| [26–30](management/PC-26-30.md) | 统一启动盘候选 | 无串口启动、显示来宾实时状态、核验确认时序 |
+| 31 | [图形界面独立](spec/adr/ADR-032-ui-independence.md) | 六条双语原则、验收反例和迁移规则 |
+| 32 | PC 服务连续运行 | 替换界面时服务的调用计数不重置，待确认请求不沿用 |
+| 33 | 两个无图形来宾 | Edge 采集自身内存，Server 离线核对预置意图，可用内存低于 20% 时标为 `LOW` |
+| 34 | 三个来宾协作完成一项任务 | 面板退出后，Desktop 服务保存结果。新面板读取原结果，不重新发起请求 |
+| 35 | 界面替换与故障验证 | 分别测试替换客户端和异常退出。在主线精确提交上复验演示和 PC 恢复路径 |
 
 后续目标依次为 v0.7 外置状态和日常试用、v0.8 可选安装与回退、v0.9 隔离应用与模型包、v1.0 明确支持范围和维护周期。V1 助理机门槛须另行举证。
 

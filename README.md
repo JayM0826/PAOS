@@ -8,6 +8,8 @@
 
 **[PAOS PC Live · x86_64](distribution/pc/README.md)** is the v0.6 development candidate for an offline UEFI PC in QEMU. [Build or verify the image](distribution/pc/LIVE.md), then use the [offline checklist](distribution/pc/UNIFIED.md) to review boot without a serial port, the System page and local confirmation. Check the [evidence](PROGRESS.md) for the tested revision. Physical testing remains `blocked / not_run`.
 
+**[Three-guest demonstration](docs/THREE-GUEST-DEMO.md)** · In a [branch preflight](https://github.com/JayM0826/PAOS/actions/runs/50501583899), the Desktop panel exited before Edge sampled its memory. Server analyzed the sample offline. A new panel displayed the result kept by the original Desktop service. See [#206](https://github.com/JayM0826/PAOS/issues/206) for final verification on main.
+
 ## Lakeside · PAOS concept film
 
 “Turn these 12 clips into a 30-second film. Keep the originals off the cloud.”
@@ -40,12 +42,13 @@ Our first product goal is to turn compatible hardware people already own into a 
 | Shared core | Manage identity, authorization, revocation and invocation records. Constrained devices can use smaller implementations that meet the same applicable protocol and safety requirements. |
 | System services | Manage tasks, storage, device discovery and communication across devices. Coordinate recovery after failures. |
 | Intelligence and applications | Provide common interfaces for agents and third-party apps. Select models and execution devices according to task requirements, data permissions and resource limits. |
+| [Replaceable interfaces](spec/adr/ADR-032-ui-independence.md) | Keep Core independent of graphics. GUI, CLI, agents and third-party apps use controlled interfaces. Services own task state. |
 
 The [Full, Edge and Micro profiles](spec/en/PAOS-Architecture-v0.5-en.md#s04) define required behavior. The [build target](spec/en/PAOS-Architecture-v0.5-en.md#s40) determines the kernel, drivers and optional components. The first physical targets are existing x86_64 PCs and off-the-shelf ARM64 boards. Porting results will inform the design of [PAOS ONE](hardware/paos-one/README.md), the open reference device.
 
-## Native intelligence services planned for v0.5
+## Native intelligence in the v0.5 architecture
 
-Services declare the intelligence each operation needs. PAOS evaluates on-device, personal-domain and cloud models under one policy. It filters candidates by permissions, data destination, verified capabilities and budget before ranking them. Complex tasks never imply permission to upload data. Service discovery and selection do not authorize execution.
+The design calls for services to declare the intelligence each operation needs. One policy covers on-device, personal-domain and cloud models. It filters candidates by permissions, data destination, verified capabilities and budget before ranking them. Complex tasks never imply permission to upload data. Service discovery and selection do not authorize execution.
 
 [Configuration ratings](spec/en/PAOS-Architecture-v0.5-en.md#s41) · [Automatic scheduling](spec/en/PAOS-Architecture-v0.5-en.md#s42) · [Service declarations](spec/en/PAOS-Architecture-v0.5-en.md#s43) · [Protocol](spec/adr/ADR-029-intelligence.md) · [Messages](spec/proposals/wp-033-exchange.json)
 
@@ -78,12 +81,21 @@ Try the optional [local CPU classifier](docs/V06-INFERENCE.md) with `ask show me
 
 To try [rated local routing](docs/V06-ROUTING.md), enter `route show memory usage`. The built-in `standard` operation compares two CPU profiles against its accuracy and memory requirements. Expect one local classification (`system`). Repeat with `limit show memory usage` to lower the budget from 8192 to 1024 KiB. Neither profile fits, so expect `NO_MATCH` and zero dispatches. Both commands follow the same input rules as `ask`. Neither reads memory statistics or grants authority.
 
+### v0.6 · Service continuity in batches 31–35
+
+The [integration plan](management/UI-31-35.md) separates two experiments. Both use volatile state.
+
+- **PC Live USB.** `X` restarts the UI and clears its sample and pending confirmation. The query service retains its budget of eight local model launches per boot. Each launch counts, even after cancellation. No money changes hands. `Q` shuts down.
+- **Three QEMU guests.** The [script](docs/THREE-GUEST-DEMO.md) sends `S` to start and `X` to close the panel. Edge reads its own total and available memory. Server checks a preset memory intent locally, then applies a fixed rule to the sample. Below 20% available is `LOW`, otherwise `NORMAL`. `R` opens a new panel on the stored result. The demo waits for panel exit to make background progress observable. The service can also accept a result with the panel open.
+
+The guests boot directly from a kernel and separate RAM filesystems. A lab host relays fixed serial messages without guest networking. Test front-end replacement and crashes separately. This experiment provides no authenticated remote service or hardware qualification.
+
 ### PC Live · Offline acceptance for batches 26–30
 
 The [integration plan](management/PC-26-30.md) requires three separate boot checks for the same read-only virtual USB image. Use the [walkthrough](distribution/pc/UNIFIED.md) to compare the regular boot with a cold boot without a serial port and a fresh boot for the System page.
 
 - Press `4` to view non-loopback interfaces, block device mounts, swap entries and the RAM state volume's capacity. `R` refreshes the sample. `L` switches language and `T` enters text mode without resampling. `Q` shuts down. Unavailable values must stay distinct from measured zeroes.
-- For the memory question, wait for the prompt before pressing `Y`. An answer queued before the prompt is ready must cancel the request without a new target read. A model launch still consumes one local credit.
+- For the memory question, wait for the prompt before pressing `Y`. An answer queued before the prompt is ready must cancel the request without a new target read.
 - Check the three ordered summaries in `boot.log` and compare all three System screenshots with the SHA-256 values in `evidence/system.json` and `SHA256SUMS`. A single successful boot cannot establish acceptance.
 
 ### PC Live · Review the candidate for batches 21–25
@@ -140,7 +152,7 @@ Pick a first task, then use [GitHub Issues](https://github.com/JayM0826/PAOS/iss
 | `pilot/` | Shared local SQL schema, fictional seed and 21 policy vectors |
 | `tools/` | Independently executable Python oracle, SQL smoke and source-layout verification |
 | `adapters/`, `distribution/` | [Offline assistant lab](adapters/README.md) and [independent boot lab](distribution/README.md) |
-| `applications/task-center/` | [Offline Task Center](applications/task-center/README.md) for saved runs, receipts and audit history |
+| `applications/task-center/` | [Offline Task Center](applications/task-center/README.md) for saved runs, receipts and audit history. The default CLI includes HTML export. The headless Server build omits it. |
 | `platform/`, `profiles/`, `sdk/`, `components/` | Platform, device profiles, SDK and components |
 | [`cts/`](cts/README.md) | Partial evidence for Linux replay, QEMU boot and recovery, and offline intelligence |
 | `.github/` | Read-only CI and proposed contribution templates |

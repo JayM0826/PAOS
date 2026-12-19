@@ -8,6 +8,8 @@
 
 **[PAOS PC Live · x86_64](distribution/pc/README.md)** 是 v0.6 开发阶段的候选镜像，面向 QEMU 中断网的 UEFI 虚拟电脑。[构建或校验镜像](distribution/pc/LIVE.md)后，按[离线验收指南](distribution/pc/UNIFIED.md)复核无串口启动、系统状态页和本地确认。请按受测提交核对[验证记录](PROGRESS.md)。实机测试保持 `blocked / not_run`。
 
+**[三机演示](docs/THREE-GUEST-DEMO.md)** · 在[分支预检](https://github.com/JayM0826/PAOS/actions/runs/50501583899)中，Desktop 面板先退出，Edge 随后采集自身内存，Server 离线分析。新面板显示了原 Desktop 服务保存的结果。主线最终复验见 [#206](https://github.com/JayM0826/PAOS/issues/206)。
+
 ## 《湖畔》· PAOS 概念短片
 
 “把湖边的十二段视频，剪成三十秒。原片别上云。”
@@ -40,12 +42,13 @@ PAOS 的愿景是让每个人都能自主掌控自己的计算环境，让它随
 | 统一核心 | 管理身份、授权、撤权和调用记录。资源受限的设备可采用精简实现，遵守相同的适用协议和安全要求。 |
 | 系统服务 | 管理任务、存储、设备发现和跨设备通信，协调故障恢复。 |
 | 智能资源与应用 | 为智能体和第三方应用提供统一接口，根据任务需求、数据权限和资源限制选择模型与执行设备。 |
+| [可替换的交互界面](spec/adr/ADR-032-ui-independence.md) | 核心不依赖图形组件。GUI、CLI、智能体和第三方应用使用受控接口，任务状态由系统服务管理。 |
 
 [Full、Edge、Micro](spec/zh/PAOS-Architecture-v0.5-zh.md#s04) 定义设备必须具备的能力。[构建目标](spec/zh/PAOS-Architecture-v0.5-zh.md#s40)决定内核、驱动和可选组件。首批实机适配目标为现有 x86_64 电脑和市售 ARM64 板卡，移植结果将指导开放参考硬件 [PAOS ONE](hardware/paos-one/README.md) 的设计。
 
-## v0.5 规划中的原生智能服务
+## v0.5 架构中的原生智能服务
 
-服务发布者按操作声明智能需求。PAOS 以统一策略评估本机、个人域内其他设备和云端的模型，先按授权、数据目的地、经验证的能力和预算筛选，再排序。任务复杂程度不能作为上传数据的依据。发现服务或选中方案均不授予执行权。
+按架构设计，服务发布者逐项声明操作所需的智能能力。本机、个人域内其他设备和云端的模型遵循统一策略，先按授权、数据目的地、经验证的能力和预算筛选，再排序。任务复杂程度不能作为上传数据的依据。发现服务或选中方案均不授予执行权。
 
 [智能等级评价](spec/zh/PAOS-Architecture-v0.5-zh.md#s41) · [自动调度](spec/zh/PAOS-Architecture-v0.5-zh.md#s42) · [服务声明](spec/zh/PAOS-Architecture-v0.5-zh.md#s43) · [接口协议](spec/adr/ADR-029-intelligence.md#zh) · [消息示例](spec/proposals/wp-033-exchange.json)
 
@@ -78,12 +81,21 @@ task
 
 输入 `route show memory usage` 试用[按评分选择本地模型](docs/V06-ROUTING.md)。内置的 `standard` 操作按准确率和内存要求筛选两种 CPU 配置，预期在本地分类一次，返回 `system`。再输入 `limit show memory usage`，将预算从 8192 KiB 降至 1024 KiB。两种配置都超出预算，预期返回 `NO_MATCH`，派发次数为零。两条命令沿用 `ask` 的输入规则，均不读取内存统计数据，也不授予权限。
 
+### v0.6 · 第 31–35 批服务连续性验证
+
+[集成计划](management/UI-31-35.md)分别验证两项实验，两者的状态均只在本次启动内保留。
+
+- **PC Live 启动盘。** 按 `X` 重启界面，清除界面快照和待确认请求。查询服务保留本次开机的额度记录。本地模型每次开机最多启动八次，启动后即使取消也计一次，不产生货币费用。按 `Q` 关机。
+- **三个 QEMU 来宾。** [脚本](docs/THREE-GUEST-DEMO.md)发送 `S` 发起任务，再发送 `X` 关闭面板。Edge 读取自身内存总量和可用量。Server 在本地识别预置内存查询意图，再按固定规则分析样本。可用比例低于 20% 为 `LOW`，其余为 `NORMAL`。按 `R` 打开新面板，查看已存结果。演示刻意等到界面退出才放行采样，便于观察后台工作。面板保持打开时，服务也能接收结果。
+
+三个来宾直接加载内核和各自的内存根文件系统，不接网卡。实验主机仅中继固定串口消息。前端替换和崩溃另行测试。本实验不提供经认证的远程服务，也不构成实机验收。
+
 ### PC Live · 第 26–30 批离线验收
 
 [集成计划](management/PC-26-30.md)要求对同一份只读虚拟 U 盘镜像分别做三次启动检查。按[操作指南](distribution/pc/UNIFIED.md)对照常规启动、无串口冷启动和系统页独立启动。
 
 - 按 `4` 查看非回环网络接口数、块设备挂载数、交换项数和内存状态卷容量。按 `R` 刷新，按 `L` 切换语言，按 `T` 进入文本模式。后两项应沿用快照。按 `Q` 关机。数据不可用时不得显示为实测零值。
-- 查询内存时，等确认页就绪再按 `Y`。提前排队的确认键应取消本次请求，不新增目标读取。已发生的模型派发仍消耗一次本地额度。
+- 查询内存时，等确认页就绪再按 `Y`。提前排队的确认键应取消本次请求，不新增目标读取。
 - 按顺序核对 `boot.log` 中的三条启动摘要，将系统页的三张截图分别与 `evidence/system.json` 和 `SHA256SUMS` 中的 SHA-256 比对。单次启动成功不能证明验收通过。
 
 ### PC Live · 第 21–25 批候选镜像复核
@@ -140,7 +152,7 @@ task
 | `pilot/` | 共享 SQL、虚构初始化数据、21 条策略向量 |
 | `tools/` | 独立 Python oracle、SQL 冒烟、源码布局校验 |
 | `adapters/`, `distribution/` | [离线助手实验](adapters/README.md)和[独立启动实验](distribution/README.md) |
-| `applications/task-center/` | [离线任务中心](applications/task-center/README.md)，用于查看已保存的运行、回执和审计 |
+| `applications/task-center/` | [离线任务中心](applications/task-center/README.md)，用于查看已保存的运行、回执和审计。默认 CLI 包含 HTML 导出，无图形 Server 构建移除此功能。 |
 | `platform/`, `profiles/`, `sdk/`, `components/` | 平台、设备配置、SDK 和组件 |
 | [`cts/`](cts/README.md) | Linux 重放、QEMU 启动与恢复及离线智能检查的局部证据 |
 | `.github/` | 只读 CI、贡献模板草案 |
