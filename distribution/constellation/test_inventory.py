@@ -3,6 +3,7 @@ import gzip
 import io
 from pathlib import Path
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -30,17 +31,19 @@ def binary(kind=2, payload=b"", dynamic=False):
     header[:7] = b"\x7fELF\x02\x01\x01"
     header[16] = kind
     header[18] = 62
+    struct.pack_into("<Q", header, 24, 0x1000)
     header[32] = 64
     header[54] = 56
     header[56] = 2 if dynamic else 1
-    table = b"\x01" + bytes(55)
+    start = 64 + header[56] * 56
+    table = struct.pack("<II6Q", 1, 5, start, 0x1000, 0x1000, 1, 1, 1)
     if dynamic:
         interp = bytearray(56)
         interp[0] = 3
-        interp[8] = 64+2*56
+        interp[8] = start + 1
         interp[32] = len(payload)
         table += interp
-    return bytes(header) + table + payload
+    return bytes(header) + table + b"\x90" + payload
 
 
 def guest(role):
@@ -132,6 +135,32 @@ class Inventory(unittest.TestCase):
                           {"busybox": (PRIVATE,binary(dynamic=True))}):
                 with self.subTest(role=role, path=next(iter(extra))), self.assertRaises(ValueError):
                     inv.inventory(role, entries | extra, INIT)
+
+    def test_reject_ambiguous_node_markers(self):
+        for role, extra in (("edge", "server"), ("server", "desktop"), ("desktop", "edge")):
+            entries = guest(role)
+            entries["bin/node"] = (PRIVATE, entries["bin/node"][1] + b"READY " + extra.upper().encode() + b"\0")
+            with self.subTest(role=role), self.assertRaisesRegex(ValueError, "wrong guest role"):
+                inv.inventory(role, entries, INIT)
+
+    def test_entry_must_be_in_file_backed_executable_load_segment(self):
+        for change in ("oversize", "overflow", "empty", "no_execute", "zero_fill", "no_entry"):
+            data = bytearray(binary())
+            if change == "oversize":
+                data[64+40] = 0  # p_filesz > p_memsz
+            elif change == "overflow":
+                struct.pack_into("<Q", data, 64+40, 2**64 - 1)
+            elif change == "empty":
+                data[64+32] = 0
+            elif change == "no_execute":
+                data[64+4] = 4
+            elif change == "zero_fill":
+                data[64+40] = 2
+                struct.pack_into("<Q", data, 24, 0x1001)
+            else:
+                struct.pack_into("<Q", data, 24, 0)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                inv.executable(data)
 
     def test_server_rejects_embedded_task_center(self):
         server = guest("server")

@@ -8,6 +8,7 @@ binary provenance, complete runtime dependencies or boot success.
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import struct
 import sys
 import zlib
 
@@ -74,23 +75,28 @@ def elf(blob, kinds):
 
 def executable(blob, dynamic=False):
     elf(blob, (2, 3))
-    offset = int.from_bytes(blob[32:40], "little")
+    entry, offset = struct.unpack_from("<QQ", blob, 24)
     count = int.from_bytes(blob[56:58], "little")
     require(blob[54:56] == b"\x38\0" and 64 <= offset and 0 < count <= 128
             and offset + count*56 <= len(blob), "invalid ELF program headers")
-    kinds = []
+    mapped = False
+    interpreters = 0
     for i in range(offset, offset+count*56, 56):
-        kind = int.from_bytes(blob[i:i+4], "little")
-        start = int.from_bytes(blob[i+8:i+16], "little")
-        size = int.from_bytes(blob[i+32:i+40], "little")
+        kind, flags, start, address, _, size, memory, _ = struct.unpack_from("<II6Q", blob, i)
         require(not size or start + size <= len(blob), "truncated executable segment")
-        if kind == 3:
+        if kind == 1:  # PT_LOAD
+            require(size <= memory and address + memory <= 1 << 64, "invalid load segment")
+            # An entry in zero-filled memory has no code in the file. / 零填充区没有入口代码。
+            if flags & 1 and address <= entry < address + size:
+                mapped = True
+        elif kind == 3:  # PT_INTERP
             require(blob[start:start+size] == b"/" + LOADER.encode("ascii") + b"\0",
                     "unexpected CLI interpreter")
-        kinds.append(kind)
+            interpreters += 1
+    require(entry and mapped, "invalid executable entry")
     # The busybox and guest executables are static. Only the Rust CLI uses PT_INTERP.
     # 初始程序和节点静态链接，仅 Rust 命令行程序需要动态加载器。
-    require(1 in kinds and kinds.count(3) == int(dynamic), "unexpected executable loader")
+    require(interpreters == int(dynamic), "unexpected executable loader")
 
 
 def inventory(role, entries, init):
@@ -110,7 +116,8 @@ def inventory(role, entries, init):
     executable(node)
     # Role strings catch accidental swaps. They do not authenticate a binary.
     # 角色标记用于发现误装，不能认证二进制程序。
-    require(b"READY " + role.upper().encode("ascii") + b"\0" in node, "wrong guest role")
+    markers = [r for r in ROLES if b"READY " + r.upper().encode("ascii") + b"\0" in node]
+    require(markers == [role], "wrong guest role")
     if role != "desktop":
         require(b"/bin/panel" not in node and b"/dev/fb0" not in node, "graphics in headless node")
     if role == "server":
