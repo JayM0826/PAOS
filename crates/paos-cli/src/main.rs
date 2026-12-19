@@ -15,6 +15,7 @@ mod rating;
 mod route;
 #[cfg(test)]
 mod route_tests;
+#[cfg(feature = "task-center-html")]
 mod task_center;
 
 use paos_core::{Core, DuePlanCursor};
@@ -26,12 +27,22 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "PAOS local simulation (NOT a secure OS)\n\
+fn usage() -> String {
+    let mut text = String::from(
+        "PAOS local simulation (NOT a secure OS)\n\
 Local operator: paos intent-manifest | intent-hex | route-standard | route-precise | route-limited\n\
 Except for the manifest, these commands read hex-encoded UTF-8 from stdin (96 bytes before encoding).\n\
-Usage: paos <database-path> init | status | storage-init <reserve-bytes> | storage-upgrade | storage-status | storage-recover <recovery-id> <reserve-bytes> | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | run-events <run-id> <limit> [after-seq] | task-center [after-run-id | --after-plan plan-id] | cancel-run <run-id> | discover | audit <after-seq> <limit> | audit-export | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | watch-due <interval-seconds> <limit> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
+Usage: paos <database-path> init | status | storage-init <reserve-bytes> | storage-upgrade | storage-status | storage-recover <recovery-id> <reserve-bytes> | runs <limit> [after-run-id] | run-status <run-id> | run-history <run-id> <limit> [after-seq] | run-events <run-id> <limit> [after-seq] | ",
+    );
+    #[cfg(feature = "task-center-html")]
+    text.push_str("task-center [after-run-id | --after-plan plan-id] | ");
+    text.push_str(
+        "cancel-run <run-id> | discover | audit <after-seq> <limit> | audit-export | grant <id> <ttl-seconds> <max-calls> | invoke <grant-id> <request-id> | run-plan <plan.json> | stage-plan <plan.json> | resume-plan <plan-id> | run-due <limit> [after-utc after-plan-id] | watch-due <interval-seconds> <limit> | cancel-plan <plan-id> | plan-status <plan-id> | revoke <grant-id> | snapshot <new-file> | snapshot-info | snapshot-compare <candidate-snapshot>\n\
 The OS account owning the development database is the trusted operator.\n\
-No network, real hardware, payments, scripts or secrets are supported.";
+No network, real hardware, payments, scripts or secrets are supported.",
+    );
+    text
+}
 
 fn now() -> Result<i64> {
     let seconds = SystemTime::now()
@@ -260,7 +271,7 @@ fn pc_status(
 
 fn execute(args: &[String]) -> Result<ExitCode> {
     if args.is_empty() || (args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h")) {
-        write_stdout(USAGE)?;
+        write_stdout(&usage())?;
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -289,6 +300,7 @@ fn execute(args: &[String]) -> Result<ExitCode> {
             Core::write_audit_export(path, io::stdout().lock())?;
             return Ok(ExitCode::SUCCESS);
         }
+        #[cfg(feature = "task-center-html")]
         [path, command, after @ ..] if command == "task-center" => {
             let (after_run, after_plan) = match after {
                 [] => (None, None),

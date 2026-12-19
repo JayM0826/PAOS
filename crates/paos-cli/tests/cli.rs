@@ -12,6 +12,59 @@ impl Drop for Cleanup {
 }
 
 #[test]
+fn task_center_help_matches_the_build() {
+    let output = Command::new(env!("CARGO_BIN_EXE_paos"))
+        .arg("--help")
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8(output.stdout).unwrap();
+    let optional = if cfg!(feature = "task-center-html") {
+        "task-center [after-run-id | --after-plan plan-id] | "
+    } else {
+        ""
+    };
+    assert!(help.contains(&format!(
+        "run-events <run-id> <limit> [after-seq] | {optional}cancel-run"
+    )));
+    assert_eq!(
+        help.contains("task-center"),
+        cfg!(feature = "task-center-html")
+    );
+}
+
+#[cfg(not(feature = "task-center-html"))]
+#[test]
+fn disabled_task_center_rejects_requests_before_database_access() {
+    let dir = std::env::temp_dir().join(format!("paos-cli-no-html-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = Cleanup(dir.clone());
+    let missing = dir.join("missing.db");
+    let existing = dir.join("existing.db");
+    fs::write(&existing, b"untouched").unwrap();
+    for path in [&missing, &existing] {
+        for args in [
+            &["task-center"][..],
+            &["task-center", "run:one"],
+            &["task-center", "--after-plan", "plan:one"],
+            &["task-center", "--after-plan"],
+        ] {
+            let output = Command::new(env!("CARGO_BIN_EXE_paos"))
+                .arg(path)
+                .args(args)
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(1));
+            assert!(output.stdout.is_empty());
+            let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_eq!(error["error"], "INVALID_ARGUMENT");
+        }
+    }
+    assert_eq!(fs::read(&existing).unwrap(), b"untouched");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+}
+
+#[test]
 fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     let dir = std::env::temp_dir().join(format!("paos-cli-plan-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
@@ -166,21 +219,24 @@ fn a_local_plan_resumes_using_committed_receipts_and_current_grants() {
     assert_eq!(archived["source"], "snapshot");
     archived["source"] = Value::String("active".into());
     assert_eq!(archived, partial);
-    let report = Command::new(env!("CARGO_BIN_EXE_paos"))
-        .arg(&snapshot)
-        .args(["task-center"])
-        .output()
-        .unwrap();
-    assert!(report.status.success());
-    let html = String::from_utf8(report.stdout).unwrap();
-    let (_, data) = html
-        .split_once("<script id=\"paos-data\" type=\"application/json\">")
-        .unwrap();
-    let export: Value = serde_json::from_str(data.split_once("</script>").unwrap().0).unwrap();
-    assert_eq!(export["source"], "snapshot");
-    assert_eq!(export["plans"][0]["plan_id"], "plan:office");
-    assert_eq!(export["plans"][0]["confirmed_steps"], 1);
-    assert_eq!(export["plans"][0]["next_step"], 2);
+    #[cfg(feature = "task-center-html")]
+    {
+        let report = Command::new(env!("CARGO_BIN_EXE_paos"))
+            .arg(&snapshot)
+            .args(["task-center"])
+            .output()
+            .unwrap();
+        assert!(report.status.success());
+        let html = String::from_utf8(report.stdout).unwrap();
+        let (_, data) = html
+            .split_once("<script id=\"paos-data\" type=\"application/json\">")
+            .unwrap();
+        let export: Value = serde_json::from_str(data.split_once("</script>").unwrap().0).unwrap();
+        assert_eq!(export["source"], "snapshot");
+        assert_eq!(export["plans"][0]["plan_id"], "plan:office");
+        assert_eq!(export["plans"][0]["confirmed_steps"], 1);
+        assert_eq!(export["plans"][0]["next_step"], 2);
+    }
     let snapshot_bytes = fs::read(&snapshot).unwrap();
     let blocked_snapshot = Command::new(env!("CARGO_BIN_EXE_paos"))
         .arg(&snapshot)
