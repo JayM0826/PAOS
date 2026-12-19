@@ -10,9 +10,11 @@ import json
 import os
 from pathlib import Path
 import sys
+import zlib
 
+from distribution.forge import record
 from distribution.forge.policy import Session
-from distribution.indicator.link import Failure as IndicatorFailure, Indicator, firmware
+from distribution.indicator.link import Failure as IndicatorFailure, Indicator
 from . import inventory, machines, run as desktop
 
 
@@ -86,7 +88,39 @@ def encode(data):
 
 def inputs(images, elf):
     inventory.check(images)
-    return machines.inputs(images), machines.sha(firmware(elf))
+    try:
+        data = record._firmware(elf, diagnostics=False)
+    except ValueError as error:
+        raise machines.Failure("expected minimal Micro firmware") from error
+    return machines.inputs(images), machines.sha(data)
+
+
+def check_png(data):
+    """Accept the capture layout across PNG encoders. Pillow checks IHDR/IDAT CRCs in pixels().
+    允许不同编码器的压缩差异。后续 pixels() 通过 Pillow 复核头部和数据块校验码。
+    """
+    machines.require(len(data) <= 16 * machines.MIB and
+                     data.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") and
+                     data[24:29] == b"\x08\x02\0\0\0", "expected non-interlaced RGB8 capture")
+    width = int.from_bytes(data[16:20], "big")
+    height = int.from_bytes(data[20:24], "big")
+    machines.require(800 <= width <= 1920 and 600 <= height <= 1080, "invalid screen dimensions")
+    left = (3 * width + 1) * height  # RGB and one filter byte per row. / 每行含一个滤波字节。
+    offset = 33
+    stream = zlib.decompressobj()
+    for _ in range(1024):
+        if data[offset+4:offset+8] != b"IDAT":
+            break
+        end = offset + 12 + int.from_bytes(data[offset:offset+4], "big")
+        machines.require(end <= len(data), "truncated image data")
+        try:
+            left -= len(stream.decompress(data[offset+8:end-4], left + 1))
+        except zlib.error:
+            raise machines.Failure("invalid compressed screen") from None
+        machines.require(left >= 0 and not stream.unused_data, "extra compressed screen data")
+        offset = end
+    machines.require(left == 0 and stream.eof and data[offset:] == b"\0\0\0\0IEND\xae\x42\x60\x82",
+                     "unexpected PNG chunks or trailer")
 
 
 def badges(pngs, pressure):
@@ -108,6 +142,8 @@ def badges(pngs, pressure):
 
 def report(digests, relay, outcome, *, exact):
     linux, arm = digests
+    for png in relay.pngs.values():
+        check_png(png)
     resolution = desktop.pixels(relay.pngs, outcome["total_kib"], outcome["available_kib"],
                                 outcome["pressure"], exact=exact)
     return dict(schema="paos.constellation.four.v1", network="none", physical="not_run",

@@ -12,9 +12,9 @@ Use the repository root of the trusted build revision, Python 3.11+, Pillow and 
 
 进入可信构建版本的仓库根目录，在隔离的 x86_64 Linux 环境中用普通账户执行，准备 Python 3.11 以上版本、Pillow、两种 QEMU、本地 `/proc` 与实验字体。各台来宾使用 TCG，不挂载磁盘或连接网络。三台 Linux 来宾各分配 768 MiB 内存，ARM 来宾使用 `mps2-an385` 开发板默认配置。
 
-Verify the build records and revision independently. Set `PAOS_IMAGES` to a directory containing only `vmlinuz`, `desktop.gz`, `edge.gz` and `server.gz`. Set `PAOS_ELF` to the separate `indicator.elf`. Use absolute local paths without links. Keep the inputs read-only. The [full Linux build](README.md) and [firmware build](../indicator/build.sh) provide these inputs. Both firmware variants support this exchange.
+Verify the source revision and [build records](../forge/RECORD.md) independently. Set `PAOS_IMAGES` to the [Linux image directory](README.md) containing only `vmlinuz`, `desktop.gz`, `edge.gz` and `server.gz`. Set `PAOS_ELF` to the separate `minimal/indicator.elf` from the [firmware build](../indicator/README.md) with `--omit-diagnostics`. Both the live run and offline check require this trimmed variant. Use absolute local paths without links. Keep inputs read-only.
 
-单独核实构建记录和受测版本。`PAOS_IMAGES` 指向仅含上述内核和三份内存根文件系统的目录，`PAOS_ELF` 指向该目录外的 `indicator.elf`。使用不含链接的本地绝对路径，输入保持只读。可通过完整 Linux 实验构建与固件构建准备文件。保留或裁剪诊断功能的固件均支持本次交互。
+单独核实源码版本和[构建记录](../forge/RECORD.md)。`PAOS_IMAGES` 指向仅含 `vmlinuz`、`desktop.gz`、`edge.gz` 和 `server.gz` 的 [Linux 镜像目录](README.md)。`PAOS_ELF` 指向该目录外的 `minimal/indicator.elf`，由[固件构建](../indicator/README.md)加上 `--omit-diagnostics` 生成。实际仿真和离线复核都要求使用此裁剪版。输入保持只读，使用不含链接的本地绝对路径。
 
 ```bash
 set -euo pipefail
@@ -25,9 +25,9 @@ python3 -B -m distribution.constellation.four "${PAOS_IMAGES:?}" "${PAOS_ELF:?}"
 cat "$evidence/receipt.json"
 ```
 
-The command drives the keys automatically. Look for `ACK 1 NORMAL` or `ACK 1 LOW` in its final line. The desktop panel counts the three Linux guests. The terminal and receipt show the fourth participant.
+The command drives the keys automatically. Look for `ACK 1 NORMAL` or `ACK 1 LOW` in its final line. The panel's `3 nodes` label counts the three Linux guests. Micro boots after the panel closes and stops before it reopens. The terminal and receipt show its acknowledgment.
 
-命令会自动发送按键。最后一行应显示 `ACK 1 NORMAL` 或 `ACK 1 LOW`。桌面面板统计三台 Linux 来宾，第四台来宾的确认信息见终端与回执。
+命令会自动发送按键。最后一行应显示 `ACK 1 NORMAL` 或 `ACK 1 LOW`。面板上的 `3 nodes` 统计三台 Linux 来宾。Micro 在面板关闭后启动、重新打开前停止，确认信息见终端与回执。
 
 ## Follow the exchange / 核对顺序
 
@@ -56,10 +56,10 @@ python3 -B -m distribution.constellation.four --check "$PAOS_IMAGES" "$PAOS_ELF"
 python3 -B -m unittest -v distribution.constellation.test_four
 ```
 
-Keep the six files together. `four.json` records ordered host-side sends and receives, process IDs, memory readings and SHA-256 digests of the inputs, four screenshots and `receipt.json`. Replay reruns the policy and recomputes the receipt. A wrong task, reordered or missing reply, duplicate JSON field, stale screenshot or changed digest must fail. Retain errors and incomplete output for diagnosis. An uncertain acknowledgment must never trigger an automatic retry.
+Keep the six files together. `four.json` records ordered host-side sends and receives, process IDs, memory readings and SHA-256 digests of the inputs, four screenshots and `receipt.json`. Replay reruns the policy and recomputes the receipt. A wrong task, reordered or missing reply, duplicate JSON field, swapped screen phases or digest mismatch fails verification. Retain errors and incomplete output for diagnosis. An uncertain acknowledgment must never trigger an automatic retry.
 
-六份文件保存在同一目录。`four.json` 记录宿主视角的收发顺序、进程号、内存读数，以及输入、四张截图和 `receipt.json` 的 SHA-256 摘要。回放会重新运行策略并复算回执。任务号错误、回包错序或缺失、JSON 字段重复、旧画面或摘要变化均须拒绝。保留错误与不完整输出以便排查，确认结果不明时禁止自动重试。
+六份文件保存在同一目录。`four.json` 记录宿主视角的收发顺序、进程号、内存读数，以及输入、四张截图和 `receipt.json` 的 SHA-256 摘要。回放会重新运行策略并复算回执。任务号错误、回包错序或缺失、JSON 字段重复、不同阶段截图对调或摘要不符均须拒绝。保留错误与不完整输出以便排查，确认结果不明时禁止自动重试。
 
-Offline replay checks internal consistency, screen transitions and state colors. Only a live run checks guest boot, timing, rendered text and shutdown. Verify the archive digest against an independent source. Local serial messages establish no peer identity. State is volatile. Physical hardware, Profile conformance and system CTS remain unverified.
+Offline replay checks the ELF layout, recording consistency, screen transitions, black frame and status colors. It accepts opaque RGB8 PNG captures without metadata or trailing data. Only the live run checks guest boot, timing, shutdown and selected glyphs against the expected readings. A replacement screenshot from another run with the same status and an updated digest can pass offline. Verify the archive digest against an independent trusted source. Local serial messages establish no peer identity. State is volatile. Physical hardware, Profile conformance and system CTS remain unverified.
 
-离线回放核对记录内部一致性、画面变化与状态颜色。只有实际仿真会核验来宾启动、时限、画面文字与停机过程。归档摘要须通过独立来源核实。本地串口消息不能证明对端身份，状态仅驻留内存。实机、运行规格合规性与系统 CTS 均未验证。
+离线回放核对 ELF 布局、记录内部一致性、画面变化、清屏与状态颜色。截图只接受无元数据和尾随内容的不透明 RGB8 PNG。只有实际仿真会核验来宾启动、时限、停机过程，并按预期读数比对指定区域的字形。若换入另一次运行中状态相同的截图并同步更新摘要，仍可能通过离线检查。请通过独立可信来源核实归档摘要。本地串口消息不能证明对端身份，状态仅驻留内存。实机、运行规格合规性与系统 CTS 均未验证。

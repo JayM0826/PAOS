@@ -10,11 +10,14 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
+import zlib
 
+from PIL.PngImagePlugin import PngInfo
 from distribution.constellation import four, machines, test_inventory, test_panel, test_run
+from distribution.forge.test_record import firmware
 
 
-ELF = b"\x7fELF\x01\x01\x01" + bytes(9) + b"\x02\0\x28\0\x01\0\0\0" + bytes(28)
+ELF = firmware(diagnostics=False)
 
 
 def wire(node):
@@ -266,6 +269,49 @@ class Evidence(unittest.TestCase):
             swapped["screens_sha256"][a + ".png"] = data["screens_sha256"][b + ".png"]
         self.file.write_bytes(four.encode(swapped))
         self.reject()
+
+    def test_rehashed_truncated_or_untrimmed_firmware_never_boots(self):
+        data = self.record()
+        for bad in (ELF[:52], ELF[:-1], firmware(diagnostics=True)):
+            self.elf.write_bytes(bad)
+            self.file.write_bytes(four.encode(data | {"elf_sha256": machines.sha(bad)}))
+            self.reject()
+        with tempfile.TemporaryDirectory() as empty, patch.object(four.sys, "platform", "linux"), \
+                patch.object(four.os, "geteuid", return_value=65534, create=True), \
+                patch.object(machines, "fleet", side_effect=AssertionError), \
+                self.assertRaisesRegex(machines.Failure, "minimal Micro firmware"):
+            four.run(self.images, self.elf, Path(empty).resolve())
+
+    def test_rehashed_png_metadata_transparency_and_trailers(self):
+        data = self.record()
+        path = self.output / "restored.png"
+        source = path.read_bytes()
+        frame = four.desktop.decode(source)
+
+        def save(**kwargs):
+            buffer = BytesIO()
+            frame.save(buffer, format="PNG", **kwargs)
+            return buffer.getvalue()
+
+        def replace(png):
+            path.write_bytes(png)
+            data["screens_sha256"][path.name] = machines.sha(png)
+            self.file.write_bytes(four.encode(data))
+
+        # Allow a different compressor and multiple IDAT chunks.
+        # 可用其他压缩参数和多段 IDAT，禁止第二条压缩流。
+        replace(save(compress_level=0))
+        four.run(*self.paths, offline=True)
+        meta = PngInfo()
+        meta.add_text("note", "extra")
+        extra = zlib.compress(b"payload")
+        chunk = len(extra).to_bytes(4, "big") + b"IDAT" + extra
+        chunk += zlib.crc32(chunk[4:]).to_bytes(4, "big")
+        for bad in (save(transparency=(87, 225, 197)), save(pnginfo=meta),
+                    source[:-12] + chunk + source[-12:], source + b"trailer",
+                    source[:-4], source[:-1] + b"X"):
+            replace(bad)
+            self.reject()
 
     def test_no_receipt_if_linux_shutdown_fails_or_input_changes(self):
         for fault in (machines.Failure("abnormal exit"), lambda: self.elf.write_bytes(ELF + b"x")):
