@@ -4,6 +4,10 @@
 
 ## v0.6 Alpha development plan / 研发计划
 
+Batch 18 · G1/G6 WP-030/060 · `0439fef7` → `e22a4254`. Guest inspection demonstrated on both QEMU targets. Replay now rejects coordinated permission changes on either boot. The coordinator verified the implementation tree only. / 第十八批已在双架构虚拟机演示访客查询。回放现可拒绝任一启动阶段的权限同步篡改。协调方仅预验了实现树。
+
+Pending for batch 18 — checkpoint validation, final candidate tests, independent review, feature and PR CI, merge and exact main CI confirmation. Batch 19 remains a proposal. / 第十八批仍待交接校验、最终候选测试、独立复审、功能分支与 PR 检查、合并及主线精确提交复验。第十九批尚未启动。
+
 The owner authorized batches 18–20. [Batch 17](https://github.com/JayM0826/PAOS/pull/173) merged at `a03e204`, eight main jobs passed. The [new plan](HANDOVER.md) supersedes the earlier stop at 17. Inspect a guest system, run a trained CPU intent model, then select a rated local configuration for a declared operation. Keep scope local and record failures, model limitations and missing evidence. No changes to 118 system CTS or 10 language evaluations.
 
 所有者批准第十八至二十批。第十七批已合并至 `a03e204`，主线八个作业通过。新计划取代此前止于第十七批的安排。依次实现访客系统查询、CPU 意图模型推理和依声明选择本地智能配置。保留本地边界，记录失败、模型局限和证据缺口。118 项系统验收及 10 项语言评估状态不变。
