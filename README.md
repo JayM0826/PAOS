@@ -72,6 +72,8 @@ task
 
 Try the optional [local CPU classifier](docs/V06-INFERENCE.md) with `ask show memory usage` (expect `system`) or `ask 查看任务进度` (expect `task`). This lab diagnostic only predicts a label. It generates no answer, grants no permissions and runs no command. Use public examples only. Replies omit the input, but serial traffic can be recorded. Supply 1–96 UTF-8 bytes after `ask `, with no control characters or all-whitespace input.
 
+To try [rated local routing](docs/V06-ROUTING.md), enter `route show memory usage`. The built-in `standard` operation compares two CPU profiles against its accuracy and memory requirements. Expect one local classification (`system`). Repeat with `limit show memory usage` to lower the budget from 8192 to 1024 KiB. Neither profile fits, so expect `NO_MATCH` and zero dispatches. Both commands follow the same input rules as `ask`. Neither reads memory statistics or grants authority.
+
 ## Current milestone: G1 local trust boundary
 
 [Batch 5](https://github.com/JayM0826/PAOS/issues/142) checks the origin of a call and its committed history before reusing a receipt or advancing a plan. Interrupted storage writes and malformed snapshots have [reproducible tests](docs/PILOT-001.md). Linux still identifies the connecting account. The [application identity proposal](spec/adr/ADR-030-application-identity.md) tests mixed senders, connection handoff and readmission offline.

@@ -62,6 +62,28 @@ The in-process CPU model learns from embedded labeled samples. Its `LOCAL_INTENT
 
 进程内 CPU 模型使用内置标注样本训练。`LOCAL_INTENT` 回复报告配置 `context`、耗时（微秒）、预算和临时内存估算值（均为 8192 KiB）。估算值不代表实测内存用量。两秒超时采用协作式停止。证据不足时可成功返回 `unknown`。取消、模型不可用或预算不足时必须失败且不派发。预测不能授权、调用服务或生成回答。这些检查不构成生产评级或门禁结论。
 
+## Rated local routing / 按评分选择本地模型
+
+Batch 20 · G3/G5/G6 · WP-033A/B/053A/060 · REQ-031/034/094–105 · ADR-029 · [Routing / 路由](V06-ROUTING.md)
+
+On both boots of each QEMU target (`x86_64`, `aarch64`), try these lines after the `ask` examples. Keep the same public input and 1–96 UTF-8 byte limits. Compare `status` before and after. It should be unchanged.
+
+在两种 QEMU 目标的两次启动中，均在 `ask` 示例后逐行输入以下内容。仍只用公开样例，正文限 1–96 个 UTF-8 字节。前后两次 `status` 结果应一致。
+
+| Input / 输入 | Expected reply / 预期回复 |
+| --- | --- |
+| `route show memory usage` | `PAOS_REPLY route` · `budget_kib=8192` · `reason=ELIGIBLE` · `dispatches=1` · `result.label=system` |
+| `limit show memory usage` | `PAOS_REPLY route` · `budget_kib=1024` · `reason=NO_MATCH` · `dispatches=0` |
+| `route` + one space / 加一个空格 | `PAOS_REPLY rejected null` |
+
+Both valid replies must report `mode=LOCAL_ROUTE`, `operation=standard` and `charge=0`. Check the built-in requirements with `paos intent-manifest` on the host. After local permission and budget checks, `paos route-standard` scores both profiles on the same held-out bilingual `status-v1` examples. Check `compact_score` and `context_score` against the 50% minimum. Prefer eligible `compact` (4096 KiB), then eligible `context` (8192 KiB). Verify that `selected` matches `result.profile`.
+
+两条有效回复均须报告上述模式、操作和零费用。可在宿主机用 `paos intent-manifest` 查看内置要求。通过本地权限和预算检查后，`paos route-standard` 用同一组双语留出样例按 `status-v1` 实测两种配置的准确率。核对两项得分是否达到 50%，优先选合格的 `compact`（4096 KiB），其次选合格的 `context`（8192 KiB）。所选配置须与结果中的配置一致。
+
+`paos route-limited` falls below both budgets and skips scoring. Whenever neither profile qualifies, require no scores or result in the refusal and no fallback to `ask`. Dispatch counts cover classification of the user's input only. Scores and predictions confer no authority. This local pilot performs no external action or certified rating.
+
+`paos route-limited` 的预算低于两种配置的需求，跳过评分。只要两者均不合格，拒绝回复就不得包含评分或分类结果，也不得回退到 `ask`。派发次数仅统计对用户输入的分类。评分和预测均不授予权限。本地试点不执行外部操作，也不提供认证评级。
+
 ## Offline regression and replay / 离线回归与回放
 
 Run host fixtures from the repository root. For each target separately, set `arch` to its exact name and `lab` to its extracted lab directory. Replay the matching automated `--ci` evidence pair (`console-first.log`, `console-resume.log`) with the original target files.
