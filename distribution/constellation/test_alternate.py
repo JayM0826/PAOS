@@ -20,8 +20,9 @@ IDLE = b"Edge memory | ready\n"
 BUSY = b"Edge memory | task 1 pending\n"
 
 
-def summary(total, available, pressure):
-    return f"Edge memory | task 1 | {available} of {total} KiB available | {pressure}\n".encode()
+def summary(total, available, pressure, *, complete=False):
+    task = "task 1 complete" if complete else "task 1"
+    return f"Edge memory | {task} | {available} of {total} KiB available | {pressure}\n".encode()
 
 
 # The POSIX executable uses the same pipe numbers as the graphical panel.
@@ -55,6 +56,14 @@ class Alternate(unittest.TestCase):
             frame = f"DONE 1 {total} {available} {pressure}\n".encode()
             self.check(frame, 0, READY, summary(total, available, pressure))
 
+    def test_open_panel_completes_once(self):
+        result = b"DONE 1 100 20 NORMAL\n"
+        text = summary(100, 20, "NORMAL", complete=True)
+        self.check(b"IDLE\nBUSY 1\n" + result, 0, READY * 3, IDLE + BUSY + text)
+        self.check(b"BUSY 1\n" + result, 0, READY * 2, BUSY + text)
+        for extra in (result, b"DONE 1 100 19 LOW\n", b"BUSY 1\n", b"IDLE\n"):
+            self.check(b"BUSY 1\n" + result + extra, 1, READY * 2, BUSY + text)
+
     def test_no_output_for_invalid_or_incomplete_frames(self):
         for frame in [b"", b"\n", b"IDLE", b"IDLE\0\n", b"IDLE\r\n", b"\xff\n",
                       b"A" * 64 + b"\n", b"REQUEST 1\n", b"READY\n", b"BUSY 2\n",
@@ -68,7 +77,9 @@ class Alternate(unittest.TestCase):
     def test_duplicate_or_out_of_order_frames_are_never_acknowledged(self):
         self.check(b"IDLE\nIDLE\n", 1, READY, IDLE)
         self.check(b"IDLE\nDONE 1 5 1 NORMAL\n", 1, READY, IDLE)
-        self.check(b"BUSY 1\nDONE 1 5 1 NORMAL\n", 1, READY, BUSY)
+        self.check(b"BUSY 1\nIDLE\n", 1, READY, BUSY)
+        self.check(b"BUSY 1\nDONE 2 5 1 NORMAL\n", 1, READY, BUSY)
+        self.check(b"BUSY 1\nDONE 1 5 1 LOW\n", 1, READY, BUSY)
         self.check(b"BUSY 1\nBUSY 1\n", 1, READY, BUSY)
         self.check(b"DONE 1 5 1 NORMAL\nIDLE\n", 1, READY, summary(5, 1, "NORMAL"))
 
@@ -101,30 +112,54 @@ int main(void)
 
 @unittest.skipUnless(sys.platform == "linux" and GCC, "Linux controller and PTY required")
 class Replacement(unittest.TestCase):
-    def test_graphics_to_text_to_graphics_without_resubmission(self):
+    def controller(self):
         if __package__:
-            from . import test_desktop, test_panel
+            from . import test_desktop
         else:
             import test_desktop
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        test_desktop.build(root / "desktop", test_desktop.CONTROLLER)
+        subprocess.run([GCC, *FLAGS, "-DALTERNATE_MOCK_SCREEN", HERE / "alternate.c",
+                        "-o", root / "text"], check=True, timeout=60)
+        desktop = test_desktop.Desktop()
+        desktop.root = root
+        self.addCleanup(desktop.doCleanups)
+        return desktop
+
+    def test_text_completes_without_detach(self):
+        desktop = self.controller()
+        os.link(desktop.root / "text", desktop.root / "panel")
+        desktop.launch(screen_bytes=1024 * 768 * 4)
+        panel = desktop.expect("READY DESKTOP", IDLE.ljust(96, b"\0"))
+        desktop.key(b"s")
+        self.assertEqual(desktop.expect("REQUEST 1", BUSY.ljust(96, b"\0")), panel)
+        os.write(desktop.uart, b"RESULT 1 100 20 NORMAL\n")
+        text = summary(100, 20, "NORMAL", complete=True).ljust(96, b"\0")
+        self.assertEqual(desktop.expect("STORED 1", text), panel)
+        desktop.key(b"sq")
+        desktop.expect("BYE DESKTOP")
+        self.assertEqual(desktop.node.wait(timeout=5), 0)
+        self.assertFalse(Path(f"/proc/{panel}").exists())
+        self.assertFalse(desktop.pending or select.select([desktop.uart], [], [], 0)[0])
+
+    def test_graphics_to_text_to_graphics_without_resubmission(self):
+        if __package__:
+            from . import test_panel
+        else:
             import test_panel
         from PIL import Image
 
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        desktop = self.controller()
+        root = desktop.root
         subprocess.run([sys.executable, "-B", HERE.parent / "pc/font.py", root / "font.h"],
                        check=True, timeout=60)
-        test_desktop.build(root / "desktop", test_desktop.CONTROLLER)
         subprocess.run([GCC, *FLAGS, "-I", HERE, "-I", root, "-x", "c", "-", "-o", root / "gui"],
                        input=GRAPHICS.encode(), check=True, timeout=60)
-        subprocess.run([GCC, *FLAGS, "-DALTERNATE_MOCK_SCREEN", HERE / "alternate.c",
-                        "-o", root / "text"], check=True, timeout=60)
 
         def choose(name):
             os.link(root / name, root / "next")
             os.replace(root / "next", root / "panel")
 
-        desktop = test_desktop.Desktop()
-        desktop.root = root
-        self.addCleanup(desktop.doCleanups)
         choose("gui")
         desktop.launch(screen_bytes=1024 * 768 * 4)
 
