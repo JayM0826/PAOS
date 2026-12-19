@@ -1,5 +1,15 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 28 · One image with a live System page / 一张镜像中的实时系统页
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/194) · G1/G6 · WP-053A/060 · REQ-089–105 · ADR-031 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PC-26-30.md)
+
+Use 4 for a fresh Rust observation, R to repeat it, L / T to keep the values while changing language or output mode. The integration fixed a stale command badge and bound system screenshots to their page names. Source and display are local. Interface count does not imply network connectivity.
+
+按 4 调用 Rust 获取系统实测，R 重新采样，L 和 T 在切换语言及输出方式时复用原值。修正了命令状态显示，按页绑定截图摘要。采集和显示均在本机完成，接口数量不代表联网状态。
+
+Implementation / 实现 `5e521a0c60`. Final PR and main evidence belongs on the tracking issue. Only emulation is in scope. All 118 CTS and 10 language evaluations remain `not_run`. / 正式 PR 及主线实测回填任务单。仅限仿真。118 项 CTS 和 10 项语言评估仍未运行。
+
 ## 2026-12-19 · Batch 27 · Read-only Rust system status / Rust 只读系统状态
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/193) · G1/G3 · WP-001/060 · REQ-089–105 · ADR-031 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PC-26-30.md)

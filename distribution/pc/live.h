@@ -1,14 +1,19 @@
-/* PC Live guest ABI for batches 21–25 / 访客系统内部接口，非外部协议 */
+/* PC Live internal guest ABI / 访客系统内部接口，非外部协议 */
 #ifndef PAOS_LIVE_H
 #define PAOS_LIVE_H
 
-enum page { HOME, DEVICE, TASKS, SERVICES, CONFIRM, RESULT };
+enum page { HOME, DEVICE, TASKS, SERVICES, CONFIRM, RESULT, SYSTEM };
 struct live_view {
     unsigned long long sample_id, uptime_ms, total_kib, available_kib;
     unsigned int pid, tasks;
     int model_present;
     unsigned int cpus;
     int init_present, denied;
+    /* Only a complete system snapshot can report zero counts.
+     * 仅完整的系统快照可以报告零计数。 */
+    int system_valid;
+    unsigned int interfaces, mounts, swaps;
+    unsigned long long state_kib;
 };
 
 /* guest.c owns the session, samples and device descriptors.

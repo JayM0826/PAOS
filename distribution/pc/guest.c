@@ -45,6 +45,10 @@ static int memory(FILE *file, struct live_view *v)
 static void details(FILE *out, enum page page, const struct sample *s)
 {
     const struct live_view *v = &s->view;
+    if (page == SYSTEM && !v->system_valid) {
+        fputs("System status unavailable. Press R to retry.\r\n", out);
+        return;
+    }
     fprintf(out, "Guest /proc snapshot at uptime %llu ms\r\n", v->uptime_ms);
     if (page == DEVICE || page == RESULT) {
         fprintf(out, "Sample %llu   Online CPUs %u\r\n"
@@ -58,6 +62,10 @@ static void details(FILE *out, enum page page, const struct sample *s)
                 "Local command /bin/paos %s\r\n",
                 s->init_present ? "visible" : "unavailable", v->pid,
                 v->model_present ? "executable" : "missing or not executable");
+    } else if (page == SYSTEM) {
+        fprintf(out, "Non-loopback interfaces %u   Block device mounts %u\r\n"
+                "Swap entries %u   RAM state volume size (KiB) %llu\r\n",
+                v->interfaces, v->mounts, v->swaps, v->state_kib);
     }
 }
 
@@ -164,7 +172,7 @@ static int text_mode(FILE *input, int *fb)
 static int session(FILE *input, FILE *out, FILE *log, int fb)
 {
     static const char *const names[] = {
-        "HOME", "DEVICE", "TASKS", "SERVICES", "CONFIRM", "RESULT"
+        "HOME", "DEVICE", "TASKS", "SERVICES", "CONFIRM", "RESULT", "SYSTEM"
     };
     struct sample device = {0}, other = {0};
     enum page page = HOME;
@@ -183,7 +191,7 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
         struct live_view frame = s->view;
         frame.cpus = s->cpus;
         frame.init_present = s->init_present;
-        if (page == HOME)
+        if (page == HOME || page == SYSTEM)
             frame.model_present = model_available();
         const struct live_view *v = &frame;
         int drawn = 0;
@@ -209,7 +217,7 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
             else
                 fputs("Local guest. Session resets on restart.\r\n", out);
             if (page != CONFIRM) {
-                fputs("0 Home  1 Device  2 Tasks  3 Services  Q Power off\r\n", out);
+                fputs("0 Home  1 Device  2 Tasks  3 Services  4 System  Q Power off\r\n", out);
                 if (page != HOME)
                     fputs("R Refresh\r\n", out);
 #ifdef PAOS_QUERY
@@ -232,6 +240,11 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
         else if (drawn && page == SERVICES)
             fprintf(log, "PC SERVICES ms=%llu pid=%u init=%d model=%d\n",
                     v->uptime_ms, v->pid, v->init_present, v->model_present);
+        else if (page == SYSTEM && v->system_valid)
+            fprintf(log, "PC SYSTEM ms=%llu interfaces=%u mounts=%u swaps=%u state_kib=%llu\n",
+                    v->uptime_ms, v->interfaces, v->mounts, v->swaps, v->state_kib);
+        else if (page == SYSTEM)
+            fputs("PC SYSTEM unavailable\n", log);
         else
             fprintf(log, "PC %s\n", names[page]);
         if (fflush(log) || ferror(log))
@@ -244,7 +257,7 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
                 return 1;
             if (key >= 'A' && key <= 'Z')
                 key += 'a' - 'A';
-        } while (!key || !strchr("0123rlth?q"
+        } while (!key || !strchr("01234rlth?q"
 #ifdef PAOS_QUERY
                                  "ayn"
 #endif
@@ -278,6 +291,7 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
         case '1': page = DEVICE; break;
         case '2': page = TASKS; break;
         case '3': page = SERVICES; break;
+        case '4': page = SYSTEM; break;
         case 'r':
             if (page == CONFIRM)
                 page = HOME;
@@ -310,7 +324,12 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
 #endif
         default: page = HOME;
         }
-        if (page == TASKS || page == SERVICES) {
+        if (page == SYSTEM) {
+            /* R replaces the entire view, even on failure. L/T only redraw it.
+             * 刷新失败也清除旧数据。语言和显示切换只重绘当前快照。 */
+            if (!collect(page, &other) || other.view.system_valid != 1)
+                other = (struct sample){0};
+        } else if (page == TASKS || page == SERVICES) {
             failed = !collect(page, &other);
         } else if (page == RESULT || (page == DEVICE &&
                    (key == 'r' || !device.view.sample_id))) {
@@ -346,6 +365,7 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <termios.h>
+#include "system_status.h"
 
 static int model_available(void)
 {
@@ -381,6 +401,8 @@ static int collect(enum page page, struct sample *out)
     if (!ok)
         return 0;
     v->uptime_ms = seconds * 1000 + hundredths * 10;
+    if (page == SYSTEM)
+        return pc_status(v);
     v->pid = getpid();
     v->model_present = model_available();
     if (page == TASKS)
