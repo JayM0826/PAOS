@@ -59,13 +59,17 @@ class ConsoleTest(unittest.TestCase):
                       result=dict(intents[0], profile="compact", estimated_kib=4096))
         limited = dict(mode="LOCAL_ROUTE", operation="standard", reason="NO_MATCH",
                        dispatches=0, charge=0, budget_kib=1024)
+        precise = [dict(routed, operation="precise", selected="context", result=value)
+                   for value in intents]
         responses = iter([initial, system, service, initial,
-                          initial, status(0, 1), queued, saved, task, *intents, routed, limited, staged,
+                          initial, status(0, 1), queued, saved, task, *intents, routed, limited,
+                          *precise, staged,
                           canceled, stopped, partial, status(1, 3),
                           resumed, system, service, resumed,
                           resumed, task, replay, replay, status(1, 5),
                           dict(grant_id="grant:boot", status="revoked"), denied, denied,
-                          *intents, routed, limited, dispatched, frozen, completed, comparisons, status(1, 8, 1)])
+                          *intents, routed, limited, *precise, dispatched, frozen, completed, comparisons,
+                          status(1, 8, 1)])
         for phase, steps in driver.SESSIONS:
             lines = [f"PAOS_BOOT_ID {uuid.uuid4()}", f"PAOS_ARCH {arch}",
                      f"PAOS_KERNEL 6-cloud-{suffix}",
@@ -149,7 +153,8 @@ class ConsoleTest(unittest.TestCase):
             lines = path.read_text(encoding="ascii").splitlines()
             sent = []
             driver.exchange(iter(lines), sent.append, phase, steps)
-            self.assertEqual(sent[-26:-22], [
+            start = sent.index(b"ask show memory usage\n")
+            self.assertEqual(sent[start:start + 4], [
                 b"ask show memory usage\n", "ask 查看任务进度\n".encode("utf-8"),
                 b"ask \x00x\n", b"ask \n"])
             first, second = [i for i, line in enumerate(lines) if line.startswith(prefix)]
@@ -187,9 +192,10 @@ class ConsoleTest(unittest.TestCase):
                 lines = path.read_text(encoding="ascii").splitlines()
                 sent = []
                 driver.exchange(iter(lines), sent.append, phase, steps)
-                self.assertEqual(sent[-22:-19], [
+                start = sent.index(b"route show memory usage\n")
+                self.assertEqual(sent[start:start + 3], [
                     b"route show memory usage\n", b"limit show memory usage\n", b"route \n"])
-                i, j = [k for k, line in enumerate(lines) if line.startswith(prefix)]
+                i, j, _, _ = [k for k, line in enumerate(lines) if line.startswith(prefix)]
                 good, limited = [json.loads(lines[k][len(prefix):]) for k in (i, j)]
                 result = good["result"]
                 context = dict(good, selected="context",
@@ -223,6 +229,44 @@ class ConsoleTest(unittest.TestCase):
                         copy[index] = ("PAOS_REPLY rejected " if index > j else prefix) + json.dumps(payload)
                         with self.assertRaises(RuntimeError):
                             driver.exchange(iter(copy), sent.append, phase, steps)
+
+    def test_precise_exchange_and_tampering(self):
+        prefix = "PAOS_REPLY route "
+        full = "查看任务进度".encode().ljust(96)
+        for arch in ("x86_64", "aarch64"):
+            for phase, steps in driver.SESSIONS:
+                self.prepare(arch)
+                path = self.root / (phase + ".log")
+                lines = path.read_text(encoding="ascii").splitlines()
+                sent = []
+                driver.exchange(iter(lines), sent.append, phase, steps)
+                self.assertEqual(sent[-24:-19], [
+                    b"precise show memory usage\n", b"precise \n", b"precise \0x\n",
+                    b"precise " + full + b"x\n", b"precise " + full + b"\n"])
+                standard, limited, short, boundary = [i for i, line in enumerate(lines)
+                                                       if line.startswith(prefix)]
+                value = json.loads(lines[short][len(prefix):])
+                result = value["result"]
+                driver.check_route(dict(value, context_score=66), "precise show memory usage")
+                variants = [
+                    (standard, lines[short]), (short, lines[standard]), (short, lines[limited]),
+                    (short, lines[boundary]), (boundary, lines[short]), (short + 2, lines[short]),
+                    (short + 4, "PAOS_REPLY rejected false"), (boundary - 2, lines[boundary]),
+                    (boundary, "PAOS_REPLY rejected null"),
+                ]
+                variants.extend((short, prefix + json.dumps(dict(value, **change))) for change in [
+                    dict(operation="standard"), dict(selected="compact"), dict(context_score=50),
+                    dict(context_score=67), dict(context_score=66.0), dict(compact_score=False),
+                    dict(dispatches=True), dict(charge=1), dict(budget_kib=4096),
+                    dict(selected="compact", result=dict(result, profile="compact", estimated_kib=4096)),
+                    dict(result=dict(result, estimated_kib=4096)), dict(result=dict(result, text="private")),
+                ])
+                for i, (position, reply) in enumerate(variants):
+                    with self.subTest(arch=arch, phase=phase, case=i):
+                        changed = lines.copy()
+                        changed[position] = reply
+                        with self.assertRaises(RuntimeError):
+                            driver.exchange(iter(changed), sent.append, phase, steps)
 
     def test_due_exchange_and_tampering(self):
         prefix = "PAOS_REPLY due "

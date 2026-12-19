@@ -1,6 +1,6 @@
 # Rated local intent routing / 按评分选择本地意图分类配置
 
-Batch 20 · G3/G5/G6 · WP-033A/B, WP-053A, WP-060 · REQ-031/034/094–105 · ADR-021/027/[029](../spec/adr/ADR-029-intelligence.md)
+Batches 20–22 · G3/G5/G6 · WP-033A/B, WP-053A, WP-060 · REQ-031/034/094–105 · ADR-021/027/[029](../spec/adr/ADR-029-intelligence.md)
 
 The trusted local operator asks a built-in service to classify text. Even when the label is `system`, the service neither reads memory usage nor performs the requested action. The optional CPU classifier runs in process. Boot and removable hardware profiles remain independent.
 
@@ -31,9 +31,35 @@ Check the immutable manifest for `paos.local.intent` version `1.0.0`, capability
 | `route-precise` | precise | 8192 | ELIGIBLE | context · system | 1 |
 | `route-limited` | standard | 1024 | NO_MATCH | — | 0 |
 
-The final odd-length frame must be rejected before scoring. In each [QEMU console](V06-CONSOLE.md) session on x86_64 and aarch64, try `route show memory usage` and `limit show memory usage`. Check the first and third rows under `PAOS_REPLY route`. Send `route` followed by one space and Enter for a rejected null reply. Never retry a refusal via [diagnostic](V06-INFERENCE.md) `ask` or `intent-hex`.
+The final odd-length frame must be rejected before scoring. Never retry a refusal via [diagnostic](V06-INFERENCE.md) `ask` or `intent-hex`.
 
-最后一帧位数为奇数，必须在评分前拒绝。在 x86_64 和 aarch64 的每次 QEMU 控制台会话中输入 `route show memory usage` 和 `limit show memory usage`，核对 `PAOS_REPLY route` 下的结果是否符合第一、三行。输入 `route` 后加一个空格并回车，应拒绝并返回 null。拒绝后不得改用诊断入口 `ask` 或 `intent-hex` 重试。
+最后一帧位数为奇数，必须在评分前拒绝。拒绝后不得改用[诊断入口](V06-INFERENCE.md) `ask` 或 `intent-hex` 重试。
+
+## Lab consoles from batch 22 / 第 22 批起的实验控制台
+
+On first boot and resume of each [QEMU console](V06-CONSOLE.md) (x86_64 and aarch64), enter the following plain text commands. Compare the `PAOS_REPLY route` records with the three rows above in order. The `precise` command invokes only `route-precise`. Even a perfect compact score cannot replace the context profile.
+
+在 x86_64 和 aarch64 的 [QEMU 控制台](V06-CONSOLE.md)首启和恢复时分别输入以下明文命令，依次对照上表三行检查 `PAOS_REPLY route`。精确命令只调用 `route-precise`，即使 compact 满分也不能替代 context。
+
+```text
+route show memory usage
+precise show memory usage
+limit show memory usage
+```
+
+The [serial driver](../distribution/qemu/console_driver.py) also sends `查看任务进度` with 78 trailing ASCII spaces (96 UTF-8 bytes) and expects `context` and `task`. The prefix and delimiter are separate from the payload. Appending one byte to that payload, sending an empty payload or including NUL must produce `PAOS_REPLY rejected null`. The console drains the entire frame before reading the next command. The 1024 KiB refusal remains a structured `NO_MATCH` with no dispatch.
+
+[串口驱动](../distribution/qemu/console_driver.py)还会在“查看任务进度”后补 78 个 ASCII 空格，正文正好占 96 个 UTF-8 字节，应返回 `context` 和 `task`。命令前缀与结束符不计入正文。再加一个字节、发送空正文或夹入 NUL 都应收到 `PAOS_REPLY rejected null`。控制台读完整帧后才处理下一条命令。1024 KiB 预算不足时仍返回结构化的 `NO_MATCH`，派发次数为零。
+
+Replay the complete first and resumed logs with their matching target and kernel inputs. Both profiles must have consistent `status-v1` scores across all successful requests and boots. Inference timings may vary. The two entries of `precise_dispatches` count dispatches for the English and 96-byte Chinese probes respectively on each boot. Only use `--legacy` for archives created before batch 22. These contain no evidence of precise routing.
+
+离线回放需要首启和恢复的完整日志、匹配的目标清单与内核输入。两种配置的 `status-v1` 评分在两次启动的所有成功请求间应保持一致，推理耗时可以变化。`precise_dispatches` 的两个值分别是每次启动中英文短句与 96 字节中文探针的派发次数。只有第 22 批以前的旧归档才使用 `--legacy`，其结果不包含精确路由证据。
+
+```sh
+python -B distribution/qemu/route_audit.py x86_64 evidence/x86_64
+python -B distribution/qemu/route_audit.py aarch64 evidence/aarch64
+python -B distribution/qemu/route_audit.py --legacy x86_64 archived/x86_64
+```
 
 ## Reproduce the choice / 复核选择
 
@@ -43,6 +69,9 @@ From the integrated workspace with cached dependencies, run the focused tests. /
 cargo test -p paos-cli --locked --offline rating::tests:: -- --nocapture
 cargo test -p paos-cli --locked --offline placement::tests::
 cargo test -p paos-cli --locked --offline route::tests::
+python -B -m unittest discover -s distribution/qemu -p 'test_guest_route.py'
+python -B -m unittest discover -s distribution/qemu -p 'test_console.py'
+python -B -m unittest discover -s distribution/qemu -p 'test_route_audit.py'
 ```
 
 1. [Routing](../crates/paos-cli/src/route.rs) rejects denied access (`DENIED`), unknown operations or invalid text (`INVALID`) and cancellation (`CANCELED`). Below 4096 KiB a valid request returns `NO_MATCH` before model work.
@@ -65,7 +94,7 @@ An empty eligible set gives the same six fields even after scoring. For `ELIGIBL
 
 评分后若无合格配置，也只返回这六个字段。若为 `ELIGIBLE`，对照清单核验评测标准 `standard`（`status-v1`）、两项评分和 `selected`。在 `result` 中检查 `mode=LOCAL_INTENT`、与外层一致的配置和预算、对应档位估算值、标签及仅计推理的微秒耗时。估算值不代表实测内存峰值。两类回执均不回显原文，也不写数据库审计记录。
 
-### Observed decisions / 实测决策
+### Batch 20 observations before the new probes / 新探针加入前的第 20 批实测
 
 For the same `show memory usage` input, `status-v1` measured 6/6 for each configuration. Six probes yield whole percentages 0, 16, 33, 50, 66, 83 or 100 after rounding down. Both ratings must belong to that set. The results below cover two runs on Windows and the first and resumed boot on each QEMU target. Each cell reports the per-request result on both attempts. Every successful inference classified the input as `system`. All charges were zero.
 

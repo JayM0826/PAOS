@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# Offline virtual USB assembly / 离线组装虚拟 U 盘
+set -euo pipefail
+umask 022
+export LC_ALL=C TZ=UTC
+
+fail() { printf 'PC image: %s\n' "$*" >&2; exit 1; }
+
+# Preserve kmod order across requests. Never interpret install commands.
+# 保留依赖顺序，拒绝执行安装命令。
+driver_plan() {
+    local action path rest
+    local -A seen=()
+    while read -r action path rest; do
+        [[ -z $rest ]] || return 1
+        case $action in
+            builtin) [[ $path =~ ^[a-zA-Z0-9_-]+$ ]] || return 1 ;;
+            insmod)
+                [[ $path =~ ^(/usr)?/lib/modules/([^/]+)/kernel/([a-zA-Z0-9_+./-]+\.ko(\.(xz|gz|zst))?)$ &&
+                   ${BASH_REMATCH[2]} == "$release" && $path != *..* ]] || return 1
+                ;;
+            *) return 1 ;;
+        esac
+        [[ ! ${seen[$path]+yes} ]] || continue
+        seen[$path]=1
+        printf '%s %s\n' "$action" "$path"
+    done
+    (( ${#seen[@]} > 0 ))
+}
+
+self_test() {
+    local release=fixture result bad
+    local base=/lib/modules/fixture/kernel
+    local lines="builtin usbcore
+insmod $base/a.ko.xz
+insmod /usr$base/b.ko.zst
+insmod $base/c.ko.gz
+insmod $base/d.ko"
+    result=$(driver_plan <<< "$lines"$'\n'"$lines")
+    [[ $result == "$lines" ]] || fail 'driver order'
+    for bad in '' 'install false' 'insmod /lib/modules/other/kernel/a.ko' \
+        "insmod $base/../a.ko" "insmod $base/a.ko.bad" "insmod $base/a.ko arg"; do
+        if driver_plan <<< "$bad" >/dev/null; then fail 'unsafe driver plan'; fi
+    done
+    printf 'driver plan tests passed\n'
+}
+
+if [[ $# == 1 && $1 == --self-test ]]; then
+    self_test
+    exit
+fi
+
+[[ $# == 2 && $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] || fail 'expected nonroot Linux build and two arguments'
+out=$1
+cli=$2
+[[ $out == /* && -d $out && ! -L $out && -z $(find "$out" -mindepth 1 -print -quit) ]] || fail 'need empty output directory'
+[[ $cli == /* && -f $cli && -x $cli && ! -L $cli ]] || fail 'missing packaged CLI'
+export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-1704067200}
+[[ $SOURCE_DATE_EPOCH =~ ^[1-9][0-9]{8,9}$ && $SOURCE_DATE_EPOCH -le 4294967295 ]] || fail 'invalid epoch'
+pc=distribution/pc
+kernels=(/boot/vmlinuz-*-amd64)
+[[ ${#kernels[@]} == 1 && -r ${kernels[0]} ]] || fail 'expected one generic kernel'
+kernel=${kernels[0]}
+release=${kernel#/boot/vmlinuz-}
+config=/boot/config-$release
+work=$(mktemp -d /tmp/paos-image.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+root=$work/root
+esp=$out/esp
+efi=$esp/EFI/BOOT
+mkdir -p "$root"/{bin,dev,proc,sys,state,drivers} "$efi" "$esp/boot"
+install -m 0644 "$kernel" "$esp/boot/vmlinuz"
+install -m 0755 "$pc/init.sh" "$root/init"
+install -m 0700 /bin/busybox "$root/busybox"
+install -m 0755 "$cli" "$root/bin/paos"
+
+# Keep the loader's absolute guest paths. / 保留动态加载器在访客中的路径。
+ldd "$cli" > "$work/ldd"
+grep -q 'not found' "$work/ldd" && fail 'unresolved CLI dependency'
+awk '$2 == "=>" {print $3} $1 ~ /^\// {print $1}' "$work/ldd" > "$work/libs"
+[[ -s $work/libs ]] || fail 'missing runtime loader'
+while read -r lib; do
+    [[ $lib =~ ^(/usr)?/lib(64)?/[a-zA-Z0-9_+./-]+$ && $lib != *..* ]] || fail 'unexpected library'
+    install -D -m 0755 "$lib" "$root$lib"
+done < "$work/libs"
+
+sources=("$pc/guest.c")
+inputs=("$pc"/{build.sh,init.sh,live.h,disk.py,Dockerfile})
+flags=(-std=gnu11 -static -O2 -Wall -Wextra -I"$out")
+if [[ -f $pc/font.py ]]; then
+    python3 -B "$pc/font.py" "$out/font.h"
+    inputs+=("$pc/font.py" /usr/share/fonts/truetype/wqy/wqy-microhei.ttc)
+fi
+if [[ -f $pc/ui.c ]]; then
+    sources+=("$pc/ui.c")
+    flags+=(-DPAOS_GUI)
+fi
+if [[ -f $pc/query.c ]]; then
+    sources+=("$pc/query.c")
+    flags+=(-DPAOS_QUERY)
+fi
+gcc "${flags[@]}" "${sources[@]}" -o "$root/bin/guest"
+sha256sum "${inputs[@]}" "${sources[@]}" > "$out/inputs.sha256"
+record_input() {
+    local digest
+    digest=$(sha256sum < "$1")
+    printf '%s  %s\n' "${digest%% *}" "$2" >> "$out/inputs.sha256"
+}
+record_input "$kernel" "vmlinuz-$release"
+record_input "$config" "config-$release"
+record_input "$cli" paos
+record_input /bin/busybox busybox
+record_input /usr/local/share/paos/container-build-lock.txt container-build-lock.txt
+
+drivers=(xhci_pci hid_generic usbhid sd_mod usb_storage bochs ahci)
+if grep -qx CONFIG_FRAMEBUFFER_CONSOLE=m "$config"; then
+    drivers+=(fbcon)
+else
+    grep -qx CONFIG_FRAMEBUFFER_CONSOLE=y "$config" || fail 'missing framebuffer console'
+fi
+for driver in "${drivers[@]}"; do
+    modprobe --show-depends -S "$release" --ignore-install "$driver"
+done > "$work/deps"
+driver_plan < "$work/deps" > "$work/plan"
+: > "$root/load"
+while read -r action path; do
+    if [[ $action == builtin ]]; then
+        printf 'builtin %s\n' "$path"
+        continue
+    fi
+    name=${path##*/}
+    record_input "$path" "${path#*/kernel/}"
+    dest=$root/drivers/${name%%.ko*}.ko
+    [[ ! -e $dest ]] || fail 'duplicate driver name'
+    case $path in
+        *.xz) xz -dc "$path" ;;
+        *.zst) zstd -dc "$path" ;;
+        *.gz) gzip -dc "$path" ;;
+        *.ko) cat "$path" ;;
+    esac > "$dest"
+    [[ -s $dest ]] || fail 'empty driver'
+    printf '%s\n' "${dest#"$root"}" >> "$root/load"
+    printf '%s\n' "${path#*/kernel/}"
+done < "$work/plan" > "$out/drivers.txt"
+
+(
+    cd "$root"
+    find . -type f -print0 | sort -z | xargs -0 sha256sum > "$out/components.sha256"
+    find . -exec touch -d "@$SOURCE_DATE_EPOCH" {} +
+    find . -print0 | sort -z | cpio --null --quiet --reproducible --owner=0:0 -o -H newc
+) | gzip -n > "$esp/boot/initrd.gz"
+
+# GRUB inherits root from the removable EFI device. No disk search or menu.
+# 仅使用固件加载本程序的设备，不搜索其他磁盘。
+cat > "$efi/grub.cfg" <<'CFG'
+set gfxpayload=keep
+linux /boot/vmlinuz console=tty0 console=ttyS0,115200n8 quiet loglevel=3 rdinit=/init panic=-1
+initrd /boot/initrd.gz
+boot
+halt
+CFG
+grub-mkimage -O x86_64-efi -p /EFI/BOOT -c "$efi/grub.cfg" -o "$efi/BOOTX64.EFI" \
+    part_gpt fat normal linux boot halt all_video efi_gop video video_fb gzio
+find "$esp" -exec touch -d "@$SOURCE_DATE_EPOCH" {} +
+python3 -B "$pc/disk.py" "$esp" "$out/paos-live-x86_64.img"
+(
+    cd "$out"
+    [[ $(stat -c %s paos-live-x86_64.img) == 201326592 ]] || fail 'unexpected image size'
+    printf 'kernel=%s\nepoch=%s\ndrivers=%s\n' "$release" "$SOURCE_DATE_EPOCH" "${drivers[*]}" > manifest.txt
+    sha256sum esp/EFI/BOOT/{BOOTX64.EFI,grub.cfg} esp/boot/{vmlinuz,initrd.gz} \
+        manifest.txt drivers.txt components.sha256 inputs.sha256 paos-live-x86_64.img > image.sha256
+    sha256sum --check --quiet image.sha256
+)
