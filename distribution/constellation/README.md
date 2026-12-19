@@ -29,8 +29,9 @@ work=$(mktemp -d)
 mkdir "$work"/{src,inputs,images,results}
 git rev-parse HEAD > "$work/commit"
 git archive "$(cat "$work/commit")" | tar -xf - -C "$work/src"
-(cd "$work/src" && cargo build --locked --offline -p paos-cli --target-dir "$work/target")
-strip --strip-debug -o "$work/inputs/paos" "$work/target/debug/paos"
+mkdir "$work/headless"
+(cd "$work/src" && CARGO_TARGET_DIR="$work/target" python3 -B tools/verify_core_headless.py --build "$work/headless")
+strip --strip-debug -o "$work/inputs/paos" "$work/headless/paos"
 chmod 0555 "$work/inputs/paos"
 lab=(docker run --rm --pull=never --platform linux/amd64 --network none
      --user "$(id -u):$(id -g)" --cap-drop=ALL --security-opt no-new-privileges

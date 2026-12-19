@@ -21,6 +21,8 @@ jobs:
       - run: python tools/verify_layout.py
       - run: python tools/verify_bilingual.py
       - run: python -B tools/verify_handover.py
+      - run: python -B tools/verify_core_headless.py
+      - run: python -B -m unittest discover -s tools -p test_core_headless.py
       - run: python -B -m unittest discover -s tools -p test_batch_brief.py
       - run: python -B -m unittest discover -s tools -p test_paos_input_cache.py
       - name: Preview the next batch handover / 生成下一批交接预览
@@ -99,6 +101,10 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Exercise the trimmed CLI separately / 单独验证裁剪后的命令行
+        run: |
+          cargo test --locked --offline -p paos-cli --no-default-features --target-dir "$RUNNER_TEMP/trimmed-tests"
+          cargo clippy --locked --offline -p paos-cli --no-default-features --all-targets --target-dir "$RUNNER_TEMP/trimmed-tests" -- -D warnings
       - run: python3 tools/verify_readme_audit_pagination.py ./target/debug/paos
       - name: Exercise partial CTS-014 coverage / 运行 CTS-014 局部检查
         shell: bash
