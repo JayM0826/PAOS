@@ -24,7 +24,8 @@ MEMORY = 1536
 LIMIT = 1024 * 1024
 SAMPLE = re.compile(r"PC (?:DEVICE|RESULT) id=([1-9][0-9]*) ms=([1-9][0-9]*) "
                     r"total=([1-9][0-9]*) available=(0|[1-9][0-9]*)")
-MARKER = re.compile(r"PC (?:READY|STOP|TEXT|GUI|HOME|TASKS|SERVICES|CONFIRM|SUGGEST|CANCEL|DENIED|"
+EFI = "PC EFI RAM 65536 uid=1101"
+MARKER = re.compile(r"PC (?:EFI RAM 65536 uid=1101|READY|STOP|TEXT|GUI|HOME|TASKS|SERVICES|CONFIRM|SUGGEST|CANCEL|DENIED|"
                     r"TASKS ms=[0-9]+ pid=[0-9]+ count=[0-9]+|"
                     r"SERVICES ms=[0-9]+ pid=[0-9]+ init=[01] model=[01]|"
                     r"READ count=[0-9]+ source=/proc/meminfo|"
@@ -173,6 +174,8 @@ class VM:
 
     def ready(self):
         require(self.wait("PC READY", timeout=180) == "PC READY", "malformed readiness")
+        before = self.lines()[:self.cursor - 1]
+        require([s for s in before if s.startswith("PC EFI")] == [EFI], "missing guest EFI proof")
         self.mode = self.wait("PC ")
         require(self.mode in ("PC GUI", "PC TEXT") and self.wait("PC ") == "PC HOME",
                 "missing initial home page")
