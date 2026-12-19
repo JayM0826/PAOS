@@ -216,12 +216,18 @@ printf '%s\n' "$commit" > "$lab/source.txt"
     tee "$lab/tests.log"
 mkdir -m 0700 -- "$lab/images" "$lab/headless"
 "${run[@]}" --mount "type=bind,source=$lab/images,target=/images" "$builder" \
-    bash distribution/constellation/build.sh /images /inputs/paos --headless
+    bash distribution/constellation/build.sh /images /inputs/paos
 headless=("${run[@]}" --mount "type=bind,source=$lab/images,target=/images,readonly"
     --mount "type=bind,source=$lab/headless,target=/results" "$builder"
     python3 -B distribution/constellation/headless.py)
 "${headless[@]}" /images /results
 "${headless[@]}" --check /images /results
+mkdir -m 0700 -- "$lab/evidence"
+demo=("${run[@]}" --mount "type=bind,source=$lab/images,target=/images,readonly"
+    --mount "type=bind,source=$lab/evidence,target=/results" "$builder"
+    python3 -B distribution/constellation/run.py)
+"${demo[@]}" /images /results
+"${demo[@]}" --check /images /results
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
 sha256sum --check --quiet "$artifact/inputs.sha256"
