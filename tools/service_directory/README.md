@@ -144,3 +144,63 @@ Single-threaded, in memory only. No authentication, grant, dispatch or payment.
 不可复用，历史仍可读。结果未知时保留 12000 微美元中的 6000。结算 4500
 及回执重放后均可用 7500、预留 0。视图不含回执。仅限单线程内存模拟，
 无认证、授权、派发或付款。
+
+## Batch 24 · Built-in intent discovery / 第 24 批 · 内置意图服务发现
+
+v0.6 Alpha · G5 · WP-053A / WP-033A/B · REQ-004/009/100–102 · [Local routing / 本地路由](../../docs/V06-ROUTING.md)
+
+Run the caller demo and regressions from the repository root. / 在仓库根目录运行调用方演示和回归测试。
+
+```sh
+python -B -m tools.service_directory.operations
+python -B -m unittest discover -s tools/service_directory -t .
+```
+
+The trusted local harness constructs [OperationDirectory](operations.py) with a reviewed
+`intent-manifest` body and a separate score snapshot. It supplies the client and time.
+Search `dir:offline` for `intent.classify`, then pass the returned reference and integer
+revision to `describe`. Both clients see the same unverified provider. Both invocation
+checks fail. After `revoke_intent(Client.BUILTIN, "standard")`, only `precise` and
+its context profile remain visible to that client. The other client keeps both
+operations. Removing the last operation hides the listing, so the demo prints
+visible counts 0 and 1. Other listings remain available. Calling `revoke_intent`
+without an operation hides the whole intent listing. Full `revoke` blocks lookup for that client.
+`remove_deployment()` hides the listing and scores from everyone.
+
+可信本地测试程序提供已审核的 `intent-manifest`、独立评分快照、客户端和时间。
+在 `dir:offline` 查询 `intent.classify`，将返回的引用和整数修订号传给 `describe`。
+两端看到同一未经认证的提供方，调用检查均被拒绝。执行
+`revoke_intent(Client.BUILTIN, "standard")` 后，内置客户端仅可查看 `precise` 及其
+上下文配置，另一客户端仍可查看两项操作。撤销最后一项后条目隐藏，两端可见数量
+分别为 0 和 1，其他条目仍可查询。`revoke_intent` 不带操作名时隐藏整个意图条目。
+`revoke` 撤销该客户端的全部查询权。
+`remove_deployment()` 对所有客户端隐藏该条目及评分。
+
+| Operation / 操作 | Minimum / 最低分 | Profiles in priority order / 按优先级排列的配置 |
+| --- | ---: | --- |
+| standard | 50 | compact 4096 KiB, context 8192 KiB |
+| precise | 66 | context 8192 KiB only / 仅支持上下文配置 |
+
+Both operations use embedded local classification on supplied UTF-8 text at zero
+charge. No qualifying profile within budget means `NO_MATCH`. No remote fallback or
+retry. The demo uses synthetic scores 50 and 66. The harness checks both whole
+percentages against six-probe `status-v1` rounding and pins service, version and
+fixture deployment. Changing the manifest or deployment requires a new review.
+A threshold match says nothing about available memory, caller authority or score
+freshness. Routing must measure again. Listing revision 1 and service version
+`1.0.0` are separate. This in-memory detail view is internal to the demo.
+
+两项操作都只在本地对输入的 UTF-8 文本做内嵌分类，费用为零。预算内无合格配置时
+返回 `NO_MATCH`，不转远程、不重试。演示使用模拟分数 50 和 66。测试程序按
+`status-v1` 六次探测向下取整的规则检查两项百分比，并核对服务、版本和模拟部署。
+更换清单或部署须重新审核。达标不能证明内存充足、调用方有权或评分仍然有效，
+路由时须重新测量。条目修订号 1 与服务版本 `1.0.0` 分开处理。内存详情仅供内部演示。
+
+These host checks include filtering per caller and operation, revocation and
+rejection of a mismatched deployment. Manifest comparison reads the Rust CLI test
+fixture. The checks do not execute Rust or verify authenticated identity, dispatch,
+payment, guest, emulator or physical hardware. No gate or CTS status changes.
+
+这些主机检查覆盖按调用者和操作过滤、撤权及部署不匹配时拒绝。
+清单对照读取 Rust CLI 测试样例。该检查不运行 Rust，不验证真实认证、派发、支付、
+来宾、模拟器或实机。门禁和 CTS 状态不变。
