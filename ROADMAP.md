@@ -1,8 +1,12 @@
 # PAOS engineering roadmap
 
-**v0.6 · [Batches 31–35](management/UI-31-35.md)** · Follow the [three-guest demonstration](docs/THREE-GUEST-DEMO.md). A [branch preflight](https://github.com/JayM0826/PAOS/actions/runs/50501583899) demonstrated a memory check with the Desktop panel closed. Track final main verification in [#206](https://github.com/JayM0826/PAOS/issues/206). Work beyond batch 35 requires a new mandate.
+**v0.6 · [Batches 36–40](management/PROFILES-36-40.md)** · Keep Full, Edge and Micro separate from hardware, role and UI choices. First validate the plan, then build and check the selected artifacts. The cooperation test adds a bare-metal Cortex-M3 indicator to the three Linux guests. Scope ends at 40.
 
-**v0.6 · [第 31–35 批](management/UI-31-35.md)** · [三机演示](docs/THREE-GUEST-DEMO.md)在[分支预检](https://github.com/JayM0826/PAOS/actions/runs/50501583899)中展示了 Desktop 面板关闭期间完成的内存检查。主线最终复验见 [#206](https://github.com/JayM0826/PAOS/issues/206)。第 35 批之后的工作须另获授权。
+**v0.6 · [第 36–40 批](management/PROFILES-36-40.md)** · Full、Edge、Micro 与硬件、职责及界面分别选择。先验证计划，再构建并检查选定产物。协同实验在三台 Linux 来宾之外增加一块裸机 Cortex-M3 指示器。授权止于 40。
+
+**v0.6 · [Batches 31–35](management/UI-31-35.md)** · Follow the [three-guest demonstration](docs/THREE-GUEST-DEMO.md). A [branch preflight](https://github.com/JayM0826/PAOS/actions/runs/50501583899) demonstrated a memory check with the Desktop panel closed. Track final main verification in [#206](https://github.com/JayM0826/PAOS/issues/206).
+
+**v0.6 · [第 31–35 批](management/UI-31-35.md)** · [三机演示](docs/THREE-GUEST-DEMO.md)在[分支预检](https://github.com/JayM0826/PAOS/actions/runs/50501583899)中展示了 Desktop 面板关闭期间完成的内存检查。主线最终复验见 [#206](https://github.com/JayM0826/PAOS/issues/206)。
 
 For each batch, use the [delivery rules](management/BATCHES.md) and [current priorities](management/CURRENT.md) to choose one demonstrable outcome and record its budget, architecture review and handover.
 

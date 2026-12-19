@@ -10,6 +10,8 @@
 
 **[三机演示](docs/THREE-GUEST-DEMO.md)** · 在[分支预检](https://github.com/JayM0826/PAOS/actions/runs/50501583899)中，Desktop 面板先退出，Edge 随后采集自身内存，Server 离线分析。新面板显示了原 Desktop 服务保存的结果。主线最终复验见 [#206](https://github.com/JayM0826/PAOS/issues/206)。
 
+**[运行规格选择](distribution/forge/PROFILES.md)** · 运行 `python -B -m distribution.forge.catalog list` 查看规格、目标、职责和界面组合。计划列出运行规格的要求，设备能否满足这些要求要靠单独验收。
+
 ## 《湖畔》· PAOS 概念短片
 
 “把湖边的十二段视频，剪成三十秒。原片别上云。”
