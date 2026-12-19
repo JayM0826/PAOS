@@ -96,6 +96,7 @@ class Guest:
         self.serial = self.control = b""
         self.started = False
         self.powered_off = False
+        self.checking = False
         self.seq = 0
         folder.mkdir()
         self.proc = subprocess.Popen(command(role, images), cwd=folder, stdin=subprocess.PIPE,
@@ -174,10 +175,22 @@ class Guest:
         self.started = True
         return raw.decode("ascii")
 
-    def send(self, line):
+    def send(self, line, *, before_write=None):
+        require(not self.checking, "nested serial delivery")
         data = (line + "\n").encode("ascii")
-        require(len(data) <= LIMIT + 1 and select.select([], [self.proc.stdin], [], remaining(self.deadline))[1]
-                and os.write(self.proc.stdin.fileno(), data) == len(data), self.role + " serial write failed")
+        require(len(data) <= LIMIT + 1 and select.select([], [self.proc.stdin], [], remaining(self.deadline))[1],
+                self.role + " serial write failed")
+        # Readiness may block past a local revocation or deadline.
+        # 等待可写期间可能发生撤权或过期，实际写入前再核验。
+        fd = self.proc.stdin.fileno()
+        if before_write is not None:
+            self.checking = True
+            try:
+                require(callable(before_write) and before_write() is None, "serial delivery denied")
+                remaining(self.deadline)
+            finally:
+                self.checking = False
+        require(os.write(fd, data) == len(data), self.role + " serial write failed")
 
     def shutdown(self):
         end = min(self.deadline, time.monotonic() + 30)
@@ -213,7 +226,8 @@ class Relay:
         self.guests, self.replay = guests, replay
         self.events, self.pngs = [], {}
 
-    def step(self, role, op, value=None):
+    def step(self, role, op, value=None, *, before_write=None):
+        require(before_write is None or op in ("tx", "key"), "unexpected delivery guard")
         if self.guests is not None:
             node = self.guests[role]
             if op in ("key", "tx", "screen"):
@@ -222,8 +236,13 @@ class Relay:
             if op == "rx":
                 value = node.receive()
             elif op == "tx":
-                node.send(value)
+                if before_write is None:
+                    node.send(value)
+                else:
+                    node.send(value, before_write=before_write)
             elif op == "key":
+                if before_write is not None:
+                    require(before_write() is None, "key delivery denied")
                 node.key(value)
             elif op == "screen":
                 self.pngs[value + ".png"] = node.capture(value)
@@ -239,6 +258,8 @@ class Relay:
             if op == "rx":
                 value = entry[2]
             require(entry == [role, op, value], "unexpected recorded operation")
+            if before_write is not None:
+                require(before_write() is None, "recorded delivery denied")
         self.events.append([role, op, value])
         return value
 
