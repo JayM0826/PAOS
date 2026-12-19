@@ -26,6 +26,7 @@ QUERY = ("first", "cancel", "confirm", "result", "manual", "refresh")
 VISUAL = ("home", "home-zh", "home-en", "tasks", "services", "device",
           "refresh", "text", "text-tasks", "text-home")
 CRASH = ("home", "device", "text-tasks", "text-home")
+SYSTEM = ("en", "zh", "text")
 EXTRA = ("inputs.sha256", "environment-image.txt", "environment.log", "tests.log",
          "smoke.log", "first.log", "second.log", "boot.log", "smoke/container-build-lock.txt",
          "smoke/packages.txt", "smoke/display.txt", "smoke/intent-manifest.json", "smoke/serial.log")
@@ -46,9 +47,10 @@ def inventory(root, files):
     for stage in ("first", "second"):
         names.update(stage + "/" + item for item in (*r.AUXILIARY, "image.sha256"))
     names.update("evidence/" + page + ".json" for page in
-                 ("boot", "protection", "rescue", "question", "visual", "crash", "state-lab"))
+                 ("boot", "protection", "rescue", "question", "visual", "crash", "state-lab", "system"))
     names.update(f"evidence/{label}-serial.log" for label in ("main", "protected", "crash"))
     for prefix, pages in (("", NAV), ("query-", QUERY), ("visual-", VISUAL), ("crash-", CRASH),
+                          ("system-", SYSTEM),
                           ("", ("protected-device", "protected-text", "missing-firmware", "damaged-firmware"))):
         names.update(f"evidence/{prefix}{page}.png" for page in pages)
     r.require(files.hashes.keys() == {"./" + name for name in names})
@@ -117,7 +119,8 @@ def check_inputs(files):
     docker = "distribution/pc/Dockerfile"
     r.require(source.keys() == {"target/debug/paos", "Cargo.lock", "rust-toolchain.toml",
                                 "distribution/pc/ci.sh", docker})
-    r.require({"distribution/pc/ui.c", "distribution/pc/query.c"} <= inputs.keys()
+    r.require({"distribution/pc/ui.c", "distribution/pc/query.c",
+               "distribution/pc/system_status.h"} <= inputs.keys()
               and source[docker] == inputs[docker] and inputs[font] == smoke[font]
               and inputs["container-build-lock.txt"] == files.hashes["./smoke/container-build-lock.txt"])
     manifest = r.load(files.read("smoke/intent-manifest.json"))
@@ -235,6 +238,44 @@ def check_crash(files, boot):
         previous = frame
 
 
+def check_system(files, boot):
+    """Bind the independent system page run to the same USB and firmware.
+    核对系统页独立启动的介质和固件。离线比对数值区域，具体字形由来宾测试核验。
+    """
+    data = r.load(files.read("evidence/system.json"))
+    r.require(type(data) is dict and type(data.get("usb_bytes_read")) is int
+              and data["usb_bytes_read"] > 0 and type(data.get("samples")) is list
+              and len(data["samples"]) == 2)
+    samples = data["samples"]
+    r.require(all(type(row) is dict and type(row.get("ms")) is int for row in samples)
+              and 0 < samples[0]["ms"] < samples[1]["ms"] <= 900_000)
+    en, zh, text = (screen(files, "system-" + page, page != "text") for page in SYSTEM)
+    r.same(data, dict(image_sha256=boot["image_sha256"], firmware_sha256=boot["firmware_sha256"],
+                      initial_vars_sha256=boot["initial_vars_sha256"], usb_bytes_read=data["usb_bytes_read"],
+                      keys="4rltq", resolution=list(en.size), languages=["en", "zh"],
+                      samples=[dict(ms=row["ms"], interfaces=0, mounts=0, swaps=0, state_kib=65536)
+                               for row in samples],
+                      text_navigation=True, shutdown="guest-shutdown", physical="not_run"))
+    visual.changed(en, zh)
+    visual.changed(zh, text)
+    # R refreshes once. Switching language keeps all four displayed numbers.
+    # R 刷新一次，切换语言时四个数字不变。前三格为零，第四格为内存状态区容量。
+    fields = []
+    for x, baseline in ((40, 286), (400, 286), (40, 391), (400, 391)):
+        box = (x, baseline - 36, x + 310, baseline + 6)
+        field = visual.crop(en, *box)
+        r.require(field == visual.crop(zh, *box) and sum(field.convert("L").histogram()[128:]) > 32)
+        fields.append(field)
+    r.require(fields[0] == fields[1] == fields[2] and fields[3] != fields[0])
+
+    # A dark background and several lines distinguish a console from a cursor.
+    # 文本页应有深色背景和多行内容，不能只有光标。
+    gray = text.convert("L")
+    rows = gray.point(lambda v: 255 if v >= 128 else 0).getprojection()[1]
+    bands = sum(current and not prior for prior, current in zip([0] + rows, rows))
+    r.require(bands >= 4 and sum(gray.histogram()[:32]) * 4 > gray.width * gray.height * 3)
+
+
 def check_state_lab(files):
     """Match the two guest boots, never infer persistence on the Live image.
     只核对独立诊断盘的两次启动，不能据此认定正式镜像已持久化。
@@ -263,12 +304,13 @@ def review(root, commit, sha):
     check_state_lab(files)
     boot = r.load(files.read("evidence/boot.json"))
     check_session(files, boot)
+    check_system(files, boot)
     check_crash(files, boot)
     for label in ("missing", "damaged"):
         screen(files, label + "-firmware", None)
     visual.changed(screen(files, "protected-device", True), screen(files, "protected-text", False))
     return dict(BLOCKED, packet=base["packet"], commit=commit, image_sha256=sha,
-                gui="matched", query="matched", crash_recovery="matched", state_lab="matched")
+                gui="matched", query="matched", crash_recovery="matched", state_lab="matched", system="matched")
 
 
 def main():
