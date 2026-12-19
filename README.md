@@ -6,6 +6,8 @@
 
 [简体中文](README.zh-CN.md) · [Architecture v0.5](spec/en/PAOS-Architecture-v0.5-en.md) · [Hardware ports](hardware/README.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Developer guide](docs/CODEX-START.md)
 
+**Next target · [PAOS Live for x86_64 PCs](docs/PAOS-LIVE-ROADMAP.md#en).** Batches 21–25 target a disk image that cold-boots from virtual USB on an offline UEFI PC. The demo will use the guest display and keyboard to inspect tasks, services and memory, then shut down. Physical testing is separate and remains `blocked / not_run`.
+
 ## Lakeside · PAOS concept film
 
 “Turn these 12 clips into a 30-second film. Keep the originals off the cloud.”
@@ -57,7 +59,7 @@ The Rust/SQLite pilot runs under a trusted local operator account. Authenticated
 
 The Linux pilot's fixed 25.3 °C result is a harmless, repeatable stand-in capability. It lets us exercise PAOS's central job: checking who may invoke which capability for which task, recording a durable receipt, avoiding a second quota charge on retry, and denying access after revocation. The separate Micro BME280 bench checks sensor reads and C temperature conversion on ESP-IDF/FreeRTOS and Zephyr; emulator results are available, while physical board reports are still being recruited in [issue #26](https://github.com/JayM0826/PAOS/issues/26). The [C SDK](sdk/README.md) converts binary64 sensor values into hundredths of a degree using shared [WP-020](https://github.com/JayM0826/PAOS/issues/105) tests on the host and both emulated targets. The bench runs independently of the Linux agent. Cross-language compatibility and physical readings remain unverified.
 
-### v0.6 Alpha development preview
+### v0.6 Alpha · Existing QEMU experiments through batch 20
 
 After PAOS boots in QEMU on `x86_64` or `aarch64`, enter these read-only commands one at a time on the [guest serial console](docs/V06-CONSOLE.md). These commands reject extra arguments such as `system extra`.
 
@@ -74,7 +76,13 @@ Try the optional [local CPU classifier](docs/V06-INFERENCE.md) with `ask show me
 
 To try [rated local routing](docs/V06-ROUTING.md), enter `route show memory usage`. The built-in `standard` operation compares two CPU profiles against its accuracy and memory requirements. Expect one local classification (`system`). Repeat with `limit show memory usage` to lower the budget from 8192 to 1024 KiB. Neither profile fits, so expect `NO_MATCH` and zero dispatches. Both commands follow the same input rules as `ask`. Neither reads memory statistics or grants authority.
 
-## Current milestone: G1 local trust boundary
+### PC Live · Planned acceptance for batches 21–25
+
+The [four development tracks](docs/PAOS-LIVE-ROADMAP.md#en) share one boot path. First define the PC target and in-memory session, then boot from virtual USB. Batch 23 tests internal disk protection and independent rescue in emulation and records prerequisites for later hardware tests. Batch 24 adds a native guest home screen with a console fallback.
+
+In batch 25, “Show memory usage” should suggest a page. After confirmation and a permission check, the page should show actual guest readings, source and sample time. A missing model must leave manual navigation available. Verify the image, manifest and failure cases alongside both existing lab architectures. The default Live session resets on reboot.
+
+## G1 local trust boundary
 
 [Batch 5](https://github.com/JayM0826/PAOS/issues/142) checks the origin of a call and its committed history before reusing a receipt or advancing a plan. Interrupted storage writes and malformed snapshots have [reproducible tests](docs/PILOT-001.md). Linux still identifies the connecting account. The [application identity proposal](spec/adr/ADR-030-application-identity.md) tests mixed senders, connection handoff and readmission offline.
 

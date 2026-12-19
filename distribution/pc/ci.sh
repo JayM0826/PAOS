@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# PC Live lab / PC 独立启动实验。Only the disposable image build accesses APT.
+set -euo pipefail
+umask 022
+
+# Exercise the actual runtime ABI, kernel and UEFI boot path before any PC image exists.
+smoke() {
+    test "$EUID" -ne 0
+    test "$(dpkg --print-architecture)" = amd64
+    cp /usr/local/share/paos/container-build-lock.txt /out/
+    dpkg-query -W > /out/packages.txt
+    kernels=(/boot/vmlinuz-*)
+    test "${#kernels[@]}" -eq 1
+    kernel=${kernels[0]}
+    release=${kernel#/boot/vmlinuz-}
+    test -s "/lib/modules/$release/modules.dep"
+    grep -E '^CONFIG_(FB[^=]*|FRAMEBUFFER_CONSOLE|DRM[^=]*)=' "/boot/config-$release" > /out/display.txt
+    code=/usr/share/OVMF/OVMF_CODE_4M.fd
+    vars=/usr/share/OVMF/OVMF_VARS_4M.fd
+    font=/usr/share/fonts/truetype/wqy/wqy-microhei.ttc
+    sha256sum "$kernel" "$code" "$vars" "$font" /inputs/paos > /out/boot-inputs.sha256
+    file "$kernel" /inputs/paos
+    qemu-system-x86_64 --version
+    grub-mkstandalone --version
+    /inputs/paos intent-manifest </dev/null > /out/intent-manifest.json
+    python3 -B - "$font" <<'PY'
+import json
+import sys
+from PIL import ImageFont
+
+with open("/out/intent-manifest.json") as f:
+    manifest = json.load(f)
+if (manifest["service"] != "paos.local.intent" or manifest["local_only"] is not True
+        or manifest["standard"] != "status-v1" or manifest["charge"] != 0):
+    raise SystemExit("unexpected intent-manifest")
+font = ImageFont.truetype(sys.argv[1], size=24)
+glyphs = [bytes(font.getmask(char)) for char in "状态"]
+if not all(map(any, glyphs)) or glyphs[0] == glyphs[1]:
+    raise SystemExit("missing Chinese glyphs")
+print("CJK glyphs", font.getname(), sys.argv[1])
+PY
+
+    mkdir -p /tmp/root/dev /tmp/root/sys
+    cp /bin/busybox /tmp/root/busybox
+    gcc -static -O2 -Wall -Werror -x c -o /tmp/root/probe - <<'C'
+#include <stdio.h>
+#include <sys/utsname.h>
+int main(void) {
+    struct utsname u;
+    if (uname(&u)) return 1;
+    return printf("PAOS_PC_UEFI %s %s\n", u.machine, u.release) < 0;
+}
+C
+    cat > /tmp/root/init <<'INIT'
+#!/busybox sh
+set -eu
+/busybox mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+/busybox mount -t sysfs sysfs /sys
+test -d /sys/firmware/efi
+/probe
+exec /busybox poweroff -f
+INIT
+    chmod 0755 /tmp/root/init
+    (cd /tmp/root && find . -print0 | cpio --null -o -H newc --owner=0:0) | gzip -n > /tmp/initrd.gz
+    cp "$vars" /tmp/vars.fd
+    timeout -k 5s 120s qemu-system-x86_64 -machine q35 -accel tcg -m 512 \
+        -display none -monitor none -serial stdio -nic none -no-reboot \
+        -drive "if=pflash,unit=0,format=raw,readonly=on,file=$code" \
+        -drive if=pflash,unit=1,format=raw,file=/tmp/vars.fd \
+        -kernel "$kernel" -initrd /tmp/initrd.gz -append "console=ttyS0 rdinit=/init panic=-1" \
+        </dev/null > /out/serial.log 2>&1
+    tr -d '\r' < /out/serial.log | grep -Fx "PAOS_PC_UEFI x86_64 $release"
+}
+
+if [[ $# == 1 && $1 == --smoke ]]; then
+    smoke
+    exit
+fi
+
+fail() { printf 'PAOS PC: %s\n' "$*" >&2; exit 1; }
+[[ $# == 1 && $1 == "${RUNNER_TEMP:?}/pc-live-x86_64" ]] || fail 'expected a fresh CI output path'
+[[ $EUID != 0 && $(uname -sm) == "Linux x86_64" ]] || fail 'use an ordinary Linux x86_64 account'
+[[ $RUNNER_TEMP == /* && $RUNNER_TEMP != *[,\"]* && ! $RUNNER_TEMP =~ [[:cntrl:]] ]] ||
+    fail 'unsupported temporary path'
+cd -- "$(dirname -- "$0")/../.."
+artifact=$1
+mkdir -m 0700 -- "$artifact"
+work=$(mktemp -d "$RUNNER_TEMP/paos-pc.XXXXXXXX")
+mkdir -- "$work"/{src,inputs,smoke,first,second,boot}
+image=paos-live-x86_64.img
+
+# Container scratch is never uploaded wholesale. On failure retain only bounded
+# diagnostics and the completed stage logs, never the unverified disk.
+finish() {
+    local status=$?
+    trap - EXIT
+    python3 -B - "$work" "$artifact" "$status" <<'PY' || status=1
+from pathlib import Path
+import re
+import shutil
+import sys
+
+work, output = map(Path, sys.argv[1:3])
+total = 0
+for phase in ("boot", "smoke", "first", "second"):
+    folder = work / phase
+    for src in sorted(folder.rglob("*")):
+        rel = src.relative_to(folder)
+        if (phase in {"first", "second"} and len(rel.parts) > 1 and rel.parts[0] != "evidence"):
+            continue
+        if (src.is_symlink() or not src.is_file() or src.stat().st_nlink != 1
+                or not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", p) for p in rel.parts)
+                or src.suffix not in {".log", ".txt", ".json", ".sha256", ".png", ".ppm", ".bmp"}):
+            continue
+        size = src.stat().st_size
+        if size > 16 * 1024**2 or total + size > 128 * 1024**2:
+            continue
+        dst = output / ("evidence" if phase == "boot" else phase) / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        total += size
+boot = output / "evidence"
+if sys.argv[3] == "0" and (work / "src/distribution/pc/build.sh").exists():
+    if not any(f.is_file() and f.stat().st_size for f in boot.rglob("*")):
+        raise SystemExit("missing boot evidence")
+PY
+    if [[ $status == 0 && -f $work/src/distribution/pc/build.sh ]]; then
+        cp "$work/first/$image" "$artifact/$image"
+    fi
+    printf 'exit_code=%s\nphysical_hardware=not_run\n' "$status" > "$artifact/result.txt"
+    (cd "$artifact" && find . -type f ! -path ./SHA256SUMS -print0 |
+        LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
+    exit "$status"
+}
+trap finish EXIT
+
+commit=$(git rev-parse HEAD)
+[[ $commit == "${GITHUB_SHA:?}" ]] || fail 'unexpected source commit'
+git diff --exit-code --quiet HEAD --
+git archive "$commit" | tar -xf - -C "$work/src"
+export SOURCE_DATE_EPOCH
+SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$commit")
+[[ -x target/debug/paos && ! -L target/debug/paos ]] || fail 'missing pilot binary'
+sha256sum target/debug/paos Cargo.lock rust-toolchain.toml distribution/pc/{Dockerfile,ci.sh} \
+    > "$artifact/inputs.sha256"
+strip --strip-debug -o "$work/inputs/paos" target/debug/paos
+chmod 0555 "$work/inputs/paos"
+{
+    printf 'commit=%s\nsource_date_epoch=%s\n' "$commit" "$SOURCE_DATE_EPOCH"
+    rustc --version
+    cargo --version
+    strip --version
+} > "$artifact/source.txt"
+
+[[ -z ${BUILDX_BUILDER:-} && -z ${BUILDKIT_HOST:-} ]] || fail 'unexpected builder override'
+if [[ -n ${DOCKER_HOST:-} && -z ${DOCKER_CONTEXT:-} ]]; then
+    endpoint=$DOCKER_HOST
+else
+    endpoint=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+fi
+[[ $endpoint == unix:///* && $(docker version --format '{{.Server.Os}}/{{.Server.Arch}}') == linux/amd64 ]] ||
+    fail 'expected a local Linux amd64 Docker engine'
+pc=$work/src/distribution/pc
+docker build --pull --platform linux/amd64 --iidfile "$artifact/environment-image.txt" - \
+    < "$pc/Dockerfile" 2>&1 | tee "$artifact/environment.log"
+builder=$(cat "$artifact/environment-image.txt")
+[[ $builder =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'missing environment image ID'
+run=(docker run --rm --pull=never --platform linux/amd64 --user "$(id -u):$(id -g)"
+    --network none --cap-drop=ALL --security-opt no-new-privileges --workdir /src
+    --env SOURCE_DATE_EPOCH --env GITHUB_SHA
+    --mount "type=bind,source=$work/src,target=/src,readonly"
+    --mount "type=bind,source=$work/inputs,target=/inputs,readonly")
+tests=0
+"${run[@]}" "$builder" python3 -B -m unittest discover -s distribution/pc 2>&1 |
+    tee "$artifact/tests.log" || tests=$?
+if [[ -z $(find "$pc" -name 'test*.py' -print -quit) && ( $tests == 0 || $tests == 5 ) ]]; then
+    printf 'PC unit tests: not_run (no test modules in this revision)\n' | tee -a "$artifact/tests.log"
+elif [[ $tests != 0 ]]; then
+    fail 'PC tests failed'
+fi
+"${run[@]}" --mount "type=bind,source=$work/smoke,target=/out" "$builder" \
+    bash distribution/pc/ci.sh --smoke 2>&1 | tee "$artifact/smoke.log"
+
+if [[ -e $pc/build.sh || -L $pc/build.sh ]]; then
+    [[ -f $pc/build.sh && ! -L $pc/build.sh && -f $pc/boot_test.py && ! -L $pc/boot_test.py ]] ||
+        fail 'both PC build and boot verification scripts are required'
+    for stage in first second; do
+        "${run[@]}" --mount "type=bind,source=$work/$stage,target=/out" "$builder" \
+            bash distribution/pc/build.sh /out /inputs/paos 2>&1 | tee "$artifact/$stage.log"
+        disk=$work/$stage/$image
+        [[ -f $disk && -s $disk && ! -L $disk && $(stat -c %h "$disk") == 1 ]] || fail 'missing PC image'
+        (cd "$work" && sha256sum "$stage/$image") >> "$artifact/rebuild.sha256"
+    done
+    cmp "$work/first/$image" "$work/second/$image"
+    test ! -L "$work/first/evidence"
+    mkdir -p -- "$work/first/evidence"
+    "${run[@]}" --mount "type=bind,source=$work/first,target=/out,readonly" \
+        --mount "type=bind,source=$work/boot,target=/out/evidence" "$builder" \
+        python3 -B distribution/pc/boot_test.py /out 2>&1 | tee "$artifact/boot.log"
+    (cd "$work" && sha256sum --check --quiet "$artifact/rebuild.sha256")
+fi
+sha256sum --check --quiet "$artifact/inputs.sha256"
+[[ $(git rev-parse HEAD) == "$commit" ]] || fail 'source commit changed'

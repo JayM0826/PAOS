@@ -1,26 +1,20 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-19
-Branch / 分支 · `relay/batch-20-2cb736c4e6`
-Baseline / 基线 · `a7fb1743346a30a8b6814dbf63a0a3317427e2db`
+Branch / 分支 · `plan/v06-live-21-25`
+Baseline / 基线 · `ba6e9f26d5368949b47ed7f94eba1c2d43beb83e`
 
 ## Scope / 范围
 
-The owner approved v0.6 Alpha development for batches 18–20. This replaces the single-test proposal for 18. The truncated cancellation reply stays in scope. Each batch starts from verified main, uses one fresh integrator and at most eight concurrent specialists including reviewers. Share frozen interfaces and reviewed evidence. Separate file ownership and independent review are mandatory. Stop after 20. No continuous mode.
+The owner authorized batches 21–25 under BatchRelay v0.6. Follow the [Live roadmap](../docs/PAOS-LIVE-ROADMAP.md) and [integration contract](../distribution/pc/CONTRACT.md). Develop independent modules across batches with up to eight agents. Check each candidate against its actual predecessor. Review, test and merge in order. Stop after 25. No continuous mode, physical operations or public release.
 
-所有者批准第十八至二十批 v0.6 Alpha 研发，替换第十八批单项测试提案，保留取消回执截断回归。每批从已核验主线开始，由新集成会话负责，含评审人在内最多八名专项人员并行。共享冻结接口和已核验证据，分开文件归属并独立审核。第二十批后停止，不开启持续模式。
-
-| Batch / 批次 | Observable milestone and negative control / 演示和反例 |
-|---|---|
-| 18 · G1/G6 WP-030/060 | Inspect guest resources, services, tasks and permission state through bounded console commands. Reject malformed input, avoid changes on inspection. / 通过受限控制台查询访客资源、服务、任务和权限状态。拒绝非法输入，查询不改变状态。 |
-| 19 · G3/G6 WP-031/033A/060 | Run a small locally trained bilingual intent classifier on CPU. Report accuracy on held-out inputs, time and memory. Test stop, refusal and model absence. / 在 CPU 上运行本地训练的双语意图分类器，记录留出样本表现、耗时与内存。验证停止、拒绝和缺失模型。 |
-| 20 · G3/G5/G6 WP-033B/053A/060 | Match a service requirement against two rated local configurations. Demonstrate an eligible inference, a recorded decision and a refusal with zero dispatches. / 根据服务需求在两种已评价的本地配置中选择，演示推理、决策记录及无匹配时零派发。 |
-
-Preserve local operator boundaries and both boot targets. A prediction cannot grant access or execute actions. No arbitrary shell, remote provider, new IPC, paid service, physical activation, public release or changes to gate status. Verify real image behaviour in both QEMU jobs. Record any missing result explicitly. Existing pilot and optional AI must remain separable.
-
-保留本机操作者边界和双架构启动。预测不能授权或执行操作。禁止任意命令、外部模型服务、新增进程间通信、付费、实机激活、公开发行或调整门禁状态。双架构 QEMU 作业核验镜像行为，缺失结果明确记录。已有试点与可选智能模块保持可分离。
+所有者已授权 BatchRelay v0.6 执行第二十一至二十五批，取代此前第二十批停止安排。遵循 [Live 路线](../docs/PAOS-LIVE-ROADMAP.md)和[集成约定](../distribution/pc/CONTRACT.md)，最多八个 Agent 跨批次分模块并行，逐批在实际前序主线上复验、审核与合并。第二十五批后停止。不开启持续模式，不操作实物设备，不公开发行。
 
 ## Evidence / 证据
+
+Batch 20 merged via [#180](https://github.com/JayM0826/PAOS/pull/180) at `3198de3`. Main CI runs [50462659156](https://github.com/JayM0826/PAOS/actions/runs/50462659156) and [50462659111](https://github.com/JayM0826/PAOS/actions/runs/50462659111) passed. / 第二十批已合并，主线两项工作流复验通过。
+
+### Archived batch 20 record / 第二十批归档
 
 Batch 20 · G3/G5/G6 WP-033A/B, WP-053A, WP-060 · REQ-031/034/094–105 · ADR-021/028/029 · `2cb736c4` (#178 merged) → `a7fb1743`. Local routing demonstrated on Windows and both QEMU targets. Coverage remains partial. / 第十九批已合并。第二十批已在 Windows 和双架构虚拟机演示本地路由，仅覆盖部分需求。
 
@@ -98,30 +92,20 @@ Review against VISION, architecture §1 and the local contract. CI inputs do not
 
 ## Pending and blockers / 遗留与阻塞
 
-Batch 20 pending · Coordinator checkpoint validation, final candidate tests, independent re-review, feature and PR CI, merge and exact main CI confirmation. Local BusyBox unavailable. Physical hardware untested. Defer authenticated registration, billing, external dispatch and durable audit replay. Stop after 20. Batch 21 requires new owner authorization. / 第二十批待协调方校验交接、测试最终候选、独立复审、分支与 PR 检查、合并及主线精确提交复验。本地缺少 BusyBox，实机未测。认证注册、计费、外部派发与持久审计回放另议。第二十批后停止，第二十一批须所有者重新授权。
-
-Defer live cancellation failure injection. Batch 18 includes offline rejection of a truncated reply. / 真实环境取消故障注入另议。第十八批保留离线拒绝截断回执的测试。
-
-Recheck the due symlink on a supported host. Defer live scheduling and hardware activation. / 在支持的平台复测调度符号链接，真实调度和硬件启用另议。
-
-Recheck both symlinks on a supported host. Keep live collision testing deferred. / 在支持的平台复测两种符号链接，真实访客冲突测试另行安排。
-
-Deferred separately — proposed ADR-030, same-account transfer, application identity, unknown outcomes, quota and retention, snapshot migration, board readiness, evaluator trust, production AI and external dispatch. / 另行处理 ADR-030 提案、同账户转交、应用身份、未知结果、额度与留存、快照迁移、实机准备、评价方信任、生产级 AI 和外部派发。
-
-Durable ownership and order history remain deferred. / 持久归属与历史订单另议。
+Deliver verifiable images and emulation first. Physical boot and independent hardware recovery remain blocked and untested. No gate status changes. / 先交付可验证镜像和仿真。实机启动与独立硬件恢复受阻且未测。门禁状态不变。
 
 ## Resume / 恢复
 
-Follow [memory](README.md) and [batch rules](BATCHES.md). Verify the pinned plan and external mandate before intake. This record alone cannot authorize a launch or merge. / 遵循研发记忆与批次规则。启动前核验锁定计划与外部授权。交接记录本身不能授权启动或合并。
+Follow [memory](README.md) and [batch rules](BATCHES.md). Verify main, CI, the pinned plan and owner mandate before intake. / 按研发记忆和批次规则核验主线、CI、锁定计划和授权。
 
 ## Next batch / 下一批
 
 - Batch / 批次 · 21
-- Agent limit / 子 Agent 上限 · 1
-- Milestone / 里程碑 · Proposed offline audit of route replay consistency. Unstarted. / 提议离线审计路由回放一致性，尚未启动。
-- Acceptance / 验收 · Accept unchanged fixtures and reject a forged dispatch on refusal. / 接受原始夹具，拒绝伪造的拒绝后派发。
-- Budget / 预算 · Pending owner approval. Cost unknown. / 预算待所有者批准，成本未知。
-- Architecture / 架构 · Use offline fixtures only. No inference or new authority. / 仅使用离线夹具，不推理、不新增权限。
-- Evidence / 证据 · Compare original and altered refusals for both boot targets. / 对比双架构原始及篡改后的拒绝回执。
-- Blockers / 阻塞 · Owner mandate ends at 20. New authorization required. / 所有者授权止于第二十批，须重新授权。
-- First step / 第一步 · Stay stopped until new authorization, then verify main and CI. / 重新授权前保持停止，获批后核验主线和 CI。
+- Agent limit / 子 Agent 上限 · 8
+- Milestone / 里程碑 · PC Live profile, RAM session and read-only guest console. / PC Live 配置、内存会话与只读访客控制台。
+- Acceptance / 验收 · Reject missing drivers, overlapping rescue and forged routing. Demonstrate volatile state and keyboard views. / 拒绝缺驱动、救援路径重叠与伪造路由，演示易失状态和键盘视图。
+- Budget / 预算 · Per batch up to 240 minutes, 24 turns and 2 repairs. Cost unknown. / 每批最多 240 分钟、24 轮调用、两次修复，成本未知。
+- Architecture / 架构 · Separate PC and lab profiles. No physical activation or new authority. / 区分 PC 与实验配置。禁止实机激活或新增权限。
+- Evidence / 证据 · Positive and negative tests, both lab regressions when affected, Linux build probe. / 正反例测试、涉及双架构时复验及 Linux 构建探针。
+- Blockers / 阻塞 · None. / 无。
+- First step / 第一步 · Check main CI and freeze PC interfaces before integration. / 核验主线 CI，按冻结的 PC 接口集成。

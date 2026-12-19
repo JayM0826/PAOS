@@ -4,6 +4,22 @@ For each batch, use the [delivery rules](management/BATCHES.md) and [current pri
 
 The canonical Gate numbering is **G0-G7** (v0.5 section 22), product Gates V0-V4 (section 30). The tasks below are implementation work packages, not new Gates or promises of delivery dates.
 
+## v0.6–v1.0 · PC Live and subsequent releases
+
+The [Live roadmap](docs/PAOS-LIVE-ROADMAP.md#en) sets acceptance criteria for the OS, hardware and boot, graphics and intelligence tracks. Batch 20 delivered local intent routing. Batches 21–25 target an x86_64 disk image and emulation evidence. Physical tests remain `blocked / not_run`. Neither a matching readiness packet nor a successful emulation authorizes hardware activation.
+
+| Batch | Planned outcome | Required evidence |
+| --- | --- | --- |
+| 21 | PC target and in-memory session | Driver and recovery inventory, read-only status, route replay checks |
+| 22 | UEFI cold boot from virtual USB | Two independent builds, offline keyboard queries and shutdown, precise routing probes on both existing lab architectures |
+| 23 | PC protection and rescue in emulation | No virtual internal disk writes, independent rescue, physical readiness gaps, score recomputation and reselection |
+| 24 | Native guest home screen | Keyboard navigation, fallback to console, service visibility and operation declarations |
+| 25 | Integrated Live candidate | Image and digest, authorized read-only data, quota denials and receipt recovery on separate virtual media |
+
+Later targets are v0.7 external state and daily trials, v0.8 optional installation and rollback, v0.9 isolated apps and model packages, then v1.0 with a defined support and maintenance scope. The V1 assistant device gate requires separate evidence.
+
+## Engineering gates
+
 **v0.5 hardware track.** Deliver independently bootable PAOS images or firmware for existing equipment. The G1 Linux pilot and G6 QEMU runs provide development evidence only. WP-062 tests direct boot and recovery on existing PCs and off-the-shelf boards. WP-070 measures power, wake, privacy and trusted controls on those devices. Focus on our own integrated device once independent builders reproduce the task and recovery on both families and measurements justify custom hardware. Maintain existing ports as the project grows. [Porting plan and PAOS ONE](hardware/README.md) · [Decision and migration](spec/adr/ADR-028-open-hardware.md)
 
 | Gate | Work package | Exit evidence | Current status |
@@ -59,6 +75,22 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 # PAOS 研发路线图（中文）
 
 每批按[交付规则](management/BATCHES.md)与[当前优先级](management/CURRENT.md)选择一项可演示的成果，记录预算、架构复核和交接。
+
+## v0.6–v1.0 · PC Live 与后续版本
+
+[Live 研发路线](docs/PAOS-LIVE-ROADMAP.md#zh)给出系统本体、硬件与启动、图形与交互、智能核心四线的验收条件。第 20 批已交付本地意图路由。第 21–25 批计划交付 x86_64 磁盘镜像和仿真证据。实机测试保持 `blocked / not_run`。准入材料匹配或仿真通过均不授权实机激活。
+
+| 批次 | 计划成果 | 必需证据 |
+| --- | --- | --- |
+| 21 | PC 目标与内存会话 | 驱动与救援清单、只读状态、路由回放检查 |
+| 22 | UEFI 从虚拟 U 盘冷启 | 独立双构建、断网键盘查询和关机、原有双架构实验精确路由探针 |
+| 23 | PC 仿真保护与救援 | 模拟内盘零写入、独立救援、实机准入缺项、评分复算与重选 |
+| 24 | 来宾原生图形首页 | 键盘导航、回退控制台、服务可见范围与操作声明 |
+| 25 | 集成 Live 候选 | 镜像与摘要、授权只读查询、额度拒绝、独立虚拟介质上的回执恢复 |
+
+后续目标依次为 v0.7 外置状态和日常试用、v0.8 可选安装与回退、v0.9 隔离应用与模型包、v1.0 明确支持范围和维护周期。V1 助理机门槛须另行举证。
+
+## 工程门槛
 
 **v0.5 硬件方向。** 为现有硬件交付能独立启动的 PAOS 系统镜像或固件。G1 Linux 原型与 G6 QEMU 运行仅作开发验证。WP-062 在现有电脑和市售板卡上验证直接启动和恢复。WP-070 在实机上测量功耗、唤醒、隐私和可信控制。独立团队能在两类设备上复现任务与恢复、实测瓶颈值得定制硬件解决后，再把重心转向自有整机。现有设备继续维护。[适配计划与 PAOS ONE](hardware/README.md#zh) · [决策与迁移](spec/adr/ADR-028-open-hardware.md#zh)
 

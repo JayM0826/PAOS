@@ -6,6 +6,8 @@
 
 [English](README.md) · [架构规范 v0.5](spec/zh/PAOS-Architecture-v0.5-zh.md) · [硬件适配](hardware/README.md#zh) · [开发路线](ROADMAP.md) · [验证记录](PROGRESS.md) · [开发指南](docs/CODEX-START.md)
 
+**下一目标 · [面向 x86_64 电脑的 PAOS Live](docs/PAOS-LIVE-ROADMAP.md#zh)。** 第 21–25 批计划交付磁盘镜像，在断网的 UEFI 虚拟电脑中从虚拟 U 盘冷启动。演示将通过来宾本地屏幕和键盘查看任务、服务与内存，随后正常关机。实机测试另行安排，保持 `blocked / not_run`。
+
 ## 《湖畔》· PAOS 概念短片
 
 “把湖边的十二段视频，剪成三十秒。原片别上云。”
@@ -57,7 +59,7 @@ Rust/SQLite 原型运行在可信本地操作者账户下。设备认证入网�
 
 Linux 原型固定返回 25.3°C。它是安全、可重复的模拟能力，用来检验 PAOS 的核心职责：核对谁能为哪项任务调用哪种能力，持久记录回执，重试时不重复扣配额，撤权后拒绝访问。另一套 Micro BME280 台架则在 ESP-IDF/FreeRTOS 和 Zephyr 上检查传感器读取及 C 温度换算；目前有仿真器结果，仍在 [issue #26](https://github.com/JayM0826/PAOS/issues/26) 招募实物开发板报告。[C SDK](sdk/README.md) 将 binary64 读数换算为百分之一摄氏度，主机和两套仿真目标共用 [WP-020](https://github.com/JayM0826/PAOS/issues/105) 的测试向量。台架独立于 Linux 智能体运行，跨语言兼容性和实机读数仍待验证。
 
-### v0.6 Alpha 开发预览
+### v0.6 Alpha · 截至第 20 批已有的 QEMU 实验
 
 在 QEMU 中启动 `x86_64` 或 `aarch64` 版 PAOS 后，在[访客串口控制台](docs/V06-CONSOLE.md)逐条输入以下只读命令。这些命令会拒绝 `system extra` 这类带有多余参数的输入。
 
@@ -74,7 +76,13 @@ task
 
 输入 `route show memory usage` 试用[按评分选择本地模型](docs/V06-ROUTING.md)。内置的 `standard` 操作按准确率和内存要求筛选两种 CPU 配置，预期在本地分类一次，返回 `system`。再输入 `limit show memory usage`，将预算从 8192 KiB 降至 1024 KiB。两种配置都超出预算，预期返回 `NO_MATCH`，派发次数为零。两条命令沿用 `ask` 的输入规则，均不读取内存统计数据，也不授予权限。
 
-## 当前里程碑：G1 本地信任边界
+### PC Live · 第 21–25 批计划验收
+
+[四条研发线](docs/PAOS-LIVE-ROADMAP.md#zh)共用一条启动路径。先定义 PC 目标和内存会话，再从虚拟 U 盘启动。第 23 批在仿真中验证内盘保护与独立救援，记录后续实机测试的准入条件。第 24 批增加来宾原生图形首页，故障时可退回控制台。
+
+第 25 批计划让“查看内存用量”先给出页面建议。经用户确认和权限核验后，页面显示来宾实际读数、来源与采样时间。没有模型时仍能手动导航。核验镜像、清单和故障场景，同时保留原有双架构实验回归。默认 Live 会话重启后清空。
+
+## G1 本地信任边界
 
 [第五批研发](https://github.com/JayM0826/PAOS/issues/142)在复用回执或推进计划前核对调用来源和已提交的历史，并为存储写入中断和异常快照提供[可复现测试](docs/PILOT-001.md)。Linux 后台仍按连接账户识别调用方。[应用身份提案](spec/adr/ADR-030-application-identity.md)离线验证了混合发送、连接转交和重新准入。
 
