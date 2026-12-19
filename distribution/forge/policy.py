@@ -40,6 +40,10 @@ class Policy(NamedTuple):
 
 
 LAB = Policy()
+# Recheck each protected dispatch, including the later read by the reopened panel.
+# 各次发送以及桌面恢复后的读取都须单独复核权限。
+_NEXT = {"edge": "server", "server": "decision", "micro": "awaiting_ack",
+         "desktop": "restore", "restore": "delivery"}
 
 
 def select(services: tuple[Service, ...]) -> tuple[Service, ...]:
@@ -99,26 +103,42 @@ class Session:
         """Preflight before the relay sends READ. / 发送 READ 前预检。"""
         with self._lock:
             self._take("new")
-            self._state = ("running", "")
+            self._state = ("edge", "")
+
+    def authorize(self, action: str) -> None:
+        """Call after any waits, immediately before dispatch. / 等待结束、实际发送前调用。"""
+        with self._lock:
+            if type(action) is not str or action not in _NEXT:
+                self._state = ("closed", "")
+                raise ValueError("NO_MATCH")
+            status = self._take(action)
+            self._state = (_NEXT[action], status)
 
     def decide(self, total: int, available: int, status: str) -> str:
         with self._lock:
-            self._take("running")
+            self._take("decision")
             if (type(total) is not int or type(available) is not int
                     or not 1 <= total <= MAX_KIB or not 0 <= available <= total):
                 raise ValueError("INVALID_SAMPLE")
             expected = "LOW" if 5 * available < total else "NORMAL"
             if type(status) is not str or status != expected:
                 raise ValueError("INVALID_RESULT")
-            self._state = ("awaiting_ack", expected)
+            self._state = ("micro", expected)
             return f"SHOW 1 {expected}"
 
     def confirm(self, line: str) -> dict:
+        """Micro ACK only. Withhold publication until delivered(). / 暂存回执，交付后方可发布。"""
         with self._lock:
             status = self._take("awaiting_ack")
             if type(line) is not str or line != f"ACK 1 {status}":
                 raise ValueError("UNCONFIRMED")
+            self._state = ("desktop", "")
             return {"task": 1, "status": status, "ack": line}
+
+    def delivered(self) -> None:
+        """Finish only after the relay verifies Desktop readback. / 中继核验桌面回读后结束。"""
+        with self._lock:
+            self._take("delivery")
 
     def revoke(self) -> None:
         with self._lock:
@@ -137,7 +157,13 @@ if __name__ == "__main__":
     route = select(ROUTE)
     session = Session(services=route)
     session.start()
+    session.authorize("edge")
+    session.authorize("server")
     command = session.decide(100, 20, "NORMAL")
+    session.authorize("micro")
     receipt = session.confirm("ACK 1 NORMAL")
+    session.authorize("desktop")
+    session.authorize("restore")
+    session.delivered()
     print(json.dumps({"simulation_only": True, "route": [item._asdict() for item in route],
                       "command": command, "receipt": receipt}, sort_keys=True))

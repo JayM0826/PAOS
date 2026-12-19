@@ -12,15 +12,25 @@ from distribution.constellation.machines import MEMORY
 from distribution.forge import policy
 
 
+FLOW = (
+    ("start", ()), ("authorize", ("edge",)), ("authorize", ("server",)),
+    ("decide", (100, 19, "LOW")), ("authorize", ("micro",)), ("confirm", ("ACK 1 LOW",)),
+    ("authorize", ("desktop",)), ("authorize", ("restore",)), ("delivered", ()),
+)
+
+
 class PolicyTests(unittest.TestCase):
     def running(self):
         session = policy.Session()
         self.assertIsNone(session.start())
+        self.assertIsNone(session.authorize("edge"))
+        self.assertIsNone(session.authorize("server"))
         return session
 
     def awaiting(self):
         session = self.running()
         self.assertEqual(session.decide(100, 19, "LOW"), "SHOW 1 LOW")
+        self.assertIsNone(session.authorize("micro"))
         return session
 
     def blocked(self, session):
@@ -84,8 +94,12 @@ class PolicyTests(unittest.TestCase):
             with self.subTest(total=total, available=available):
                 session = self.running()
                 self.assertEqual(session.decide(total, available, status), "SHOW 1 " + status)
+                self.assertIsNone(session.authorize("micro"))
                 ack = "ACK 1 " + status
                 receipt = session.confirm(ack)
+                self.assertIsNone(session.authorize("desktop"))
+                self.assertIsNone(session.authorize("restore"))
+                self.assertIsNone(session.delivered())
                 self.assertIs(type(receipt["task"]), int)
                 self.assertEqual(json.loads(json.dumps(receipt)), {"task": 1, "status": status, "ack": ack})
                 with self.assertRaises(ValueError):
@@ -116,48 +130,52 @@ class PolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 session.confirm("ACK 1 LOW")
 
-    def test_early_and_repeated_calls_burn_the_session(self):
-        for build, action, args in ((policy.Session, "decide", (1, 0, "LOW")),
-                                    (policy.Session, "confirm", ("ACK 1 LOW",)),
-                                    (self.running, "start", ()),
-                                    (self.running, "confirm", ("ACK 1 LOW",)),
-                                    (self.awaiting, "decide", (100, 19, "LOW")),
-                                    (self.awaiting, "decide", (100, 20, "NORMAL"))):
-            session = build()
-            with self.assertRaisesRegex(ValueError, "OUT_OF_ORDER"):
-                getattr(session, action)(*args)
-            if build == self.awaiting:
-                with self.assertRaises(ValueError):
-                    session.confirm("ACK 1 LOW")
-            elif build == policy.Session:
-                with self.assertRaises(ValueError):
-                    session.start()
-            else:
-                self.blocked(session)
+    def prefix(self, count):
+        session = policy.Session()
+        for name, args in FLOW[:count]:
+            getattr(session, name)(*args)
+        return session
+
+    def test_early_reordered_or_repeated_calls_close_the_session(self):
+        for i in range(len(FLOW) + 1):
+            for j, (name, args) in enumerate(FLOW):
+                if i == j:
+                    continue
+                with self.subTest(expected=i, attempted=j):
+                    session = self.prefix(i)
+                    with self.assertRaisesRegex(ValueError, "OUT_OF_ORDER"):
+                        getattr(session, name)(*args)
+                    if i < len(FLOW):
+                        retry, params = FLOW[i]
+                        with self.assertRaises(ValueError):
+                            getattr(session, retry)(*params)
+
+    def test_exact_dispatch_names_only(self):
+        class Alias(str):
+            pass
+
+        for wrong in (Alias("edge"), b"edge", None, 0, "EDGE", "edge ", "decision", "closed", []):
+            session = self.prefix(1)
+            with self.assertRaisesRegex(ValueError, "NO_MATCH"):
+                session.authorize(wrong)
+            with self.assertRaises(ValueError):
+                session.authorize("edge")
 
     def test_revoke_or_abort_before_each_step_including_late_ack(self):
-        for build, action, args in ((policy.Session, "start", ()),
-                                    (self.running, "decide", (100, 19, "LOW")),
-                                    (self.awaiting, "confirm", ("ACK 1 LOW",))):
-            session = build()
-            session.revoke()
-            with self.assertRaisesRegex(ValueError, "REVOKED"):
-                getattr(session, action)(*args)
-            with self.assertRaises(ValueError):
-                getattr(session, action)(*args)
-            session = build()
-            session.abort()
-            with self.assertRaises(ValueError):
-                getattr(session, action)(*args)
-            with self.assertRaises(ValueError):
-                session.start()
+        for i, (action, args) in enumerate(FLOW):
+            for stop, reason in (("revoke", "REVOKED"), ("abort", "OUT_OF_ORDER")):
+                with self.subTest(step=i, stop=stop):
+                    session = self.prefix(i)
+                    getattr(session, stop)()
+                    with self.assertRaisesRegex(ValueError, reason):
+                        getattr(session, action)(*args)
+                    with self.assertRaises(ValueError):
+                        getattr(session, action)(*args)
 
     def test_one_deadline_survives_each_stage(self):
-        for build, action, args in ((policy.Session, "start", ()),
-                                    (self.running, "decide", (100, 19, "LOW")),
-                                    (self.awaiting, "confirm", ("ACK 1 LOW",))):
-            with patch.object(policy.time, "monotonic_ns", return_value=0) as clock:
-                session = build()
+        for i, (action, args) in enumerate(FLOW):
+            with self.subTest(step=i), patch.object(policy.time, "monotonic_ns", return_value=0) as clock:
+                session = self.prefix(i)
                 clock.return_value = 240_000_000_000
                 with self.assertRaisesRegex(ValueError, "EXPIRED"):
                     getattr(session, action)(*args)
@@ -177,7 +195,7 @@ class PolicyTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as workers:
             self.assertCountEqual(workers.map(deliver, range(2)), ["SHOW 1 LOW", "blocked"])
         with self.assertRaises(ValueError):
-            session.confirm("ACK 1 LOW")
+            session.authorize("micro")
 
     def test_session_credit_cannot_be_copied(self):
         for build in (policy.Session, self.running, self.awaiting):

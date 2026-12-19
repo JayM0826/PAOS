@@ -24,17 +24,27 @@ The trusted host fixes the requester, lab domain, task 1, policy epoch 1, author
 
 可信宿主固定请求方、实验域、任务 1、策略代次 1、授权任期 1 和每会话一份报告的额度。宿主检查四项权限，逐一核对端点、目标、分工、镜像名与能力版本。运行规格仅描述构建，不授予权限。版本后缀只用于本实验。匹配失败或端点有歧义时立即停止，不改走其他路径。
 
-1. Create `s = Session()` and call `s.start()` before sending `READ 1`. Only the designated Server receives the Edge sample for analysis. Its local classifier sees the preset question alone. Desktop can receive the complete report.
-2. Give `decide(total, available, status)` the validated [relay](../constellation/machines.py) result in KiB. Require integers, `1 ≤ total ≤ 786432` and `0 ≤ available ≤ total`. Below 20% available is `LOW`. Otherwise require `NORMAL`. Forward only the returned `SHOW 1 LOW` or `SHOW 1 NORMAL` to Micro.
-3. Call `confirm(line)` with the single exact reply after the relay removes the line ending. For example, `ACK 1 LOW` yields `{"task": 1, "status": "LOW", "ack": "ACK 1 LOW"}`. The relay still checks message order, guest shutdown and trailing data.
+## Delivery / 交付
 
-1. 保留同一个 `Session` 实例，在发送 `READ 1` 前调用 `start()`。仅指定服务器可接收 Edge 样本做分析。服务器的本地分类器只接收预置问题。桌面可接收完整报告。
-2. 将[中继](../constellation/machines.py)核验过的结果传给 `decide(total, available, status)`。容量以 KiB 计，必须是整数，满足 `1 ≤ total ≤ 786432` 和 `0 ≤ available ≤ total`。可用比例低于 20% 为 `LOW`，其余应为 `NORMAL`。向 Micro 仅转发返回的 `SHOW 1 LOW` 或 `SHOW 1 NORMAL`。
-3. 中继去掉行结束符后，调用 `confirm(line)` 严格匹配唯一应答。例如 `ACK 1 LOW` 返回 `{"task": 1, "status": "LOW", "ack": "ACK 1 LOW"}`。中继仍须检查报文顺序、访客关机和尾随数据。
+Use one `Session` in this order. Call each `authorize` after the [relay](../constellation/machines.py) finishes waiting, immediately before sending. The classifier sees only its preset question.
 
-All three calls share a 240-second deadline from construction. An invalid or repeated step raises `ValueError` and closes the session. Use `revoke()` to block further steps and `abort()` on disconnect or uncertain delivery. Discard pending commands and never retry. A revocation cannot recall bytes already sent.
+同一 `Session` 按下表顺序执行。每次都在[中继](../constellation/machines.py)完成等待后、实际发送前调用 `authorize`。分类器只接收预置问题。
 
-三步共用从实例创建起算的 240 秒时限。步骤无效或重复时抛出 `ValueError` 并终止会话。撤权调用 `revoke()`，断连或投递结果不明时调用 `abort()`，丢弃待发指令，不得重试。已发数据无法撤回。
+| Call / 调用 | Action / 操作 |
+| --- | --- |
+| `start()` | Preflight all permissions before sampling. / 采样前预检全部权限。 |
+| `authorize("edge")` | Request one sample with `READ 1`. / 请求采样一次。 |
+| `authorize("server")` | Send the sample to the designated Server. / 转交样本至指定服务器。 |
+| `decide(total, available, status)` | Verify the result. Require integer KiB values with `1 ≤ total ≤ 786432`, `0 ≤ available ≤ total`. / 核验结果及 KiB 整数范围。 |
+| `authorize("micro")` | Send only the returned `SHOW 1 LOW` below 20% available or `SHOW 1 NORMAL` otherwise. / 可用比例低于 20% 发 LOW，其余发 NORMAL，仅发返回的指令。 |
+| `confirm(line)` | Match the exact reply without line ending. Hold the receipt. / 严格匹配去掉行结束符的应答，暂存回执。 |
+| `authorize("desktop")` | Send the full report to Desktop. / 发送完整报告至桌面。 |
+| `authorize("restore")` | Request readback with key `r`. / 通过按键恢复面板并回读。 |
+| `delivered()` | Finish after checking readback, shutdown and trailing data. / 核验回读、关机和尾随数据后完成。 |
+
+For example, `ACK 1 LOW` yields `{"task": 1, "status": "LOW", "ack": "ACK 1 LOW"}`. Publish only after `delivered()` succeeds. The session expires 240 seconds after construction. An invalid or repeated step raises `ValueError` and closes it. Use `revoke()` to block further steps and `abort()` on disconnect or uncertain delivery. Discard pending commands and never retry. Revocation cannot recall bytes already sent.
+
+例如 `ACK 1 LOW` 返回 `{"task": 1, "status": "LOW", "ack": "ACK 1 LOW"}`，仅在 `delivered()` 成功后发布。会话自创建起 240 秒到期。步骤无效或重复时抛出 `ValueError` 并终止会话。撤权调用 `revoke()`，断连或投递结果不明时调用 `abort()`，丢弃待发指令，不得重试。已发数据无法撤回。
 
 The session holds only transient state. This simulation provides no peer authentication, image verification, durable replay protection, general RPC or CTS verdict. The host remains responsible for binding actual images and serial streams.
 
