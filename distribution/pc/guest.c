@@ -434,11 +434,24 @@ static int terminal(int tty, int serial, int fb)
     return rc;
 }
 
+/* The local VT works independently of serial diagnostics.
+ * 串口仅用于诊断，本地虚拟终端可独立工作。 */
+static int open_log(int flags)
+{
+    struct stat st;
+    if (!lstat("/dev/ttyS0", &st) && S_ISCHR(st.st_mode)) {
+        int fd = open("/dev/ttyS0", O_WRONLY | flags);
+        if (fd >= 0)
+            return fd;
+    }
+    return open("/dev/null", O_WRONLY | flags);
+}
+
 int main(void)
 {
     const int flags = O_NOCTTY | O_CLOEXEC | O_NOFOLLOW;
     int tty = open("/dev/tty1", O_RDWR | flags);
-    int serial = open("/dev/ttyS0", O_WRONLY | flags);
+    int serial = open_log(flags);
     int fb = -1;
 #ifdef PAOS_GUI
     /* KDSETMODE requires the operator's controlling VT after dropping root.
