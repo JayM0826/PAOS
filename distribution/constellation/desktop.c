@@ -149,7 +149,7 @@ static int report(struct desktop *d, const char *event)
  * 键盘和串口归控制器所有。新面板只能接收快照，不能通过绘制回执发起任务。 */
 static int session(struct desktop *d, int tty)
 {
-    enum { IDLE, BUSY, WAITING, STORED } phase = IDLE;
+    enum { IDLE, BUSY, STORED } phase = IDLE;
     long long waiting_since = 0;
     char frame[128] = "IDLE";
     if (signal(SIGPIPE, SIG_IGN) == SIG_ERR || start(d) ||
@@ -161,10 +161,10 @@ static int session(struct desktop *d, int tty)
             {.fd = d->uart, .events = POLLIN},
             {.fd = d->panel ? d->ack : -1, .events = POLLIN},
         };
-        /* Stray keys cannot extend the deadline for a missing reply.
-         * 按键不能延长等待首个回包字节的期限。 */
+        /* The deadline follows the request across panel exits and restarts.
+         * 从派发起计时，界面退出和重启均不延长等待期限。 */
         int timeout = 60000;
-        if (phase == WAITING) {
+        if (phase == BUSY) {
             long long now = node_ms();
             if (now < waiting_since || now - waiting_since >= timeout)
                 goto fail;
@@ -176,10 +176,16 @@ static int session(struct desktop *d, int tty)
             goto fail;
         if (fds[1].revents) {
             char line[128];
-            if (phase != WAITING || fds[1].revents != POLLIN ||
+            if (phase != BUSY || fds[1].revents != POLLIN ||
                 node_recv(d->uart, line, sizeof line) || result(line, frame))
                 goto fail;
+            /* Commit once before notifying a viewer. A broken pipe or bad
+             * ACK retires only the viewer; R can still read this snapshot.
+             * 先保存结果，再通知界面。管道或绘制回执异常只关闭界面，
+             * 操作者仍可按 R 查看同一结果。 */
             phase = STORED;
+            if (d->panel && paint(d, frame) && stop(d) < 0)
+                goto fail;
             if (report(d, "STORED 1"))
                 goto fail;
         }
@@ -198,19 +204,14 @@ static int session(struct desktop *d, int tty)
             }
             strcpy(frame, "BUSY 1");
             phase = BUSY;
-            if (report(d, "REQUEST 1"))
+            waiting_since = node_ms();
+            if (waiting_since < 0 || report(d, "REQUEST 1"))
                 goto fail;
         } else if ((key == 'x' || key == 'X') && d->panel) {
             int rc = stop(d);
-            if (rc < 0)
+            if (rc < 0 || (!rc && phase == BUSY && report(d, "DETACHED 1")))
                 goto fail;
-            if (!rc && phase == BUSY) {
-                phase = WAITING;
-                waiting_since = node_ms();
-                if (waiting_since < 0 || report(d, "DETACHED 1"))
-                    goto fail;
-            }
-        } else if ((key == 'r' || key == 'R') && !d->panel && phase != WAITING) {
+        } else if ((key == 'r' || key == 'R') && !d->panel) {
             if (start(d) || paint(d, frame)) {
                 if (stop(d) < 0)
                     goto fail;
