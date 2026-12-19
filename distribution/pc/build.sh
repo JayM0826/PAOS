@@ -86,7 +86,7 @@ while read -r lib; do
 done < "$work/libs"
 
 sources=("$pc/guest.c")
-inputs=("$pc"/{build.sh,init.sh,live.h,disk.py,Dockerfile})
+inputs=("$pc"/{build.sh,init.sh,live.h,system_status.h,disk.py,Dockerfile})
 flags=(-std=gnu11 -static -O2 -Wall -Wextra -I"$out")
 if [[ -f $pc/font.py ]]; then
     python3 -B "$pc/font.py" "$out/font.h"

@@ -28,6 +28,7 @@ EFI = "PC EFI RAM 65536 uid=1101"
 MARKER = re.compile(r"PC (?:EFI RAM 65536 uid=1101|READY|STOP|TEXT|GUI|HOME|TASKS|SERVICES|CONFIRM|SUGGEST|CANCEL|DENIED|"
                     r"TASKS ms=[0-9]+ pid=[0-9]+ count=[0-9]+|"
                     r"SERVICES ms=[0-9]+ pid=[0-9]+ init=[01] model=[01]|"
+                    r"SYSTEM (?:ms=[0-9]+ interfaces=[0-9]+ mounts=[0-9]+ swaps=[0-9]+ state_kib=[0-9]+|unavailable)|"
                     r"READ count=[0-9]+ source=/proc/meminfo|"
                     r"RECEIPT id=[0-9]+ status=(?:suggest|deny|cancel|allow) dispatch=[0-9]+ "
                     r"grants=[0-9]+ charges=[0-9]+ reason=[a-z_]+|"
@@ -186,7 +187,7 @@ class VM:
                 "missing initial home page")
 
     def key(self, key):
-        require(re.fullmatch("[0123rlthqayn]", key), "invalid test key")
+        require(re.fullmatch("[01234rlthqayn]", key), "invalid test key")
         self.qmp("send-key", keys=[{"type": "qcode", "data": key}], **{"hold-time": 70})
         time.sleep(.15)
 
