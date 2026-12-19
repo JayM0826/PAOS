@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 39 · Offline cooperation policy and receipt / 离线协同策略与执行回执
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/215) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060/062 · REQ-003/005/006/014 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PROFILES-36-40.md)
+
+Windows Python 3.11 passed 25 focused policy and relay tests. The synthetic decision at 20% emits SHOW 1 NORMAL, and a duplicate is denied. The forthcoming four-guest run must supply a real receipt. / Windows 通过 25 项策略和中继专项测试。合成样本在可用内存恰好 20% 时发出 SHOW 1 NORMAL，重复交付遭拒。真实回执由后续四机实验提供。
+
+Implementation / 实现 `a4a5b9b7d7`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/215). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
+
 ## 2026-12-19 · Batch 38 · Unified build and artifact verification / 统一构建入口与产物核验
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/214) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060/062 · REQ-005/006/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PROFILES-36-40.md)

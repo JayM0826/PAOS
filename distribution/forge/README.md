@@ -2,6 +2,10 @@
 
 [Selections / 可选组合](PROFILES.md) · [Record format / 清单格式](RECORD.md) · [CI recipe / CI 构建流程](../pc/ci.sh)
 
+To inspect who can pass data to whom, run `python3 -B -m distribution.forge.policy`. The [offline policy example](POLICY.md) exercises one local decision. Selecting a build never grants access.
+
+运行 `python3 -B -m distribution.forge.policy` 可查看数据允许发往哪些端点。[离线策略示例](POLICY.md)演示一次本地决策，构建选项不会授予操作权限。
+
 Use Bash, Git, GNU coreutils and Python 3.11+ from the root of a trusted checkout. Forge is a local experiment with fixed recipes. It provides no external build SDK. Keep all outputs in files and leave physical devices untouched.
 
 在可信检出目录的根目录使用 Bash、Git、GNU coreutils 和 Python 3.11 以上版本。Forge 按固定配方开展本地实验，不提供对外构建 SDK。产物仅存为文件，不操作实机。
