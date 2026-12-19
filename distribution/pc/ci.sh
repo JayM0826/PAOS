@@ -221,6 +221,8 @@ printf '%s\n' "$commit" > "$lab/source.txt"
 mkdir -m 0700 -- "$lab/images" "$lab/headless"
 "${run[@]}" --mount "type=bind,source=$lab/images,target=/images" "$builder" \
     bash distribution/constellation/build.sh /images /inputs/paos
+"${run[@]}" --mount "type=bind,source=$lab/images,target=/images,readonly" "$builder" \
+    python3 -B distribution/constellation/inventory.py /images
 headless=("${run[@]}" --mount "type=bind,source=$lab/images,target=/images,readonly"
     --mount "type=bind,source=$lab/headless,target=/results" "$builder"
     python3 -B distribution/constellation/headless.py)
