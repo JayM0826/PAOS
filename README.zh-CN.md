@@ -6,7 +6,7 @@
 
 [English](README.md) · [架构规范 v0.5](spec/zh/PAOS-Architecture-v0.5-zh.md) · [硬件适配](hardware/README.md#zh) · [开发路线](ROADMAP.md) · [验证记录](PROGRESS.md) · [开发指南](docs/CODEX-START.md)
 
-**下一目标 · [面向 x86_64 电脑的 PAOS Live](docs/PAOS-LIVE-ROADMAP.md#zh)。** 第 21–25 批计划交付磁盘镜像，在断网的 UEFI 虚拟电脑中从虚拟 U 盘冷启动。演示将通过来宾本地屏幕和键盘查看任务、服务与内存，随后正常关机。实机测试另行安排，保持 `blocked / not_run`。
+**[PAOS PC Live · x86_64](distribution/pc/README.md)** 是 v0.6 开发阶段的候选镜像，面向 QEMU 中断网的 UEFI 虚拟电脑。[使用指南](distribution/pc/LIVE.md)介绍如何校验镜像、从只读虚拟 U 盘启动，以及使用来宾屏幕和键盘。请按受测提交核对[验证记录](PROGRESS.md)。实机测试保持 `blocked / not_run`。
 
 ## 《湖畔》· PAOS 概念短片
 
@@ -76,11 +76,13 @@ task
 
 输入 `route show memory usage` 试用[按评分选择本地模型](docs/V06-ROUTING.md)。内置的 `standard` 操作按准确率和内存要求筛选两种 CPU 配置，预期在本地分类一次，返回 `system`。再输入 `limit show memory usage`，将预算从 8192 KiB 降至 1024 KiB。两种配置都超出预算，预期返回 `NO_MATCH`，派发次数为零。两条命令沿用 `ask` 的输入规则，均不读取内存统计数据，也不授予权限。
 
-### PC Live · 第 21–25 批计划验收
+### PC Live · 第 21–25 批候选镜像复核
 
-[四条研发线](docs/PAOS-LIVE-ROADMAP.md#zh)共用一条启动路径。先定义 PC 目标和内存会话，再从虚拟 U 盘启动。第 23 批在仿真中验证内盘保护与独立救援，记录后续实机测试的准入条件。第 24 批增加来宾原生图形首页，故障时可退回控制台。
+1. **校验镜像。** 按[使用指南](distribution/pc/LIVE.md)对照受测提交与预期镜像 SHA-256，核对 CI 归档 `pc-live-x86_64`，也可在 Linux 上复现两次构建和 QEMU 实验。失败的作业可能只上传诊断材料。
+2. **对照两种内存查询入口。** 在来宾界面按 `1` 查看设备内存。按 `a` 选择“查看内存用量”，再按 `n` 取消，此时不应新增目标读取。再次按 `a`，然后按 `y` 确认。通过权限检查后，按 `1` 对照查询结果。两处应显示来自来宾 `/proc/meminfo` 的同一快照。按 `r` 刷新。无模型时仍须支持手动导航。
+3. **复核故障恢复。** 检查[键盘操作与图形回退](distribution/pc/README.md)、[内盘保护与救援](distribution/pc/READINESS.md)和双架构回归。Live 会话重启后清空。重试行为另由[主机回执实验](distribution/pc/RECEIPTS.md)验证。
 
-第 25 批计划让“查看内存用量”先给出页面建议。经用户确认和权限核验后，页面显示来宾实际读数、来源与采样时间。没有模型时仍能手动导航。核验镜像、清单和故障场景，同时保留原有双架构实验回归。默认 Live 会话重启后清空。
+[v0.6–v1.0 路线图](docs/PAOS-LIVE-ROADMAP.md#zh)分别规定仿真、设备适配和发行条件。当前候选镜像尚未验证安装或实机支持。
 
 ## G1 本地信任边界
 

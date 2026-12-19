@@ -71,13 +71,18 @@ int main(int argc, char **argv)
     struct live_view v = {.sample_id=2, .uptime_ms=7000, .total_kib=8192,
                           .available_kib=4096, .pid=17, .tasks=48, .model_present=1,
                           .cpus=2, .init_present=1};
-    for (int page = HOME; page <= RESULT + 1; ++page) {
-        if (page > RESULT) {
+    for (int page = HOME; page <= RESULT + 2; ++page) {
+        enum page target = page;
+        if (page == RESULT + 1) {
+            target = DEVICE;
             ++v.sample_id;
             v.uptime_ms += 100;
+        } else if (page == RESULT + 2) {
+            target = CONFIRM;
+            v = (struct live_view){0};
         }
         for (int zh=0; zh<2; ++zh) {
-            compose(&c, page > RESULT ? DEVICE : page, &v, zh);
+            compose(&c, target, &v, zh);
             if (c.failed) return 1;
             char name[40];
             snprintf(name, sizeof name, "%d-%d.bin", page, zh);
@@ -126,6 +131,22 @@ class NativeScreens(unittest.TestCase):
             for zh in (0, 1):
                 self.assertEqual(visual.memory_crop(page(i, zh)).tobytes(),
                                  visual.memory_crop(page(5, zh)).tobytes())
+
+        for zh, prompts, limit, home, missing in [
+            (0, ("Previous snapshot. Confirm one new local read within 60 s of pressing A.",
+                 "No data read yet. Confirm one local read within 60 s of pressing A."),
+             "A uses one of 8 launches per session. Cancelling still counts.",
+             "A   Ask about memory usage   /   8 per session. Cancellations count.", "Missing"),
+            (1, ("上次快照。按 A 后 60 秒内确认，重新读取一次本机内存。",
+                 "尚未读取。按 A 后 60 秒内确认，读取一次本机内存。"),
+             "按 A 派发一次，每会话限 8 次，取消不退。",
+             "A   询问内存用量   /   每会话限 8 次，取消不退。", "未找到"),
+        ]:
+            visual.displayed(page(0, zh), home, 24, 459, 704, 18)
+            visual.displayed(page(7, zh), missing, 677, 34, 75, 18)
+            for i, prompt in zip((4, 7), prompts):
+                visual.displayed(page(i, zh), prompt, 24, 438, 704, 18)
+                visual.displayed(page(i, zh), limit, 24, 466, 704, 18)
 
         class VM:
             sample = before

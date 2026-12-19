@@ -1,0 +1,106 @@
+#!/busybox sh
+# Diagnostic initramfs only. No physical use or configurable storage target.
+# 仅供隔离的 QEMU 诊断镜像使用。禁止实机运行，不接受外部存储路径。
+set -u
+[ "$$" = 1 ] || exit 1
+umask 077
+ulimit -c 0
+export PATH=/bin HOME=/ PYTHONNOUSERSITE=1
+mounted=0
+
+shutdown() {
+    /busybox poweroff -f
+    while :; do /busybox sleep 60; done
+}
+
+failed() {
+    if [ "$mounted" = 1 ]; then
+        /busybox sync
+        /busybox umount /lab-data
+    fi
+    echo "PAOS STATE FAILED $1"
+    shutdown
+}
+
+exec 2>&-
+/busybox mount -t devtmpfs -o nosuid,noexec devtmpfs /dev || failed dev
+exec </dev/null >/dev/ttyS0 2>/dev/null
+/busybox mount -t proc -o ro,nosuid,nodev,noexec proc /proc || failed proc
+/busybox mount -t sysfs -o ro,nosuid,nodev,noexec sysfs /sys || failed sys
+[ "$#" = 0 ] || failed args
+case "$(/busybox cat /proc/cmdline)" in
+    'rdinit=/lab-init console=ttyS0 panic=-1 quiet loglevel=0 paos_lab=1') phase=1 ;;
+    'rdinit=/lab-init console=ttyS0 panic=-1 quiet loglevel=0 paos_lab=2') phase=2 ;;
+    *) failed args ;;
+esac
+
+# Require the direct-kernel q35 fixture before loading any storage driver.
+# 加载存储驱动前核对直启内核的 q35 虚拟机标识。
+[ ! -e /sys/firmware/efi ] &&
+    [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ] &&
+    [ "$(/busybox cat /sys/class/dmi/id/product_name)" = 'Standard PC (Q35 + ICH9, 2009)' ] ||
+    failed machine
+for list in /load /lab-load; do
+    [ -f "$list" ] && [ ! -L "$list" ] || failed driver
+    while IFS= read -r module; do
+        case "$module" in
+            *..*|*[!a-zA-Z0-9_+./-]*) failed driver ;;
+            /drivers/*.ko|/lab-drivers/*.ko) /busybox insmod "$module" || failed driver ;;
+            *) failed driver ;;
+        esac
+    done < "$list" || failed driver
+done
+
+# Wait for the single USB LUN. Reject other disks, partitions and mounts.
+# 只允许一块未分区的模拟 USB 磁盘，挂载前不接受已有块设备挂载。
+tries=0
+while [ ! -b /dev/sda ] && [ "$tries" -lt 20 ]; do
+    /busybox sleep 1
+    tries=$((tries + 1))
+done
+[ -b /dev/sda ] && [ ! -L /dev/sda ] &&
+    [ "$(/busybox cat /sys/block/sda/size)" = 131072 ] &&
+    [ "$(/busybox cat /sys/block/sda/removable)" = 1 ] &&
+    [ "$(/busybox cat /sys/block/sda/ro)" = 0 ] || failed disk
+for node in /sys/class/block/*; do
+    [ "$node" = /sys/class/block/sda ] || failed disk
+done
+/busybox awk '$3 !~ /^0:/ || $5=="/lab-data" {bad=1}
+              END {exit (!NR || bad)}' /proc/self/mountinfo || failed disk
+
+# Follow this disk's own sysfs ancestry, never a serial from another device.
+# 只沿该盘的设备树向上查找 USB 序列号及 QEMU xHCI 控制器。
+node=$(/busybox readlink -f /sys/block/sda/device) || failed usb
+while [ ! -f "$node/idVendor" ]; do
+    case "$node" in /sys/devices/*) node=${node%/*} ;; *) failed usb ;; esac
+done
+[ "$(/busybox readlink -f "$node/subsystem")" = /sys/bus/usb ] &&
+    [ "$(/busybox cat "$node/serial")" = PAOS-STATE-FIXTURE ] || failed usb
+controller=${node%/*/*}
+[ "$(/busybox cat "$controller/vendor")" = 0x1b36 ] &&
+    [ "$(/busybox cat "$controller/device")" = 0x000d ] || failed usb
+
+# FAT32 BPB offsets 71..89 contain the padded label and filesystem type.
+# 先读 FAT32 固定卷标及类型，再允许挂载。
+[ "$(/busybox dd if=/dev/sda bs=1 skip=71 count=19)" = 'PAOSLAB    FAT32   ' ] || failed volume
+[ -d /lab-data ] && [ ! -L /lab-data ] || failed mount
+/busybox mount -t vfat -o rw,nodev,nosuid,noexec,uid=1101,gid=1101,dmask=0077,fmask=0177,codepage=437,iocharset=ascii \
+    /dev/sda /lab-data || failed mount
+mounted=1
+[ "$(/busybox stat -c '%u:%g:%a' /lab-data)" = 1101:1101:700 ] || failed owner
+/usr/bin/python3 -B /lab_guest.py "$phase" >/dev/null 2>&1 || failed guest
+
+# The success marker follows the final writeback and verified unmount.
+# 只有同步成功、确认已卸载后才发出成功标记。
+/busybox sync || failed sync
+/busybox awk '$2=="/lab-data" && $3=="vfat" && $4 ~ /^rw,/ {ok=1}
+              END {exit !ok}' /proc/mounts || failed sync
+/busybox umount /lab-data || failed unmount
+mounted=0
+/busybox awk '$3 !~ /^0:/ || $5=="/lab-data" {bad=1}
+              END {exit (!NR || bad)}' /proc/self/mountinfo || failed unmount
+case "$phase" in
+    1) echo 'PAOS STATE COMMITTED 1 1 1' ;;
+    2) echo 'PAOS STATE REPLAY 1 1 1 REVOKED' ;;
+esac
+shutdown

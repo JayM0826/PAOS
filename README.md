@@ -6,7 +6,7 @@
 
 [简体中文](README.zh-CN.md) · [Architecture v0.5](spec/en/PAOS-Architecture-v0.5-en.md) · [Hardware ports](hardware/README.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Developer guide](docs/CODEX-START.md)
 
-**Next target · [PAOS Live for x86_64 PCs](docs/PAOS-LIVE-ROADMAP.md#en).** Batches 21–25 target a disk image that cold-boots from virtual USB on an offline UEFI PC. The demo will use the guest display and keyboard to inspect tasks, services and memory, then shut down. Physical testing is separate and remains `blocked / not_run`.
+**[PAOS PC Live · x86_64](distribution/pc/README.md)** is the v0.6 development candidate for an offline UEFI PC in QEMU. The [guide](distribution/pc/LIVE.md) covers image verification, booting from read-only virtual USB and using the guest screen and keyboard. Check the [evidence](PROGRESS.md) for the tested revision. Physical testing remains `blocked / not_run`.
 
 ## Lakeside · PAOS concept film
 
@@ -76,11 +76,13 @@ Try the optional [local CPU classifier](docs/V06-INFERENCE.md) with `ask show me
 
 To try [rated local routing](docs/V06-ROUTING.md), enter `route show memory usage`. The built-in `standard` operation compares two CPU profiles against its accuracy and memory requirements. Expect one local classification (`system`). Repeat with `limit show memory usage` to lower the budget from 8192 to 1024 KiB. Neither profile fits, so expect `NO_MATCH` and zero dispatches. Both commands follow the same input rules as `ask`. Neither reads memory statistics or grants authority.
 
-### PC Live · Planned acceptance for batches 21–25
+### PC Live · Review the candidate for batches 21–25
 
-The [four development tracks](docs/PAOS-LIVE-ROADMAP.md#en) share one boot path. First define the PC target and in-memory session, then boot from virtual USB. Batch 23 tests internal disk protection and independent rescue in emulation and records prerequisites for later hardware tests. Batch 24 adds a native guest home screen with a console fallback.
+1. **Verify the image.** Follow the [PC Live guide](distribution/pc/LIVE.md) to check the `pc-live-x86_64` CI artifact against the tested commit and expected image SHA-256, or reproduce both builds and the QEMU lab on Linux. A failed job may upload diagnostics alone.
+2. **Compare the two ways to read memory.** In the guest, press `1` for device memory. Press `a` to select “Show memory usage” and `n` to cancel without another target read. Try `a`, then `y` to confirm. After the permission check, compare the result with `1`. Both views must show the same guest snapshot from `/proc/meminfo`. Use `r` to refresh. Manual navigation must work without a model.
+3. **Check recovery.** Review [keyboard navigation and graphical fallback](distribution/pc/README.md), [disk protection and rescue](distribution/pc/READINESS.md) and both architecture regressions. Live state resets on reboot. The [host receipt experiment](distribution/pc/RECEIPTS.md) tests retries separately.
 
-In batch 25, “Show memory usage” should suggest a page. After confirmation and a permission check, the page should show actual guest readings, source and sample time. A missing model must leave manual navigation available. Verify the image, manifest and failure cases alongside both existing lab architectures. The default Live session resets on reboot.
+The [v0.6–v1.0 roadmap](docs/PAOS-LIVE-ROADMAP.md#en) separates emulation, device qualification and release criteria. This candidate carries no installation or hardware support claim.
 
 ## G1 local trust boundary
 

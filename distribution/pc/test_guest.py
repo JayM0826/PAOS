@@ -187,6 +187,24 @@ class GuestSession(unittest.TestCase):
             self.assertEqual(log.count("PC GUI"), 1)
             self.assertEqual(log.count("PC TEXT"), 2)
             self.assertIn("Online CPUs 2", screen)
+            self.assertTrue(screen.isascii())
+            self.assertIn("ASCII until restart", screen)
+            self.assertIn("R Refresh", screen)
+            for unusable in ("L Language", "T Text", "ZH"):
+                self.assertNotIn(unusable, screen)
+
+    def test_text_announces_launch_limit_before_query_and_on_confirmation(self):
+        screen, log = self.keys("tanq", "gui")
+        home, confirm, cancelled = screen.split("\x1b[H")[1:]
+        self.assertIn("8 per session. Cancellations count.", home)
+        self.assertIn("60 s of pressing A", confirm)
+        self.assertIn("8 launches per session. Cancelling still counts.", confirm)
+        self.assertIn("Y Confirm one local read   N Cancel", confirm)
+        self.assertNotIn("R Refresh", confirm)
+        self.assertIn("reads=0 pending=0", cancelled)
+        self.assertEqual(log.count("PC CANCEL"), 1)
+        self.assertIn("Local command /bin/paos missing or not executable",
+                      self.keys("3q", "absent")[0])
 
     def test_suggestion_reuses_previous_data_until_new_consent(self):
         screen, log = self.keys("1an1aty1q")

@@ -132,7 +132,13 @@ def run(vm, evidence):
     require(match and int(match[2]) == pid and int(match[1]) >= ms, "invalid service evidence")
     displayed(services, f"PID {pid}", 406, 249, 316, 26)
     displayed(services, "Visible", 406, 321, 316, 26)
-    displayed(services, "Ready" if match[3] == "1" else "Absent", 406, 392, 316, 26)
+    status = "Found" if match[3] == "1" else "Missing"
+    displayed(services, "Local command", 24, 392, 362, 26)
+    displayed(services, status, 406, 392, 316, 26)
+    for home, caption, value in ((en, "Local command", status),
+                                 (zh, "本机命令", "已找到" if match[3] == "1" else "未找到")):
+        displayed(home, caption, 503, 34, 150, 18)
+        displayed(home, value, 677, 34, 75, 18)
     device, line = step("1", "DEVICE", "device")
     require(parse_sample(line) == vm.sample, "implicit resampling")
     memory(device, vm.sample)

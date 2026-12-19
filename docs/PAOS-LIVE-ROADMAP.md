@@ -8,6 +8,8 @@
 
 **Scope for batches 21–25.** Build an x86_64 PC Live disk image and verify it on an emulated UEFI PC. Hardware testing is separate and remains `blocked / not_run`. These are acceptance criteria. Check [progress](../PROGRESS.md) and the [handover](../management/HANDOVER.md) for actual results.
 
+**Review a specific build.** Start with the [candidate guide](../distribution/pc/LIVE.md). Match the `pc-live-x86_64` artifact to its source commit and expected raw image digest. Review [guest interaction and fallback](../distribution/pc/README.md) and [disk protection and rescue](../distribution/pc/READINESS.md). Repeat both architecture labs at the same revision. Record missing evidence separately for each check.
+
 ### 01 What the image must do
 
 On an offline virtual PC, select PAOS from a virtual USB drive, cold-boot, check guest resources with the keyboard and shut down. The guest runs a system image PAOS assembles, boots and manages, with a Linux kernel and drivers from pinned sources. A host can build and emulate the image. The eventual physical target must boot it independently.
@@ -69,13 +71,17 @@ Agree on shared data, error behavior and acceptance examples first. Give each mo
 
 **25 · From question to evidence.** Use “Show memory usage” to demonstrate intent recognition, a suggested action, confirmation, permission checks and a real resource reading. For the same snapshot, both views must show identical IDs, timestamps and values. On independent refreshes, verify unchanged total memory, increasing timestamps and available memory between zero and the total. Keep manual queries available without a model. Low budget, revocation, timeout or unknown intent must prevent target access. Count model dispatches, target reads and quota deductions separately. On isolated virtual state media, verify one valid receipt per request across restarts, no duplicate deductions and refusal after revocation. Defer physical persistence to v0.7. Covers WP-011/012/033A/033B/053A/062 and applicable parts of REQ-094–105.
 
+**Evidence boundaries for batch 25.** The PC demonstration uses one preset question, “Show memory usage”. Record the manual and confirmed views of the same sample. A separate diagnostic image tests automatic text fallback after a graphics fault. Default Live state stays in RAM and resets on reboot.
+
+**Receipt recovery.** The [two experiments](../distribution/pc/RECEIPTS.md) share PAOS receipt test logic. Host SQLite tests cover interrupted transactions. The offline QEMU lab boots the kernel directly twice with one temporary FAT32 USB state volume and no primary disk. Require `evidence/state-lab.json` to show successful exits, one receipt with unchanged counts after replay and denial after revocation. This evidence cannot establish installation, persistent Live sessions, physical recovery or billing behavior. Missing evidence remains open.
+
 ### 04 USB boot design
 
 **Why the PC needs a separate target.** The [existing boot lab](../distribution/qemu/boot.sh) covers x86_64 and AArch64, including direct kernel and optical boot. Its [initialization code](../distribution/qemu/init.sh) and [serial console](../distribution/qemu/console.sh) assume virtual devices such as `/dev/vda`. A separate PC build target shares PAOS identity, permissions, state, task, event and service protocols. Keep both architecture regression suites intact.
 
 #### From firmware to the PAOS home screen
 
-1. **Boot media.** Add a PC profile under `hardware/targets/`. Use the proposed `distribution/pc/` to produce a raw USB disk image, digest, component manifest and independent rescue artifacts. Prefer GPT with a FAT EFI system partition. Place `\EFI\BOOT\BOOTX64.EFI` according to [UEFI removable media boot rules](https://uefi.org/specs/UEFI/2.11/03_Boot_Manager.html#removable-media-boot-behavior). Evaluate the existing GRUB toolchain first. Every boot component must satisfy the PC’s current trust policy.
+1. **Boot media.** The [PC profile](../hardware/targets/pc-live-x86_64.json) defines a raw GPT disk image with a FAT32 EFI system partition. The [image builder](../distribution/pc/build.sh) places GRUB at `\EFI\BOOT\BOOTX64.EFI` under the [UEFI removable media boot rules](https://uefi.org/specs/UEFI/2.11/03_Boot_Manager.html#removable-media-boot-behavior). Require the digest, component inventory and separate rescue evidence. Every boot component must satisfy the physical PC’s existing trust policy before hardware testing.
 2. **Kernel and drivers.** Pin the Linux kernel source, configuration and dependencies. Cover UEFI display output, USB host controllers, storage, HID keyboards, a text terminal and shutdown first. Add target-specific graphics drivers, firmware and licenses. Build essential components into the kernel or ship them in the initial filesystem. Physical operation requires no Windows, Ubuntu, VM or network.
 3. **Startup and services.** Enter PAOS `/init` via [Linux initramfs](https://docs.kernel.org/filesystems/ramfs-rootfs-initramfs.html). Separate read-only system files from writable memory. Cap memory for `/state`. Start minimal services and the local console before graphics and optional inference. Reuse account separation and local permission checks. Limit restart attempts after crashes and keep diagnosis and shutdown accessible.
 4. **Local graphics.** Verify kernel display output and keyboard input first. Then evaluate Linux DRM/KMS, restricted input access and a lightweight native UI. Select a backend by time to first frame, memory, Chinese font licensing and input support. Share a read-only query interface between the console and home screen. Offer keyboard selection of preset English and Chinese questions. Support English typing first and plan a full Chinese input method for v0.7.
@@ -164,6 +170,8 @@ These estimates assume four parallel tracks. Re-estimate using the first complet
 
 **第 21–25 批范围。** 构建 x86_64 PC Live 磁盘镜像，在 UEFI 虚拟电脑中验证。实机测试另行安排，保持 `blocked / not_run`。下文列出验收条件，实际结果见[研发进展](../PROGRESS.md)和[交接记录](../management/HANDOVER.md)。
 
+**复核指定构建。** 从[候选镜像指南](../distribution/pc/LIVE.md)开始，核对 `pc-live-x86_64` 归档、受测提交与预期原始镜像摘要。检查[来宾交互与图形回退](../distribution/pc/README.md)、[内盘保护与救援](../distribution/pc/READINESS.md)。在同一源码修订上重跑双架构实验，逐项记录缺失的证据。
+
 ### 01 镜像要做到什么
 
 在断网的虚拟电脑上选择 PAOS 虚拟 U 盘，冷启动后用键盘查看来宾资源并关机。来宾直接运行由 PAOS 自主组装、启动和管理的系统镜像，采用锁定来源的 Linux 内核与驱动。宿主可用于构建和仿真。后续目标实机须独立启动。
@@ -225,13 +233,17 @@ These estimates assume four parallel tracks. Re-estimate using the first complet
 
 **25 · 从提问到证据。** 用“查看内存用量”演示意图识别、显示建议、用户确认、检查权限、读取实际资源数据。对照手动页面，同一快照的标识、时间和数值应一致。独立刷新时检查总量、时间递增和可用量范围。无模型时手动查询仍可用。低预算、撤权、超时或未知意图不得触发目标访问。对模型派发数、目标读取数和扣额分别计数。使用隔离的虚拟状态介质验证同一请求跨重启只生成一份有效回执、额度不重复扣减、撤权后拒绝。实机持久化列入 v0.7。对应 WP-011/012/033A/033B/053A/062、REQ-094–105 中适用部分。
 
+**第 25 批证据边界。** PC 演示采用“查看内存用量”这一个预设问题，需记录手动入口和确认后入口显示的同一快照。图形故障后自动回退到文本的测试使用单独的诊断镜像。默认 Live 会话仅在内存中保存状态，重启后清空。
+
+**回执恢复。** [两项实验](../distribution/pc/RECEIPTS.md)复用 PAOS 回执测试逻辑。主机 SQLite 测试覆盖事务中断。独立离线 QEMU 实验不挂接主盘，两次直接引导内核，复用同一临时 FAT32 虚拟 U 盘状态卷。要求 `evidence/state-lab.json` 记录两次正常退出、重放后仍只有一份回执且计数不变、撤权后拒绝访问。该证据无法证明安装、Live 会话持久化、实机恢复或计费行为。缺失的证据仍待补齐。
+
 ### 04 U 盘启动方案
 
 **为什么要单独做 PC 版。** [现有启动实验](../distribution/qemu/boot.sh)覆盖 x86_64 和 AArch64，支持直启和光盘等实验路径。[初始化代码](../distribution/qemu/init.sh)和[串口控制台](../distribution/qemu/console.sh)按虚拟环境设计，包含 `/dev/vda` 等约定。PC 路径单列构建目标，继续共享 PAOS 的身份、权限、状态、任务、事件和服务协议。保留现有双架构回归，避免为了实机改坏实验环境。
 
 #### 从固件到 PAOS 首页
 
-1. **启动介质。** 在 `hardware/targets/` 另设 PC 配置，在拟建的 `distribution/pc/` 生成可逐字节写入 U 盘的磁盘镜像、摘要、组件清单和独立救援产物。建议 GPT 分区、FAT 格式的 EFI 系统分区，按 [UEFI 可移动介质引导规则](https://uefi.org/specs/UEFI/2.11/03_Boot_Manager.html#removable-media-boot-behavior)放置 `\EFI\BOOT\BOOTX64.EFI`。优先评估已有 GRUB 工具链。每个启动组件都要满足目标机现有信任策略。
+1. **启动介质。** [PC 目标配置](../hardware/targets/pc-live-x86_64.json)定义带 FAT32 EFI 系统分区的原始 GPT 磁盘镜像。[构建脚本](../distribution/pc/build.sh)按 [UEFI 可移动介质引导规则](https://uefi.org/specs/UEFI/2.11/03_Boot_Manager.html#removable-media-boot-behavior)将 GRUB 放在 `\EFI\BOOT\BOOTX64.EFI`。验收须提供摘要、组件清单及单独的救援证据。实机测试前，每个启动组件都要满足目标机现有信任策略。
 2. **内核与驱动。** 固定 Linux 内核来源、配置与依赖。先覆盖 UEFI 画面、USB 主控、存储、HID 键盘、文本终端和关机。按目标补充对应的显示驱动、固件与许可。启动必需组件内建或随初始文件系统交付。实机不依赖 Windows、Ubuntu、虚拟机或网络。
 3. **启动与服务。** 按 [Linux initramfs 机制](https://docs.kernel.org/filesystems/ramfs-rootfs-initramfs.html)进入 PAOS 的 `/init`。只读系统内容与可写内存分开。为 `/state` 设置内存上限，先启动最小系统服务和本地控制台，再启动图形和可选推理服务。复用分账户与本地权限检查。服务崩溃时限制重试，可查看故障并关机。
 4. **本地图形。** 先验证内核显示输出和键盘，再试用 Linux DRM/KMS 显示接口、受限输入和轻量原生界面。按首帧耗时、内存、中文字体许可和输入支持选定后端。控制台与首页共享只读查询接口。预置中英文问题支持键盘选择，文本输入先覆盖英文，完整中文输入法排入 v0.7。
