@@ -314,6 +314,15 @@ four+=(--mount "type=bind,source=$lab/four,target=/results,readonly")
     /images /micro/indicator.elf /results
 "${four[@]}" --mount "type=bind,source=$lab/replay,target=/render" "$builder" \
     python3 -B -m distribution.constellation.replay /images /micro/indicator.elf /results /render/demo.html
+# Run independently from the desktop recording, with two separate Server processes.
+# 与桌面回放分开启动，使用两个独立的 Server 进程。
+mkdir -m 0700 -- "$lab/mesh"
+mesh=("${base[@]}" --mount "type=bind,source=$lab/images,target=/images,readonly"
+    --mount "type=bind,source=$lab/minimal,target=/micro,readonly")
+"${mesh[@]}" --mount "type=bind,source=$lab/mesh,target=/results" "$builder" \
+    python3 -B -m distribution.mesh /images /micro/indicator.elf /results
+"${mesh[@]}" --mount "type=bind,source=$lab/mesh,target=/results,readonly" "$builder" \
+    python3 -B -m distribution.mesh --check /images /micro/indicator.elf /results
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
 sha256sum --check --quiet "$artifact/inputs.sha256"

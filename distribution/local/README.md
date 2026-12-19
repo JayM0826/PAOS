@@ -17,6 +17,8 @@ Use a fresh private directory each time. To cache compilation, install ccache an
 
 ## Test suites / 测试套件
 
+The mesh suite also requires the OpenSSL command and Python TLS 1.3 support. / 网关测试另需 OpenSSL 命令行和支持 TLS 1.3 的 Python。
+
 Run from a trusted checkout as a regular user on Linux with Python 3.11 or newer. The helper uses the standard library. The tests also compile and run local programs. Prepare the dependencies for the suites you select, including Bash, GCC, Clang and LLD with ARM support, mtools, dosfstools, Pillow and the WQY Micro Hei font. See the [PC lab environment](../pc/Dockerfile) for the Linux packages. Use a writable local temporary filesystem that allows execution.
 
 在可信检出目录的仓库根目录，以 Linux 普通用户运行 Python 3.11 或更新版本。工具本身只使用标准库。测试还会编译和执行本地程序，须为所选套件备齐依赖，包括 Bash、GCC、支持 ARM 的 Clang 与 LLD、mtools、dosfstools、Pillow 和文泉驿微米黑字体。Linux 软件包见 [PC 实验环境](../pc/Dockerfile)。本地临时文件系统须允许写入和执行。
