@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 44 · Resource-aware one-shot placement / 智能资源选择与单次派发
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/225) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-006/017/018/024/097–098/102 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)
+
+Local Linux passed all 39 mesh tests including 17 scheduler cases. Paired C server fixtures and actual gateway TLS switched the winner after reversing available capacity. Intelligence scores are fixed lab fixtures. No paid service or network request. / 本地 Linux 通过全部 39 项测试，含 17 项调度用例。两个 C 服务进程配合真实网关 TLS，在反转可用容量样本后切换目标。智能评分采用固定实验样本，无付费服务或外部请求。
+
+Implementation / 实现 `b38252f922`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/225). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项 CTS 与 10 项语言评估未运行。
+
 ## 2026-12-19 · Batch 43 · Mutual TLS between local gateways / 本地网关双向认证
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/224) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-004/009/022–024 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)
