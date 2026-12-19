@@ -1,5 +1,22 @@
 # Parallel host checks / 并行宿主检查
 
+## Build and boot in Linux / 在 Linux 构建与启动
+
+Use an isolated, trusted x86_64 Linux builder matching the [PC package list](../pc/Dockerfile). Provide one readable Debian kernel and config in `/boot`, matching modules with dependency indexes, and the reviewed executable from [the headless build](../../tools/verify_core_headless.py) as a read-only regular file at `/inputs/paos`. Run as an ordinary user on a native Linux filesystem. Keep at least 3 GiB of available RAM. The script builds each role separately with up to four workers, compares kernels and checks the inventory. It then boots the Edge and Server pair and separately runs both Micro status tests. It never writes to a device.
+
+在隔离可信的 x86_64 Linux 构建环境中准备 PC 构建依赖。`/boot` 下应只有一套可读的 Debian 内核和配置，模块与索引须匹配。将无屏构建得到并审核过的程序以只读普通文件放在 `/inputs/paos`。以普通用户在原生 Linux 文件系统运行，至少保留 3 GiB 可用内存。脚本最多并发构建四个目标，核对内核和镜像清单，再启动 Edge 与 Server 来宾，另验 Micro 的两种状态。全程仅写文件。
+
+```bash
+out=$(mktemp -d /tmp/paos-lab.XXXXXXXX)
+bash distribution/local/lab.sh "$out"
+```
+
+Use a fresh private directory each time. To cache compilation, install ccache and prepend `/usr/lib/ccache` to PATH in this shell. Keep the cache private to this builder. Check `ccache -s` after a second run. A local kernel or toolchain may differ from CI. Preserve partial outputs on failure.
+
+每次使用新的私有目录。可安装 ccache 并仅在当前终端将 `/usr/lib/ccache` 加入 PATH 首位。缓存仅供本构建环境使用。第二次运行后以 `ccache -s` 检查命中情况。本地内核和工具链可能与 CI 不同。失败时保留部分输出。
+
+## Test suites / 测试套件
+
 Run from a trusted checkout as a regular user on Linux with Python 3.11 or newer. The helper uses the standard library. The tests also compile and run local programs. Prepare the dependencies for the suites you select, including Bash, GCC, Clang and LLD with ARM support, mtools, dosfstools, Pillow and the WQY Micro Hei font. See the [PC lab environment](../pc/Dockerfile) for the Linux packages. Use a writable local temporary filesystem that allows execution.
 
 在可信检出目录的仓库根目录，以 Linux 普通用户运行 Python 3.11 或更新版本。工具本身只使用标准库。测试还会编译和执行本地程序，须为所选套件备齐依赖，包括 Bash、GCC、支持 ARM 的 Clang 与 LLD、mtools、dosfstools、Pillow 和文泉驿微米黑字体。Linux 软件包见 [PC 实验环境](../pc/Dockerfile)。本地临时文件系统须允许写入和执行。
