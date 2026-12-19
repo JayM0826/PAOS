@@ -126,6 +126,19 @@ class Inventory(unittest.TestCase):
                 with self.subTest(role=role, path=next(iter(extra))), self.assertRaises(ValueError):
                     inv.inventory(role, entries | extra, INIT)
 
+    def test_server_rejects_embedded_task_center(self):
+        server = guest("server")
+        template = inv.TASK_CENTER.read_bytes()
+        for fragment in (template, b"<title>PAOS Task Center</title>",
+                         b'<script id="paos-data" type="application/json">', b"/*__PAOS_DATA__*/"):
+            bad = server | {"bin/paos": (PUBLIC, server["bin/paos"][1] + fragment)}
+            with self.assertRaisesRegex(ValueError, "embedded task center"):
+                inv.inventory("server", bad, INIT)
+        changed = template.replace(b"/*__PAOS_DATA__*/", b"/*__UPDATED__*/")
+        with patch.object(inv, "regular", return_value=changed):
+            with self.assertRaisesRegex(ValueError, "review changed"):
+                inv.inventory("server", server, INIT)
+
     def test_load_and_runtime(self):
         desktop, server = guest("desktop"), guest("server")
         for role, key in (("desktop","drivers/bochs.ko"), ("desktop","bin/panel"), ("desktop","load"),
