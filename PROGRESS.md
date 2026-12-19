@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 41 · Parallel Linux verification / 本地 Linux 并行验证
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/222) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-005/006/091–093 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)
+
+Debian 13 on local WSL 2 ran 331 tests in four workers in 59.624 s without skips. All 15 runner tests passed. Two lab runs built three Linux roles and a trimmed Cortex-M image using a verified batch 40 headless CLI. Edge and Server booted, and ARM confirmed both statuses. Final run took 17.944 s. / 本地 WSL 2 的 Debian 13 四路并行 59.624 秒通过 331 项，无跳过。15 项运行器测试通过。两次使用已核验的第 40 批无屏 CLI 构建三个 Linux 角色与精简 ARM 固件，Edge 和 Server 启动，ARM 确认两种状态，末次用时 17.944 秒。
+
+Implementation / 实现 `93ad02622e`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/222). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项 CTS 与 10 项语言评估未运行。
+
 ## 2026-12-19 · Batch 40 · Cooperate across x86_64 and Cortex-M / 跨 x86_64 与 Cortex-M 协同演示
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/216) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060/062 · REQ-003/005/006/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PROFILES-36-40.md)

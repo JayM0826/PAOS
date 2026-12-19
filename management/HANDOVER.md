@@ -1,39 +1,39 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-19
-Branch / 分支 · `native/paos-40`
-Baseline / 基线 · `65f865af78e4242b702c8ac3cf5fe2bd3339643f`
+Branch / 分支 · `native/paos-41`
+Baseline / 基线 · `93ad02622e2ea4c71773d17ee1cbfe7263e5ad73`
 
 ## Scope / 范围
 
-Batch 40 · Cooperate across x86_64 and Cortex-M / 跨 x86_64 与 Cortex-M 协同演示 · #216 · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060/062 · REQ-003/005/006/014/091–093 · ADR-032
+Batch 41 · Parallel Linux verification / 本地 Linux 并行验证 · #222 · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-005/006/091–093 · ADR-033
 
-Run a four-guest memory assessment with the desktop panel closed, pass only the decision to Micro, verify its receipt and restore the result. Replay the evidence and reject tampering. / 四个仿真节点在面板离线时完成内存分析，Micro 只接收判定并确认，面板恢复，回放验证并拒绝改动的记录。
+Run isolated suites under a resource cap, preserve failures and report timings. Exercise local Linux and headless emulation and distinguish host constraints from CI. / 限制并行资源，隔离各组测试，保留失败与耗时。实测本地 Linux 和无屏仿真，区分宿主限制与 CI 证据。
 
 ## Evidence / 证据
 
-On Windows, four combined suites ran 331 cases with 32 platform skips. All other cases passed. Verify ARM boots and the four-guest result at the exact merge. The three Linux guests and one Cortex-M3 use a trusted local serial relay. / Windows 四组共 331 项，32 项因平台限制跳过，其余通过。ARM 启动和四机结果须以准确合并版本复验。三台 Linux 来宾与一块 Cortex-M3 通过受信本地串口中继协作。
+Debian 13 on local WSL 2 ran 331 tests in four workers in 59.624 s without skips. All 15 runner tests passed. Two lab runs built three Linux roles and a trimmed Cortex-M image using a verified batch 40 headless CLI. Edge and Server booted, and ARM confirmed both statuses. Final run took 17.944 s. / 本地 WSL 2 的 Debian 13 四路并行 59.624 秒通过 331 项，无跳过。15 项运行器测试通过。两次使用已核验的第 40 批无屏 CLI 构建三个 Linux 角色与精简 ARM 固件，Edge 和 Server 启动，ARM 确认两种状态，末次用时 17.944 秒。
 
-Implementation / 实现 `65f865af78`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/216). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
+Implementation / 实现 `93ad02622e`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/222). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项 CTS 与 10 项语言评估未运行。
 
-[Previous PR / 上批 PR](https://github.com/JayM0826/PAOS/pull/211) · [Tracking / 跟踪](https://github.com/JayM0826/PAOS/issues/216)
+[Previous result / 前序结果](https://github.com/JayM0826/PAOS/issues/216) · [Tracking / 跟踪](https://github.com/JayM0826/PAOS/issues/222)
 
 ## Pending and blockers / 遗留与阻塞
 
-Stop after verifying main. A new batch needs user authorization. / 主线核验后停止，新批次需另获用户授权。 All profiles remain experimental. / 三种运行规格仍在实验阶段。
+No physical activation, external RPC or CTS promotion. / 不启用实机、外部 RPC 或变更 CTS 状态。 Local gateways only. No authenticated physical peers. / 仅限本地网关，未认证物理设备。
 
 ## Resume / 恢复
 
-Read [current priorities](CURRENT.md) and [the plan](PROFILES-36-40.md). Recheck the exact main revision and CI. Keep continuous mode and BatchRelay dispatch off. / 阅读当前优先级与计划，复核准确主线版本和 CI。持续模式与 BatchRelay 派发保持关闭。
+Read [current priorities](CURRENT.md) and [the plan](MESH-41-45.md). Recheck main and CI. Leave continuous mode and automated dispatch off. / 阅读当前优先级与计划，复验主线及 CI。持续模式和自动派发保持关闭。
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 41
-- Agent limit / 子 Agent 上限 · 1
-- Milestone / 里程碑 · Await a new mandate / 等待新授权
-- Acceptance / 验收 · Verify main and stop. / 核验主线后停止。
-- Budget / 预算 · No new work authorized. / 未授权新批次。
-- Architecture / 架构 · Keep profiles, build targets, UI and authority separate. / 区分规格、目标、界面和权限。
-- Evidence / 证据 · Verify main and issue #216. / 复核主线与任务 #216。
-- Blockers / 阻塞 · Stop after verifying main. A new batch needs user authorization. / 主线核验后停止，新批次需另获用户授权。
-- First step / 第一步 · Await user direction. / 等待用户安排。
+- Batch / 批次 · 42
+- Agent limit / 子 Agent 上限 · 8
+- Milestone / 里程碑 · Discover live peers and server capacity / 自动发现与容量采集
+- Acceptance / 验收 · Admit four unordered serial greetings as candidates only. Reject unknown, expired or repeated slots. Query both servers for measured memory and allow idle shutdown. / 四路串口乱序识别候选，拒绝未知、过期及重复端点。查询两台服务器实测内存，允许空闲关机。
+- Budget / 预算 · One package plus independent review and fixes. / 一包加独立评审与修复。
+- Architecture / 架构 · Separate discovery, gateway identity and authorization. / 区分发现、网关身份与授权。
+- Evidence / 证据 · Verify main and issue #222. / 复核主线与任务 #222。
+- Blockers / 阻塞 · No physical activation, external RPC or CTS promotion. / 不启用实机、外部 RPC 或变更 CTS 状态。
+- First step / 第一步 · Read issue #223 and verify the predecessor. / 阅读任务 #223 并复核前序结果。

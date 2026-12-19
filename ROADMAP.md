@@ -1,5 +1,7 @@
 # PAOS engineering roadmap
 
+**[Batches 41–45 / 第 41–45 批](management/MESH-41-45.md)** · Local Linux builds, discovery on dedicated channels, mutual authentication of local gateways and resource-aware selection across two servers. / 本地 Linux 构建、专用通道发现、本地网关双向认证和双服务器资源调度。
+
 **[Four-guest checkpoint / 四机检查点](distribution/constellation/FOUR.md)** · [Evidence / 证据](https://github.com/JayM0826/PAOS/issues/216) covers isolated QEMU guests and reproducible builds. Physical ports, authenticated remote cooperation, durable recovery and full profile acceptance remain open. / 验证范围为隔离的 QEMU 来宾与可复核构建。实机移植、远端身份认证协同、持久化恢复和完整运行规格验收仍待完成。
 
 **v0.6 · [Batches 36–40](management/PROFILES-36-40.md)** · Keep Full, Edge and Micro separate from hardware, role and UI choices. First validate the plan, then build and check the selected artifacts. The cooperation test adds a bare-metal Cortex-M3 indicator to the three Linux guests. Scope ends at 40.
