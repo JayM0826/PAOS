@@ -2,13 +2,33 @@
 
 [Live roadmap / 路线图](../../docs/PAOS-LIVE-ROADMAP.md) · [Contract / 集成约定](CONTRACT.md) · [Guest ABI / 访客接口](live.h) · [Hardware / 硬件](../../spec/adr/ADR-028-open-hardware.md)
 
-Batch 21 / 第 21 批 · G6 (partial scope / 部分范围) · WP-060/061/062 · REQ-089–093
+G6 (partial scope / 部分范围) · WP-060/061/062 · REQ-089–093
+
+## Virtual USB boot / 虚拟 U 盘启动
+
+From a clean Linux amd64 checkout with Docker and the pinned Rust toolchain, build the CLI and run the same isolated lab as CI. Use a new output directory. The first direct kernel boot only probes the toolchain. The acceptance VM uses fresh OVMF variables, the removable UEFI path, USB storage and a USB keyboard, without an optical drive or second state disk.
+
+在干净的 Linux amd64 检出目录使用 Docker 和锁定的 Rust 工具链，先编译命令行程序，再运行与 CI 一致的隔离实验。输出目录须为新目录。首次直接引导内核只验证工具链。验收虚拟机使用全新 OVMF 变量、可移动介质 UEFI 入口、USB 存储和 USB 键盘，不挂载光盘或额外状态盘。
+
+```bash
+cargo build --workspace --locked
+export RUNNER_TEMP="$(mktemp -d)"
+dest="$RUNNER_TEMP/pc-live-x86_64"
+GITHUB_SHA="$(git rev-parse HEAD)" bash distribution/pc/ci.sh "$dest"
+(cd "$dest" && sha256sum --check SHA256SUMS && cat rebuild.sha256 result.txt)
+```
+
+Require two matching raw image digests, a successful exit and the keyboard and screenshot evidence. The 192 MiB GPT image uses the Linux kernel, GRUB and an in-memory PAOS session. For emulation, standard VGA uses the Bochs driver and EFI framebuffer support. The sample profile's simpledrm requirement is for a future hardware assessment. No physical driver, secure boot or installation support is asserted.
+
+应核对两次原始镜像摘要、成功退出状态以及键盘和截图证据。192 MiB 的 GPT 镜像使用 Linux 内核、GRUB 与 PAOS 内存会话。仿真标准 VGA 使用 Bochs 驱动与 EFI 帧缓冲支持。样例配置中的 simpledrm 留待实机评估。尚未验证物理驱动、安全启动或安装支持。
+
+For lab archives from before the precise route probes, explicitly pass `--legacy` to route_audit.py. / 对早于精确路由探针的实验归档，须显式向 route_audit.py 传入 `--legacy`。
 
 ## Offline checks / 离线检查
 
-The PC target is `hardware/targets/pc-live-x86_64.json`. Keep the x86_64 and AArch64 QEMU lab images, serial controls and evidence separate. Even the x86_64 lab image lacks PC boot evidence. Batch 21 defines readiness and a RAM console. Virtual USB cold boot follows in batch 22.
+The PC target is `hardware/targets/pc-live-x86_64.json`. Keep the x86_64 and AArch64 QEMU lab images, serial controls and evidence separate. Even the x86_64 lab image lacks PC boot evidence. Batch 21 defines readiness and a RAM console. Batch 22 adds the virtual USB test.
 
-PC 配置为 `hardware/targets/pc-live-x86_64.json`。两种 QEMU 实验环境（x86_64、AArch64）各自保留镜像、串口控制与证据。即使架构同为 x86_64，实验镜像也不能证明 PC 启动。第 21 批定义就绪条件和内存控制台，第 22 批验证虚拟 U 盘冷启动。
+PC 配置为 `hardware/targets/pc-live-x86_64.json`。两种 QEMU 实验环境（x86_64、AArch64）各自保留镜像、串口控制与证据。即使架构同为 x86_64，实验镜像也不能证明 PC 启动。第 21 批定义就绪条件和内存控制台，第 22 批新增虚拟 U 盘冷启动。
 
 After integration, run from the source root as an ordinary user with Python 3 and its standard library. Read the preview JSON for volatile state, missing prerequisites and disabled physical activation. Check test counts and skips. Missing modules or zero tests mean no coverage. Windows skips Linux-only cases.
 

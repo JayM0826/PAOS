@@ -25,10 +25,19 @@ ASK_PROBES = [
     *((verb, "intent") for verb in INTENT_LABELS),
     ("ask \x00x", "rejected"), ("ask ", "rejected"),
 ]
-ROUTE_PROBES = [
+LEGACY_ROUTE_PROBES = [
     ("route show memory usage", "route"), ("limit show memory usage", "route"),
     ("route ", "rejected"),
 ]
+TASK_QUERY = "查看任务进度"
+FULL_QUERY = TASK_QUERY + " " * (96 - len(TASK_QUERY.encode("utf-8")))
+PRECISE_LABELS = {"precise show memory usage": "system", "precise " + FULL_QUERY: "task"}
+PRECISE_PROBES = [
+    ("precise show memory usage", "route"), ("precise ", "rejected"),
+    ("precise \x00x", "rejected"), ("precise " + FULL_QUERY + "x", "rejected"),
+    ("precise " + FULL_QUERY, "route"),
+]
+ROUTE_PROBES = [*LEGACY_ROUTE_PROBES, *PRECISE_PROBES]
 DUE_PROBES = [
     ("due extra", "rejected"), ("du\x00e", "rejected"),
     ("due", "due"), ("due", "rejected"),
@@ -100,18 +109,20 @@ STATUS_V1_SCORES = frozenset(100 * correct // 6 for correct in range(7))
 def check_route(value, verb):
     require(isinstance(value, dict) and all(type(value.get(key)) is int for key in
             ("charge", "dispatches", "budget_kib")), "invalid route counters")
-    common = dict(mode="LOCAL_ROUTE", operation="standard", charge=0)
-    if verb.startswith("limit "):
+    precise = verb in PRECISE_LABELS
+    common = dict(mode="LOCAL_ROUTE", operation="precise" if precise else "standard", charge=0)
+    if verb == "limit show memory usage":
         require(value == dict(common, reason="NO_MATCH", budget_kib=1024, dispatches=0),
                 "invalid route refusal")
         return
 
+    require(precise or verb == "route show memory usage", "unexpected routing probe")
     compact, context = value.get("compact_score"), value.get("context_score")
     require(all(type(score) is int and score in STATUS_V1_SCORES for score in (compact, context))
-            and max(compact, context) >= 50, "invalid route ratings")
-    selected = "compact" if compact >= 50 else "context"
+            and (context >= 66 if precise else max(compact, context) >= 50), "invalid route ratings")
+    selected = "compact" if not precise and compact >= 50 else "context"
     result = value.get("result")
-    check_intent(result, selected, "system")
+    check_intent(result, selected, PRECISE_LABELS.get(verb, "system"))
     require(value == dict(common, standard="status-v1", reason="ELIGIBLE", budget_kib=8192,
                           compact_score=compact, context_score=context, selected=selected,
                           dispatches=1, result=result), "invalid route decision")
@@ -179,11 +190,14 @@ def check_state(first, resumed):
             and revoked(denied) and revoked(hidden), "missing revocation")
 
 
-def verify_console(arch, evidence):
+def verify_console(arch, evidence, *, legacy=False):
     boots = set()
     sessions = []
     measurements = []
     for phase, steps in SESSIONS:
+        if legacy:
+            # Only explicit offline replay can use pre-precise archives.
+            steps = [step for step in steps if step not in PRECISE_PROBES]
         path = evidence / (phase + ".log")
         boot, data = read_boot(path, phase, {"after"}, arch=arch)
         boots.add(boot)
@@ -199,6 +213,9 @@ def verify_console(arch, evidence):
         sessions.append(dialogue)
     require(len(boots) == 2, "reused boot ID")
     check_state(*sessions)
+    ratings = {(value["compact_score"], value["context_score"]) for _, value in measurements
+               if value.get("reason") == "ELIGIBLE"}
+    require(len(ratings) == 1, "status-v1 ratings changed across fixed probes")
     for phase, value in measurements:
         kind = "route" if value["mode"] == "LOCAL_ROUTE" else "intent"
         print(f"{kind} {arch} {phase} {json.dumps(value, sort_keys=True)}")

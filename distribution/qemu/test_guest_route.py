@@ -42,6 +42,7 @@ paos() {
     esac
     case "$1" in
         route-standard) printf '%s' "$SUCCESS" ;;
+        route-precise) printf '%s' "$PRECISE" ;;
         route-limited) printf '%s' "$LIMITED" ;;
         *) exit 93 ;;
     esac
@@ -50,17 +51,22 @@ paos() {
 """
 
 
-def decision(**fields):
-    return json.dumps(dict(mode="LOCAL_ROUTE", operation="standard", charge=0, **fields),
+def decision(operation="standard", **fields):
+    return json.dumps(dict(mode="LOCAL_ROUTE", operation=operation, charge=0, **fields),
                       separators=(",", ":"))
 
 
 SUCCESS = decision(
-    budget_kib=8192, standard="status-v1", compact_score=67, context_score=83,
+    budget_kib=8192, standard="status-v1", compact_score=66, context_score=83,
     selected="compact", reason="ELIGIBLE", dispatches=1,
     result=dict(mode="LOCAL_INTENT", profile="compact", label="system",
                 budget_kib=8192, estimated_kib=4096, elapsed_us=7))
 LIMITED = decision(budget_kib=1024, reason="NO_MATCH", dispatches=0)
+PRECISE = decision(
+    operation="precise", budget_kib=8192, standard="status-v1", compact_score=66, context_score=83,
+    selected="context", reason="ELIGIBLE", dispatches=1,
+    result=dict(mode="LOCAL_INTENT", profile="context", label="system",
+                budget_kib=8192, estimated_kib=8192, elapsed_us=7))
 
 
 class GuestRoute(unittest.TestCase):
@@ -82,7 +88,8 @@ class GuestRoute(unittest.TestCase):
             script = Path(__file__).with_name("console.sh").read_text(encoding="utf-8")
             (root / "guest").write_bytes(script.replace("/state", "./state").encode())
             (root / "calls").write_bytes(b"")
-            env = dict(os.environ, SUCCESS=SUCCESS, LIMITED=LIMITED, STATUS_JSON=STATUS.decode())
+            env = dict(os.environ, SUCCESS=SUCCESS, LIMITED=LIMITED, PRECISE=PRECISE,
+                       STATUS_JSON=STATUS.decode())
             env.pop("BASH_ENV", None)
             result = subprocess.run(
                 [BASH, "--noprofile", "--norc", "-c", HARNESS, "fixture",
@@ -99,6 +106,9 @@ class GuestRoute(unittest.TestCase):
         self.dialogue([
             (b"route show memory usage", b"route-standard", b"PAOS_REPLY route " + SUCCESS.encode()),
             (b"limit show memory usage", b"route-limited", b"PAOS_REPLY route " + LIMITED.encode()),
+            (b"precise show memory usage", b"route-precise", b"PAOS_REPLY route " + PRECISE.encode()),
+            (b"precise ", None, REJECT),
+            (b"preciseX show memory usage", None, REJECT),
             (b"route ", None, REJECT),
             (b"limit ", None, REJECT),
         ])
@@ -108,6 +118,17 @@ class GuestRoute(unittest.TestCase):
             (b"route \0x", b"route-standard", REJECT),
             (b"limit \xff", b"route-limited", REJECT),
             (b"route x", b"route-standard", REJECT),
+            (b"precise \0x", b"route-precise", REJECT),
+            (b"precise \xff", b"route-precise", REJECT),
+            (b"precise x", b"route-precise", REJECT),
+        ], resume=True)
+
+    def test_precise_boundary_and_drain(self):
+        full = "查".encode() * 32
+        self.dialogue([
+            (b"precise " + full, b"route-precise", b"PAOS_REPLY route " + PRECISE.encode()),
+            (b"precise " + full + b"x", None, REJECT),
+            (b"precise " + full + b"xquit", None, REJECT),
         ], resume=True)
 
     def test_byte_boundary_and_drain(self):

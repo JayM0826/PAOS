@@ -35,9 +35,9 @@ class RouteAuditTest(unittest.TestCase):
                 hashlib.sha256(b"{}").hexdigest().encode(),
                 hashlib.sha256(target).hexdigest().encode()))
 
-    def cli(self, arch):
+    def cli(self, arch, *options):
         return subprocess.run(
-            [sys.executable, "-B", str(Path(route_audit.__file__)), arch, str(self.root)],
+            [sys.executable, "-B", str(Path(route_audit.__file__)), arch, str(self.root), *options],
             capture_output=True, timeout=15)
 
     def test_cli(self):
@@ -47,7 +47,8 @@ class RouteAuditTest(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(json.loads(run.stdout), dict(
                 arch=arch, boots=2, selected="compact", compact_score=50, context_score=83,
-                dispatches=1, limited="NO_MATCH", limited_dispatches=0, charge=0))
+                dispatches=1, limited="NO_MATCH", limited_dispatches=0, charge=0,
+                precise_selected="context", precise_dispatches=[1, 1]))
             self.logs[1].write_bytes(b"private-marker")
             run = self.cli(arch)
             self.assertEqual(run.returncode, 1)
@@ -58,6 +59,38 @@ class RouteAuditTest(unittest.TestCase):
     def reject(self, arch):
         with self.assertRaises((RuntimeError, ValueError)):
             route_audit.audit(arch, self.root)
+
+    def test_legacy_requires_explicit_complete_old_dialogue(self):
+        for arch in ARCHES:
+            self.prepare(arch)
+            with self.assertRaises(RuntimeError):
+                route_audit.audit(arch, self.root, legacy=True)
+            for log in self.logs:
+                lines = log.read_text().splitlines()
+                _, _, short, full = [i for i, line in enumerate(lines) if line.startswith(PREFIX)]
+                del lines[short - 1:full + 1]
+                log.write_bytes("\n".join(lines).encode())
+                self.reject(arch)
+            legacy = self.cli(arch, "--legacy")
+            self.assertEqual(legacy.returncode, 0, legacy.stderr)
+            self.assertEqual(json.loads(legacy.stdout), dict(
+                arch=arch, boots=2, selected="compact", compact_score=50, context_score=83,
+                dispatches=1, limited="NO_MATCH", limited_dispatches=0, charge=0))
+
+    def test_precise_scores_match_fixed_standard_and_each_other(self):
+        for arch in ARCHES:
+            self.prepare(arch)
+            originals = [p.read_text().splitlines() for p in self.logs]
+            for positions in [(2,), (3,), (2, 3)]:
+                for original, path in zip(originals, self.logs):
+                    lines = original.copy()
+                    routes = [i for i, line in enumerate(lines) if line.startswith(PREFIX)]
+                    for position in positions:
+                        i = routes[position]
+                        value = json.loads(lines[i][len(PREFIX):])
+                        lines[i] = PREFIX + json.dumps(dict(value, context_score=66))
+                    path.write_bytes("\n".join(lines).encode())
+                self.reject(arch)
 
     def test_missing_empty_and_wrong_inputs(self):
         for arch, other in zip(ARCHES, reversed(ARCHES)):
@@ -99,14 +132,19 @@ class RouteAuditTest(unittest.TestCase):
         for arch in ARCHES:
             self.prepare(arch)
             originals = [p.read_text().splitlines() for p in self.logs]
-            success, limited = [json.loads(line[len(PREFIX):]) for line in originals[0]
-                                if line.startswith(PREFIX)]
+            success, limited, *precise = [json.loads(line[len(PREFIX):]) for line in originals[0]
+                                          if line.startswith(PREFIX)]
             result = success["result"]
-            context = dict(success, compact_score=33, context_score=50, selected="context",
+            context = dict(success, compact_score=33, context_score=66, selected="context",
                            result=dict(result, profile="context", estimated_kib=8192))
 
             def write(index, good, denied):
-                replies = iter((good, denied))
+                rated = json.loads(good)
+                rest = [json.dumps(dict(value, compact_score=rated["compact_score"],
+                                        context_score=rated["context_score"],
+                                        result=dict(value["result"], elapsed_us=index + 3)))
+                        for value in precise]
+                replies = iter((good, denied, *rest))
                 lines = [PREFIX + next(replies) if line.startswith(PREFIX) else line
                          for line in originals[index]]
                 self.logs[index].write_bytes("\n".join(lines).encode())

@@ -1,4 +1,4 @@
-"""Batch 20 offline route replay / 第二十批离线路由回放。
+"""Offline route replay for batches 20–22 / 第二十至二十二批离线路由回放。
 
 Demo / 演示: python route_audit.py x86_64 EVIDENCE
 G3/G5/G6 · WP-033B/053A/060 · REQ-098/104 · ADR-029
@@ -18,7 +18,7 @@ from lab_target import PLATFORMS, canonical, kernel_release, load_target
 from verify import require
 
 
-def boot_routes(path):
+def boot_routes(path, *, legacy=False):
     lines = path.read_text(encoding="ascii").split("\n")
     if lines[-1] == "":
         lines.pop()
@@ -29,16 +29,18 @@ def boot_routes(path):
     prefix = "PAOS_REPLY route "
     replies = [json.loads(line[len(prefix):], object_pairs_hook=console_driver.unique_object)
                for line in lines if line.startswith(prefix)]
-    require(len(replies) == 2, "expected one selection and one refusal")
-    success, refusal = replies
-    console_driver.check_route(success, "route show memory usage")
-    console_driver.check_route(refusal, "limit show memory usage")
-    # The same fixed probes and request are repeated. Timing can vary.
-    del success["result"]["elapsed_us"]
+    probes = console_driver.LEGACY_ROUTE_PROBES if legacy else console_driver.ROUTE_PROBES
+    verbs = [verb for verb, kind in probes if kind == "route"]
+    require(len(replies) == len(verbs), "incomplete or duplicate route evidence")
+    for reply, verb in zip(replies, verbs):
+        console_driver.check_route(reply, verb)
+        if reply["reason"] == "ELIGIBLE":
+            # The same fixed probes and requests are repeated. Timing can vary.
+            del reply["result"]["elapsed_us"]
     return replies
 
 
-def audit(arch, evidence):
+def audit(arch, evidence, *, legacy=False):
     """Replay a local evidence directory. Return only sanitized decision fields."""
     root = Path(evidence)
     require(arch in PLATFORMS and root.is_dir(), "invalid target or directory")
@@ -50,26 +52,32 @@ def audit(arch, evidence):
     require(target.read_bytes() == canonical(load_target(arch)), "unexpected lab profile")
     require(kernel_release(inputs.read_text(encoding="utf-8").splitlines(), arch),
             "missing kernel inputs")
-    first, resumed = map(boot_routes, logs)
+    first, resumed = [boot_routes(path, legacy=legacy) for path in logs]
     require(first == resumed, "route changed across boots")
     # Bind replies to exact probe positions, IDs, firmware, kernel, target digest,
     # rejection, shutdown and recovered state. Suppress the driver's verbose report.
     with redirect_stdout(None):
-        console_driver.verify_console(arch, root)
-    success, refusal = first
-    return dict(arch=arch, boots=2, selected=success["selected"],
-                compact_score=success["compact_score"], context_score=success["context_score"],
-                dispatches=success["dispatches"], limited=refusal["reason"],
-                limited_dispatches=refusal["dispatches"], charge=success["charge"])
+        console_driver.verify_console(arch, root, legacy=legacy)
+    success, refusal, *precise = first
+    result = dict(arch=arch, boots=2, selected=success["selected"],
+                  compact_score=success["compact_score"], context_score=success["context_score"],
+                  dispatches=success["dispatches"], limited=refusal["reason"],
+                  limited_dispatches=refusal["dispatches"], charge=success["charge"])
+    if precise:
+        result.update(precise_selected=precise[0]["selected"],
+                      precise_dispatches=[reply["dispatches"] for reply in precise])
+    return result
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--legacy", action="store_true",
+                        help="Only for pre-batch-22 logs without precise probes / 仅用于旧归档")
     parser.add_argument("arch", choices=PLATFORMS)
     parser.add_argument("evidence", type=Path)
     args = parser.parse_args(argv)
     try:
-        result = audit(args.arch, args.evidence)
+        result = audit(args.arch, args.evidence, legacy=args.legacy)
     except (OSError, ValueError, RuntimeError, LookupError, TypeError, AttributeError, OverflowError):
         print("Invalid route evidence / 路由证据无效", file=sys.stderr)
         return 1
