@@ -24,7 +24,7 @@ else:
 
 
 @lru_cache(maxsize=24)
-def png(tag, sample=0, gui=True):
+def png(tag, sample=0, gui=True, system=False):
     frame = Image.new("RGB", (800, 600))
     if gui:
         frame.paste((0, 223, 193), (40, 96, 740, 124))
@@ -33,6 +33,12 @@ def png(tag, sample=0, gui=True):
     if sample:
         x = 60 * sample
         frame.paste("white", (x, 275, x + 48, 320))
+    if system and gui:
+        for x, y, width in ((64, 306, 18), (424, 306, 18), (64, 411, 18), (424, 411, 90)):
+            frame.paste("white", (x, y - 25, x + width, y))
+    if system and not gui:
+        for y in (10, 30, 50):
+            frame.paste("white", (0, y, 180, y + 8))
     out = BytesIO()
     frame.save(out, format="PNG")
     return out.getvalue()
@@ -52,7 +58,8 @@ def records(image):
     files["smoke/boot-inputs.sha256"] += fixture.manifest({font: digest})
     for stage in ("first/", "second/"):
         files[stage + "inputs.sha256"] += fixture.manifest({name: digest for name in (
-            docker, font, "container-build-lock.txt", "distribution/pc/ui.c", "distribution/pc/query.c")})
+            docker, font, "container-build-lock.txt", "distribution/pc/ui.c", "distribution/pc/query.c",
+            "distribution/pc/system_status.h")})
         sums = c.r.checksums(files[stage + "image.sha256"])
         sums["inputs.sha256"] = fixture.sha(files[stage + "inputs.sha256"])
         files[stage + "image.sha256"] = fixture.manifest(sums)
@@ -90,6 +97,11 @@ def records(image):
     files["evidence/visual.json"] = fixture.encode(dict(
         resolution=[800, 600], languages=["en", "zh"], console_pid=5, tasks=17, model_present=True,
         previous=fresh, refreshed=last, text_navigation=True, physical="not_run"))
+    files["evidence/system.json"] = fixture.encode(dict(
+        usb_bytes_read=512, firmware_sha256=boot["firmware_sha256"], initial_vars_sha256=boot["initial_vars_sha256"],
+        image_sha256=image, keys="4rltq", resolution=[800, 600], languages=["en", "zh"],
+        samples=[dict(ms=ms, interfaces=0, mounts=0, swaps=0, state_kib=65536) for ms in (1, 900000)],
+        text_navigation=True, shutdown="guest-shutdown", physical="not_run"))
     for name, value in {
         "home": png(1), "device": png(2, 1), "tasks": png(3), "services": png(4),
         "return": png(2, 1), "refresh": png(2, 2), "back": png(1), "query-first": png(5, 2),
@@ -101,7 +113,8 @@ def records(image):
         "visual-text-home": png(11, gui=False), "protected-device": png(2, 2),
         "protected-text": png(9, gui=False), "missing-firmware": png(12), "damaged-firmware": png(13),
         "crash-home": png(1), "crash-device": png(9, gui=False), "crash-text-tasks": png(10, gui=False),
-        "crash-text-home": png(11, gui=False)
+        "crash-text-home": png(11, gui=False), "system-en": png(14, system=True),
+        "system-zh": png(15, system=True), "system-text": png(16, gui=False, system=True)
     }.items():
         files[f"evidence/{name}.png"] = value
     hashes = {}
@@ -144,6 +157,7 @@ class Candidate(unittest.TestCase):
             self.assertEqual(packet[key], value)
         self.assertEqual(packet["packet"], "rejected" if code else "emulation_records_matched")
         self.assertEqual(packet.get("state_lab"), None if code else "matched")
+        self.assertEqual(packet.get("system"), None if code else "matched")
 
     def test_complete_and_required_independent_pins(self):
         pins = ("--commit", fixture.COMMIT, "--image-sha256", self.sha)
@@ -159,7 +173,8 @@ class Candidate(unittest.TestCase):
             if evidence is None or evidence == "missing-serial.log":
                 c.inventory(self.root, c.r.Archive(self.root))
             else:
-                check = c.check_crash if evidence.startswith("crash") else c.check_session
+                check = {"crash": c.check_crash, "system": c.check_system}.get(
+                    evidence.partition("-")[0], c.check_session)
                 check(c.r.Archive(self.root), json.loads(self.data["evidence/boot.json"]))
 
     def replace(self, name, value):
@@ -220,6 +235,9 @@ class Candidate(unittest.TestCase):
             ("query-result.png", png(6, 5)), ("visual-home-zh.png", png(1)),
             ("visual-device.png", png(2, 5)), ("visual-text.png", png(9)),
             ("crash-device.png", png(1)), ("crash-home.png", fixture.PNG),
+            ("system-en.png", png(1)), ("system-zh.png", png(14, system=True)),
+            ("system-zh.png", png(15, 2, system=True)), ("system-text.png", png(2)),
+            ("system-text.png", png(16, gui=False)),
             ("crash-serial.log", crash.replace(b"PC TEST REAP SIGBUS\n", b"")),
             ("main-serial.log", serial.replace(b"PC CANCEL\n", b"PC CANCEL\nPC DENIED\n")),
             ("main-serial.log", serial.replace(b"count=5", b"count=6")),
@@ -229,6 +247,41 @@ class Candidate(unittest.TestCase):
                 self.replace(name, value)
                 self.rejected(path)
                 self.replace(name, self.data[name])
+
+    def test_rehashed_system_report(self):
+        path = "evidence/system.json"
+        valid = json.loads(self.data[path])
+        first, second = valid["samples"]
+        for changes in (
+            dict(image_sha256="f" * 64), dict(initial_vars_sha256="f" * 64), dict(firmware_sha256="f" * 64),
+            dict(usb_bytes_read=0), dict(usb_bytes_read=True), dict(usb_bytes_read=1.0),
+            dict(keys="4ltq"), dict(resolution=[1280, 800]), dict(languages=["zh", "en"]),
+            dict(samples=[first]), dict(samples=[first, second, second]), dict(samples=[second, first]),
+            dict(samples=[first, first]), dict(samples=[dict(first, ms=True), second]),
+            dict(samples=[dict(first, ms=0), second]), dict(samples=[first, dict(second, ms=900001)]),
+            dict(samples=[dict(first, interfaces=False), second]), dict(samples=[first, dict(second, interfaces=1)]),
+            dict(samples=[dict(first, mounts=1), second]), dict(samples=[first, dict(second, swaps=1)]),
+            dict(samples=[dict(first, state_kib=0), second]), dict(samples=[first, dict(second, extra=0)]),
+            dict(text_navigation=1), dict(shutdown="host"), dict(physical="passed"), dict(unknown=True)):
+            with self.subTest(changes=changes):
+                self.replace(path, fixture.encode({**valid, **changes}))
+                self.rejected("system")
+        self.cli(1, self.root, "--commit", fixture.COMMIT, "--image-sha256", self.sha)
+
+    def test_require_system_header_in_both_builds(self):
+        files = self.data.copy()
+        for stage in ("first/", "second/"):
+            inputs = c.r.checksums(files[stage + "inputs.sha256"])
+            del inputs["distribution/pc/system_status.h"]
+            files[stage + "inputs.sha256"] = fixture.manifest(inputs)
+            sums = c.r.checksums(files[stage + "image.sha256"])
+            sums["inputs.sha256"] = fixture.sha(files[stage + "inputs.sha256"])
+            files[stage + "image.sha256"] = fixture.manifest(sums)
+        fixture.write(self.root, self.sha, files)
+        archive = c.r.Archive(self.root)
+        c.r.check_build(archive, fixture.IMAGE, self.sha, fixture.COMMIT)
+        with self.assertRaises(ValueError):
+            c.check_inputs(archive)
 
     def test_state_lab_rejects_rehashed_claims(self):
         path = "evidence/state-lab.json"
@@ -253,7 +306,8 @@ class Candidate(unittest.TestCase):
 
     def test_missing_corrupt_and_uncontrolled_paths(self):
         for name in ("visual.json", "question.json", "crash.json", "state-lab.json", "visual-refresh.png",
-                     "query-manual.png", "crash-text-home.png"):
+                     "query-manual.png", "crash-text-home.png", "system.json",
+                     "system-en.png", "system-zh.png", "system-text.png"):
             path = self.root / "evidence" / name
             path.unlink()
             self.rejected()
