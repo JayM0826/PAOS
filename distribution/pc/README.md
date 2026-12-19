@@ -1,5 +1,7 @@
 # PAOS PC Live · x86_64
 
+[Keyboard and graphics / 键盘与图形](GRAPHICS.md) · [Protection and recovery / 保护与恢复](READINESS.md)
+
 [Live roadmap / 路线图](../../docs/PAOS-LIVE-ROADMAP.md) · [Contract / 集成约定](CONTRACT.md) · [Guest ABI / 访客接口](live.h) · [Hardware / 硬件](../../spec/adr/ADR-028-open-hardware.md)
 
 G6 (partial scope / 部分范围) · WP-060/061/062 · REQ-089–093
