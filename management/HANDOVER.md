@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-19
 Branch / 分支 · `native/paos-38`
-Baseline / 基线 · `3bd5d053ea9471c44f9d3e9efeebf7657da000c2`
+Baseline / 基线 · `fa1ea7834bca4d6b6897dc15a692400bb0b08997`
 
 ## Scope / 范围
 
@@ -14,7 +14,7 @@ Build Full and Edge Linux lab images and Micro firmware through a fixed dispatch
 
 Windows Python 3.11 passed 31 of 33 Forge tests with two platform skips. CI builds five plans and the trimmed Micro variant, compares PC and Linux outputs against independent builds, and checks all six records before boot. / Windows 的 33 项构建测试中 31 项通过，2 项受平台限制跳过。CI 构建五种组合及 Micro 精简版，与独立构建核对 PC 和 Linux 产物，在协同实验前检查全部六份清单。
 
-Implementation / 实现 `3bd5d053ea`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/214). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
+Implementation / 实现 `fa1ea7834b`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/214). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
 
 [Previous PR / 上批 PR](https://github.com/JayM0826/PAOS/pull/218) · [Tracking / 跟踪](https://github.com/JayM0826/PAOS/issues/214)
 
