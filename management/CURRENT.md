@@ -1,5 +1,13 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · Batch 40 · Cooperate across x86_64 and Cortex-M / 跨 x86_64 与 Cortex-M 协同演示
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/216) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060/062 · REQ-003/005/006/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PROFILES-36-40.md)
+
+On Windows, four combined suites ran 331 cases with 32 platform skips. All other cases passed. Verify ARM boots and the four-guest result at the exact merge. The three Linux guests and one Cortex-M3 use a trusted local serial relay. / Windows 四组共 331 项，32 项因平台限制跳过，其余通过。ARM 启动和四机结果须以准确合并版本复验。三台 Linux 来宾与一块 Cortex-M3 通过受信本地串口中继协作。
+
+Implementation / 实现 `65f865af78`. [PR and main checks / PR 与主线核验](https://github.com/JayM0826/PAOS/issues/216). 118 CTS + 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未执行。
+
 ## 2026-12-19 · Batch 39 · Offline cooperation policy and receipt / 离线协同策略与执行回执
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/215) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060/062 · REQ-003/005/006/014 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PROFILES-36-40.md)
