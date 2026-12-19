@@ -48,6 +48,10 @@ Read the greeting explicitly. Alternate one send and one receive. Compare each r
 
 先显式读取就绪帧，再交替收发，逐项核对请求与回执的操作和状态。`send` 接收 0 至 127 个可打印 ASCII 字节并追加 LF，便于测试超过固件 13 字节上限的报文。回复在 LF 前最多 17 字节。每次交互均检查会话 240 秒时限，含 STOP 最多 16 次请求，单次写入限 10 秒、读取限 15 秒。`quiet()` 检查是否存在额外输出。正常退出时宿主在 BYE 后终止 QEMU，核对退出码和串口流末尾。失败时强制结束并回收进程。
 
+For a policy-controlled transfer, call `micro.send(line, before_write=check)`. After the UART becomes writable, the controller calls the trusted local `check()` once with no arguments. Recheck the exact request and current grant there. Return `None` to allow the write. Raise on denial. Any other return value also blocks the write. Keep this check synchronous and brief. A later revocation cannot recall bytes already sent.
+
+受策略约束的传输使用 `micro.send(line, before_write=check)`。串口可写后，控制器调用一次可信本地无参函数 `check()`，由它复核本次请求和当前授权。允许时返回 `None`，拒绝时抛出异常。其他返回值也会阻止写入。复核应当同步且短暂。事后撤权无法收回已经发出的字节。
+
 ## Limits / 边界
 
 The host checks a single regular file (52 bytes–1 MiB, no links) and its ELF32 little-endian ARM executable header fields. A memory file passes those bytes to QEMU. Use trusted firmware and a trusted emulator. The [MPS2 AN385](https://www.qemu.org/docs/master/system/arm/mps2.html) runs one emulated Cortex-M3 under TCG. The controller uses local pipes on UART0 with [networking, display, monitor and semihosting disabled](https://www.qemu.org/docs/master/system/invocation.html). It attaches no disks or physical devices.

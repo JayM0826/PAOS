@@ -91,16 +91,26 @@ class Indicator:
         require(self.proc.poll() is None and not select.select([self.proc.stdout], [], [], 0)[0],
                 "unexpected UART output or emulator exit")
 
-    def send(self, line):
+    def send(self, line, *, before_write=None):
         require(self.phase == "idle" and self.sent < MAX_REQUESTS, "unexpected UART send")
         require(type(line) is str and re.fullmatch(r"[ -~]{0,127}", line), "invalid UART request")
         data = (line + "\n").encode("ascii")
         self.quiet()
         # Each atomic write fits in PIPE_BUF. / 每次写入不超过管道原子写上限。
-        reads, writes, _ = select.select([self.proc.stdout], [self.proc.stdin], [],
-                                         min(10, remaining(self.deadline)))
-        require(not reads and writes and os.write(self.proc.stdin.fileno(), data) == len(data),
-                "UART write failed")
+        end = min(self.deadline, time.monotonic() + 10)
+        reads, writes, _ = select.select([self.proc.stdout], [self.proc.stdin], [], remaining(end))
+        require(not reads and writes, "UART not ready for write")
+        fd = self.proc.stdin.fileno()
+        if before_write is not None:
+            # A grant can change while waiting. Block nested sends during this check.
+            # 等待期间可能发生撤权，复核时禁止嵌套发送。
+            self.phase = "checking"
+            try:
+                require(callable(before_write) and before_write() is None, "UART write denied")
+                remaining(end)
+            finally:
+                self.phase = "idle"
+        require(os.write(fd, data) == len(data), "UART write failed")
         self.phase = "stopping" if line == "STOP" else "waiting"
         self.sent += 1
 

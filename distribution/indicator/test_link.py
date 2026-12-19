@@ -174,6 +174,65 @@ class Transport(unittest.TestCase):
             node.send("STOP")
         self.proc.kill.assert_called_once()
 
+    def test_authorization_runs_after_readiness_before_each_write(self):
+        events = []
+
+        def ready(reads, writes, errors, timeout):
+            if writes:
+                events.append("writable")
+            return self.select(reads, writes, errors, timeout)
+
+        def check():
+            events.append("check")
+            with self.assertRaises(link.Failure):
+                self.node.send("STOP")
+
+        def write(fd, data):
+            events.append(data)
+            return len(data)
+
+        self.read.side_effect = [b"READY MICRO\n", b"ACK 1 LOW\n", b"BYE MICRO\n"]
+        self.ready.side_effect = ready
+        self.write.side_effect = write
+        with self.node as node:
+            node.receive()
+            for request in ("SHOW 1 LOW", "STOP"):
+                node.send(request, before_write=check)
+                node.receive()
+        self.assertEqual(events, ["writable", "check", b"SHOW 1 LOW\n", "writable", "check", b"STOP\n"])
+
+    def test_revocation_during_select_sends_no_bytes(self):
+        revoked = False
+
+        def ready(reads, writes, errors, timeout):
+            nonlocal revoked
+            if writes:
+                revoked = True
+            return self.select(reads, writes, errors, timeout)
+
+        def check():
+            if revoked:
+                raise PermissionError("revoked")
+
+        self.ready.side_effect = ready
+        self.read.return_value = b"READY MICRO\n"
+        with self.assertRaises(PermissionError), self.node as node:
+            node.receive()
+            node.send("SHOW 1 LOW", before_write=check)
+        self.write.assert_not_called()
+        self.proc.kill.assert_called_once()
+
+    def test_invalid_or_late_authorization_cannot_write(self):
+        self.read.return_value = b"READY MICRO\n"
+        with self.assertRaisesRegex(link.Failure, "timeout"), self.node as node:
+            node.receive()
+            for check in (False, lambda: False, lambda: True):
+                with self.assertRaisesRegex(link.Failure, "denied"):
+                    node.send("SHOW 1 LOW", before_write=check)
+            with patch.object(link.time, "monotonic", side_effect=[0, 0, 1, 11]):
+                node.send("SHOW 1 LOW", before_write=lambda: None)
+        self.write.assert_not_called()
+
     def test_silent_guest_timeout_reaps_and_closes_both_pipes(self):
         self.ready.side_effect = None
         self.ready.return_value = ([], [], [])

@@ -12,6 +12,8 @@
 
 **[Build and verify](distribution/forge/README.md)** · Run `python -B -m distribution.forge list` for the [five supported selections](distribution/forge/PROFILES.md). Compare a PC disk, individual Linux roles and two Cortex-M3 firmware variants. The smaller firmware keeps the status indicator and drops the version query. Plans list profile requirements. Conformance remains unverified.
 
+**[Three profiles, four guests](distribution/constellation/FOUR.md)** · A desktop submits a memory check and closes its panel. A headless collector samples memory, a server classifies it locally and a Cortex-M3 indicator receives only the task number and status. Follow the acknowledgment back to the restored desktop in the [offline replay](distribution/constellation/REPLAY.md). [Track verification](https://github.com/JayM0826/PAOS/issues/216).
+
 ## Lakeside · PAOS concept film
 
 “Turn these 12 clips into a 30-second film. Keep the originals off the cloud.”

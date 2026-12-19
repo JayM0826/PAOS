@@ -230,6 +230,7 @@ class Transport(unittest.TestCase):
         self.guest.seq = 0
         self.guest.started = False
         self.guest.powered_off = False
+        self.guest.checking = False
 
     def test_serial_bounds_and_buffered_extra(self):
         self.guest.proc.poll.return_value = None
@@ -246,6 +247,34 @@ class Transport(unittest.TestCase):
         self.guest.deadline = time.monotonic() - 1
         with self.assertRaises(host.machines.Failure):
             self.guest.receive()
+
+    def test_serial_rechecks_after_readiness_before_write(self):
+        order = []
+        self.guest.proc.stdin.fileno.return_value = 12
+
+        def ready(*args):
+            order.append("ready")
+            return [], [self.guest.proc.stdin], []
+
+        def guard():
+            order.append("guard")
+
+        def write(fd, data):
+            order.append("write")
+            return len(data)
+
+        with patch("select.select", side_effect=ready), patch("os.write", side_effect=write) as sent:
+            self.guest.send("READ 1", before_write=guard)
+            self.assertEqual(order, ["ready", "guard", "write"])
+            with self.assertRaises(host.machines.Failure):
+                self.guest.send("READ 1", before_write=lambda: False)
+            with self.assertRaisesRegex(ValueError, "revoked"):
+                self.guest.send("READ 1", before_write=Mock(side_effect=ValueError("revoked")))
+            with self.assertRaisesRegex(host.machines.Failure, "nested"):
+                self.guest.send("READ 1", before_write=lambda: self.guest.send("READ 1"))
+            with self.assertRaisesRegex(host.machines.Failure, "deadline"):
+                self.guest.send("READ 1", before_write=lambda: setattr(self.guest, "deadline", 0))
+            sent.assert_called_once_with(12, b"READ 1\n")
 
     def test_qmp_key_and_poweroff(self):
         self.guest.sock.recv.side_effect = [
