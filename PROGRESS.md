@@ -1,5 +1,15 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 26 · Boot without a serial port / 无串口启动
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/192) · G1/G6 · WP-060/062 · REQ-089–105 · ADR-031 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/PC-26-30.md)
+
+The earlier stop at 25 was extended through 30. The original launch required a serial device. PID 1 and the guest now have a local fallback. The serial selection tests passed, including a failed first write. The new no-UART test must find the PAOS glyphs, a fresh sample and a guest shutdown. See #187 for the accepted previous build.
+
+原有第 25 批停止点已延至 30。旧版依赖串口，本版为初始进程和来宾加入本地回退。串口选择测试通过，包括首次写入失败。无串口实验须验证 PAOS 字形、刷新采样及来宾关机。上轮验收见 #187。
+
+Implementation / 实现 `6038960d5f`. Final PR and main evidence belongs on the tracking issue. Only emulation is in scope. All 118 CTS and 10 language evaluations remain `not_run`. / 正式 PR 及主线实测回填任务单。仅限仿真。118 项 CTS 和 10 项语言评估仍未运行。
+
 ## 2026-12-19 · Confirmed local query and Live candidate / 本机查询与 Live 候选
 
 Batch 25 · Confirmed local query and Live candidate / 本机查询与 Live 候选 · #187 · v0.6 Alpha G1/G3/G5/G6 · WP-011/012/033A/033B/053A/062 · REQ-089–105 · ADR-021/028/029

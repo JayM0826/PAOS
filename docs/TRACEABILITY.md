@@ -1,5 +1,7 @@
 # Pilot requirements traceability
 
+[PC Live 26–30](../management/PC-26-30.md) · REQ-089–093, REQ-097–105 · G1/G3/G5/G6 · ADR-021/028/029/031. Emulation contributes partial evidence only. / PC 仿真仅提供局部证据，系统 CTS 仍未运行。
+
 Canonical requirements and tests live in `spec/contract.json` and `spec/tests/acceptance.json`. The pilot uses extra local IDs; mappings below indicate **partial relevance**, not completed REQ or CTS. All canonical tests remain `not_run`. A real CTS result must include environment, target, revision, output and reviewer.
 
 | Pilot work | Source | REQ links | Test evidence target | Current status |

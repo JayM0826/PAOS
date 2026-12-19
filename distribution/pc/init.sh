@@ -18,7 +18,16 @@ failed() {
 }
 
 /busybox mount -t devtmpfs -o nosuid,noexec devtmpfs /dev || failed dev
-exec </dev/null >/dev/ttyS0 2>&1
+# An unopened UART can abort PID 1 on an exec redirection. Open it on a
+# function call instead, then duplicate the working descriptor without reopening.
+# 串口打开失败时 exec 重定向会中止 PID 1。先在函数调用时打开，成功后才复制描述符。
+exec </dev/null >/dev/null 2>&1
+serial_log() {
+    exec 1>&3 2>&1
+}
+if [ -c /dev/ttyS0 ] && [ ! -L /dev/ttyS0 ]; then
+    serial_log 3>/dev/ttyS0 || :
+fi
 /busybox mount -t proc -o nosuid,nodev,noexec proc /proc || failed proc
 /busybox mount -t sysfs -o nosuid,nodev,noexec sysfs /sys || failed sys
 [ -d /sys/firmware/efi ] || failed firmware

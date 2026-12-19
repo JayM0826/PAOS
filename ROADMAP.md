@@ -1,5 +1,9 @@
 # PAOS engineering roadmap
 
+**v0.6 · [PC Live 26–30](management/PC-26-30.md)** · Boot without a serial port, expose live Rust observations in the guest, check input timing and verify one USB candidate. Physical validation remains separate.
+
+**[第二十六至三十批](management/PC-26-30.md)** · 无串口启动、来宾界面接入 Rust 实测、确认时序和统一启动盘验收，实机另验。
+
 For each batch, use the [delivery rules](management/BATCHES.md) and [current priorities](management/CURRENT.md) to choose one demonstrable outcome and record its budget, architecture review and handover.
 
 The canonical Gate numbering is **G0-G7** (v0.5 section 22), product Gates V0-V4 (section 30). The tasks below are implementation work packages, not new Gates or promises of delivery dates.

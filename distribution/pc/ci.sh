@@ -198,6 +198,10 @@ if [[ -e $pc/build.sh || -L $pc/build.sh ]]; then
     "${run[@]}" --mount "type=bind,source=$work/first,target=/out,readonly" \
         --mount "type=bind,source=$work/boot,target=/out/evidence" "$builder" \
         python3 -B distribution/pc/boot_test.py /out 2>&1 | tee "$artifact/boot.log"
+    # A second cold boot deliberately has no diagnostic port.
+    # 另一次冷启动明确移除诊断串口，只依靠本地输入、画面和关机事件验收。
+    "${run[@]}" --mount "type=bind,source=$work/first,target=/out,readonly" "$builder" \
+        python3 -B distribution/pc/no_uart.py /out 2>&1 | tee -a "$artifact/boot.log"
     (cd "$work" && sha256sum --check --quiet "$artifact/rebuild.sha256")
 fi
 sha256sum --check --quiet "$artifact/inputs.sha256"
