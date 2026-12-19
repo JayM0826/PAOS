@@ -1,5 +1,33 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 19 local inference / 第十九批本地推理
+
+Batch 19 · G3/G6 WP-031/033A/060 · REQ-094–096 · ADR-021/028/029 · `deb85b29` (#176, batch 18 merged) → `f6cf5840`. Optional CPU classification demonstrated locally. Guest comparison resolved for two probes only. / 第十八批已合并。第十九批已演示可选本地 CPU 分类，已补齐两条探针的访客对比证据。
+
+Corrections · Addressed Clippy findings. Replay now rejects successful replies with `elapsed_us >= 2000000` on either boot. The second repair changed replay validation, tests and measurement docs only. / 两次修复依次处理 Clippy 问题和两秒协作期限。两次启动回放均拒绝达到或超过期限的成功回执，第二次仅改回放校验、测试与测量文档。
+
+Run `50452285556` · `context` · 12/12 labels matched. Fit and score times cover two CLI calls or first and resumed boots. Scratch is an admission estimate. RAM use and hardware speed remain unknown. / 标签全部符合预期。拟合与评分耗时依次对应两次命令行调用或首次与恢复启动。暂存估算仅用于准入，未测实际内存或硬件性能。
+
+| Target / 目标 | show memory usage (µs) | 查看任务进度 (µs) | Configured budget / 配置预算 (KiB) | Estimated scratch / 暂存估算 (KiB) |
+| --- | --- | --- | ---: | ---: |
+| Windows x86_64 CLI | system 545 / 523 | task 468 / 512 | 8192 | 8192 |
+| QEMU x86_64 | system 2054 / 2152 | task 367 / 392 | 8192 | 8192 |
+| QEMU aarch64 | system 3850 / 3632 | task 705 / 1150 | 8192 | 8192 |
+
+Coordinator verification only · `verify/v06-19-b7eb8631` · `fc70c3710791e420deef495a10d4bb946c5b6061` · prior tree `12b88aa866fba38b55cc746714f48159e6427f21`. Both `ci.yml` and `qemu-boot.yml` passed with live guests. Windows debug CLI and digest-checked archive replay reproduced the comparison. / 协调方仅核验上述历史实现树。两项工作流及双架构虚拟机运行通过，Windows 调试版命令行与摘要核验后的归档回放复现了对比结果。
+
+[Demo / 演示](docs/V06-INFERENCE.md) · The baseline lacked `intent-hex`. Run `printf %s 73686f77206d656d6f7279207573616765 | paos intent-hex` → `system`. In the guest, `ask 查看任务进度` → `task`. Empty payload or NUL → `PAOS_REPLY rejected null`. / 基线无此入口。主机查询内存、访客查询任务进度均返回预期类别，空载荷或含空字符的请求被拒绝。
+
+42 training samples, seven per language per class. Host holdout regression covers English 3/3 and Chinese 3/3 for both compact (4096 KiB) and context (8192 KiB). Reproduce with `cargo test --locked --offline -p paos-cli intent_eval -- --nocapture`. Controls cover stop, missing model, insufficient budget and abstention. / 训练集每类每种语言七条，共 42 条。主机两配置留出回归均要求中英文各命中三条，另测停止、模型缺失、预算不足和弃判。
+
+Windows · `python -B -X utf8 -m unittest discover -s distribution/qemu -p test_console.py` passed 14/14. Default GBK caused two read errors. Both boot fixtures accept 1,999,999 µs and reject 2,000,000 and 2,000,001 µs. / Windows 默认 GBK 读取两处出错，改用 UTF-8 后全部通过。两阶段夹具均接受期限前一微秒，拒绝恰好到期和超时一微秒。
+
+VISION · §1 · contract · Local trusted operator only, 1–96 UTF-8 bytes, no prediction-based authority or dispatch. Independent boot, removable profiles, identity, grants, revocation, quota, retry and recovery unchanged. No ratings or gate changes. 118 CTS and 10 language evaluations remain `not_run`. / 仅限可信本机操作者，输入限 1–96 字节，预测不能授权或派发。独立启动、可裁剪配置、身份、授权、撤权、配额、重试和恢复不变。评级与门禁不变，系统验收及语言评估仍未运行。
+
+Budget · 240 minutes, 24 calls, two corrections recorded. Reserve review and main checks within the cap. Cost unknown. / 预算 240 分钟、24 次调用，已记录两次修复，限额内预留复审及主线检查，费用未知。
+
+Batch 19 pending · Checkpoint validation, final candidate tests, independent review, feature and PR CI, merge and exact main CI confirmation. Local BusyBox unavailable. Physical hardware untested. Batch 20 proposed only. / 第十九批待交接校验、最终候选测试、独立复审、分支与 PR 检查、合并及主线精确提交复验。本地缺少 BusyBox，实机未测。第二十批仅提案。
+
 ## 2026-12-19 · Batch 18 guest inspection / 第十八批访客查询
 
 Batch 18 · G1/G6 WP-030/060 · `0439fef7` → `e22a4254`. Guest inspection demonstrated on both QEMU targets. Replay now rejects coordinated permission changes on either boot. The coordinator verified the implementation tree only. / 第十八批已在双架构虚拟机演示访客查询。回放现可拒绝任一启动阶段的权限同步篡改。协调方仅预验了实现树。

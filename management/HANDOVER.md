@@ -1,8 +1,8 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-19
-Branch / 分支 · `relay/batch-18-0439fef71b`
-Baseline / 基线 · `e22a4254912c690722292650b717b423165e309a`
+Branch / 分支 · `relay/batch-19-deb85b2989`
+Baseline / 基线 · `f6cf5840467fd2120a454ee512063927ad2bbcf8`
 
 ## Scope / 范围
 
@@ -21,6 +21,22 @@ Preserve local operator boundaries and both boot targets. A prediction cannot gr
 保留本机操作者边界和双架构启动。预测不能授权或执行操作。禁止任意命令、外部模型服务、新增进程间通信、付费、实机激活、公开发行或调整门禁状态。双架构 QEMU 作业核验镜像行为，缺失结果明确记录。已有试点与可选智能模块保持可分离。
 
 ## Evidence / 证据
+
+Batch 19 · G3/G6 WP-031/033A/060 · REQ-094–096 · ADR-021/028/029 · `deb85b29` (#176, batch 18 merged) → `f6cf5840`. Optional CPU classification demonstrated locally. Guest comparison resolved for two probes only. / 第十八批已合并。第十九批已演示可选本地 CPU 分类，已补齐两条探针的访客对比证据。
+
+Corrections · Addressed Clippy findings. Replay now rejects successful replies with `elapsed_us >= 2000000` on either boot. The second repair changed replay validation, tests and measurement docs only. / 两次修复依次处理 Clippy 问题和两秒协作期限。两次启动回放均拒绝达到或超过期限的成功回执，第二次仅改回放校验、测试与测量文档。
+
+Run `50452285556` · `context` · 12/12 labels matched. Fit and score times cover two CLI calls or first and resumed boots. Scratch is an admission estimate. RAM use and hardware speed remain unknown. / 标签全部符合预期。拟合与评分耗时依次对应两次命令行调用或首次与恢复启动。暂存估算仅用于准入，未测实际内存或硬件性能。
+
+| Target / 目标 | show memory usage (µs) | 查看任务进度 (µs) | Configured budget / 配置预算 (KiB) | Estimated scratch / 暂存估算 (KiB) |
+| --- | --- | --- | ---: | ---: |
+| Windows x86_64 CLI | system 545 / 523 | task 468 / 512 | 8192 | 8192 |
+| QEMU x86_64 | system 2054 / 2152 | task 367 / 392 | 8192 | 8192 |
+| QEMU aarch64 | system 3850 / 3632 | task 705 / 1150 | 8192 | 8192 |
+
+Coordinator verification only · `verify/v06-19-b7eb8631` · `fc70c3710791e420deef495a10d4bb946c5b6061` · prior tree `12b88aa866fba38b55cc746714f48159e6427f21`. Both `ci.yml` and `qemu-boot.yml` passed with live guests. Windows debug CLI and digest-checked archive replay reproduced the comparison. / 协调方仅核验上述历史实现树。两项工作流及双架构虚拟机运行通过，Windows 调试版命令行与摘要核验后的归档回放复现了对比结果。
+
+Earlier evidence / 历史证据
 
 Batch 18 · G1/G6 WP-030/060 · `0439fef7` → `e22a4254`. Guest inspection demonstrated on both QEMU targets. Replay now rejects coordinated permission changes on either boot. The coordinator verified the implementation tree only. / 第十八批已在双架构虚拟机演示访客查询。回放现可拒绝任一启动阶段的权限同步篡改。协调方仅预验了实现树。
 
@@ -56,7 +72,7 @@ Review against VISION, architecture §1 and the local contract. CI inputs do not
 
 ## Pending and blockers / 遗留与阻塞
 
-Pending for batch 18 — checkpoint validation, final candidate tests, independent review, feature and PR CI, merge and exact main CI confirmation. Batch 19 remains a proposal. / 第十八批仍待交接校验、最终候选测试、独立复审、功能分支与 PR 检查、合并及主线精确提交复验。第十九批尚未启动。
+Batch 19 pending · Checkpoint validation, final candidate tests, independent review, feature and PR CI, merge and exact main CI confirmation. Local BusyBox unavailable. Physical hardware untested. Batch 20 proposed only. / 第十九批待交接校验、最终候选测试、独立复审、分支与 PR 检查、合并及主线精确提交复验。本地缺少 BusyBox，实机未测。第二十批仅提案。
 
 Defer live cancellation failure injection. Batch 18 includes offline rejection of a truncated reply. / 真实环境取消故障注入另议。第十八批保留离线拒绝截断回执的测试。
 
@@ -74,12 +90,12 @@ Follow [memory](README.md) and [batch rules](BATCHES.md). Verify the pinned plan
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 19
+- Batch / 批次 · 20
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · G3/G6 WP-031/033A/060. Train and run a bilingual CPU intent classifier locally with bounded admission. / 本地训练并运行双语 CPU 意图分类器，限制准入。
-- Acceptance / 验收 · Classify held-out English and Chinese requests. Test refusal, stop, missing model and over-budget rejection without dispatch. / 分类中英文留出请求，验证拒绝、停止、模型缺失和超预算时零派发。
+- Milestone / 里程碑 · G3/G5/G6 WP-033B/053A/060. Select between two rated local configurations for a service operation. / 按服务操作需求从两种已评价的本地配置中选择。
+- Acceptance / 验收 · Record the decision and run eligible local inference. Refuse with zero dispatches when neither qualifies. / 记录选择依据并执行合格的本地推理，无匹配时拒绝且零派发。
 - Budget / 预算 · Each batch has 240 minutes, 24 calls and up to two repairs including review, merge and main verification. Costs unknown. / 每批 240 分钟、24 次调用、最多两轮修复，含审核、合并与主线复验，费用未知。
-- Architecture / 架构 · Optional in-process non-generative CPU model. Enforce limits independently. Predictions cannot authorize or execute actions. / 可选进程内非生成式 CPU 模型，独立执行限制，预测不得授权或执行操作。
-- Evidence / 证据 · Record training and held-out split, accuracy by language, time, memory and negative controls. Compare host and both QEMU targets. / 记录训练与留出划分、各语言准确率、耗时、内存和反例，对比主机及双架构虚拟机。
+- Architecture / 架构 · Check comparable, current evidence separately from permissions and budgets. Predictions grant no authority. / 分别核验可比且有效的证据、权限与预算，预测不授予权限。
+- Evidence / 证据 · Compare host and both QEMU targets. Record requirements, candidates, selection or refusal and dispatch counts. / 对比主机与双架构虚拟机，记录需求、候选、选择或拒绝原因及派发次数。
 - Blockers / 阻塞 · None. / 无。
 - First step / 第一步 · Verify the external mandate, main, open work, checks and shared interfaces before dispatch. / 派发前核实外部授权、主线、开放任务、检查结果和共享接口。
