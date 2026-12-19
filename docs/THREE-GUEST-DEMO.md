@@ -60,6 +60,7 @@ printf '%s\n' "$lab"
 unzip -q "$PAOS_ZIP" -d "$lab"
 (cd "$lab" && sha256sum --check --strict SHA256SUMS)
 test "$(cat "$lab/source.txt")" = "$PAOS_COMMIT"
+python3 -B distribution/constellation/inventory.py "$lab/images"
 python3 -B distribution/constellation/headless.py --check "$lab/images" "$lab/headless"
 python3 -B distribution/constellation/run.py --check "$lab/images" "$lab/evidence"
 ```

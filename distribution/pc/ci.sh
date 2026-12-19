@@ -221,7 +221,7 @@ printf '%s\n' "$commit" > "$lab/source.txt"
 # Build from a source tree that cannot access UI assets via relative includes.
 # 从不含界面资源的源码副本构建无屏程序，常规 PC 镜像保留独立输入。
 mkdir -m 0700 -- "$work/headless" "$work/trimmed"
-CARGO_TARGET_DIR="$work/rust-lab" python3 -B tools/verify_core_headless.py --build "$work/headless"
+(cd "$work/src" && CARGO_TARGET_DIR="$work/rust-lab" python3 -B tools/verify_core_headless.py --build "$work/headless")
 strip --strip-debug -o "$work/trimmed/paos" "$work/headless/paos"
 chmod 0555 "$work/trimmed/paos"
 run=("${base[@]}" --mount "type=bind,source=$work/trimmed,target=/inputs,readonly")
