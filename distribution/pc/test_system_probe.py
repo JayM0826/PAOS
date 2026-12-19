@@ -59,9 +59,21 @@ class SystemProbe(unittest.TestCase):
         labels = [call.args[1:] for call in self.glyphs.call_args_list]
         fields = [(0, 40, 286, 310, 36), (0, 400, 286, 310, 36),
                   (0, 40, 391, 310, 36), (65536, 400, 391, 310, 36)]
-        en = [("System status", 24, 190, 480, 26), ("Restricted account", 515, 188, 213, 18)]
-        zh = [("系统状态", 24, 190, 480, 26), ("受限账户", 515, 188, 213, 18)]
+        en = [("Found", 677, 34, 75, 18), ("System status", 24, 190, 480, 26),
+              ("Restricted account", 515, 188, 213, 18)]
+        zh = [("已找到", 677, 34, 75, 18), ("系统状态", 24, 190, 480, 26),
+              ("受限账户", 515, 188, 213, 18)]
         self.assertEqual(labels[1:], (en + fields) * 2 + zh + fields)
+
+    def test_rejects_wrong_command_status_before_export(self):
+        for language in ("Found", "已找到"):
+            def check(frame, text, *position):
+                if text == language:
+                    raise RuntimeError("wrong command status")
+
+            self.glyphs.side_effect = check
+            with self.subTest(status=language), self.assertRaisesRegex(RuntimeError, "wrong command status"):
+                probe.exercise(replay())
 
     def test_invalid_observations(self):
         for field in ("interfaces", "mounts", "swaps", "state_kib"):

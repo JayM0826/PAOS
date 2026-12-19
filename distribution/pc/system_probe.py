@@ -27,6 +27,7 @@ def sample(line):
 
 def graphical(frame, values, zh=False):
     visual.frame(frame, True)
+    visual.displayed(frame, "已找到" if zh else "Found", 677, 34, 75, 18)
     visual.displayed(frame, "系统状态" if zh else "System status", 24, 190, 480, 26)
     visual.displayed(frame, "受限账户" if zh else "Restricted account", 515, 188, 213, 18)
     for field, x, y in FIELDS:
