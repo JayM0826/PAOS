@@ -11,7 +11,7 @@ enum { BG = 0x081321, SHEET = 0x102338, TILE = 0x152c43, LINE = 0x254059,
        WHITE = 0xf1f7ff, MUTED = 0xadbed3, AQUA = 0x57e1c5, BLUE = 0x83baff,
        GOLD = 0xffc672, VIOLET = 0xc1aaff };
 enum stage { EMPTY, IDLE, BUSY, DONE };
-struct state { enum stage stage; unsigned total, available; int low; };
+struct state { enum stage stage; unsigned total, available; int low, restored; };
 
 /* A restarted viewer can receive the current task directly.
  * 新面板可以直接显示当前任务。仅接受单次实验中的任务 1。 */
@@ -37,7 +37,7 @@ static int update(struct state *s, const char *line)
         s->stage = IDLE;
     else if ((s->stage == EMPTY || s->stage == IDLE) && !strcmp(line, "BUSY 1"))
         s->stage = BUSY;
-    else if (s->stage == EMPTY && !strncmp(line, "DONE 1 ", 7)) {
+    else if ((s->stage == EMPTY || s->stage == BUSY) && !strncmp(line, "DONE 1 ", 7)) {
         const char *p = line + 7;
         unsigned t, a;
         if (!number(&p, &t) || !t || !number(&p, &a) || a > t)
@@ -45,7 +45,9 @@ static int update(struct state *s, const char *line)
         int low = a * 100 < t * 20;
         if (strcmp(p, low ? "LOW" : "NORMAL"))
             return 0;
-        *s = (struct state){DONE, t, a, low};
+        /* Only a completed first frame represents a restored result.
+         * 只有首帧直接给出结果才算恢复；等待中的面板也可原地完成一次。 */
+        *s = (struct state){DONE, t, a, low, s->stage == EMPTY};
     } else
         return 0;
     return 1;
@@ -231,7 +233,8 @@ static int compose(const struct state *s)
         label(648, 144, 124, MEDIUM, MUTED, "Task 1");
     box(788, 106, 188, 54, 25, blend(BG, accent, 29));
     dot(814, 133, 5, accent);
-    label(834, 142, 133, MEDIUM, accent, done ? "Restored" : busy ? "Pending" : "Ready");
+    label(834, 142, 133, MEDIUM, accent, done ? (s->restored ? "Restored" : "Complete") :
+          busy ? "Pending" : "Ready");
 
     node_card(48, 0, !done);
     node_card(374, 1, done);
@@ -254,7 +257,7 @@ static int compose(const struct state *s)
     label(386, 594, 552, SMALL, WHITE, done ?
           (s->low ? "Defer new tasks until more memory is available." :
                     "Keep the current workload on Edge.") :
-          busy ? "Close this panel, then restore it with R." :
+          busy ? "Wait here, or close with X and return with R." :
                  "Start a check to request a sample from Edge.");
     box(48, 693, 928, 1, 0, LINE);
     box(48, 714, 38, 34, 7, AQUA);
