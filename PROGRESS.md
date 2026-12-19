@@ -1,5 +1,15 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-19 · Batch 33 · Boot two independent headless roles / 启动两个独立无屏节点
+
+[Tracking / 任务](https://github.com/JayM0826/PAOS/issues/204) · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/UI-31-35.md)
+
+Two RAM-only guests relay a live Edge sample to a bounded Server route. Review fixed abnormal node exit handling, the virtual memory bound and final serial frame ordering. A combined preview [50501583899](https://github.com/JayM0826/PAOS/actions/runs/50501583899) demonstrated cold boot. Recheck the exact integrated revision. This intermediate Server packages the regular CLI, including an unused HTML export. Batch 35 trims it.
+
+两台内存访客转交 Edge 实时样本，由 Server 执行受限路由。评审修正了异常退出、内存上限与串口末帧时序。组合预检已演示冷启动，正式集成版本须复测。此中间版 Server 使用常规 CLI，含未调用的 HTML 导出，第 35 批裁剪。
+
+Implementation / 实现 `3543e3a2c3`. [PR and main results / PR 与主线结果](https://github.com/JayM0826/PAOS/issues/204). All 118 CTS and 10 language evaluations remain `not_run`. / 118 项系统 CTS 和 10 项语言评估仍未运行。
+
 ## 2026-12-19 · Batch 32 · Separate the PC session from its front end / 拆分 PC 会话与前端
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/203) · G0/G1/G3/G4/G6 · WP-033B/053A/060/062 · REQ-003/014/091–093 · ADR-032 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/UI-31-35.md)
