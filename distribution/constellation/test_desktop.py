@@ -25,6 +25,66 @@ def build(path, source):
 
 @unittest.skipUnless(CC, "gcc required")
 class Result(unittest.TestCase):
+    def test_single_deadline_including_fragmented_line_feed(self):
+        # Advance the clock inside each read to model late wakeups without sleeping.
+        # 在读操作内部推进模拟时钟，精确测试被延后调度的换行符。
+        with tempfile.TemporaryDirectory() as tmp:
+            probe = Path(tmp, "clock" if LINUX else "clock.exe")
+            build(probe, r'''
+#include <assert.h>
+static long long tick, arrival[2];
+static int calls, waits[2];
+static long long node_ms(void) { return tick; }
+static int node_byte(int fd, char *out, int timeout) {
+    assert(fd == 3 && calls < 2 && timeout > 0);
+    waits[calls] = timeout;
+    tick = arrival[calls];
+    *out = "A\n"[calls++];
+    return 0;
+}
+#define NODE_STREAM_TEST
+#include "node.h"
+
+static void reset(long long first, long long lf) {
+    tick = 60497;
+    arrival[0] = first;
+    arrival[1] = lf;
+    calls = 0;
+}
+int main(void) {
+    char line[128];
+    tick = 500;
+    long long deadline = node_deadline();
+    assert(deadline == 60500);
+    reset(60498, 60499);
+    assert(!node_recv_until(3, line, sizeof line, deadline) && !strcmp(line, "A"));
+    assert(calls == 2 && waits[0] == 3 && waits[1] == 2);
+    for (int late = 0; late <= 1; ++late) {
+        reset(60499, 60500 + late);
+        assert(node_recv_until(3, line, sizeof line, deadline) == -1);
+        assert(calls == 2 && waits[1] == 1);
+    }
+    reset(60500, 60501);
+    assert(node_recv_until(3, line, sizeof line, deadline) == -1 && calls == 1);
+    reset(60499, -1);
+    assert(node_recv_until(3, line, sizeof line, deadline) == -1 && calls == 2);
+    reset(60498, 60499);
+    tick = deadline;
+    assert(node_recv_until(3, line, sizeof line, deadline) == -1 && !calls);
+    tick = 499;
+    assert(node_recv_until(3, line, sizeof line, deadline) == -1 && !calls);
+    tick = LLONG_MAX;
+    assert(node_deadline() == -1);
+    reset(60498, 60499);
+    assert(!node_recv(3, line, sizeof line) && !strcmp(line, "A"));
+    assert(waits[0] == 60000 && waits[1] == 59999);
+    reset(60498, 120497);
+    assert(node_recv(3, line, sizeof line) == -1 && calls == 2);
+    return 0;
+}
+''')
+            subprocess.run([str(probe)], check=True, timeout=5)
+
     def test_run_one_only_and_exact_pressure_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:
             probe = Path(tmp, "check" if LINUX else "check.exe")

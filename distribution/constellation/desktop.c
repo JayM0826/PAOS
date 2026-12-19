@@ -150,7 +150,7 @@ static int report(struct desktop *d, const char *event)
 static int session(struct desktop *d, int tty)
 {
     enum { IDLE, BUSY, STORED } phase = IDLE;
-    long long waiting_since = 0;
+    long long deadline = 0;
     char frame[128] = "IDLE";
     if (signal(SIGPIPE, SIG_IGN) == SIG_ERR || start(d) ||
         paint(d, frame) || report(d, "READY DESKTOP"))
@@ -163,21 +163,15 @@ static int session(struct desktop *d, int tty)
         };
         /* The deadline follows the request across panel exits and restarts.
          * 从派发起计时，界面退出和重启均不延长等待期限。 */
-        int timeout = 60000;
-        if (phase == BUSY) {
-            long long now = node_ms();
-            if (now < waiting_since || now - waiting_since >= timeout)
-                goto fail;
-            timeout -= (int)(now - waiting_since);
-        }
-        if (poll(fds, 3, timeout) <= 0)
+        int timeout = phase == BUSY ? node_remaining(deadline) : NODE_TIMEOUT_MS;
+        if (timeout < 0 || poll(fds, 3, timeout) <= 0)
             goto fail;
         if (fds[2].revents && stop(d) < 0)
             goto fail;
         if (fds[1].revents) {
             char line[128];
             if (phase != BUSY || fds[1].revents != POLLIN ||
-                node_recv(d->uart, line, sizeof line) || result(line, frame))
+                node_recv_until(d->uart, line, sizeof line, deadline) || result(line, frame))
                 goto fail;
             /* Commit once before notifying a viewer. A broken pipe or bad
              * ACK retires only the viewer; R can still read this snapshot.
@@ -204,8 +198,8 @@ static int session(struct desktop *d, int tty)
             }
             strcpy(frame, "BUSY 1");
             phase = BUSY;
-            waiting_since = node_ms();
-            if (waiting_since < 0 || report(d, "REQUEST 1"))
+            deadline = node_deadline();
+            if (deadline < 0 || report(d, "REQUEST 1"))
                 goto fail;
         } else if ((key == 'x' || key == 'X') && d->panel) {
             int rc = stop(d);
