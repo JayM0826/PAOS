@@ -1,5 +1,15 @@
 # Current priorities / 当前优先级
 
+## 2026-12-19 · Batch 21 · PC Live / 第二十一批 · PC Live
+
+Batch 21 · x86_64 UEFI PC Live · partial / 第二十一批 · 部分演示 · G6 · WP-060/061/062 · REQ-089–093 · ADR-021/028. Offline routing / 离线路由 · G3/G5/G6 · WP-033B/053A · REQ-098/104 · ADR-029.
+
+Windows fixtures demonstrate volatile navigation and reject missing drivers, shared rescue dependencies and forged dispatch. See [evidence](../PROGRESS.md) and [proposed batch 22](HANDOVER.md). / Windows 夹具演示易失会话导航，拒绝缺驱动、救援依赖重叠和伪造派发。详见证据与第 22 批提案。
+
+Windows fixture comparison with `ESC [ 17 ~` followed by `2q` showed one unintended device read at `dd9ef73` and zero at `f434f80a7a`. The bilingual guide now uses `route_audit.py` for both lab architectures and includes its tests. / Windows 夹具输入上述转义序列后按 `2q`，修复前误读设备一次，修复后为零。双语指南现对两种实验架构均使用路由审计工具并列出测试。
+
+Coordinator review, pinned Linux build, both lab regressions, real archive replay, merge and main CI remain unverified. No emulator run here. USB assembly and boot follow in 22, disk protection and rescue in 23, graphics in 24 and confirmed query in 25. Physical boot and recovery remain blocked and untested. Gates unchanged, 118 CTS and 10 language evaluations remain not_run. / 协调方评审、锁定环境 Linux 构建、双架构回归、真实归档回放、合并及主线 CI 待核。本次未运行模拟器。第 22 批组装镜像并验证 USB 启动，第 23 批验证磁盘保护与救援，第 24 批图形界面，第 25 批确认查询。实机启动和恢复受阻未测。门禁不变，118 项 CTS 与 10 项语言评估仍未运行。
+
 ## 2026-12-19 · PC Live rollout / PC Live 研发启动
 
 Batch 20 merged via [#180](https://github.com/JayM0826/PAOS/pull/180) at `3198de3`. Main CI runs [50462659156](https://github.com/JayM0826/PAOS/actions/runs/50462659156) and [50462659111](https://github.com/JayM0826/PAOS/actions/runs/50462659111) passed. / 第二十批已合并，主线两项工作流复验通过。
