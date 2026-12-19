@@ -96,10 +96,12 @@ if [[ -f $pc/ui.c ]]; then
     sources+=("$pc/ui.c")
     flags+=(-DPAOS_GUI)
 fi
-if [[ -f $pc/query.c ]]; then
-    sources+=("$pc/query.c")
-    flags+=(-DPAOS_QUERY)
-fi
+# The same low-privilege worker survives UI replacement.
+# 更换前端时保留同一个低权服务进程和额度。
+inputs+=("$pc/session.h" "$pc/sessiond.c" "$pc/query.c")
+gcc -std=gnu11 -static -O2 -Wall -Wextra -DPAOS_QUERY \
+    "$pc/sessiond.c" "$pc/query.c" -o "$root/bin/sessiond"
+flags+=(-DPAOS_QUERY -DPAOS_SESSION)
 if [[ $# == 3 ]]; then
     # Test image only. Production input and code paths stay unchanged.
     # 仅故障镜像链接测试函数，正式候选没有可触发的运行时开关。

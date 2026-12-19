@@ -48,9 +48,13 @@ Missing data, invalid syntax, overflow, stderr output, timeout or failed executi
 
 ## 3. Check the confirmation boundary / 核对确认时机
 
-[29 · #195](https://github.com/JayM0826/PAOS/issues/195) · Use a fresh session. `A` requests the preset memory suggestion. A launched request consumes one of eight session credits even on cancellation. It cannot by itself grant a new memory read. Count launches, target reads and logical deductions separately.
+[29 · #195](https://github.com/JayM0826/PAOS/issues/195) · Start from a fresh boot. `A` requests the preset memory suggestion. Each launch consumes one of eight credits per boot even on cancellation. A launch cannot by itself grant a new memory read. Count launches, target reads and logical deductions separately.
 
-另起一个新会话。按 `A` 请求预设的内存查询建议。每次实际派发消耗八次会话额度中的一次，即使取消也不退回。派发本身不能授权新的内存读取。分别核对派发、目标读取和逻辑扣额。
+从重新开机开始。按 `A` 请求预设的内存查询建议。每次开机最多派发八次，每次实际派发消耗一次额度，即使取消也不退回。派发本身不能授权新的内存读取。分别核对派发、目标读取和逻辑扣额。
+
+From batch 32, `X` restarts the UI while the query service keeps its count. For a separate check, confirm one launched request, cancel a second by restarting the UI, then launch and cancel six more. The next request must report `reason=quota`. Inspect `session_probe.log` in CI separately from the original PC archive.
+
+自第 32 批起，按 `X` 重启界面，查询服务保留已用次数。单独验收时，先确认一次已派发的请求，第二次在确认页重启界面取消，再连续派发并取消六次。下一次请求必须报告 `reason=quota`。在 CI 中单独检查 `session_probe.log`，与原 PC 归档分开复核。
 
 | Case / 场景 | Acceptance / 验收条件 |
 | --- | --- |

@@ -135,13 +135,21 @@ class NativeScreens(unittest.TestCase):
         for zh, prompts, limit, home, missing in [
             (0, ("Previous snapshot. Confirm one new local read within 60 s of pressing A.",
                  "No data read yet. Confirm one local read within 60 s of pressing A."),
-             "A uses one of 8 launches per session. Cancelling still counts.",
-             "A   Ask about memory usage   /   8 per session. Cancellations count.", "Missing"),
+             "A uses one of 8 launches per boot. Cancelling still counts.",
+             "A   Ask about memory usage   /   8 per boot. Cancellations count.", "Missing"),
             (1, ("上次快照。按 A 后 60 秒内确认，重新读取一次本机内存。",
                  "尚未读取。按 A 后 60 秒内确认，读取一次本机内存。"),
-             "按 A 派发一次，每会话限 8 次，取消不退。",
-             "A   询问内存用量   /   每会话限 8 次，取消不退。", "未找到"),
+             "按 A 派发一次，每次开机限 8 次，取消不退。",
+             "A   询问内存用量   /   每次开机限 8 次，取消不退。", "未找到"),
         ]:
+            visual.displayed(page(0, zh), ("X restarts the UI without resetting the limit.",
+                                           "按 X 重启界面，剩余次数不变。")[zh], 24, 340, 456, 18)
+            for index in (0, 4, 7):
+                for x, width, en, cn in ((221, 96, "L 中文", "L English"),
+                                         (337, 129, "T ASCII only", "T 仅英文文本"),
+                                         (484, 126, "X Restart UI", "X 重启界面"),
+                                         (629, 123, "Q Power off", "Q 关机")):
+                    visual.displayed(page(index, zh), (en, cn)[zh], x, 545, width, 18)
             visual.displayed(page(0, zh), home, 24, 459, 704, 18)
             visual.displayed(page(7, zh), missing, 677, 34, 75, 18)
             for i, prompt in zip((4, 7), prompts):

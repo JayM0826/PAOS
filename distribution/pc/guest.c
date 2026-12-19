@@ -1,19 +1,22 @@
 #define _GNU_SOURCE
 #include "live.h"
+#include "session.h"
 #include <limits.h>
 #ifdef __linux__
 #include <poll.h>
+#include <signal.h>
 #include <sys/ioctl.h>
+#include <sys/prctl.h>
 #include <termios.h>
 #ifdef PAOS_GUI
 #include <errno.h>
 #include <linux/kd.h>
-#include <signal.h>
 #include <sys/wait.h>
 #include <time.h>
 #endif
 #endif
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -26,6 +29,28 @@ struct sample {
 
 static int collect(enum page page, struct sample *out);
 static int model_available(void);
+
+#ifdef PAOS_SESSION
+/* The daemon checks its own credentials, executable and remaining budget.
+ * 后台服务自行核验身份、程序和本次开机的剩余额度。 */
+enum decision pc_query(char key, int present, int fd)
+{
+    (void)present;
+    (void)fd;
+    if ((key != 'a' && key != 'y' && key != 'n') ||
+        send(SESSION_REQUEST, &key, 1, MSG_NOSIGNAL) != 1)
+        return DENIED;
+    int answer = session_byte(SESSION_REQUEST, 7000);
+    if (answer < 0) {
+        shutdown(SESSION_REQUEST, SHUT_RDWR); /* Reject late replies. / 拒绝迟到的应答。 */
+        return DENIED;
+    }
+    if ((key == 'a' && answer == SUGGEST_MEMORY) ||
+        (key == 'y' && answer == READ_MEMORY) || (key == 'n' && answer == CANCELLED))
+        return (enum decision)answer;
+    return DENIED;
+}
+#endif
 
 static int memory(FILE *file, struct live_view *v)
 {
@@ -163,11 +188,21 @@ static int queued_action(FILE *input, int drawn)
 static int render(int fb, enum page page, const struct live_view *v, int zh)
 {
 #ifdef __linux__
+    pid_t owner = getpid();
     pid_t child = fork();
     if (child < 0)
         return 0;
-    if (!child)
+    if (!child) {
+        /* A delayed frame must not overwrite the next UI after a crash.
+         * 前端崩溃后不允许旧绘制进程覆盖下一代界面。 */
+        if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != owner)
+            _exit(1);
+#ifdef PAOS_SESSION
+        close(SESSION_REQUEST);
+        close(SESSION_EXIT);
+#endif
         _exit(pc_draw(fb, page, v, zh) == 0 ? 0 : 1);
+    }
     int status;
     const struct timespec tick = {0, 10000000};
     for (int i = 0; i < 300; ++i) {
@@ -244,7 +279,7 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
         if (!drawn) {
             if (!text_mode(input, &fb))
                 return 1;
-            fprintf(out, "\033[2J\033[HPAOS Live | %s | read-only | RAM only | ASCII until restart\r\n",
+            fprintf(out, "\033[2J\033[HPAOS Live | %s | read-only | RAM only | ASCII until UI restart\r\n",
                     names[page]);
             if (failed)
                 fputs("Unavailable or stale. Press R to retry or 0 for home.\r\n", out);
@@ -252,18 +287,18 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
                 fputs("Request denied. Use 1 for manual inspection.\r\n", out);
             else if (page == CONFIRM)
                 fputs("Show memory usage once? Confirm within 60 s of pressing A.\r\n"
-                      "A uses one of 8 launches per session. Cancelling still counts.\r\n"
-                      "Y Confirm one local read   N Cancel   Q Power off\r\n", out);
+                      "A uses one of 8 launches per boot. Cancelling still counts.\r\n"
+                      "Y Confirm one local read   N Cancel   X Restart UI   Q Power off\r\n", out);
             else if (page != HOME)
                 details(out, page, s);
             else
-                fputs("Local guest. Session resets on restart.\r\n", out);
+                fputs("Local guest. X restarts the UI without resetting the limit.\r\n", out);
             if (page != CONFIRM) {
-                fputs("0 Home  1 Device  2 Tasks  3 Services  4 System  Q Power off\r\n", out);
+                fputs("0 Home  1 Device  2 Tasks  3 Services  4 System  X Restart UI  Q Power off\r\n", out);
                 if (page != HOME)
                     fputs("R Refresh\r\n", out);
 #ifdef PAOS_QUERY
-                fputs("A Ask about memory usage   /   8 per session. Cancellations count.\r\n", out);
+                fputs("A Ask about memory usage   /   8 per boot. Cancellations count.\r\n", out);
 #endif
             }
             if (fflush(out) || ferror(out))
@@ -311,7 +346,7 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
                 return 1;
             if (key >= 'A' && key <= 'Z')
                 key += 'a' - 'A';
-            if (!key || !strchr("01234rlth?q"
+            if (!key || !strchr("01234rlth?xq"
 #ifdef PAOS_QUERY
                                  "ayn"
 #endif
@@ -355,7 +390,15 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
 #endif
         if (key == 'q') {
             fputs("PC STOP\n", log);
+#ifdef PAOS_SESSION
+            return fflush(log) || ferror(log) ? 1 : SESSION_OFF;
+#else
             return fflush(log) || ferror(log);
+#endif
+        }
+        if (key == 'x') {
+            fputs("PC RESTART\n", log);
+            return fflush(log) || ferror(log) ? 1 : SESSION_RESTART;
         }
         failed = 0;
         other = (struct sample){0};
@@ -434,7 +477,6 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
-#include <sys/prctl.h>
 #include <sys/stat.h>
 #include "system_status.h"
 
@@ -548,6 +590,12 @@ static int open_log(int flags)
 int main(void)
 {
     const int flags = O_NOCTTY | O_CLOEXEC | O_NOFOLLOW;
+#ifdef PAOS_SESSION
+    pid_t supervisor = getppid();
+    if (supervisor <= 1 || fcntl(SESSION_REQUEST, F_SETFD, FD_CLOEXEC) ||
+        fcntl(SESSION_EXIT, F_SETFD, FD_CLOEXEC))
+        return 1;
+#endif
     int tty = open("/dev/tty1", O_RDWR | flags);
     int serial = open_log(flags);
     int fb = -1;
@@ -555,13 +603,35 @@ int main(void)
     /* KDSETMODE requires the operator's controlling VT after dropping root.
      * 降权后仍需控制终端才能切换图形与文本模式。 */
     if (tty >= 0 && (setsid() >= 0 || getsid(0) == getpid()) &&
-        !ioctl(tty, TIOCSCTTY, 0))
-        fb = open("/dev/fb0", O_RDWR | flags);
+        !ioctl(tty, TIOCSCTTY, 0)) {
+        /* A terminated renderer may have left the VT in graphics mode.
+         * 异常退出后先恢复文本终端，不依赖前一个进程清理。 */
+        if (getenv("PAOS_UI_TEXT")) {
+            if (ioctl(tty, KDSETMODE, KD_TEXT))
+                return 1;
+        } else {
+            fb = open("/dev/fb0", O_RDWR | flags);
+        }
+    }
 #endif
     if (tty < 0 || serial < 0 || setgroups(0, NULL) ||
         setresgid(1101, 1101, 1101) || setresuid(1101, 1101, 1101) ||
         prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0))
         return 1;
+#ifdef PAOS_SESSION
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != supervisor)
+        return 1;
+    int result = terminal(tty, serial, fb);
+    if (result != SESSION_OFF && result != SESSION_RESTART)
+        return 1;
+    /* Pair the exit status with a fresh, one-use notification to the launcher.
+     * 本代界面必须同时提交退出码和一次性通知。 */
+    char cause = result == SESSION_RESTART ? 'x' : 'q';
+    if (write(SESSION_EXIT, &cause, 1) != 1)
+        return 1;
+    return result;
+#else
     return terminal(tty, serial, fb);
+#endif
 }
 #endif
