@@ -222,12 +222,33 @@ printf '%s\n' "$commit" > "$lab/source.txt"
 # 固件与 PC Live 分开归档。仿真板不接入 Linux 存储。
 "${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/indicator -v 2>&1 |
     tee "$lab/indicator-tests.log"
+# Build only the requested role. Pass the CLI to PC and Server alone.
+# 每次仅构建指定角色。只给 PC 和 Server 挂载各自的 CLI。
+mkdir -m 0700 -- "$lab/plans"
+forge() {
+    local key=$1 profile=$2 target=$3 role=$4 ui=$5
+    shift 5
+    local dest="$work/selected-$key"
+    local -a box=("${base[@]}")
+    case $key in
+        pc) box+=(--mount "type=bind,source=$work/inputs,target=/inputs,readonly") ;;
+        server) box+=(--mount "type=bind,source=$work/trimmed,target=/inputs,readonly") ;;
+    esac
+    mkdir -m 0700 -- "$dest"
+    "${box[@]}" --mount "type=bind,source=$dest,target=/selected" "$builder" \
+        python3 -B -m distribution.forge build /selected --revision "$commit" \
+            --profile "$profile" --target "$target" --role "$role" --ui "$ui" "$@"
+    cp -- "$dest/build.json" "$lab/plans/$key.json"
+}
+forge pc full x86_64-pc desktop panel
+cmp "$work/first/$image" "$work/selected-pc/$image"
 for variant in indicator minimal; do
     flags=()
-    if [[ $variant == minimal ]]; then flags+=(--omit-diagnostics); fi
+    omit=()
+    if [[ $variant == minimal ]]; then flags+=(--omit-diagnostics); omit+=(--omit diagnostics); fi
+    forge "$variant" micro mps2-an385 indicator none "${omit[@]}"
     mkdir -m 0700 -- "$lab/$variant"
-    "${base[@]}" --mount "type=bind,source=$lab/$variant,target=/firmware" "$builder" \
-        bash distribution/indicator/build.sh /firmware "${flags[@]}"
+    cp -- "$work/selected-$variant/indicator.elf" "$lab/$variant/"
     "${base[@]}" --mount "type=bind,source=$lab/$variant,target=/firmware,readonly" "$builder" \
         python3 -B -m distribution.indicator.link /firmware/indicator.elf "${flags[@]}" 2>&1 |
         tee "$lab/$variant.log"
@@ -243,9 +264,22 @@ mkdir -m 0700 -- "$work/headless" "$work/trimmed"
 strip --strip-debug -o "$work/trimmed/paos" "$work/headless/paos"
 chmod 0555 "$work/trimmed/paos"
 run=("${base[@]}" --mount "type=bind,source=$work/trimmed,target=/inputs,readonly")
-mkdir -m 0700 -- "$lab/images" "$lab/headless"
-"${run[@]}" --mount "type=bind,source=$lab/images,target=/images" "$builder" \
+mkdir -m 0700 -- "$lab/images" "$lab/headless" "$work/reference"
+forge collector edge qemu-x86_64 collector none
+forge desktop full qemu-x86_64 desktop panel
+forge server full qemu-x86_64 server none
+cp -- "$work/selected-collector/"{vmlinuz,edge.gz} "$work/selected-desktop/desktop.gz" \
+    "$work/selected-server/server.gz" "$lab/images/"
+# Prove that the old multi-role build agrees with the booted selections.
+# 核对原有整组构建和实际启动的逐角色产物。
+"${run[@]}" --mount "type=bind,source=$work/reference,target=/images" "$builder" \
     bash distribution/constellation/build.sh /images /inputs/paos
+for file in vmlinuz edge.gz server.gz desktop.gz; do
+    cmp "$work/reference/$file" "$lab/images/$file"
+done
+"${base[@]}" --mount "type=bind,source=$lab,target=/lab,readonly" \
+    --mount "type=bind,source=$work/first,target=/pc,readonly" "$builder" \
+    python3 -B -m distribution.forge.bundle /lab "/pc/$image" --revision "$commit"
 "${run[@]}" --mount "type=bind,source=$lab/images,target=/images,readonly" "$builder" \
     python3 -B distribution/constellation/inventory.py /images
 headless=("${run[@]}" --mount "type=bind,source=$lab/images,target=/images,readonly"
