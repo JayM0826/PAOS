@@ -191,7 +191,7 @@ static int session(FILE *input, FILE *out, FILE *log, int fb)
         struct live_view frame = s->view;
         frame.cpus = s->cpus;
         frame.init_present = s->init_present;
-        if (page == HOME)
+        if (page == HOME || page == SYSTEM)
             frame.model_present = model_available();
         const struct live_view *v = &frame;
         int drawn = 0;
