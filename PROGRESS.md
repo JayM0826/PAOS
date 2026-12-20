@@ -1,5 +1,27 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-20 · 71–75 · Independent boots / 三规格独立启动
+
+[71 · Build three profiles / 统一构建](https://github.com/JayM0826/PAOS/issues/263) · [72 · Board support / 板级适配](https://github.com/JayM0826/PAOS/issues/264) · [73 · Independent runtimes / 独立运行](https://github.com/JayM0826/PAOS/issues/265) · [74 · Offline delegation / 离线委托](https://github.com/JayM0826/PAOS/issues/266) · [75 · Boot and reconcile / 联合启动与回执](https://github.com/JayM0826/PAOS/issues/267)
+
+[Baseline / 基线](https://github.com/JayM0826/PAOS/commit/76d0379b2d3474efcf2ffb7eb4cbb4d3d79724b6) · [Source builds and seven boots / 源码构建与七次启动](https://github.com/JayM0826/PAOS/actions/runs/50607738426) · [Dual RTOS / 双 RTOS](https://github.com/JayM0826/PAOS/actions/runs/50607738431) · G1, partial G3/G4 · Pre-alpha.
+
+| Delivery question / 交付三问 | Evidence and boundary / 证据与边界 |
+|---|---|
+| What can the user do now? / 用户新增能力 | Build a selected profile or all three. Power down the delegator and retrieve the result on a fresh boot. / 单选或同时构建三种规格。委托端关机，在新一次启动中取回结果。 |
+| What entered the images? / 哪些能力已入镜像 | Linux 6.12.122 from source, UEFI x86-64 Full with local Core, ARM64 Edge with a fixed controller and Cortex-M3 Micro firmware. One retained RAM receipt at Edge. / 源码编译两种 Linux 6.12.122，UEFI x86-64 Full 运行本地 Core，ARM64 Edge 运行专用控制器，Cortex-M3 Micro 独立固件提供模拟能力。Edge 在内存保留一条回执。 |
+| Which physical devices passed? / 哪些实机通过 | Zero, `not_run`. UART relay in QEMU. ESP32-S3 backends tested separately in emulation. / 实机为零。QEMU 串口中继，ESP32-S3 两种后端单独仿真。 |
+
+[Plan / 分工](management/INTEGRATION-71-75.md) · [How to reproduce / 如何复现](distribution/triad/README.md) · [ADR-039](spec/adr/ADR-039-triad.md) · [Final measurements, PR and main / 最终计量、合并与主线](https://github.com/JayM0826/PAOS/issues/267)
+
+**Integration checkpoint** · At `fbf154e`, the Linux build and boot workflow took 469 seconds including provisioning. The relay recorded 37 events in 11.688 seconds across three denial boots and four success-path boots. Micro returned 12 lux, Edge used a threshold of 30, Full fetched the confirmed result. The separate RTOS workflow took 147 seconds. The two workflows overlapped. These timings do not predict device startup.
+
+**集成检查点** · `fbf154e` 的 Linux 构建与启动工作流含准备时间 469 秒。中继用时 11.688 秒，记录 37 个事件，含三次拒绝路径冷启动和四次正常路径启动。Micro 返回 12 勒克斯，Edge 按阈值 30 判断，Full 查询到已确认结果。双 RTOS 独立工作流用时 147 秒。两组工作流重叠运行，用时不能推断实机开机速度。
+
+**Review and retest** · Separate agent reviews covered serial framing, display evidence, image verification, boot, shutdown and CI. [Initial firmware CI](https://github.com/JayM0826/PAOS/actions/runs/50607010319) exposed west arguments and an ESP-IDF cache permission problem. [First kernel link](https://github.com/JayM0826/PAOS/actions/runs/50607238895) required IPv4 symbols. Fixes also reject partial UART lines and false poweroffs and lock the kernel cache. A refusal test inherited a busy cache and now uses a private directory. At `672f165`, all 47 local Triad tests passed, including five viewer checks. The unchanged historical suites passed 492 tests after correcting the discovery commands. Offline Cargo passed 221 and ignored six fixture-only tests. The Rust run took 153.094 seconds with 89.81% average lab CPU busy and 803.49 MiB peak sampled process-tree RSS. Other compilers were active.
+
+**审核与复验** · 独立 Agent 复查串口帧、显示证据、镜像校验、启动、关机与 CI。首次固件检查暴露 west 参数和 ESP-IDF 缓存权限问题，首次内核链接缺少 IPv4 符号。修复后同时拒绝残缺串口行、误判关机，内核缓存增加互斥。拒绝测试曾继承正在使用的缓存，已改为私有目录。`672f165` 本地三规格 47 项全过，含查看器 5 项。更正历史测试发现命令后，六套历史回归共 492 项通过。离线 Cargo 通过 221 项，跳过需专用环境的 6 项。Rust 测试用时 153.094 秒，期间实验环境 CPU 平均忙碌 89.81%，测试进程组采样峰值 RSS 为 803.49 MiB，同期有编译任务。
+
 ## 2026-12-20 · 66–70 · Durable identity and recovery / 持久身份与恢复
 
 [66 · Identity / 身份](https://github.com/JayM0826/PAOS/issues/257) · [67 · Device trust / 设备信任](https://github.com/JayM0826/PAOS/issues/258) · [68 · Isolated worker / 隔离服务](https://github.com/JayM0826/PAOS/issues/259) · [69 · Storage / 存储](https://github.com/JayM0826/PAOS/issues/260) · [70 · Recovery and main CI / 恢复与主线](https://github.com/JayM0826/PAOS/issues/261)
