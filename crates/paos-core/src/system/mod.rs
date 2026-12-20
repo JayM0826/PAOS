@@ -3,9 +3,12 @@
 //! 通用本地核心使用独立空库。每库一个域，调用方由受信 Linux 操作者在接口之外认证。
 mod events;
 pub mod host;
+mod identity;
 mod ledger;
 mod registry;
+mod restart;
 mod scheduler;
+mod store;
 mod tasks;
 #[cfg(test)]
 mod tests;
@@ -83,6 +86,8 @@ fn emit(db: &Connection, kind: &str, subject: &str) -> Result<()> {
 #[serde(untagged)]
 enum Request {
     Registry(registry::Command),
+    Identity(identity::Command),
+    Store(store::Command),
     Task(tasks::Command),
     Ledger(ledger::Command),
     Journal(events::Command),
@@ -127,6 +132,12 @@ fn connect(path: &Path, new: bool, read_only: bool) -> Result<(Connection, Lease
             && dir.canonicalize().map_err(|_| Error::Missing)?.as_os_str() == dir.as_os_str(),
     )?;
     private(dir, false)?;
+    // A second store must never be mistaken for SQLite's own sidecar.
+    // 避免独立数据库被误当作 SQLite 附属文件而删除。
+    let name = path.file_name().ok_or(Error::Invalid)?.as_encoded_bytes();
+    for suffix in ["-journal", "-wal", "-shm"] {
+        ensure(!name.ends_with(suffix.as_bytes()))?;
+    }
     // Never attach orphaned journal files to a new store. An existing rollback
     // journal may be needed by SQLite to recover an interrupted transaction.
     // 新库不得承接残留日志。已有库可由 SQLite 回放中断的回滚日志。
@@ -139,7 +150,26 @@ fn connect(path: &Path, new: bool, read_only: bool) -> Result<(Connection, Lease
             Err(_) => return Err(Error::Denied),
             Ok(_) if new || suffix != "-journal" => return Err(Error::Corrupt),
             Ok(_) => match private(other, true) {
-                Ok(()) | Err(Error::Missing) => (),
+                Ok(()) => {
+                    // A legacy store might already have the reserved name. Check
+                    // before SQLite can remove a file as a stale rollback journal.
+                    // 防止已存在的旧库被 SQLite 当作残留日志清理。
+                    match fs::File::open(other) {
+                        Ok(file) => {
+                            let mut magic = [0; 8];
+                            let n = file.read_at(&mut magic, 0).map_err(|_| Error::Denied)?;
+                            if n != 0
+                                && magic != [0; 8]
+                                && magic != [0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7]
+                            {
+                                return Err(Error::Corrupt);
+                            }
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                        Err(_) => return Err(Error::Denied),
+                    }
+                }
+                Err(Error::Missing) => (),
                 Err(e) => return Err(e),
             },
         }
@@ -202,6 +232,7 @@ pub struct System {
     db: Connection,
     // Drop SQLite before unregistering the inode. 先关库，后注销。
     _lease: Option<Lease>,
+    info: store::Info,
     read_only: bool,
 }
 
@@ -222,20 +253,12 @@ impl System {
     }
     fn initialize(mut db: Connection, owner: &str, lease: Option<Lease>) -> Result<Self> {
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        tx.execute_batch("CREATE TABLE core_meta(version INTEGER PRIMARY KEY CHECK(version=1),owner TEXT NOT NULL) STRICT;")?;
-        tx.execute("INSERT INTO core_meta VALUES(1,?1)", [owner])?;
-        for schema in [
-            events::SCHEMA,
-            registry::SCHEMA,
-            tasks::SCHEMA,
-            ledger::SCHEMA,
-        ] {
-            tx.execute_batch(schema)?;
-        }
+        store::create(&tx, owner, 2)?;
         tx.commit()?;
         Ok(Self {
             db,
             _lease: lease,
+            info: store::Info::LIVE,
             read_only: false,
         })
     }
@@ -244,22 +267,38 @@ impl System {
     }
     pub fn open_bound(path: &Path, read_only: bool, owner: &str) -> Result<Self> {
         id(owner)?;
-        let (db, lease) = connect(path, false, read_only)?;
-        let valid: bool = db.query_row(
-            "SELECT count(*)=1 AND min(version)=1 AND min(owner)=?1 FROM core_meta",
-            [owner],
-            |row| row.get(0),
-        )?;
-        if !valid {
-            return Err(Error::Denied);
-        }
+        Self::load(path, read_only, owner, false)
+    }
+    /// Explicit v1 upgrade with all old clients stopped. 显式升级，必须先停旧客户端。
+    pub fn upgrade_bound(path: &Path, owner: &str) -> Result<Self> {
+        id(owner)?;
+        Self::load(path, false, owner, true)
+    }
+    fn load(path: &Path, read_only: bool, owner: &str, upgrade: bool) -> Result<Self> {
+        let (mut db, lease) = connect(path, false, read_only)?;
         let mode: String = db.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
         if mode != "delete" {
             return Err(Error::Corrupt);
         }
+        let tx = db.transaction_with_behavior(if upgrade {
+            TransactionBehavior::Immediate
+        } else {
+            TransactionBehavior::Deferred
+        })?;
+        let info = if upgrade {
+            store::migrate(&tx, owner)?;
+            store::Info::LIVE
+        } else {
+            store::validate(&tx, owner)?
+        };
+        if !read_only && info != store::Info::LIVE {
+            return Err(Error::Denied);
+        }
+        tx.commit()?;
         Ok(Self {
             db,
             _lease: Some(lease),
+            info,
             read_only,
         })
     }
@@ -269,11 +308,23 @@ impl System {
         let read = matches!(
             &request,
             Request::Registry(registry::Command::ListServices { .. })
+                | Request::Store(store::Command::StoreInfo {})
+                | Request::Identity(
+                    identity::Command::Identity { .. } | identity::Command::VerifyIdentity { .. }
+                )
                 | Request::Task(tasks::Command::Check { .. } | tasks::Command::Inspect { .. })
                 | Request::Ledger(ledger::Command::Balance { .. } | ledger::Command::Hold { .. })
                 | Request::Journal(events::Command::Events { .. } | events::Command::Status { .. })
         );
-        if !read && self.read_only {
+        if (!read && self.read_only)
+            || (self.info.version == 1 && matches!(&request, Request::Identity(_)))
+            || (self.info != store::Info::LIVE
+                && matches!(
+                    &request,
+                    Request::Identity(identity::Command::VerifyIdentity { .. })
+                        | Request::Task(tasks::Command::Check { .. })
+                ))
+        {
             return Err(Error::Denied);
         }
         let tx = self.db.transaction_with_behavior(if read {
@@ -282,6 +333,9 @@ impl System {
             TransactionBehavior::Immediate
         })?;
         let value = match request {
+            Request::Store(store::Command::StoreInfo {}) => self.info.as_json(),
+            Request::Store(store::Command::RecoverInterrupted {}) => restart::recover(&tx)?,
+            Request::Identity(cmd) => identity::apply(&tx, cmd)?,
             Request::Registry(cmd) => registry::apply(&tx, cmd)?,
             Request::Task(cmd) => tasks::apply(&tx, cmd)?,
             Request::Ledger(cmd) => ledger::apply(&tx, cmd)?,

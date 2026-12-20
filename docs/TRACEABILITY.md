@@ -1,5 +1,22 @@
 # Pilot requirements traceability
 
+## 66–70 · Authority and recovery / 授权与恢复
+
+[§22.2](../spec/en/PAOS-Architecture-v0.5-en.md#s22-continuity) · [第 22.2 节](../spec/zh/PAOS-Architecture-v0.5-zh.md#s22-continuity) · [ADR-038](../spec/adr/ADR-038-continuity.md) · [Reproduction / 复现](../management/INTEGRATION-66-70.md) · [Results / 实测](../PROGRESS.md)
+
+Compare only the listed observations with the [canonical cases](../spec/tests/acceptance.json). The case IDs identify related targets for [partial evidence](../cts/README.md). All 118 CTS and 10 language evaluations remain `not_run`.
+
+仅将下列观测与[正式用例](../spec/tests/acceptance.json)比对。用例编号供[局部证据](../cts/README.md)关联。118 项正式 CTS 与 10 项语言评估均保持 `not_run`。
+
+| Batch / 批次 | REQ and candidate CTS / 需求与候选用例 | Setup, action and expected observation / 前提、动作与预期 | Missing for the full case / 完整用例缺口 |
+|---|---|---|---|
+| 66 | REQ-001, REQ-026 · CTS-001 | [Identities](../crates/paos-core/src/system/identity.rs) · Rotate a bound principal and retire a device. Reject the previous binding and grants. / 轮换已绑定主体并退役设备，拒绝旧绑定和旧授权。 | Transfer between two Full devices with retained user assets / 双 Full 设备迁移与用户资产保留 |
+| 67 | REQ-010, REQ-022, REQ-023 · CTS-022, CTS-023 | [TLS](../distribution/continuity/test_trust.py) · [Grants](../crates/paos-core/src/system/registry.rs) · Authenticate lab credentials, substitute a different principal's evidence and require denial. / 认证实验凭据，换用其他主体的证据，要求拒绝授权。 | User-confirmed pairing, replay and protocol envelope tests / 用户确认配对、重放及协议消息封装测试 |
+| 68 | REQ-003, REQ-052, REQ-071 · CTS-003, CTS-059, CTS-060 | [Worker](../distribution/continuity/test_worker.py) · [Supervisor](../distribution/continuity/test_supervisor.py) · Probe forbidden system calls and interrupt a claimed task. Expect no successful receipt on failure. / 探测被禁系统调用，中断已领取任务，失败时不得写成功回执。 | Hostile harnesses, credential audit and emergency control under load / 恶意 Harness、凭据审计与压力下的急停 |
+| 69 | REQ-019, REQ-027, REQ-045 · CTS-019, CTS-027, CTS-044 | [Store](../crates/paos-core/src/system/store.rs) · [Snapshot](../distribution/continuity/test_snapshot.py) · Upgrade v1 while stopped. Reject a wrong archive digest and refuse writable open after valid restore. / 停写后升级 v1。拒绝错误归档摘要，正确恢复后仍禁止读写开库。 | Encrypted restore, independent recovery root, latest policy and journal replay / 加密恢复、独立恢复根、最新策略与日志重放 |
+| 70 | REQ-019, REQ-099 · CTS-019, CTS-041, CTS-111 | [Restart](../crates/paos-core/src/system/restart.rs) · Recover a running task twice. Require one transition to `UNKNOWN`, an unchanged hold and no blind retry. / 对运行中的任务连续恢复两次，仅一次转为结果未知，保留预留额且不盲目重试。 | Actual post-send disconnect, provider reconciliation and user notice / 真实发送后断链、供应商对账及用户通知 |
+| 70 | REQ-038, REQ-039 · CTS-038 | [Guest](../distribution/assistant/test_guest.py) · [Recordings](../distribution/assistant/EVIDENCE.md) · Interrupt after commit. Boot offline and verify the same receipt against the retained lab enrollment. Reject archives. / 提交后强停，离线启动并依据原实验登记核对同一回执，拒绝归档。 | Full boot and health suite with independently reviewed build evidence / 完整启动及健康检查与独立复核的构建证据 |
+
 ## 61–65 · General Core / 通用 Core
 
 [§22.1](../spec/en/PAOS-Architecture-v0.5-en.md#s22-core-phase-one) · [第 22.1 节](../spec/zh/PAOS-Architecture-v0.5-zh.md#s22-core-phase-one) · [ADR-037](../spec/adr/ADR-037-general-core.md) · [Run checks / 复核步骤](../distribution/README.md#core-lab) · [Results / 实测记录](../PROGRESS.md)

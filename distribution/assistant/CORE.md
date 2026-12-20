@@ -20,9 +20,9 @@ The writable Core uses SQLite rollback journals in DELETE mode. It sets and veri
 
 ## One comparison / 一次比较
 
-After confirmation the adapter registers the operator and three device records, starts six services, issues distinct task-bound grants and submits a single ordered task. The admitted classifier supplies only a label. Rust checks the active grant and step at dispatch and settlement. The caller refreshes discovery before each peer claim within the existing session deadline and rechecks authority after the TLS handshake. Edge and Server also consult separate local Core instances before handling authenticated requests.
+After confirmation the adapter registers the operator and three service hosts, starts six services, issues distinct task-bound grants and submits a single ordered task. The admitted classifier supplies only a label. Rust checks the active grant and step at dispatch and settlement. The caller refreshes discovery before each peer claim within the existing session deadline and rechecks authority after the TLS handshake. Edge and Server also consult separate local Core instances before handling authenticated requests.
 
-操作者确认后，适配器登记操作者与三个设备记录，启动六项服务，分别授予本任务的单次权限，然后提交一项有序任务。获准的分类器仅提供意图标签。Rust 在步骤派发和结束时核验当前授权与步骤。调用方在既有会话期限内逐次刷新发现记录，再领取对应的远程步骤，TLS 握手后复核授权。Edge 和 Server 也先经各自的本地 Core 审批，再处理通过身份核验的请求。
+操作者确认后，适配器登记操作者与三台服务主机，启动六项服务，分别授予本任务的单次权限，然后提交一项有序任务。获准的分类器仅提供意图标签。Rust 在步骤派发和结束时核验当前授权与步骤。调用方在既有会话期限内逐次刷新发现记录，再领取对应的远程步骤，TLS 握手后复核授权。Edge 和 Server 也先经各自的本地 Core 审批，再处理通过身份核验的请求。
 
 | Step / 步骤 | Accepted evidence / 受理依据 |
 |---|---|
@@ -35,7 +35,21 @@ The previous inference harness remains available for standalone tests. This boot
 
 原推理工具仍可独立回归，当前启动路径强制传入 Core 账本。实验未连真实模型、未真实扣费、未启用本地推理回退，也未将内存样本发给模型。按产品策略，线上智能是常规路径，需先核准目的地与预算。本机推理须主动选用且硬件实测达标。
 
+## Certificate evidence / 证书证据
+
+Desktop requires a version 2 store with `archived=false`. It keeps three additional device records solely for evidence. The domain still uses SHA-256 of the original `ca.crt` bytes. The `anchor` binding uses SHA-256 of the single CA certificate in DER form. After [Fabric](../fabric/TRUST.md) authenticates each TLS 1.3 connection, Desktop reads the peer leaf from that channel before sending an application request. It binds the first Server and Edge leaf digests to `seen.server` and `seen.edge`. Each of the four calls must verify the corresponding binding at epoch 1. A mismatch stops dispatch.
+
+桌面要求状态库为第 2 版且 `archived=false`。另设三条设备记录，仅作证据。实验域继续使用 `ca.crt` 原始文件的 SHA-256，`anchor` 绑定单张 CA 证书 DER 编码的 SHA-256。每次 [Fabric](../fabric/TRUST.md) 完成 TLS 1.3 双向认证后，桌面在发送业务请求前从该连接读取对端叶证书。首次分别将 Server 和 Edge 的证书摘要绑定到 `seen.server` 与 `seen.edge`。四次调用均须核对相应绑定及第 1 代版本，若不符则停止派发。
+
+These evidence records host no services. The trusted local operator issues ordinary `grant` permissions for unbound execution labels. The guest has no user certificate and does not issue `trusted_grant`. Recording a channel observation and finishing a step are separate transactions. Only a completed task can yield a recovery receipt.
+
+这三条证据记录不承载服务。受信本地操作者对未绑定证书的执行标签使用普通 `grant` 授权。来宾没有用户证书，不签发 `trusted_grant`。记录连接观测与完成任务步骤分属不同事务，只有完成任务才能恢复回执。
+
 ## Recovery and failures / 恢复与故障
+
+The offline reader rejects archives, even when their receipts remain readable. It verifies the supplied CA against `anchor` and requires all three records to be active at epoch 1. Rotation, suspension or a later reactivation blocks display. Recovery receives no leaf pins or private keys. It checks the recorded lifecycle of each peer without independently reauthenticating it. The lab trusts the original disk and operator. A substituted or rolled-back disk with consistent records is outside this check.
+
+离线恢复拒绝归档库，即使其中的回执仍可读取。恢复程序用外部提供的 CA 核对 `anchor`，并要求三条记录均处于第 1 代有效状态。轮换、暂停或其后重新启用均会阻止展示。恢复时不提供叶证书指纹或私钥，只核对已记录的设备身份状态与代次，无法独立重新认证对端。实验信任原盘及操作者，无法识别保持记录一致的换盘或回滚。
 
 Recovery uses `system-read` on the read-only volume. The adapter compares the completed task to all six receipts, the readings, the classification, the Micro acknowledgment, the seven reservation bindings and their settlements. It also requires an explicit denial of the completed step. A failed connection cannot stand in for that denial. A lost peer response can leave an interrupted task. A lost Core connection can leave an in-flight step. Neither is replayed by this guest. A lost reservation response leaves the outcome uncertain even before a send. Unresolved holds require reconciliation. This is a trusted local consistency check without cross-device atomic commit or protection against a privileged database replacement.
 

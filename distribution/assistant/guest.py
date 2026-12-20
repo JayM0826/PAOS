@@ -1,8 +1,9 @@
 """A single confirmed comparison in the booted system. / 启动系统中的单次授权比较。"""
-from contextlib import closing
+from contextlib import closing, contextmanager
 from hashlib import sha256
 import os
 from pathlib import Path
+import ssl
 import subprocess
 import sys
 import time
@@ -15,6 +16,41 @@ from .frontend import QUERIES
 from .core import Receipt
 
 ROOT = "/persist/session"
+CA = Path("/state/ca.crt")
+
+
+def enrollment():
+    # Keep the original byte-level lab domain. Identity bindings use DER.
+    # 保留原始文件摘要作为实验域标识。身份绑定使用 DER 摘要。
+    raw = CA.read_bytes()
+    der = ssl.PEM_cert_to_DER_cert(raw.decode("ascii"))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cadata=der)
+    if (context.get_ca_certs(binary_form=True) != [der]
+            or ssl.DER_cert_to_PEM_cert(der).encode("ascii") != raw):
+        raise PermissionError("expected one lab CA")
+    return sha256(raw).hexdigest(), sha256(der).hexdigest()
+
+
+class ObservedTrust:
+    """Observe each admitted channel before application data.
+    每次连接通过准入后、发送业务数据前采集证书。
+    """
+    def __init__(self, trust, store):
+        self.trust = trust
+        self.store = store
+
+    def allowed(self, peer):
+        return self.trust.allowed(peer)
+
+    def revoke(self, peer):
+        self.trust.revoke(peer)
+
+    @contextmanager
+    def client(self, raw, peer):
+        with self.trust.client(raw, peer) as channel:
+            self.store.observe(peer, channel.getpeercert(binary_form=True))
+            yield channel
 
 
 def event(message):
@@ -104,20 +140,25 @@ def compare(service, store, code, cost, remaining):
     return receipt
 
 
-def desktop(service, domain):
+def desktop(service, domain, anchor):
     status = console("confirm", timeout=90)
     if status not in QUERIES:
         raise PermissionError("confirmation required")
     code, query = QUERIES[status]
     event("APPROVED " + code)
-    with core.session(ROOT, domain) as store:
+    with core.session(ROOT, domain, anchor) as store:
         store.claim("infer")
         cost, remaining = intelligence.route(query, ROOT, store.authorized, ledger=store.ledger)
         if (cost, remaining) != (350, 650):
             raise ValueError("unsettled comparison")
         store.finish(store.ledger.summary(code))
         event(f"SYSTEM {cost} {remaining}")
-        receipt = compare(service, store, code, cost, remaining)
+        trust = service.trust
+        service.trust = ObservedTrust(trust, store)
+        try:
+            receipt = compare(service, store, code, cost, remaining)
+        finally:
+            service.trust = trust
         if store.restore() != receipt:
             raise core.CoreError("receipt mismatch")
     event("COMMIT " + receipt.winner)
@@ -129,8 +170,8 @@ def desktop(service, domain):
     render("RESULT", receipt.winner)
 
 
-def resume(domain):
-    with core.session(ROOT, domain, read_only=True) as store:
+def resume(domain, anchor):
+    with core.session(ROOT, domain, anchor, read_only=True) as store:
         receipt = store.restore()
     event(f"RECEIPT {receipt.query} {receipt.desktop} {receipt.edge} {receipt.server} "
           f"{receipt.status} {receipt.winner} {receipt.cost} {receipt.remaining}")
@@ -143,17 +184,17 @@ def main(role):
         raise PermissionError("expected guest account")
     if role not in ("desktop", "server", "edge", "resume"):
         raise ValueError("unknown role")
-    domain = sha256(Path("/state/ca.crt").read_bytes()).hexdigest()
+    domain, anchor = enrollment()
     log(f"BOOT {role} {domain[:16]}")
     if role == "resume":
         # No discovery, provider or peer credentials on the recovery boot.
         # 恢复启动不建立发现、推理或对端连接。
-        resume(domain)
+        resume(domain, anchor)
     else:
         with closing(Service(role)) as service:
             Path("/state/peer.key").unlink()
             if role == "desktop":
-                desktop(service, domain)
+                desktop(service, domain, anchor)
             else:
                 from .peer_core import run_peer
                 run_peer(service, domain, server if role == "server" else runtime.edge)

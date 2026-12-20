@@ -1,5 +1,21 @@
 # Current priorities / 当前优先级
 
+## 2026-12-20 · 66–70 · Durable identity and recovery / 持久身份与恢复
+
+[66 · Identity / 身份](https://github.com/JayM0826/PAOS/issues/257) · [67 · Device trust / 设备信任](https://github.com/JayM0826/PAOS/issues/258) · [68 · Isolated worker / 隔离服务](https://github.com/JayM0826/PAOS/issues/259) · [69 · Storage / 存储](https://github.com/JayM0826/PAOS/issues/260) · [70 · Recovery and main CI / 恢复与主线](https://github.com/JayM0826/PAOS/issues/261)
+
+[Baseline / 基线](https://github.com/JayM0826/PAOS/commit/a735bdfc8a6d31450e43dcbb9695d24df4144853) · [Reproduce / 复现](https://github.com/JayM0826/PAOS/blob/a735bdfc8a6d31450e43dcbb9695d24df4144853/distribution/continuity/README.md) · [ADR-038](../spec/adr/ADR-038-continuity.md) · G1, partial G3/G4/G6 · Pre-alpha.
+
+Five coordinated packages cover local authority, a fixed Linux worker and two boot scenarios. Stop at 70. Do not resume dispatch until uncertain work is reconciled. Production user enrollment, key custody and active failover remain open.
+
+五个工作包覆盖本地授权、固定 Linux 服务和两种启动场景。第 70 批结束后停止。未决任务须先对账再处理。生产用户登记、密钥保管和可写故障切换仍待推进。
+
+| Delivery question / 交付三问 | Evidence and boundary / 证据与边界 |
+|---|---|
+| What can the user do now? / 用户新增能力 | Rotate a user or device credential, suspend and retire a device, supervise a restricted measurement and inspect a prior receipt without restoring execution rights. / 可轮换用户或设备凭证、暂停与退役设备、监管受限测量服务，恢复历史回执时不恢复旧执行权。 |
+| What entered the image? / 哪些能力已入镜像 | The optional UEFI image boots Core v2. Desktop observes the authenticated peer certificates and checks the enrollment anchor and recorded identities offline. User certificate admission, the isolated worker and archive tooling are separate Linux tests. / 选配 UEFI 镜像启动 v2 核心。桌面记录经过认证的对端证书，离线核对登记锚点和身份记录。用户证书准入、隔离服务与归档工具在 Linux 单独验证。 |
+| Which physical devices passed? / 哪些实机通过 | Zero nominated or exercised, `not_run`. Virtual USB, three x86 guests and emulated Micro only. / 指定及实测均为零。仅虚拟 U 盘、三台 x86 来宾与仿真 Micro。 |
+
 ## 2026-12-20 · 61–65 · General Core phase one / 通用 Core 第一阶段
 
 [61 · API / 接口](https://github.com/JayM0826/PAOS/issues/251) · [62 · Registry / 登记](https://github.com/JayM0826/PAOS/issues/252) · [63 · Scheduling / 调度](https://github.com/JayM0826/PAOS/issues/253) · [64 · Recovery / 恢复](https://github.com/JayM0826/PAOS/issues/254) · [65 · Image and main CI / 镜像与主线](https://github.com/JayM0826/PAOS/issues/255)

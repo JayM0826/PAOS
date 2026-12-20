@@ -2,8 +2,8 @@
 //! A running entry is eligible for dispatch, not evidence that a process is healthy.
 //! 受信操作者登记表。服务 ID 终身绑定设备与能力。可派发状态不证明进程健康。
 
-use super::{emit, id, Error, Result};
-use rusqlite::{params, Connection};
+use super::{emit, id, identity, Error, Result};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -78,6 +78,16 @@ pub(super) enum Command {
         service: String,
         task: String,
     },
+    TrustedGrant {
+        id: String,
+        actor: String,
+        service: String,
+        task: String,
+        user_epoch: i64,
+        user_fingerprint: String,
+        device_epoch: i64,
+        device_fingerprint: String,
+    },
     Revoke {
         id: String,
     },
@@ -139,7 +149,31 @@ pub(super) fn revoke_task(db: &Connection, task: &str) -> Result<()> {
     Ok(())
 }
 
-fn changed(count: usize) -> Result<()> {
+pub(super) fn revoke_principal(db: &Connection, principal: &str) -> Result<()> {
+    revoke_matching(
+        db,
+        "actor=?1 OR service IN (SELECT id FROM services WHERE device=?1)",
+        principal,
+    )?;
+    Ok(())
+}
+
+pub(super) fn stop_services(db: &Connection, principal: &str) -> Result<()> {
+    db.execute(
+        "UPDATE services SET state='STOPPED' WHERE device=? AND state IN ('RUNNING','FAILED')",
+        [principal],
+    )?;
+    if db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM services WHERE device=? AND state IN ('RUNNING','FAILED'))",
+        [principal],
+        |r| r.get::<_, bool>(0),
+    )? {
+        return Err(Error::Corrupt);
+    }
+    Ok(())
+}
+
+pub(super) fn changed(count: usize) -> Result<()> {
     match count {
         1 => Ok(()),
         0 => Err(Error::Conflict),
@@ -154,6 +188,7 @@ fn lifecycle(db: &Connection, service: &str, op: &str, from: &str, to: &str) -> 
          AND (state=?3 OR (?1='UNINSTALLED' AND state='FAILED'))
          AND (?1!='RUNNING' OR EXISTS(
              SELECT 1 FROM principals WHERE id=services.device AND kind='device' AND active=1
+             AND NOT EXISTS(SELECT 1 FROM identities WHERE principal=services.device AND suspended=1)
          ))",
         params![to, service, from],
     )?)?;
@@ -186,6 +221,65 @@ fn list_services(db: &Connection, after: &str, limit: i64) -> Result<Value> {
     Ok(json!({"services": rows.collect::<rusqlite::Result<Vec<_>>>()?}))
 }
 
+struct Observations<'a> {
+    user: (i64, &'a str),
+    device: (i64, &'a str),
+}
+
+// Both paths resolve the deployed device in the same transaction as issuance.
+// 两种授权都在签发事务内查询服务真实所属设备。
+fn issue(
+    db: &Connection,
+    grant: &str,
+    actor: &str,
+    service: &str,
+    task: &str,
+    observed: Option<Observations<'_>>,
+) -> Result<()> {
+    for key in [grant, actor, service, task] {
+        id(key)?;
+    }
+    let device: String = db
+        .query_row(
+            "SELECT s.device FROM services s JOIN principals d ON s.device=d.id
+         WHERE s.id=? AND s.state='RUNNING' AND d.kind='device' AND d.active=1",
+            [service],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or(Error::Denied)?;
+    let event = if let Some(Observations {
+        user: (ue, uf),
+        device: (de, df),
+    }) = observed
+    {
+        identity::verify(db, actor, ue, uf)?;
+        identity::verify(db, &device, de, df)?;
+        "trusted_grant"
+    } else {
+        if db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM identities WHERE principal IN (?,?))",
+            [actor, &device],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Err(Error::Denied);
+        }
+        "grant"
+    };
+    // Grants precede submission. / 已存在的任务不再接受任何新授权。
+    if db.execute(
+        "INSERT INTO grants(id,actor,service,task)
+         SELECT ?1,?2,?3,?4 WHERE NOT EXISTS(SELECT 1 FROM tasks WHERE id=?4)
+         AND EXISTS(SELECT 1 FROM principals WHERE id=?2 AND kind='user' AND active=1)
+         ON CONFLICT(id) DO NOTHING",
+        params![grant, actor, service, task],
+    )? != 1
+    {
+        return Err(Error::Denied);
+    }
+    emit(db, event, grant)
+}
+
 pub(super) fn apply(db: &Connection, cmd: Command) -> Result<Value> {
     use Command::*;
     match cmd {
@@ -209,21 +303,8 @@ pub(super) fn apply(db: &Connection, cmd: Command) -> Result<Value> {
                 "UPDATE principals SET active=0 WHERE id=? AND active=1",
                 [&principal],
             )?)?;
-            db.execute(
-                "UPDATE services SET state='STOPPED' WHERE device=? AND state!='UNINSTALLED'",
-                [&principal],
-            )?;
-            if db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM services WHERE device=? AND state IN ('RUNNING','FAILED'))",
-                [&principal],|r|r.get::<_,bool>(0),
-            )? {
-                return Err(Error::Corrupt);
-            }
-            revoke_matching(
-                db,
-                "actor=?1 OR service IN (SELECT id FROM services WHERE device=?1)",
-                &principal,
-            )?;
+            stop_services(db, &principal)?;
+            revoke_principal(db, &principal)?;
             emit(db, "retire", &principal)?;
         }
         Register {
@@ -237,6 +318,7 @@ pub(super) fn apply(db: &Connection, cmd: Command) -> Result<Value> {
             changed(db.execute(
                 "INSERT INTO services(id,device,capability)
                  SELECT ?1,id,?3 FROM principals WHERE id=?2 AND kind='device' AND active=1
+                 AND NOT EXISTS(SELECT 1 FROM identities WHERE principal=?2 AND suspended=1)
                  ON CONFLICT(id) DO NOTHING",
                 params![service, device, capability],
             )?)?;
@@ -252,26 +334,27 @@ pub(super) fn apply(db: &Connection, cmd: Command) -> Result<Value> {
             actor,
             service,
             task,
-        } => {
-            // Grants precede submission. Once a task exists, no new grant may bind to it.
-            // 授权先于提交，已存在的任务不再接受任何新授权。
-            for key in [&grant, &actor, &service, &task] {
-                id(key)?;
-            }
-            let inserted = db.execute(
-                "INSERT INTO grants(id,actor,service,task)
-                 SELECT ?1,?2,?3,?4 WHERE NOT EXISTS(SELECT 1 FROM tasks WHERE id=?4)
-                 AND EXISTS(SELECT 1 FROM principals WHERE id=?2 AND kind='user' AND active=1)
-                 AND EXISTS(SELECT 1 FROM services s JOIN principals d ON s.device=d.id
-                     WHERE s.id=?3 AND s.state='RUNNING' AND d.kind='device' AND d.active=1)
-                 ON CONFLICT(id) DO NOTHING",
-                params![grant, actor, service, task],
-            )?;
-            if inserted != 1 {
-                return Err(Error::Denied);
-            }
-            emit(db, "grant", &grant)?;
-        }
+        } => issue(db, &grant, &actor, &service, &task, None)?,
+        TrustedGrant {
+            id,
+            actor,
+            service,
+            task,
+            user_epoch,
+            user_fingerprint,
+            device_epoch,
+            device_fingerprint,
+        } => issue(
+            db,
+            &id,
+            &actor,
+            &service,
+            &task,
+            Some(Observations {
+                user: (user_epoch, &user_fingerprint),
+                device: (device_epoch, &device_fingerprint),
+            }),
+        )?,
         Revoke { id: grant } => {
             id(&grant)?;
             changed(db.execute(
@@ -347,6 +430,220 @@ mod tests {
     fn submit(grant: &str) -> Value {
         json!({"op":"submit","id":"t1","priority":3,"actor":"operator",
             "steps":[{"service":"worker","grant":grant}]})
+    }
+
+    fn bind(principal: &str, digit: &str) -> Value {
+        json!({"op":"bind_identity","id":principal,"fingerprint":digit.repeat(64)})
+    }
+
+    fn trusted(name: &str) -> Value {
+        json!({"op":"trusted_grant","id":name,"actor":"operator","task":"t1","service":"worker",
+            "user_epoch":1,"user_fingerprint":"a".repeat(64),
+            "device_epoch":1,"device_fingerprint":"b".repeat(64)})
+    }
+
+    fn bound() -> (TestDir, System) {
+        let (dir, mut sys) = installed();
+        run(&mut sys, bind("operator", "a"));
+        run(&mut sys, bind("server", "b"));
+        run(&mut sys, action("start_service"));
+        (dir, sys)
+    }
+
+    #[test]
+    fn identity_first_binding_prevents_downgrade_from_either_side() {
+        for (principal, digit) in [("operator", "a"), ("server", "b")] {
+            let (_dir, mut sys) = installed();
+            run(&mut sys, action("start_service"));
+            run(&mut sys, grant("old"));
+            run(&mut sys, bind(principal, digit));
+            reject(&mut sys, submit("old"));
+            reject(&mut sys, grant("legacy"));
+            reject(&mut sys, trusted("partial"));
+        }
+    }
+
+    #[test]
+    fn identity_role_and_service_are_resolved_before_issuance() {
+        let (_dir, mut sys) = bound();
+        run(
+            &mut sys,
+            json!({"op":"enroll","id":"other","kind":"device"}),
+        );
+        run(&mut sys, bind("other", "c"));
+        for (field, value) in [
+            ("user_epoch", json!(0)),
+            ("device_epoch", json!(2)),
+            ("user_fingerprint", json!("b".repeat(64))),
+            ("device_fingerprint", json!("c".repeat(64))),
+            ("device", json!("other")),
+            ("user_epoch", json!("1")),
+            ("device_epoch", json!(null)),
+        ] {
+            let mut cmd = trusted("g");
+            cmd[field] = value;
+            reject(&mut sys, cmd);
+        }
+        let mut wrong_role = trusted("g");
+        wrong_role["actor"] = json!("other");
+        wrong_role["user_fingerprint"] = json!("c".repeat(64));
+        reject(&mut sys, wrong_role);
+        run(&mut sys, trusted("g"));
+        reject(&mut sys, trusted("g"));
+        run(&mut sys, submit("g"));
+        reject(&mut sys, trusted("late"));
+        sys.execute_json(r#"{"op":"claim","id":"t1"}"#).unwrap();
+        run(
+            &mut sys,
+            json!({"op":"rotate_identity","id":"operator","epoch":1,"fingerprint":"d".repeat(64)}),
+        );
+        reject(&mut sys, json!({"op":"check","id":"t1","index":0}));
+        reject(
+            &mut sys,
+            json!({"op":"finish","id":"t1","index":0,"result":"stale"}),
+        );
+    }
+
+    #[test]
+    fn identity_suspension_needs_fresh_epochs_and_service_start() {
+        let (_dir, mut sys) = bound();
+        run(&mut sys, trusted("old"));
+        run(
+            &mut sys,
+            json!({"op":"suspend_identity","id":"server","epoch":1}),
+        );
+        assert_eq!(
+            sys.execute_json(r#"{"op":"identity","id":"server"}"#)
+                .unwrap(),
+            json!({"kind":"device","state":"SUSPENDED","epoch":2})
+        );
+        reject(&mut sys, action("start_service"));
+        reject(&mut sys, register("blocked"));
+        reject(
+            &mut sys,
+            json!({"op":"verify_identity","id":"server","epoch":2,"fingerprint":"b".repeat(64)}),
+        );
+        reject(
+            &mut sys,
+            json!({"op":"resume_identity","id":"server","epoch":1}),
+        );
+        reject(
+            &mut sys,
+            json!({"op":"suspend_identity","id":"server","epoch":2}),
+        );
+        run(
+            &mut sys,
+            json!({"op":"resume_identity","id":"server","epoch":2}),
+        );
+        let mut fresh = trusted("fresh");
+        fresh["device_epoch"] = json!(3);
+        reject(&mut sys, fresh.clone());
+        run(&mut sys, action("start_service"));
+        reject(&mut sys, submit("old"));
+        reject(&mut sys, trusted("stale"));
+        run(&mut sys, fresh.clone());
+        run(
+            &mut sys,
+            json!({"op":"suspend_identity","id":"operator","epoch":1}),
+        );
+        fresh["id"] = json!("next");
+        fresh["user_epoch"] = json!(2);
+        reject(&mut sys, fresh.clone());
+        run(
+            &mut sys,
+            json!({"op":"resume_identity","id":"operator","epoch":2}),
+        );
+        reject(&mut sys, submit("fresh"));
+        fresh["user_epoch"] = json!(3);
+        run(&mut sys, fresh);
+        run(&mut sys, submit("next"));
+    }
+
+    #[test]
+    fn identity_history_survives_rotation_retirement_and_read_only_reopen() {
+        let (dir, mut sys) = installed();
+        for bad in [
+            "a".repeat(63),
+            "a".repeat(65),
+            "g".repeat(64),
+            "A".repeat(64),
+            "\0".repeat(64),
+        ] {
+            reject(
+                &mut sys,
+                json!({"op":"bind_identity","id":"operator","fingerprint":bad}),
+            );
+        }
+        run(&mut sys, bind("operator", "a"));
+        reject(&mut sys, bind("server", "a"));
+        reject(&mut sys, bind("operator", "b"));
+        let mut rotate =
+            json!({"op":"rotate_identity","id":"operator","epoch":2,"fingerprint":"b".repeat(64)});
+        reject(&mut sys, rotate.clone());
+        rotate["epoch"] = json!(1);
+        run(&mut sys, rotate);
+        drop(sys);
+        let file = dir.0.join("core.db");
+        let mut reader = System::open(&file, true).unwrap();
+        let verify =
+            json!({"op":"verify_identity","id":"operator","epoch":2,"fingerprint":"b".repeat(64)});
+        run(&mut reader, verify.clone());
+        reject(
+            &mut reader,
+            json!({"op":"verify_identity","id":"operator","epoch":2,"fingerprint":"a".repeat(64)}),
+        );
+        reject(&mut reader, json!({"op":"retire","id":"operator"}));
+        drop(reader);
+        let mut sys = System::open(&file, false).unwrap();
+        reject(
+            &mut sys,
+            json!({"op":"rotate_identity","id":"operator","epoch":2,"fingerprint":"a".repeat(64)}),
+        );
+        run(&mut sys, json!({"op":"retire","id":"operator"}));
+        reject(&mut sys, verify);
+        reject(&mut sys, bind("server", "a"));
+        reject(&mut sys, bind("server", "b"));
+        reject(
+            &mut sys,
+            json!({"op":"rotate_identity","id":"operator","epoch":2,"fingerprint":"c".repeat(64)}),
+        );
+        assert_eq!(
+            sys.execute_json(r#"{"op":"identity","id":"operator"}"#)
+                .unwrap(),
+            json!({"kind":"user","state":"RETIRED","epoch":2})
+        );
+        let events = sys
+            .execute_json(r#"{"op":"events","after":0,"limit":100}"#)
+            .unwrap()
+            .to_string();
+        assert!(!events.contains(&"a".repeat(64)) && !events.contains(&"b".repeat(64)));
+    }
+
+    #[test]
+    fn identity_failed_revocation_rolls_back_service_epoch_and_reservation() {
+        let (_dir, mut sys) = bound();
+        run(&mut sys, trusted("live"));
+        sys.db
+            .execute_batch(
+                "CREATE TRIGGER skipped BEFORE UPDATE OF active ON grants
+            BEGIN SELECT RAISE(IGNORE); END;",
+            )
+            .unwrap();
+        reject(
+            &mut sys,
+            json!({"op":"suspend_identity","id":"server","epoch":1}),
+        );
+        let rotate =
+            json!({"op":"rotate_identity","id":"server","epoch":1,"fingerprint":"d".repeat(64)});
+        reject(&mut sys, rotate.clone());
+        run(
+            &mut sys,
+            json!({"op":"verify_identity","id":"server","epoch":1,"fingerprint":"b".repeat(64)}),
+        );
+        authorize(&sys.db, "live", "operator", "t1", "worker").unwrap();
+        sys.db.execute_batch("DROP TRIGGER skipped").unwrap();
+        run(&mut sys, rotate);
+        reject(&mut sys, submit("live"));
     }
 
     #[test]

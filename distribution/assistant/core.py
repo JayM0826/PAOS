@@ -172,14 +172,34 @@ class Receipt:
 
 
 class Comparison:
-    def __init__(self, client):
+    def __init__(self, client, anchor):
         self.client = client
         self.ledger = Ledger(client)
+        self.anchor = anchor
         self.index = 0
         self.active = False
+        self.observed = None
+
+    def _verify(self, name, pin):
+        _require(self.client.call("verify_identity", id=name, epoch=1, fingerprint=pin) == {})
+
+    def observe(self, peer, der):
+        # Evidence only. The authenticated channel supplies the leaf after Fabric admission.
+        # 仅供核验。由通过 Fabric 准入的连接提供叶证书。
+        _require(self.active and self.observed is None and self.index >= 2
+                 and peer == tuple(_SERVICES.values())[self.index] and type(der) is bytes and der)
+        name, pin = "seen." + peer, sha256(der).hexdigest()
+        if self.index in (2, 3):
+            _require(self.client.call("bind_identity", id=name, fingerprint=pin) == {})
+        self._verify(name, pin)
+        self.observed = peer
 
     def prepare(self):
         send = self.client.call
+        for device in ("anchor", "seen.server", "seen.edge"):
+            send("enroll", id=device, kind="device")
+        _require(send("bind_identity", id="anchor", fingerprint=self.anchor) == {})
+        self._verify("anchor", self.anchor)
         send("enroll", id=_ACTOR, kind="user")
         for device in ("desktop", "edge", "server"):
             send("enroll", id=device, kind="device")
@@ -202,13 +222,21 @@ class Comparison:
         return self.client.call("check", id=_TASK, index=self.index) == {}
 
     def finish(self, result):
+        if self.index >= 2:
+            _require(self.observed == tuple(_SERVICES.values())[self.index])
         self.client.call("finish", id=_TASK, index=self.index, result=result)
         self.active = False
+        self.observed = None
         self.index += 1
 
     def restore(self):
         # Cross-check every stored decision against the underlying observations.
         # 逐步复核决定与原始读数，绝不调用推理、采样或对端。
+        self._verify("anchor", self.anchor)
+        for name in ("anchor", "seen.server", "seen.edge"):
+            identity = self.client.call("identity", id=name)
+            _require(identity == {"kind": "device", "state": "ACTIVE", "epoch": 1}
+                     and type(identity["epoch"]) is int)
         row = self.client.call("inspect", id=_TASK, receipts=True)
         _require(row["state"] == "DONE" and row["next"] == len(_SERVICES)
                  and len(row["steps"]) == len(_SERVICES))
@@ -238,10 +266,13 @@ def ack_record(receipt, ack):
 
 
 @contextmanager
-def session(root, domain, *, read_only=False):
+def session(root, domain, anchor, *, read_only=False):
     db = Path(root) / "core.db"
     with Client(db, domain, read_only=read_only) as client:
-        task = Comparison(client)
+        info = client.call("store_info")
+        _require(info == {"version": 2, "archived": False}
+                 and type(info["version"]) is int and info["archived"] is False)
+        task = Comparison(client, anchor)
         if not read_only:
             task.prepare()
         try:

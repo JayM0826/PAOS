@@ -1,5 +1,18 @@
 # PAOS engineering roadmap
 
+## v0.6 Alpha · [Batches 66–70](management/INTEGRATION-66-70.md)
+
+**Keep receipts usable when permission to execute has ended.** Extend the [general Core checks](spec/en/PAOS-Architecture-v0.5-en.md#s22-continuity) under G1. [ADR-038](spec/adr/ADR-038-continuity.md) defines the private test boundary. Record the Linux and QEMU results separately in [PROGRESS](PROGRESS.md).
+
+| Batches | Demonstration target |
+|---|---|
+| 66–67 | Bind distinct lab user and device certificates. Grant a task and verify that credential changes invalidate the old authority. |
+| 68 | Run a median calculation in a constrained child process. Reject a result after revocation. |
+| 69 | Explicitly upgrade a stopped v1 store. Inspect a cold snapshot in a separate v2 archive that cannot dispatch work. |
+| 70 | Retain unsettled charges on interruption. Reboot the assistant offline, check the original trust anchor and show a committed comparison without a new call. |
+
+Personal pairing, arbitrary third-party code, writable disaster recovery and physical hardware acceptance remain open. The default Live image stays offline.
+
 ## v0.6 Alpha · [Batches 46–65](management/INTEGRATION-46-65.md)
 
 **Batches 61–65** prioritize the first phase of the general Core. Keep the [batch 60 comparison](https://github.com/JayM0826/PAOS/issues/249) as a user-visible regression test. Move service authority, execution records and model accounting into Core. The default PC image stays offline.
@@ -108,6 +121,19 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 ---
 
 # PAOS 研发路线图（中文）
+
+## v0.6 Alpha · [第 66–70 批](management/INTEGRATION-66-70.md)
+
+**执行权失效后仍可核验回执。** 在 G1 下扩展[通用 Core 验收](spec/zh/PAOS-Architecture-v0.5-zh.md#s22-continuity)。[ADR-038](spec/adr/ADR-038-continuity.md)界定私有实验范围。Linux 与 QEMU 结果在[研发进度](PROGRESS.md)中分别记录。
+
+| 批次 | 演示目标 |
+|---|---|
+| 66–67 | 分别绑定实验用户和设备证书。向任务授权，验证凭据变更后旧授权失效。 |
+| 68 | 在受限子进程内计算中位数。撤权后拒绝接收结果。 |
+| 69 | 显式升级已停写的 v1 库。将冷快照恢复至独立 v2 归档，只读核查，禁止派发。 |
+| 70 | 中断时保留未结算的预留额。助理离线重启后核对原信任锚，展示已提交的比较结果，不发起新调用。 |
+
+个人配对、任意第三方代码执行、恢复后重新取得写权限及实机验收仍待完成。默认 Live 镜像保持离线。
 
 ## v0.6 Alpha · [第 46–65 批](management/INTEGRATION-46-65.md)
 

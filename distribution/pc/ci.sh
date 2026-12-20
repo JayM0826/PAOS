@@ -349,6 +349,19 @@ done
     }
 "${base[@]}" --mount "type=bind,source=$lab/fabric,target=/results,readonly" "$builder" \
     python3 -B distribution/fabric/evidence.py /results --disrupt | tee "$lab/fabric.json"
+# Use the same Core binary in an isolated local recovery trial. Keep test keys
+# and databases on private ephemeral storage outside the exported artifacts.
+# 复用镜像中的核心，凭据和测试库仅留在临时盘，不进入归档。
+continuity=("${run[@]}" --env PAOS_CORE_CLI=/inputs/paos
+    --tmpfs /tmp:rw,exec,nosuid,nodev,size=192m,mode=1777)
+"${continuity[@]}" "$builder" python3 -B -W error -m unittest discover -s distribution/continuity -t . -v 2>&1 |
+    tee "$lab/continuity-tests.log"
+"${continuity[@]}" "$builder" sh -ec '
+    umask 077
+    d=$(mktemp -d)
+    cc -std=c11 -O2 -Wall -Wextra -Werror distribution/continuity/worker.c -o "$d/worker"
+    exec python3 -B -W error -m distribution.continuity.demo /inputs/paos "$d/worker"
+' | tee "$lab/continuity.json"
 # One immutable boot image, two fresh enrollments, two recovery boots.
 # 同一份只读启动镜像，两次独立登记及恢复启动。
 # Run both profiles against the exact headless CLI included on the USB.

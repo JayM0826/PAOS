@@ -1,5 +1,7 @@
 # PAOS independent boot lab
 
+**[Core continuity / 核心连续性](continuity/README.md)** · Linux operator lab for credential changes, process containment and read-only recovery. / Linux 实验验证凭证变化、受限进程与只读恢复。
+
 **[Recover a confirmed comparison / 恢复已确认的设备比较](assistant/README.md)** · One optional UEFI image, three roles, a Micro receipt and an offline cold boot in QEMU. / 选配镜像在 QEMU 启动三种角色，核验 Micro 回执后单独离线冷启动。
 
 **[Inference pilot / 推理调度原型](inference/README.md)** · An isolated HTTPS trial with an optional hardware-gated Rust classifier. It does not change guest networking or the default image. / 回环 HTTPS 联验可按硬件条件加测本地 Rust 分类器，来宾网络与默认镜像不变。

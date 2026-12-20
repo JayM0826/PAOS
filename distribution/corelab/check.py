@@ -58,7 +58,7 @@ class Session:
 
     def __init__(self, cli, db, *, mode="system-init", owner="domain.lab"):
         _require(sys.platform == "linux" and os.geteuid() != 0, "use an ordinary Linux account")
-        _require(mode in ("system-init", "system-open", "system-read"), "unsupported mode")
+        _require(mode in ("system-init", "system-open", "system-read", "system-upgrade"), "unsupported mode")
         _executable(str(cli))
         self.args = [str(cli), mode, str(db), owner]
 

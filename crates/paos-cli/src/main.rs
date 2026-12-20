@@ -359,7 +359,7 @@ fn main() -> ExitCode {
     #[cfg(target_os = "linux")]
     if matches!(
         args.first().map(String::as_str),
-        Some("system-init" | "system-open" | "system-read")
+        Some("system-init" | "system-open" | "system-read" | "system-upgrade")
     ) {
         return system::run(&args);
     }
