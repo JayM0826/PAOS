@@ -1,5 +1,21 @@
 # Current priorities / 当前优先级
 
+## 2026-12-20 · 76–80 · Board probes and autonomy / 板级探测与自治
+
+[76 · Full / 只读 PC 探测](https://github.com/JayM0826/PAOS/issues/270) · [77 · Edge and Micro / 板级启动](https://github.com/JayM0826/PAOS/issues/271) · [78 · Delegation / 可信委托](https://github.com/JayM0826/PAOS/issues/272) · [79 · Edge recovery / 持久自治](https://github.com/JayM0826/PAOS/issues/273) · [80 · Joint acceptance / 三规格联验](https://github.com/JayM0826/PAOS/issues/274)
+
+[Development start / 研发起点](https://github.com/JayM0826/PAOS/commit/54d6787164e8aa9b7a89f5a3f2511d6059bac1bf) · [Checkpoint baseline / 交接基线](https://github.com/JayM0826/PAOS/commit/4da89c343ade984a90662cf7dbf520b3d928c5e1) · [Final review and CI / 最终评审与复验](https://github.com/JayM0826/PAOS/issues/274) · G1, partial G3/G4/G6 · Pre-alpha.
+
+| Question / 问题 | Result and boundary / 结果与边界 |
+|---|---|
+| What can the user test? / 用户可验证什么 | Observe controller classes, restart an accepted task and withhold the acknowledgment to see an uncertain result blocked. / 观察控制器类别，重启已接受任务，扣留执行确认后核验未决任务被阻断。 |
+| What runs inside each guest? / 进入了哪些来宾 | Full validates local authority and signs. Edge verifies, persists a phase and restricts replay. Micro supplies a simulated reading and acknowledgment. The board probes run independently. / Full 核对本地授权并签名。Edge 验签、保存阶段并限制重放。Micro 模拟采样和回执。板级探测分开运行。 |
+| Physical passes / 实机通过数 | 0. Only the host inventory was observed on actual equipment. No PAOS boot on physical hardware. / 零。实际设备上只读预检宿主硬件类别，未实机启动 PAOS。 |
+
+[Plan / 分工](INTEGRATION-76-80.md) · [Reproduce / 复现](../distribution/autonomy/README.md) · [ADR-040](../spec/adr/ADR-040-autonomy.md) · [Handover / 交接](HANDOVER.md)
+
+Stop at 80. Next decisions involve physical bench selection and independent time and rollback protection. Never reuse an experiment's private images. / 止于第 80 批。后续需明确实机台架、独立时间与防回退保障。不得复用含私钥的临时镜像。
+
 ## 2026-12-20 · 71–75 · Independent boots / 三规格独立启动
 
 [Product checkpoint / 产品交接基线](https://github.com/JayM0826/PAOS/commit/2030957b7d1328b0b3c86158496a06ca320d3d6a) · [Review / 评审](https://github.com/JayM0826/PAOS/pull/268) · [Seven boots / 七次启动](https://github.com/JayM0826/PAOS/actions/runs/50609934260)

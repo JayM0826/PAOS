@@ -1,5 +1,31 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-20 · 76–80 · Board probes and autonomy / 板级探测与自治
+
+[76 · Full / 只读 PC 探测](https://github.com/JayM0826/PAOS/issues/270) · [77 · Edge and Micro / 板级启动](https://github.com/JayM0826/PAOS/issues/271) · [78 · Delegation / 可信委托](https://github.com/JayM0826/PAOS/issues/272) · [79 · Edge recovery / 持久自治](https://github.com/JayM0826/PAOS/issues/273) · [80 · Joint acceptance / 三规格联验](https://github.com/JayM0826/PAOS/issues/274)
+
+[Development start / 研发起点](https://github.com/JayM0826/PAOS/commit/54d6787164e8aa9b7a89f5a3f2511d6059bac1bf) · [Checkpoint baseline / 交接基线](https://github.com/JayM0826/PAOS/commit/4da89c343ade984a90662cf7dbf520b3d928c5e1) · [Final review and CI / 最终评审与复验](https://github.com/JayM0826/PAOS/issues/274) · G1, partial G3/G4/G6 · Pre-alpha.
+
+| Question / 问题 | Result and boundary / 结果与边界 |
+|---|---|
+| What can the user test? / 用户可验证什么 | Observe controller classes, restart an accepted task and withhold the acknowledgment to see an uncertain result blocked. / 观察控制器类别，重启已接受任务，扣留执行确认后核验未决任务被阻断。 |
+| What runs inside each guest? / 进入了哪些来宾 | Full validates local authority and signs. Edge verifies, persists a phase and restricts replay. Micro supplies a simulated reading and acknowledgment. The board probes run independently. / Full 核对本地授权并签名。Edge 验签、保存阶段并限制重放。Micro 模拟采样和回执。板级探测分开运行。 |
+| Physical passes / 实机通过数 | 0. Only the host inventory was observed on actual equipment. No PAOS boot on physical hardware. / 零。实际设备上只读预检宿主硬件类别，未实机启动 PAOS。 |
+
+[Board rehearsals / 板级实测](https://github.com/JayM0826/PAOS/actions/runs/50622153128) · [RTOS jobs / 固件验证](https://github.com/JayM0826/PAOS/actions/runs/50621559432) · [Signed recovery / 签名恢复](https://github.com/JayM0826/PAOS/actions/runs/50622356001) · [Protocol / 协议](spec/adr/ADR-040-autonomy.md)
+
+**Measured scope** · 3/3 emulated profile roles. The PC diagnostic exercises virtual USB, framebuffer and controller classes. The Pi 3B kernel and device tree boot a probe and the prior Edge service. Two ESP32-S3 RTOS probes pass in emulation. The separate q35, virt and Cortex-M3 experiment records 13 boots, three forced Edge stops and 66 events. The lost-acknowledgment and normal cases use independent copies of one stopped state. The result is a single simulated task, with no claim of remote network trust or physical power-loss tolerance.
+
+**实测范围** · 3/3 仿真规格。PC 诊断验证虚拟 USB、帧缓冲与控制器类别。树莓派 3B 内核和设备树分别启动探测程序与原 Edge 服务。ESP32-S3 两套 RTOS 探测在仿真中通过。独立的 q35、virt、Cortex-M3 联验记录 13 次启动、3 次强制停止 Edge 和 66 条事件。丢失确认与正常执行分支分别使用同一停机状态的独立副本。结果限单项模拟任务，远程网络信任与实物掉电仍待验。
+
+**Review** · Independent agents reproduced an accepted early protocol line before the Micro ready banner and a cached result served after a mid-session disk change. Fixed both with regression tests. Journal provisioning now requires an owner-only directory. Cross-checks rejected 48 mismatched combinations of identities, journal keys and state. The Windows preflight emitted only fixed categories, without a hardware identifier. No device activation.
+
+**审核** · 独立 Agent 复现 Micro 就绪前误收协议行，以及磁盘在运行中被改动后仍能查询缓存结果。两处均已修复并补回归测试。初始化日志要求仅所有者可访问的目录。交叉检查拒绝 48 组身份、日志密钥与状态错配。Windows 预检只输出固定类别，无设备标识，未激活实机。
+
+**Efficiency** · Eight specialist roles, three PC and four Pi compiler jobs. A Linux pass of 68 checks took 68.187 s with 98.99% lab CPU busy during concurrent compilation. Prior Triad tests passed 45/45 and PC, Forge and Indicator passed 247/247. The first repeated autonomous run took 129.015 s after 12.131 s setup, with 362.43 MiB peak sampled process-group RSS. Final timings and checks on #274. Per-agent active overlap, token cost and per-run compiler cache hit rate unknown. Formal CTS 0/118, language evaluations 0/10.
+
+**效能** · 八个专项，PC 三路、树莓派四路编译。并行编译期间 Linux 68 项检查耗时 68.187 秒，实验环境 CPU 忙碌比例 98.99%。旧三规格测试 45/45，PC、Forge 与 Indicator 回归 247/247。重复联验首轮准备 12.131 秒、执行 129.015 秒，进程组采样 RSS 峰值 362.43 MiB。最终记录见任务 274。未获得 Agent 独立活跃重叠、令牌费用与单轮编译缓存命中率。正式 CTS 0/118，语言评估 0/10。
+
 ## 2026-12-20 · 71–75 · Independent boots / 三规格独立启动
 
 ### Checkpoint after integration / 集成后交接
