@@ -12,6 +12,21 @@ The first bench question is whether a PC exposes the controllers needed for a re
 | xHCI, AHCI, NVMe / 控制器 | PCI class codes only. No proof of disk availability, driver readiness or recovery. / 只确认 PCI 类代码，不代表磁盘可用、驱动就绪或可恢复。 |
 | USB storage, keyboard, input / USB 存储、键盘、输入 | Mass storage and boot keyboard interface descriptors and a USB input event device. No keystrokes read. / 分别查看存储、启动协议键盘接口及 USB 输入事件设备，不读取按键。 |
 
+## Optional Windows preflight / 可选 Windows 预检
+
+From an ordinary, non-elevated PowerShell 7 session in the project root, run the synthetic checks and optionally observe the Windows development host. The observer uses the local firmware type, CPU architecture and enabled Plug and Play device classes and compatible IDs. It never opens disk contents, requests credentials, contacts a remote service, modifies firmware policy or writes a report to disk. Windows is a development host only.
+
+在项目根目录使用普通非管理员 PowerShell 7 会话运行合成测试，按需观察 Windows 开发机。预检仅查询本机固件类型、CPU 架构、已启用设备类别和兼容编号，不打开磁盘内容、不索取凭据、不联系远端服务、不改变固件策略、不落盘保存报告。Windows 仅用于开发预检。
+
+~~~powershell
+& .\hardware\probe\test_preflight.ps1
+& .\hardware\probe\preflight.ps1
+~~~
+
+One local job has a 20-second wait budget plus startup and cleanup. The observer considers at most eight CPU records, 128 matching devices and 64 compatible IDs per device. Its fixed JSON contains no raw identifiers. In the observed set, `true` means a match, `false` means no match, and `null` means unknown, incomplete, unavailable or over budget. A keyboard reported by Windows can lack boot protocol evidence. Controller matches do not qualify the Linux drivers or establish USB boot support. Do not change execution policy to run the check.
+
+一个本机作业最多等待 20 秒，启动和回收耗时另计。观察范围上限为八条 CPU 记录、128 台匹配设备和每台 64 个兼容编号。固定 JSON 不含原始标识。对本次观察范围，`true` 表示匹配，`false` 表示未匹配，`null` 表示未知、不完整、不可用或超出限制。Windows 识别键盘不代表支持 USB 启动协议。控制器匹配不能证明 Linux 驱动或 USB 启动可用。请保留现有脚本执行策略。
+
 ## Reproduce / 复现
 
 Use a trusted, unprivileged x86-64 Linux builder with the [verified kernel source](../../distribution/triad/kernel/extract.sh), Linux build dependencies, GCC with static libc, GNU cpio, gzip, EFI GRUB tools, dosfstools, mtools, Python 3.11+, Pillow, QEMU x86 and OVMF 4M. Run from the repository root. Set a private, dedicated object directory. Keep other kernel caches separate.

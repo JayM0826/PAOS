@@ -55,6 +55,10 @@ jobs:
           curl -fLsS --retry 3 "https://security.debian.org/debian-security/pool/updates/main/l/linux/$file" -o "$RUNNER_TEMP/linux.deb"
           bash distribution/triad/kernel/extract.sh "$RUNNER_TEMP/linux.deb" "$RUNNER_TEMP/src"
 
+      - name: Check synthetic PC observations / 合成设备清单测试
+        if: matrix.board == 'uefi'
+        shell: pwsh
+        run: ./hardware/probe/test_preflight.ps1
       - name: UEFI probe / 只读探测
         if: matrix.board == 'uefi'
         shell: bash

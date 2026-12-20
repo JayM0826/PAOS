@@ -4,6 +4,12 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+**[What survives a power cut?](distribution/autonomy/README.md)** Full signs a lighting task and powers down. Edge restarts, gets a simulated reading from Micro and saves the outcome. After another Edge restart, Full can fetch the signed receipt. Withhold the acknowledgment in a separate run and Edge stops instead of repeating an uncertain action.
+
+[Reproduce 13 guest boots](distribution/autonomy/RELAY.md) · [UEFI PC probe](hardware/probe/README.md) · [Raspberry Pi 3B](hardware/armboard/README.md) · [ESP32-S3](distribution/triad/rtos/README.md) · [Batches 76–80](management/INTEGRATION-76-80.md) · [简体中文](README.zh-CN.md)
+
+Board probes and the private delegation lab run separately in emulation. Physical qualification is still open.
+
 **[Full, Edge and Micro · three independent boots](distribution/triad/README.md)** · Can a task finish after the PC powers off? In QEMU, an x86-64 Full guest delegates a lighting task and shuts down. ARM64 Edge checks the simulated reading from a Cortex-M3 and waits for its acknowledgment. On a fresh boot, Full fetches the result from Edge. Build both Linux kernels from source and the Micro firmware with one command.
 
 [Build by profile](distribution/triad/BUILD.md) · [Reproduce the seven boots](distribution/triad/RUN.md) · [Check two RTOS ports](distribution/triad/rtos/README.md) · [Batches 71–75](management/INTEGRATION-71-75.md) · [简体中文](README.zh-CN.md)

@@ -1,5 +1,9 @@
 # PAOS hardware compatibility and PAOS ONE / 现有硬件适配与自有整机
 
+[Full · UEFI](probe/README.md) · [Edge · Raspberry Pi 3B](armboard/README.md) · [Micro · ESP32-S3](../distribution/triad/rtos/README.md) · [Autonomy / 自治实验](../distribution/autonomy/README.md)
+
+Read the board-specific limits before interpreting a result. Controller discovery, emulated boot and physical qualification are separate milestones. / 请先阅读各板型的验证边界。发现控制器、仿真启动和真实设备验收分别记录。
+
 [WP-062 offline port preparation / 实机移植离线准备](ports/README.md) · Check a candidate description and local image digest before bench review. / 台架评审前核对候选设备描述和本地镜像摘要。
 
 [中文](#zh) · [Draft v0.5](../spec/en/PAOS-Architecture-v0.5-en.md#s40) · [ADR-028](../spec/adr/ADR-028-open-hardware.md) · [Boot lab](../distribution/README.md)

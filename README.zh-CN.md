@@ -4,6 +4,12 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+**[突然断电后，任务该不该继续？](distribution/autonomy/README.md)** Full 签发照明任务后关机。Edge 重启，读取 Micro 的模拟光照值，完成任务并保存结果。Edge 再次重启后，Full 可以取回签名回执。另一轮故意扣留执行确认，Edge 会停下来等待核实，避免重复操作。
+
+[复现 13 次来宾启动](distribution/autonomy/RELAY.md) · [UEFI 电脑探测](hardware/probe/README.md) · [树莓派 3B](hardware/armboard/README.md) · [ESP32-S3](distribution/triad/rtos/README.md) · [第 76–80 批](management/INTEGRATION-76-80.md) · [English](README.md)
+
+板级探测和私有委托实验分别在仿真环境运行。实机兼容性仍待验证。
+
 **[Full、Edge、Micro 三规格独立启动](distribution/triad/README.md)** · 电脑关机后，任务还能完成吗？在 QEMU 里，x86-64 Full 委托照明任务后关机。ARM64 Edge 根据 Cortex-M3 的模拟读数决定开灯，核对回执并保存结果。Full 再次启动时直接向 Edge 取回结果。一条构建命令可从源码编译两套 Linux 内核和 Micro 固件。
 
 [按规格构建](distribution/triad/BUILD.md) · [复现七次启动](distribution/triad/RUN.md) · [用两套 RTOS 验证同一 Micro 程序](distribution/triad/rtos/README.md) · [第 71–75 批](management/INTEGRATION-71-75.md) · [English](README.md)
