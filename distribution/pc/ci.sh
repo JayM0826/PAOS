@@ -349,6 +349,49 @@ done
     }
 "${base[@]}" --mount "type=bind,source=$lab/fabric,target=/results,readonly" "$builder" \
     python3 -B distribution/fabric/evidence.py /results --disrupt | tee "$lab/fabric.json"
+# One immutable boot image, two fresh enrollments, two recovery boots.
+# 同一份只读启动镜像，两次独立登记及恢复启动。
+"${base[@]}" "$builder" python3 -B -W error -m unittest discover -s distribution/assistant -t . -v 2>&1 |
+    tee "$lab/assistant-tests.log"
+mkdir -m 0700 -- "$work/assistant"
+"${run[@]}" --mount "type=bind,source=$work/assistant,target=/usb" "$builder" \
+    bash distribution/assistant/image.sh /usb /inputs/paos
+for record in image.sha256 inputs.sha256 components.sha256 manifest.txt drivers.txt; do
+    cp "$work/assistant/$record" "$lab/assistant-$record"
+done
+assistant=("${base[@]}" --mount "type=bind,source=$work/assistant,target=/usb,readonly"
+    --mount "type=bind,source=$lab/minimal,target=/micro,readonly")
+for scenario in normal cut; do
+    results="$lab/assistant-$scenario"
+    mkdir -m 0700 -- "$results"
+    mode=()
+    query="compare device memory"
+    if [[ $scenario == cut ]]; then
+        mode=(--cut)
+        query="show memory usage"
+    fi
+    "${assistant[@]}" --mount "type=bind,source=$results,target=/results" "$builder" \
+        python3 -B -m distribution.assistant.run "/usb/$image" /micro/indicator.elf /results \
+        --approve --query "$query" "${mode[@]}" || {
+            mkdir -m 0700 -- "$work/boot/assistant-$scenario"
+            for item in desktop.log server.log edge.log resume.log query.ppm confirm.ppm result.ppm resume.ppm \
+                rejected-query.ppm rejected-confirm.ppm rejected-result.ppm rejected-resume.ppm; do
+                f="$results/$item"
+                [[ -f $f && ! -L $f && $(stat -c %s "$f") -le 8388608 ]] || continue
+                cp -- "$f" "$work/boot/assistant-$scenario/"
+            done
+            fail "assistant $scenario failed"
+        }
+    "${assistant[@]}" --mount "type=bind,source=$results,target=/results,readonly" "$builder" \
+        python3 -B -m distribution.assistant.evidence /results "${mode[@]}" |
+        tee "$lab/assistant-$scenario.json"
+done
+(cd "$work/assistant" && sha256sum --check --quiet image.sha256)
+# Archive the tested USB separately from default PC Live. Never export the state disk.
+# 单独保存受测仿真镜像，不与默认 Live 混放，永不导出状态盘。
+mkdir -m 0700 -- "$lab/assistant"
+cp -- "$work/assistant/$image" "$lab/assistant/$image"
+cmp "$work/assistant/$image" "$lab/assistant/$image"
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
 sha256sum --check --quiet "$artifact/inputs.sha256"

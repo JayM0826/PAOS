@@ -1,5 +1,19 @@
 # PAOS PC Live · x86_64
 
+## Choose the image under review / 选择受测镜像
+
+This guide covers the default offline PC Live candidate. Its normal boot uses RAM and no state drive. The [assistant experiment](../../spec/adr/ADR-036-boot-task.md) uses an opt-in `--assistant` build. Keep its image, evidence and controls separate from the PC Live archive below.
+
+本指南针对默认离线 PC Live 候选版，正常启动仅使用内存，无需状态盘。[助理实验](../../spec/adr/ADR-036-boot-task.md)显式选择 `--assistant` 构建。助理镜像、证据与操作流程须与下文 PC Live 归档分开。
+
+| Assistant check / 助理实验检查 | Expected boundary / 验收边界 |
+| --- | --- |
+| [56](https://github.com/JayM0826/PAOS/issues/245) · [57](https://github.com/JayM0826/PAOS/issues/246) | [Two fixed queries](../assistant/KEYBOARD.md), a fresh confirmation and one task record / 两条预设查询，单独确认，一份任务记录 |
+| [58](https://github.com/JayM0826/PAOS/issues/247) · [59](https://github.com/JayM0826/PAOS/issues/248) | [Loopback classification](../assistant/INTELLIGENCE.md), simulated costs, three guest readings and a Micro receipt / 回环分类、模拟费用、三台来宾读数与 Micro 回执 |
+| [60](https://github.com/JayM0826/PAOS/issues/249) | [QEMU runner](../assistant/run.py) · One disposable 32 MiB ext4 volume across two guest boots. The anonymous host memory file disappears after the last descriptor closes. Physical boot and recovery remain untested. / 两次来宾启动共用一个临时 32 MiB ext4 卷。宿主匿名内存文件在最后一个描述符关闭后消失。实机启动与恢复未测。 |
+
+## Offline candidate / 离线候选镜像
+
 [Batch 26](../../management/PC-26-30.md) adds a second UEFI cold boot with no serial backend. The lab checks the actual PAOS home, memory and refreshed sample glyphs, return to home, USB read counters and guest poweroff. Look for `PASS PC NO UART` in `boot.log`. The original run still requires serial evidence. This does not test removing a working port mid-session.
 
 [第二十六批](../../management/PC-26-30.md)增加一次无串口 UEFI 冷启动，核对 PAOS 首页、内存页及刷新后的样本编号字形、返回首页、USB 读取计数和访客关机。查看 `boot.log` 中的 `PASS PC NO UART`。原有实验仍须提供串口证据，未测试运行中拔除串口。
