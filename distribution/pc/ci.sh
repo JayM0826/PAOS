@@ -430,15 +430,14 @@ mkdir -m 0700 -- "$work/resident" "$work/indicator" "$work/resident-check"
     --mount "type=bind,source=$work/indicator,target=/firmware,readonly" \
     --mount "type=bind,source=$work/resident-check,target=/results" "$builder" \
     python3 -B -m distribution.resident.run "/usb/$image" /firmware/indicator.elf /results \
-    --approve --mode smoke
+    --approve --mode smoke > /dev/null
 "${base[@]}" --mount "type=bind,source=$work/resident-check,target=/results,readonly" "$builder" \
-    python3 -B -m distribution.resident.evidence --mode smoke /results
+    python3 -B -m distribution.resident.evidence --mode smoke /results | tee "$lab/resident-check.json"
 "${base[@]}" --mount "type=bind,source=$work/resident-check,target=/results,readonly" "$builder" \
-    python3 -B -m distribution.resident.test_frames /results/boot-00
+    python3 -B -m distribution.resident.test_frames /results/boot-00 | tee "$lab/resident-frames.log"
 
 (cd "$work/resident" && sha256sum --check --quiet image.sha256)
 (cd "$work" && sha256sum "resident/$image" indicator/indicator.elf) > "$lab/resident.sha256"
-cp "$work/resident-check/report.json" "$lab/resident-smoke.json"
 
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
