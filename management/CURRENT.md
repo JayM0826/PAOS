@@ -1,5 +1,17 @@
 # Current priorities / 当前优先级
 
+## Batch 50 · Integrated checkpoint / 第 50 批主线交接
+
+[PR #237](https://github.com/JayM0826/PAOS/pull/237) · [Integrated source / 已集成源码](https://github.com/JayM0826/PAOS/commit/00fa786820049357caceb09cb824b72917858eff) · [Branch CI](https://github.com/JayM0826/PAOS/actions/runs/50571215702) · [PR CI](https://github.com/JayM0826/PAOS/actions/runs/50571220123) · [Main CI / 主线验证](https://github.com/JayM0826/PAOS/actions/runs/50571996522) · [Final status / 最终状态](https://github.com/JayM0826/PAOS/issues/236)
+
+The tested branch `5ff5653`, PR merge candidate `22a8cd2` and squash commit `00fa786` share the same tree `f23439949966f64dbd1751496ea45ec6c3a12a3a`. The squash preserved files without retaining the individual branch commits as ancestors. The strict resume check rejected that earlier baseline. Use the integrated commit for the handover. This checkpoint changes records only.
+
+受测分支、PR 待合并版本与主线压缩提交的文件树一致。压缩合并保留了文件，原分支提交未成为主线祖先。严格交接检查拒绝旧基线，因此交接改用已集成的主线提交。本次仅更新记录。
+
+Both revised pre-merge workflows passed all six jobs, including the disrupted run with 25 checked events. Local Linux passed 89 module tests, 403 distribution regressions and 15 runner tests. Two fresh guest runs on the revised observer passed (normal 38.610 s, interrupted 30.574 s). Separately enrolling Server in another group stopped guest authentication before dispatch. The unpacked lab kit passed the link-loss check without an external network. Follow the links above for exact main outcomes. No hardware activation or formal CTS decision. Stop at 50.
+
+修订后的两条合并前流水线各六项作业均通过，含断网场景 25 条事件。Linux 本地通过模块测试 89 项、发行回归 403 项和测试器 15 项。更新观察程序后两次完整冷启动均通过，正常 38.610 秒，断网重连 30.574 秒。将服务器登记到不同设备组后，来宾在派发前拒绝认证。解压交付包后在无外网环境再次跑通断网场景。各主线结论以上方链接为准。未激活硬件或变更正式 CTS 状态，止于第 50 批。
+
 ## 2026-12-20 · Batches 46–50 · Isolated UEFI network / 同一镜像与隔离网络联验
 
 [46 · Runtime / 运行时](https://github.com/JayM0826/PAOS/issues/232) · [47 · Image / 镜像](https://github.com/JayM0826/PAOS/issues/233) · [48 · Discovery / 发现](https://github.com/JayM0826/PAOS/issues/234) · [49 · Admission / 准入](https://github.com/JayM0826/PAOS/issues/235) · [50 · Results and main CI / 联验及主线 CI](https://github.com/JayM0826/PAOS/issues/236)

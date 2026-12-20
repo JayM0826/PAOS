@@ -1,14 +1,16 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-20
-Branch / 分支 · `native/paos-46`
-Baseline / 基线 · `252a25cf85d9179d88edf1f8f13349dd1f742647`
+Branch / 分支 · `main`
+Baseline / 基线 · `00fa786820049357caceb09cb824b72917858eff`
 
 ## Scope / 范围
 
 Batches 46–50 · #232–236 · ADR-034 · [Plan through 65 / 至第 65 批路线](INTEGRATION-46-65.md). One lead, eight specialists at peak, five linked packages. / 主进程直管五个相互依赖的工作包，子 Agent 峰值八个。仅实施至第 50 批。
 
 ## Evidence / 证据
+
+[PR #237](https://github.com/JayM0826/PAOS/pull/237) integrated the reviewed tree at [00fa786](https://github.com/JayM0826/PAOS/commit/00fa786820049357caceb09cb824b72917858eff). Use this main ancestor for the strict resume check. / 受审文件树已压缩合并至主线，严格交接检查以该主线祖先为准。
 
 [Reproduce / 复现](../distribution/fabric/RUN.md) · [Measurements and fixes / 实测与修复](../PROGRESS.md) · [Final main verification / 主线核验](https://github.com/JayM0826/PAOS/issues/236). The same USB image booted Desktop, Server and Edge. Both ordinary and disrupted runs returned `ACK 1 NORMAL` from the emulated Cortex-M3. / 同一虚拟 U 盘镜像启动桌面、服务器和边缘节点。正常和断网恢复两轮均收到仿真 Cortex-M3 的回执，核对日志与桌面像素。
 
