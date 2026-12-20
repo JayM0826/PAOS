@@ -4,6 +4,10 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+**[一次状态查询，在哪儿推理？](distribution/inference/README.md)** · PAOS 可以优先调用已授权的线上模型。本地 CPU 分类器按需启用，先检查硬件条件。派发前，系统核对当前授权、中英文实测分数和剩余额度。[复现隔离联验](distribution/inference/ACCEPTANCE.md) · [第 51–55 批记录](https://github.com/JayM0826/PAOS/issues/243)。
+
+Linux 实验用回环 HTTPS 服务验证线上接口协议，用真实 Rust 分类器验证本机路径。外部模型效果与启动镜像内的部署仍待验证。
+
 **[一份启动镜像，三种设备职责](distribution/fabric/README.md)** · 桌面、服务器和边缘节点在 QEMU 中独立启动，通过隔离以太网发现彼此。桌面服务核验对端身份，面板关闭期间继续执行任务，等待 Edge 转回 Cortex-M3 的回执。[复现断网恢复](distribution/fabric/RUN.md) · [第 46–65 批路线](management/INTEGRATION-46-65.md) · [验收记录](https://github.com/JayM0826/PAOS/issues/236)。
 
 来宾网络使用操作者批准的临时身份。演示用固定阈值判断内存状态。普通电脑实机启动、持久配对与模型推理仍需分别验收。

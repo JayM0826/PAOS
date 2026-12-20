@@ -1,5 +1,7 @@
 # PAOS independent boot lab
 
+**[Inference pilot / 推理调度原型](inference/README.md)** · An isolated HTTPS trial with an optional hardware-gated Rust classifier. It does not change guest networking or the default image. / 回环 HTTPS 联验可按硬件条件加测本地 Rust 分类器，来宾网络与默认镜像不变。
+
 **[Shared UEFI image and guest networking / 共用 UEFI 镜像与来宾网络](fabric/README.md)** · An opt-in isolated experiment for three x86 guests and the Micro indicator. The offline PC boot path stays available. / 单独选择三台 x86 来宾和 Micro 指示器的隔离联验，保留原有离线 PC 启动路径。
 
 ## Separate accounts / 分账户
