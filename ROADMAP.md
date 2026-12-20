@@ -1,5 +1,11 @@
 # PAOS engineering roadmap
 
+## v0.6 Alpha · [86–90 · A resident three-profile prototype / 常驻三规格原型](management/INTEGRATION-86-90.md)
+
+Move from a single approved operation to a reusable session. Boot a shared system image, retain identities and receipts, reconnect a trusted peer and restart the assistant and display independently. [Joint acceptance](distribution/resident/RUN.md) includes real elapsed time, ten cold restarts and explicit denial. [ADR-042](spec/adr/ADR-042-resident.md) separates PC-class role tests from board support.
+
+从一次授权操作推进到可重复使用的系统会话。统一镜像启动，保留身份与回执，重连可信对端，分别重启助理和显示进程。联验要求真实运行时长、十次冷重启与明确拒绝。PC 级来宾的角色验证与板级适配分别记录。
+
 ## v0.6 Alpha · [81–85 · Board candidates and authenticated reads / 硬件候选与认证读取](management/INTEGRATION-81-85.md)
 
 Keep three milestones distinct. Prepare [per-board boot candidates](hardware/bench/README.md), persist separate lab credentials and [authenticate a sensor read](distribution/link/README.md) across two guest kernels. Track physical boot, hardware custody and authenticated Micro transport separately. [ADR-041](spec/adr/ADR-041-link.md).

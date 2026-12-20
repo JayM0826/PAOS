@@ -417,6 +417,28 @@ done
 mkdir -m 0700 -- "$lab/assistant"
 cp -- "$work/assistant/$image" "$lab/assistant/$image"
 cmp "$work/assistant/$image" "$lab/assistant/$image"
+# Resident runs only after previous guests have exited. Never export enrollment or volumes.
+# 常驻系统在既有来宾退出后再启动，不导出登记材料和状态卷。
+"${continuity[@]}" "$builder" python3 -B -W error -m unittest discover -s distribution/resident -t . -v 2>&1 |
+    tee "$lab/resident-tests.log"
+mkdir -m 0700 -- "$work/resident" "$work/indicator" "$work/resident-check"
+"${run[@]}" --mount "type=bind,source=$work/resident,target=/usb" "$builder" \
+    bash distribution/resident/image.sh /usb /inputs/paos
+"${base[@]}" --mount "type=bind,source=$work/indicator,target=/firmware" "$builder" \
+    bash distribution/resident/micro/build.sh /firmware
+"${base[@]}" --mount "type=bind,source=$work/resident,target=/usb,readonly" \
+    --mount "type=bind,source=$work/indicator,target=/firmware,readonly" \
+    --mount "type=bind,source=$work/resident-check,target=/results" "$builder" \
+    python3 -B -m distribution.resident.run "/usb/$image" /firmware/indicator.elf /results \
+    --approve --mode smoke > /dev/null
+"${base[@]}" --mount "type=bind,source=$work/resident-check,target=/results,readonly" "$builder" \
+    python3 -B -m distribution.resident.evidence --mode smoke /results | tee "$lab/resident-check.json"
+"${base[@]}" --mount "type=bind,source=$work/resident-check,target=/results,readonly" "$builder" \
+    python3 -B -m distribution.resident.test_frames /results/boot-00 | tee "$lab/resident-frames.log"
+
+(cd "$work/resident" && sha256sum --check --quiet image.sha256)
+(cd "$work" && sha256sum "resident/$image" indicator/indicator.elf) > "$lab/resident.sha256"
+
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
 sha256sum --check --quiet "$artifact/inputs.sha256"

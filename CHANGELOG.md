@@ -1,5 +1,11 @@
 # PAOS v0.5 draft / 架构草案
 
+## 86–90 · Resident prototype / 常驻原型
+
+Added an opt-in [shared boot image and Micro firmware](distribution/resident/README.md), independent ledgers, repeated authorized comparisons, a supervised assistant and eight desktop views. The default PC image and existing database format are unchanged. No release or physical activation.
+
+新增按需构建的统一启动镜像与 Micro 固件、独立账本、可重复授权比较、受监管的助理及八页桌面。默认 PC 镜像和既有数据库格式保持不变。未发版或激活实机。
+
 ## v0.6 Alpha development · 81–85 · 2026-12-20
 
 [Diagnostic candidates](hardware/bench/README.md) cover PC keyboard controls, Pi volume verification and a persistent public token on ESP32-S3. [Native networking](distribution/link/README.md) adds offline enrollment and mutual TLS between two guest architectures. The [previous signed task](distribution/autonomy/README.md) remains a separate experiment. No Core database migration, formal certification or release.

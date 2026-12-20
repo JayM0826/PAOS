@@ -1,5 +1,9 @@
 # Module map / 模块导航
 
+## [86–90 · Resident / 常驻原型](INTEGRATION-86-90.md)
+
+[Boot / 引导](../distribution/resident/IMAGE.md) · [Controller / 控制器](../distribution/resident/guest.py) · [Identity / 身份](../distribution/resident/IDENTITY.md) · [Core / 核心](../distribution/resident/CORE.md) · [Network / 网络](../distribution/resident/NETWORK.md) · [Micro](../distribution/resident/micro/README.md) · [Assistant / 助理](../distribution/resident/ASSISTANT.md) · [Panel / 界面](../distribution/resident/PANEL.md) · [Runner / 联验](../distribution/resident/RUN.md)
+
 ## [81–85 · Authenticated reads / 认证读取](INTEGRATION-81-85.md)
 
 [Bench / 台架](../hardware/bench/README.md) · [Kernel / 内核](../distribution/link/kernel/README.md) · [Enrollment / 配发](../distribution/link/identity/README.md) · [TLS](../distribution/link/tls/README.md) · [Service / 服务](../distribution/link/guest/README.md) · [Replay / 复验](../distribution/link/README.md)

@@ -4,6 +4,18 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+**[PAOS v0.6 Alpha · 常驻系统原型](distribution/resident/README.md)**
+
+Full 和 Edge 从同一份只读 UEFI 镜像启动，各自保留独立状态。Micro 启动自己的 Cortex-M3 固件。在 Full 桌面上确认一次授权，就能反复比较两台设备的可用内存，也能在任务之间撤销授权。Edge 采集本机读数，更新 Micro 指示器并回读确认。两端各自的 Rust Core 保存任务结果。
+
+![首次比较后的 PAOS 桌面，Edge 可用内存更多，剩余任务额度 511 次。](assets/paos-resident.png)
+
+[体验键盘操作](distribution/resident/RUN.md) · [了解系统架构](spec/adr/ADR-042-resident.md) · [测试与边界](PROGRESS.md) · [第 86–90 批](management/INTEGRATION-86-90.md) · [English](README.md)
+
+本原型在隔离的 QEMU 环境中运行。PAOS 常规推理使用线上大模型，受数据外发授权和预算约束。本次用 HTTPS 回环服务验证一种已声明的任务意图。本地模型须硬件达标且显式启用。实机启动另行验收。
+
+### 前期跨架构实验
+
 **[一次光照读取，三台设备协作](distribution/link/README.md)** · Full 与 Edge 分别启动自己的 Linux 内核，通过 TCP 和 TLS 1.3 相互认证。Edge 从 Micro 模拟传感器读到 12 lux。重开身份库，仍可再次读取。轮换 Full 证书后，用旧客户端重连，更新后的 Edge 会在传感器启动前拒绝请求。
 
 [复现五个场景](distribution/link/RELAY.md) · [准备 PC、树莓派 3B 和 ESP32-S3 台架](hardware/bench/README.md) · [第 81–85 批](management/INTEGRATION-81-85.md) · [English](README.md)

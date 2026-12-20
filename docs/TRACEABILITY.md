@@ -1,5 +1,16 @@
 # Pilot requirements traceability
 
+## 86–90 · [Resident system / 常驻系统](../management/INTEGRATION-86-90.md)
+
+| Scope / 范围 | Partial exercise / 局部验证 | Open / 待验 |
+|---|---|---|
+| 86, 90 · REQ-038/039/046 · CTS-038 | [Boot and controls / 启动与控制](../distribution/resident/RUN.md) · run repeatedly and restart workers / 连续运行及进程恢复 | Real hardware and general process isolation / 实机及通用进程隔离 |
+| 87 · REQ-001/019/026/045 · CTS-001 | [Reopen / 重开](../distribution/resident/CORE.md) · bind enrollment, preserve receipts and block uncertain effects / 绑定登记、保留回执、阻断未决动作 | Power loss, rollback and hardware key custody / 掉电、防回退、硬件密钥托管 |
+| 88 · REQ-010/022/023 · CTS-022/023 | [Peer / 对端](../distribution/resident/NETWORK.md) · mutual TLS, fresh command and Micro readback / 双向认证、新命令与指示回读 | Independent Micro authentication / Micro 独立认证 |
+| 89 · REQ-094–098/100 · CTS-104–110 | [Model / 模型](../distribution/resident/ASSISTANT.md) · fixed-intent rating, reserve and settle / 固定意图评级、预留和结算 | Real provider, model quality and real billing / 真实供应商、模型质量与实际计费 |
+
+[Evidence / 证据](../PROGRESS.md) · Formal cases remain not_run. / 正式用例仍未执行。
+
 ## 81–85 · [Hardware and native link / 硬件与原生网络](../management/INTEGRATION-81-85.md)
 
 | Reference / 关联 | Partial evidence / 部分证据 | Open / 待验 |

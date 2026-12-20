@@ -1,5 +1,7 @@
 # PAOS independent boot lab
 
+**[Resident / 常驻系统](resident/README.md)** · One UEFI image for Full and Edge, independent Core volumes, a separate Micro firmware and a restartable desktop. / Full 与 Edge 共用 UEFI 镜像，分别持有独立核心状态卷，配合独立 Micro 固件与可重启桌面。
+
 **[Core continuity / 核心连续性](continuity/README.md)** · Linux operator lab for credential changes, process containment and read-only recovery. / Linux 实验验证凭证变化、受限进程与只读恢复。
 
 **[Recover a confirmed comparison / 恢复已确认的设备比较](assistant/README.md)** · One optional UEFI image, three roles, a Micro receipt and an offline cold boot in QEMU. / 选配镜像在 QEMU 启动三种角色，核验 Micro 回执后单独离线冷启动。
