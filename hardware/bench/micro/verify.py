@@ -16,6 +16,8 @@ READY = b"PAOS HANDLE READY\n"
 END = b"PAOS HANDLE END\n"
 BEGIN, LIMIT = 0x9000, 0xf000
 FLASH = 2 << 20
+# Linux x86-64 binary in install_esp_emu.sh's pinned archive. / 固定包中的 Linux x86-64 可执行文件。
+EMU_SHA256 = "2f6b2318ee13fad308262f486f3e4f27fb3eaae92acedc7ae04e824c6d9c6417"
 
 
 def require(condition):
@@ -55,6 +57,10 @@ def boot(emulator, image, config, command, *, persist=False):
 
 
 def verify(emulator, firmware):
+    emulator = Path(emulator).absolute()
+    require(emulator.is_file() and not emulator.is_symlink())
+    with emulator.open("rb") as binary:
+        require(hashlib.file_digest(binary, "sha256").hexdigest() == EMU_SHA256)
     require(firmware.is_file() and not firmware.is_symlink() and firmware.stat().st_size <= FLASH)
     data = firmware.read_bytes()
     clean_image(data)

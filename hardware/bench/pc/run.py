@@ -1,0 +1,141 @@
+"""Exercise the candidate without attached hardware. / 在隔离虚拟机内验证候选镜像。"""
+import argparse
+from contextlib import ExitStack
+import json
+import mmap
+import os
+from pathlib import Path
+import socket
+import subprocess
+from tempfile import TemporaryDirectory
+import time
+
+from distribution.constellation.machines import Failure, local, reap, remaining, require
+from distribution.pc import boot_test as boot, disk
+from distribution.triad.run import snapshot
+
+def screen(frame, keyboard):
+    # The EFI console uses 8 x 16 cells in this QEMU fixture.
+    # 本仿真固定使用 8 x 16 字符单元。
+    w, h = frame.size
+    require(w >= 480 and h >= 320, "undersized console")
+    badge = frame.crop((172, 16, 310, 32))
+    require(sum(r > 150 and g > 150 and b < 115 for r, g, b in badge.getdata()) > 80,
+            "candidate badge missing")
+    rows = []
+    for i in range(9):
+        status = frame.crop((280, 80 + i * 16, 320, 96 + i * 16))
+        rows.append(sum(g > 100 and b < 100 and r < 100
+                        for r, g, b in status.getdata()) > 15)
+    require(rows == [True] * 5 + [False, True, keyboard, keyboard],
+            "screen and UART disagree")
+
+
+def check_mode(data):
+    marker = b"set paos_mode=PAOS_BENCH_CANDIDATE\n"
+    first = data.find(marker)
+    second = data.find(marker, first + 1)
+    require(first >= 0 and second >= 0 and data.find(marker, second + 1) < 0
+            and data.find(b"PAOS_LAB") < 0, "wrong image mode")
+
+
+def record(page):
+    line = f"\nPAOS_BENCH_1 page={page} tty=1"
+    if page in ("summary", "no_keys"):
+        keys = int(page == "summary")
+        line += (" efi64=1 fb=1 display=1 xhci=1 ahci=1 nvme=0"
+                 f" storage=1 keyboard={keys} input={keys}")
+    return (line + "\n").encode("ascii")
+
+
+def expect(vm, process, deadline, pages):
+    target = b"".join(map(record, pages))
+    while True:
+        require(process.poll() is None, "emulator stopped")
+        serial = vm.raw_serial()
+        pos = serial.find(b"PAOS_BENCH_")
+        if pos >= 0:
+            require(pos > 0 and serial[pos - 1] == 10, "bad record boundary")
+            observed = serial[pos - 1:]
+            require(target.startswith(observed), "unexpected observer output")
+            if observed == target:
+                return
+        time.sleep(min(.1, remaining(deadline)))
+
+
+def exercise(image, pin, evidence, keyboard):
+    with ExitStack() as stack:
+        work = Path(stack.enter_context(TemporaryDirectory())).resolve()
+        fd = snapshot(stack, image, 192 * boot.LIMIT, pin)
+        with mmap.mmap(fd, 0, access=mmap.ACCESS_READ) as data:
+            check_mode(data)
+        with os.fdopen(os.dup(fd), "rb") as stream:
+            disk.verify_gpt(stream)
+        os.lseek(fd, 0, os.SEEK_SET)
+        (work / "vars.fd").write_bytes(boot.VARS.read_bytes())
+        vm = boot.VM(None, evidence)
+        vm.tmp = work
+        args = boot.command(None, None, work)
+        if not keyboard:
+            index = args.index("usb-kbd,bus=xhci.0,id=keyboard")
+            require(args[index - 1] == "-device", "keyboard command changed")
+            del args[index - 1:index + 1]
+        args += ["-no-user-config", "-cpu", "max",
+                 "-drive", f"if=none,id=usb,format=raw,readonly=on,file=/proc/self/fd/{fd}",
+                 "-device", "usb-storage,bus=xhci.0,id=live,drive=usb,removable=on,bootindex=1"]
+        process = subprocess.Popen(args, cwd=work, env={"PATH": os.defpath, "LC_ALL": "C"},
+                                   pass_fds=(fd,), stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        stack.callback(reap, process)
+        deadline = time.monotonic() + 180
+        pages = ["summary" if keyboard else "no_keys"]
+        expect(vm, process, deadline, pages)
+        vm.sock = stack.enter_context(socket.socket(socket.AF_UNIX))
+        vm.sock.settimeout(10)
+        vm.sock.connect(str(work / "qmp"))
+        vm.channel = stack.enter_context(vm.sock.makefile("rb"))
+        require("QMP" in vm._read(), "missing QMP greeting")
+        vm.qmp("qmp_capabilities")
+        previous = vm.shot(pages[0])
+        screen(previous, keyboard)
+        if keyboard:
+            for key, page in (("h", "guide"), ("r", "summary"), ("q", "confirm"),
+                              ("n", "summary"), ("q", "confirm"), ("y", "stopped")):
+                vm.key(key)
+                pages.append(page)
+                expect(vm, process, deadline, pages)
+                current = vm.shot(f"{len(pages)}-{page}")
+                boot.changed(previous, current)
+                if page == "summary":
+                    screen(current, True)
+                previous = current
+            vm.key("r")
+            time.sleep(.5)
+        expect(vm, process, deadline, pages)
+        stats = [s["stats"] for s in vm.qmp("query-blockstats") if s.get("device") == "usb"]
+        require(len(stats) == 1 and stats[0]["rd_bytes"] > 0 and stats[0]["wr_bytes"] == 0,
+                "unexpected virtual media I/O")
+        return dict(pages=pages, usb_write_bytes=stats[0]["wr_bytes"])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("image", type=Path)
+    ap.add_argument("evidence", type=Path)
+    ap.add_argument("--sha256", required=True)
+    args = ap.parse_args()
+    try:
+        require(os.geteuid() != 0, "use an ordinary account")
+        evidence = args.evidence.absolute()
+        local(evidence.parent, directory=True)
+        evidence.mkdir(mode=0o700)
+        boots = [exercise(args.image.absolute(), args.sha256, evidence, k) for k in (True, False)]
+        print(json.dumps(dict(schema="paos.bench.pc.v1", environment="qemu", boots=boots,
+                              sha256=args.sha256, physical_evidence="not_run",
+                              activation_allowed=False), sort_keys=True))
+    except (Failure, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        raise SystemExit(str(exc) if isinstance(exc, Failure) else "bench test failed") from None
+
+
+if __name__ == "__main__":
+    main()

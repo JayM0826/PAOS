@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Host oracle tests with no firmware or device. / 宿主检查，无需设备或固件。"""
+import hashlib
 import json
 from pathlib import Path
 import struct
@@ -36,6 +37,14 @@ class Bench(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify.clean_image(raw)
 
+    def test_wrong_emulator(self):
+        with TemporaryDirectory() as temp:
+            image = Path(temp) / "bench.bin"
+            image.write_bytes(self.image())
+            with patch.object(verify, "boot") as boot, self.assertRaises(ValueError):
+                verify.verify(image, image)
+            boot.assert_not_called()
+
     def test_session(self):
         for mode in ("success", "replacement", "outside", "forgot", "recreate", "damaged"):
             with self.subTest(mode=mode), TemporaryDirectory() as temp:
@@ -59,12 +68,15 @@ class Bench(unittest.TestCase):
                     if (len(calls), mode) in ((5, "recreate"), (8, "damaged")):
                         return handle
 
-                with patch.object(verify, "boot", boot):
+                emulator = Path(temp) / "emulator"
+                emulator.write_bytes(b"mock")
+                with patch.object(verify, "boot", boot), patch.object(
+                        verify, "EMU_SHA256", hashlib.sha256(b"mock").hexdigest()):
                     if mode == "success":
-                        report = verify.verify("emu", image)
+                        report = verify.verify(emulator, image)
                         self.assertNotIn(handle.decode(), json.dumps(report))
                         self.assertEqual(report["boots"], len(calls))
                     else:
                         with self.assertRaises(ValueError):
-                            verify.verify("emu", image)
+                            verify.verify(emulator, image)
                 self.assertEqual(image.read_bytes(), self.image())

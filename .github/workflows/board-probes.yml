@@ -6,6 +6,8 @@ on:
       - '.github/workflows/board-probes.yml'
       - 'hardware/armboard/**'
       - 'hardware/probe/**'
+      - 'hardware/bench/pc/**'
+      - 'hardware/bench/pi/**'
       - 'distribution/triad/kernel/**'
       - 'distribution/triad/edge/**'
       - 'distribution/triad/run.py'
@@ -20,6 +22,8 @@ on:
       - '.github/workflows/board-probes.yml'
       - 'hardware/armboard/**'
       - 'hardware/probe/**'
+      - 'hardware/bench/pc/**'
+      - 'hardware/bench/pi/**'
       - 'distribution/triad/kernel/**'
       - 'distribution/triad/edge/**'
       - 'distribution/triad/run.py'
@@ -71,6 +75,15 @@ jobs:
           disk="$RUNNER_TEMP/probe/probe.img"
           /usr/bin/python3 -B -m hardware.probe.run "$disk" "$RUNNER_TEMP/probe-evidence" \
             --sha256 "$(sha256sum < "$disk" | cut -d' ' -f1)"
+      - name: Exercise the PC bench candidate / 复验 PC 台架候选
+        if: matrix.board == 'uefi'
+        shell: bash
+        run: |
+          /usr/bin/python3 -B -m unittest -v hardware.bench.pc.test_pc
+          bash hardware/bench/pc/image.sh "$RUNNER_TEMP/probe-kernel" "$RUNNER_TEMP/bench"
+          disk="$RUNNER_TEMP/bench/bench.img"
+          /usr/bin/python3 -B -m hardware.bench.pc.run "$disk" "$RUNNER_TEMP/bench-shots" \
+            --sha256 "$(sha256sum < "$disk" | cut -d' ' -f1)"
       - name: BCM2837 probe / 树莓派探测
         if: matrix.board == 'pi3b'
         shell: bash
@@ -81,3 +94,5 @@ jobs:
           bash hardware/armboard/build.sh "$RUNNER_TEMP/pi3b" > "$RUNNER_TEMP/pi3b.pin"
           python3 -B -m hardware.armboard.check "$RUNNER_TEMP/pi3b" \
             --sha256 "$(cut -d' ' -f1 "$RUNNER_TEMP/pi3b.pin")"
+          export PAOS_PI3B_OUT="$RUNNER_TEMP/pi3b" PAOS_PI3B_SHA256="$(cut -d' ' -f1 "$RUNNER_TEMP/pi3b.pin")"
+          python3 -B -m unittest -v hardware.bench.pi.test_pi
