@@ -21,7 +21,7 @@ driver_plan() {
                 # Debian adds an optional SSE4.2 accelerator for ext4. The
                 # baseline QEMU CPU uses the mandatory generic driver instead.
                 # 仿真 CPU 不保证支持 SSE4.2，助理镜像固定使用通用 CRC32C。
-                if [[ $mode == --assistant && $path == */crc32c-intel.ko* ]]; then
+                if [[ ( $mode == --assistant || $mode == --resident ) && $path == */crc32c-intel.ko* ]]; then
                     continue
                 fi
                 ;;
@@ -48,6 +48,8 @@ insmod $base/d.ko"
     local generic="insmod $base/crypto/crc32c_generic.ko.xz"
     result=$(driver_plan --assistant <<< "$intel"$'\n'"$generic")
     [[ $result == "$generic" ]] || fail 'assistant generic CRC32C'
+    result=$(driver_plan --resident <<< "$intel"$'\n'"$generic")
+    [[ $result == "$generic" ]] || fail 'resident generic CRC32C'
     result=$(driver_plan --fabric <<< "$intel"$'\n'"$generic")
     [[ $result == "$intel"$'\n'"$generic" ]] || fail 'unexpected driver removal'
     for bad in '' 'install false' 'insmod /lib/modules/other/kernel/a.ko' \
@@ -62,9 +64,9 @@ if [[ $# == 1 && $1 == --self-test ]]; then
     exit
 fi
 
-[[ ( $# == 2 || ( $# == 3 && ( $3 == --probe-crash || $3 == --fabric || $3 == --assistant ) ) ) &&
+[[ ( $# == 2 || ( $# == 3 && ( $3 == --probe-crash || $3 == --fabric || $3 == --assistant || $3 == --resident ) ) ) &&
    $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] ||
-    fail 'expected nonroot Linux build with optional --probe-crash, --fabric or --assistant'
+    fail 'expected nonroot Linux build with optional --probe-crash, --fabric, --assistant or --resident'
 out=$1
 cli=$2
 [[ $out == /* && -d $out && ! -L $out && -z $(find "$out" -mindepth 1 -print -quit) ]] || fail 'need empty output directory'
@@ -97,19 +99,41 @@ while read -r lib; do
     install -D -m 0755 "$lib" "$root$lib"
 done < "$work/libs"
 
-if [[ ${3:-} == --fabric || ${3:-} == --assistant ]]; then
-    # Both isolated labs reuse the PC boot chain. Only Assistant includes persistent storage.
-    # 两套隔离实验复用 PC 启动链，只有助理实验使用独立持久盘。
+if [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident ]]; then
+    # The private labs share a boot chain. Assistant and Resident use separate state volumes.
+    # 隔离实验复用 PC 启动链。助理实验与常驻实验使用独立持久盘。
     fabric=distribution/fabric
     sources=()
-    if [[ $3 == --assistant ]]; then
+    if [[ $3 == --assistant || $3 == --resident ]]; then
         assistant=distribution/assistant
         mkdir "$root/persist"
-        install -m 0755 "$assistant/init.sh" "$root/init"
-        /usr/bin/python3 -IB "$fabric/image_pack.py" "$root" --assistant
+        target=$assistant
+        if [[ $3 == --resident ]]; then
+            target=distribution/resident
+            # Only the guest package enters the image. / 镜像只装入来宾运行模块。
+            /usr/bin/python3 -IB - "$root" <<'PY'
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path("distribution/fabric").resolve()))
+import image_pack
+
+root = Path(sys.argv[1])
+image_pack.EXTENSIONS += ("_multiprocessing", "_posixshmem")
+image_pack.package(root, assistant=True)
+resident = Path("distribution/resident")
+image_pack.guest_code(resident, root / resident, (
+    "__init__", "guest", "core", "network", "assistant", "panel", "indicator", "identity",
+))
+PY
+            /usr/bin/python3 -B -m distribution.resident.panel "$root/$target"
+        else
+            /usr/bin/python3 -IB "$fabric/image_pack.py" "$root" --assistant
+        fi
+        install -m 0755 "$target/init.sh" "$root/init"
         /usr/bin/python3 -B "$assistant/assets.py" "$root/$assistant"
         inputs=("$pc"/{build.sh,disk.py,Dockerfile} "$fabric"/{image_pack.py,panel_assets.py}
-                "$assistant"/{init.sh,image.sh,assets.py})
+                "$assistant/assets.py" "$target"/{init.sh,image.sh})
         for module in "$root"/distribution/*/*.py; do sources+=("${module#"$root/"}"); done
     else
         install -m 0755 "$fabric/init.sh" "$root/init"
@@ -161,10 +185,10 @@ record_input "$cli" paos
 record_input /bin/busybox busybox
 drivers=(xhci_pci hid_generic usbhid sd_mod usb_storage bochs ahci)
 lock=/usr/local/share/paos/container-build-lock.txt
-if [[ ${3:-} == --fabric || ${3:-} == --assistant ]]; then
+if [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident ]]; then
     grep -qx CONFIG_VIRTIO_CONSOLE=y "$config" || fail 'missing virtio serial support'
     drivers+=(virtio_net virtio_rng qemu_fw_cfg)
-    if [[ $3 == --assistant ]]; then
+    if [[ $3 == --assistant || $3 == --resident ]]; then
         drivers+=(evdev virtio_blk crc32c_generic ext4)
         record_input /usr/bin/openssl openssl
         record_input /usr/sbin/blkid blkid
@@ -224,7 +248,7 @@ initrd /boot/initrd.gz
 boot
 halt
 CFG
-if [[ ${3:-} == --assistant ]]; then
+if [[ ${3:-} == --assistant || ${3:-} == --resident ]]; then
     sed -i '/^linux /s/$/ vt.global_cursor_default=0/' "$efi/grub.cfg"
 fi
 grub-mkimage -O x86_64-efi -p /EFI/BOOT -c "$efi/grub.cfg" -o "$efi/BOOTX64.EFI" \

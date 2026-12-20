@@ -4,6 +4,18 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+**[PAOS v0.6 Alpha · Resident prototype](distribution/resident/README.md)**
+
+Full and Edge boot the same read-only UEFI image with separate state volumes. Micro boots its own Cortex-M3 firmware. From the Full desktop, authorize a memory comparison once, run it repeatedly and revoke it at any time between tasks. Edge measures its available memory, updates Micro's indicator and verifies the reply. Both systems record the outcome in their own Rust Core.
+
+![PAOS desktop after the first comparison. Edge has more available memory and 511 task credits remain.](assets/paos-resident.png)
+
+[Try the keyboard controls](distribution/resident/RUN.md) · [How the system fits together](spec/adr/ADR-042-resident.md) · [Tests and limitations](PROGRESS.md) · [Batches 86–90](management/INTEGRATION-86-90.md) · [简体中文](README.zh-CN.md)
+
+This prototype runs in isolated QEMU machines. The normal model path is online with data-transfer permission and a budget. This exercise substitutes an HTTPS loopback service and a single declared intent. Local models require qualified hardware and explicit opt-in. Physical boot remains a separate milestone.
+
+### Earlier cross-architecture experiment
+
 **[One reading across three devices](distribution/link/README.md)** · Full and Edge boot their own Linux kernels and authenticate each other over TCP with TLS 1.3. Edge reads 12 lux from the simulated Micro sensor. Reopen the identity store and repeat the read. Rotate Full's certificate and reconnect the old client. The updated Edge refuses it before the sensor starts.
 
 [Reproduce the five scenarios](distribution/link/RELAY.md) · [Prepare a PC, Pi 3B or ESP32-S3](hardware/bench/README.md) · [Batches 81–85](management/INTEGRATION-81-85.md) · [简体中文](README.zh-CN.md)

@@ -4,6 +4,19 @@ The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limi
 
 [Engineering memory / 研发记忆](README.md) · [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Task record / 任务记录](TEMPLATE.md)
 
+## Resident system delivery from batch 86 / 第 86 批起的常驻系统交付原则
+
+Apply these four rules alongside the existing CTS and review gates. The [first five-batch plan](INTEGRATION-86-90.md) records the target and scope. / 以下四条原则与已有 CTS 和审核要求同时执行。[首轮五批计划](INTEGRATION-86-90.md)记录目标与边界。
+
+1. **Identify the actual deliverable.** Name the image or firmware, boot role and invocation path. A stand-alone experiment needs an integration owner, target batch and a test that will demonstrate it there.
+   **明确产物归属。** 每项功能写明进入哪个系统镜像或固件、由哪个角色启动、如何调用。独立实验须注明集成人、目标批次和接入后的验证方法。
+2. **Share system authority.** Reuse existing identity, task, permission and service interfaces. Document any temporary divergence, migration and retirement criteria. Avoid parallel sources of authority.
+   **统一系统能力。** 优先复用已有代码，统一身份、任务、权限和服务接口。临时分支须记录差异、迁移方式与淘汰条件，避免多套授权依据。
+3. **Show a user-visible change every batch.** Give the action, observable outcome and failure behavior. Record implementation, integration in the named artifact and test results separately, with links to evidence.
+   **每批都能演示。** 写明用户操作、可观察变化和失败表现。分别记录已实现、已接入目标产物、已通过测试三种状态及对应证据。
+4. **Accept the whole system every five batches.** Exercise the same candidate set across profiles from boot through real interaction, interruption, recovery and shutdown. Rerun historical regressions. Mark missing targets, partial evidence and untested hardware explicitly.
+   **每五批开展整机联验。** 用同组候选产物贯通各规格的启动、实际交互、中断、恢复与关机，复跑历史回归。明确标记缺失目标、局部证据及未测实机。
+
 ## Three session roles / 三层会话分工
 
 | Role / 层级 | Responsibility and handoff / 职责与交接 |
