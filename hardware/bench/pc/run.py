@@ -92,7 +92,30 @@ def expect(vm, process, deadline, pages):
         time.sleep(min(.1, remaining(deadline)))
 
 
-def exercise(image, pin, evidence, keyboard):
+def late_keyboard(vm, process, deadline):
+    # Anchor to firmware progress, including builds with silent OVMF.
+    # 以固件实际进度为准，兼容无启动串口输出的 OVMF。
+    deadline = min(deadline, time.monotonic() + 45)
+    while True:
+        require(process.poll() is None, "emulator stopped before USB handoff")
+        serial = vm.raw_serial()
+        require(b"PAOS_" not in serial, "missed keyboard attach window")
+        if b"BdsDxe: starting Boot" in serial:
+            trigger = "after_ovmf_handoff"
+            break
+        stats = [s["stats"] for s in vm.qmp("query-blockstats") if s.get("device") == "usb"]
+        require(len(stats) == 1 and stats[0]["wr_bytes"] == 0, "unexpected virtual media I/O")
+        if stats[0]["rd_bytes"] >= 2 * boot.LIMIT:
+            trigger = "after_usb_2mib"
+            break
+        time.sleep(min(.05, remaining(deadline)))
+    time.sleep(2)
+    require(b"PAOS_" not in vm.raw_serial(), "keyboard arrived after observation")
+    vm.qmp("device_add", driver="usb-kbd", bus="xhci.0", id="keyboard")
+    return trigger
+
+
+def exercise(image, pin, evidence, keyboard, *, late=False):
     with ExitStack() as stack:
         work = Path(stack.enter_context(TemporaryDirectory())).resolve()
         fd = snapshot(stack, image, 192 * boot.LIMIT, pin)
@@ -105,7 +128,7 @@ def exercise(image, pin, evidence, keyboard):
         vm = boot.VM(None, evidence)
         vm.tmp = work
         args = boot.command(None, None, work)
-        if not keyboard:
+        if not keyboard or late:
             index = args.index("usb-kbd,bus=xhci.0,id=keyboard")
             require(args[index - 1] == "-device", "keyboard command changed")
             del args[index - 1:index + 1]
@@ -118,13 +141,21 @@ def exercise(image, pin, evidence, keyboard):
         stack.callback(reap, process)
         deadline = time.monotonic() + 180
         pages = ["summary" if keyboard else "no_keys"]
-        expect(vm, process, deadline, pages)
+        if late:
+            while not (work / "qmp").exists():
+                require(process.poll() is None, "emulator stopped before QMP")
+                time.sleep(min(.05, remaining(deadline)))
+        else:
+            expect(vm, process, deadline, pages)
         vm.sock = stack.enter_context(socket.socket(socket.AF_UNIX))
         vm.sock.settimeout(10)
         vm.sock.connect(str(work / "qmp"))
         vm.channel = stack.enter_context(vm.sock.makefile("rb"))
         require("QMP" in vm._read(), "missing QMP greeting")
         vm.qmp("qmp_capabilities")
+        if late:
+            trigger = late_keyboard(vm, process, deadline)
+            expect(vm, process, deadline, pages)
         previous = vm.shot(pages[0])
         screen(previous, keyboard)
         if keyboard:
@@ -144,7 +175,10 @@ def exercise(image, pin, evidence, keyboard):
         stats = [s["stats"] for s in vm.qmp("query-blockstats") if s.get("device") == "usb"]
         require(len(stats) == 1 and stats[0]["rd_bytes"] > 0 and stats[0]["wr_bytes"] == 0,
                 "unexpected virtual media I/O")
-        return dict(pages=pages, usb_write_bytes=stats[0]["wr_bytes"])
+        result = dict(pages=pages, usb_write_bytes=stats[0]["wr_bytes"])
+        if late:
+            result["keyboard"] = trigger
+        return result
 
 
 def main():
@@ -152,6 +186,7 @@ def main():
     ap.add_argument("image", type=Path)
     ap.add_argument("evidence", type=Path)
     ap.add_argument("--sha256", required=True)
+    ap.add_argument("--late-keyboard", action="store_true", help="also attach a keyboard during boot")
     args = ap.parse_args()
     try:
         require(os.geteuid() != 0, "use an ordinary account")
@@ -159,6 +194,11 @@ def main():
         local(evidence.parent, directory=True)
         evidence.mkdir(mode=0o700)
         boots = [exercise(args.image.absolute(), args.sha256, evidence, k) for k in (True, False)]
+        if args.late_keyboard:
+            late = evidence / "late"
+            late.mkdir(mode=0o700)
+            result = exercise(args.image.absolute(), args.sha256, late, True, late=True)
+            boots.append(result)
         print(json.dumps(dict(schema="paos.bench.pc.v1", environment="qemu", boots=boots,
                               sha256=args.sha256, physical_evidence="not_run",
                               activation_allowed=False), sort_keys=True))

@@ -1,5 +1,9 @@
 # Module map / 模块导航
 
+## [81–85 · Authenticated reads / 认证读取](INTEGRATION-81-85.md)
+
+[Bench / 台架](../hardware/bench/README.md) · [Kernel / 内核](../distribution/link/kernel/README.md) · [Enrollment / 配发](../distribution/link/identity/README.md) · [TLS](../distribution/link/tls/README.md) · [Service / 服务](../distribution/link/guest/README.md) · [Replay / 复验](../distribution/link/README.md)
+
 ## [76–80 · Hardware and autonomous recovery / 板级适配与自治恢复](INTEGRATION-76-80.md)
 
 [PC](../hardware/probe/README.md) · [Pi 3B](../hardware/armboard/README.md) · [ESP32-S3](../distribution/triad/rtos/README.md) · [Full](../distribution/autonomy/full/README.md) · [Edge](../distribution/autonomy/edge/README.md) · [Signed messages / 签名](../distribution/autonomy/trust/README.md) · [State / 状态](../distribution/autonomy/journal/README.md) · [Fault injection / 故障注入](../distribution/autonomy/RELAY.md)

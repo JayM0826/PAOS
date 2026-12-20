@@ -1,5 +1,11 @@
 # PAOS v0.5 draft / 架构草案
 
+## v0.6 Alpha development · 81–85 · 2026-12-20
+
+[Diagnostic candidates](hardware/bench/README.md) cover PC keyboard controls, Pi volume verification and a persistent public token on ESP32-S3. [Native networking](distribution/link/README.md) adds offline enrollment and mutual TLS between two guest architectures. The [previous signed task](distribution/autonomy/README.md) remains a separate experiment. No Core database migration, formal certification or release.
+
+新增 PC 键盘交互、树莓派卷校验和 ESP32-S3 公开标记持久化。两种架构的来宾可用离线配发的凭据进行双向 TLS 认证。上一轮签名任务独立保留。无需迁移 Core 数据库，未作正式认证或发版。
+
 ## v0.6 Alpha development · 66–70 · 2026-12-20
 
 [Core store v2](docs/CORE-UPGRADE.md) adds durable identity bindings, certificate rotation, suspension and restart accounting. The [Linux lab](distribution/continuity/README.md) runs one isolated median service and restores read-only archives. The optional assistant checks observed peer evidence after a cold boot. Stop every old client before upgrading a v1 store. No automatic upgrade or new public wire protocol.

@@ -2,6 +2,19 @@
 
 [Board build / 板级构建](../../armboard/README.md) · [Review checklist / 评审清单](../../ports/README.md) · [Raspberry Pi boot files / 厂商引导文件说明](https://www.raspberrypi.com/documentation/computers/configuration.html#boot-folder-contents)
 
+**Local batch 82 evidence / 第 82 批本地记录** · A separate private candidate was assembled from the [Debian trixie package](https://packages.debian.org/trixie/raspi-firmware) `1.20240424+ds-6` after two reviewers checked the signed archive index. The [copyright notice](https://metadata.ftp-master.debian.org/changelogs/non-free-firmware/r/raspi-firmware/raspi-firmware_1.20240424%2Bds-6_copyright) accompanies the local image. No vendor binaries are stored here. The candidate passed readback and direct kernel emulation. No firmware boot or device qualification.
+
+另有一份本地私用候选镜像，使用两名复核者分别核对签名归档索引后的 Debian 同版配套文件组装。版权说明与本地镜像一同保存。仓库不含厂商二进制。回读与内核直启仿真通过，未验证厂商固件引导或实机兼容性。
+
+| SHA-256 | Value / 值 |
+|---|---|
+| Debian archive / 软件包 | `f95a3d3c41df10bac33580be91b595efa1e126ad5e4b7eca75ce26fbbc69af06` |
+| Vendor manifest / 厂商文件清单 | `341fe4f6c4212be41efec19c95f10e025e0cd7230a8e4634378567c135d12901` |
+| Board manifest / 板级清单 | `a40f65ad6c915e14cbb2fdc51c1815c3ed7c6a7631362f76e568b320d7f426b0` |
+| Local volume / 本地卷 | `ad8d2cc3a96a7d63f735c2e4673f969bcf4c51e91d9b6bbb8d69b4401b9d2eab` |
+
+The hashes identify these particular inputs and output. Review other revisions independently. / 摘要仅标识本次输入输出，其他版本另行复核。
+
 This tool creates a **local candidate image file** for the BCM2837 Raspberry Pi 3 Model B. Output is a 64 MiB MBR disk with one FAT32 partition beginning at sector 2048. No physical device is opened for writing. A successful build confirms the partition, file readback and direct QEMU probe only. It never approves activation.
 
 本工具仅为 BCM2837 树莓派 3B 生成**本地候选镜像文件**。镜像为 64 MiB，采用 MBR，唯一的 FAT32 分区从扇区 2048 开始。工具不打开实物设备写入。通过仅表示分区、文件回读和 QEMU 直启探测符合预期，不授予激活权限。

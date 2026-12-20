@@ -82,7 +82,7 @@ jobs:
           /usr/bin/python3 -B -m unittest -v hardware.bench.pc.test_pc
           bash hardware/bench/pc/image.sh "$RUNNER_TEMP/probe-kernel" "$RUNNER_TEMP/bench"
           disk="$RUNNER_TEMP/bench/bench.img"
-          /usr/bin/python3 -B -m hardware.bench.pc.run "$disk" "$RUNNER_TEMP/bench-shots" \
+          /usr/bin/python3 -B -m hardware.bench.pc.run "$disk" "$RUNNER_TEMP/bench-shots" --late-keyboard \
             --sha256 "$(sha256sum < "$disk" | cut -d' ' -f1)"
       - name: BCM2837 probe / 树莓派探测
         if: matrix.board == 'pi3b'

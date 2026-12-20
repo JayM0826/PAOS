@@ -1,5 +1,7 @@
 # PAOS hardware compatibility and PAOS ONE / 现有硬件适配与自有整机
 
+[81–85 · Board-specific candidate images and recovery checklist / 板级候选镜像与救援清单](bench/README.md) · [Full](bench/pc/README.md) · [Edge](bench/pi/README.md) · [Micro](bench/micro/README.md)
+
 [Full · UEFI](probe/README.md) · [Edge · Raspberry Pi 3B](armboard/README.md) · [Micro · ESP32-S3](../distribution/triad/rtos/README.md) · [Autonomy / 自治实验](../distribution/autonomy/README.md)
 
 Read the board-specific limits before interpreting a result. Controller discovery, emulated boot and physical qualification are separate milestones. / 请先阅读各板型的验证边界。发现控制器、仿真启动和真实设备验收分别记录。

@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 
 from . import run
 
@@ -56,6 +57,25 @@ class Bench(unittest.TestCase):
         for data in (b"PAOS_LAB", marker, marker * 2 + b"PAOS_LAB", marker * 3):
             with self.assertRaises(run.Failure):
                 run.check_mode(data)
+
+    @patch.object(run.time, "sleep")
+    def test_late_keyboard_anchors(self, sleep):
+        process = SimpleNamespace(poll=lambda: None)
+        vm = Mock()
+        vm.raw_serial.return_value = b"BdsDxe: starting Boot0001"
+        deadline = run.time.monotonic() + 60
+        self.assertEqual(run.late_keyboard(vm, process, deadline), "after_ovmf_handoff")
+        vm.qmp.assert_called_once_with("device_add", driver="usb-kbd", bus="xhci.0", id="keyboard")
+        vm.raw_serial.return_value = b""
+        vm.qmp.return_value = [dict(device="usb", stats=dict(rd_bytes=2 << 20, wr_bytes=0))]
+        self.assertEqual(run.late_keyboard(vm, process, deadline), "after_usb_2mib")
+        sleep.assert_called_with(2)
+        vm.qmp.return_value[0]["stats"]["wr_bytes"] = 1
+        with self.assertRaises(run.Failure):
+            run.late_keyboard(vm, process, deadline)
+        vm.raw_serial.return_value = run.record("no_keys")
+        with self.assertRaises(run.Failure):
+            run.late_keyboard(vm, process, deadline)
 
     def test_fixed_failure_categories(self):
         self.assertEqual(run.mismatch(["summary"], run.record("no_keys")),

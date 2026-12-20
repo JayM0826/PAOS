@@ -1,5 +1,11 @@
 # PAOS engineering roadmap
 
+## v0.6 Alpha · [81–85 · Board candidates and authenticated reads / 硬件候选与认证读取](management/INTEGRATION-81-85.md)
+
+Keep three milestones distinct. Prepare [per-board boot candidates](hardware/bench/README.md), persist separate lab credentials and [authenticate a sensor read](distribution/link/README.md) across two guest kernels. Track physical boot, hardware custody and authenticated Micro transport separately. [ADR-041](spec/adr/ADR-041-link.md).
+
+本轮分别验收板级启动候选、可重开的设备凭据及双来宾内核间的认证读取。实体启动、硬件密钥托管与 Micro 链路认证单独跟踪。
+
 ## v0.6 Alpha · [76–80 · Hardware and recovery / 硬件适配与恢复](management/INTEGRATION-76-80.md)
 
 Prove a new board port with its own boot evidence. Prove a recovery rule with an interruption at the relevant state transition. [ADR-040](spec/adr/ADR-040-autonomy.md) defines the scope for one signed delegation. Physical activation, production credentials and independent rollback protection remain open.
