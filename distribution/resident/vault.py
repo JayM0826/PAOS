@@ -219,6 +219,7 @@ class Snapshot:
     domain: str
     enrollments: dict
     volumes: dict
+    images: dict
 
 
 def _load(stack, path, root, launch):
@@ -248,7 +249,7 @@ def _load(stack, path, root, launch):
         images[role] = sha256(_bytes(fd)).hexdigest()
     _check(images == state["images"] and images["desktop"] != images["edge"])
     info = Snapshot(generation, state["dirty"], state["image_sha256"], state["micro_sha256"],
-                    dict(state["devices"]), files["desktop.ca.crt"], bindings, volumes)
+                    dict(state["devices"]), files["desktop.ca.crt"], bindings, volumes, images)
     return state, info
 
 

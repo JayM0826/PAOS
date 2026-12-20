@@ -205,6 +205,12 @@ class AdapterTests(unittest.TestCase):
             self.assertIsNone(adapter.extract(malformed).answer)
         self.process.assert_not_called()
 
+    def test_egress_pins(self):
+        for method, changed in (("prompt", "edited"), ("schema", {"additional": "field"})):
+            with patch.object(cases, method, return_value=changed), self.assertRaises(adapter.AdapterError):
+                adapter.run(consent=True)
+            self.assertEqual(self.sends, 0)
+
     def test_usage_counts(self):
         for key, value in (("cached_input_tokens", 9000), ("output_tokens", True),
                            ("reasoning_output_tokens", 400), ("input_tokens", -1)):

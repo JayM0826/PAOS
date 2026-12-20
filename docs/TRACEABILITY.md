@@ -1,5 +1,15 @@
 # Pilot requirements traceability
 
+## 91–95 · [Independent boot and persistence / 独立启动与持久化](../management/INTEGRATION-91-95.md)
+
+| Scope / 范围 | Evidence / 证据 | Open / 待验 |
+|---|---|---|
+| 91, 95 · REQ-038/039/046 | [Local desktop / 本机桌面](../distribution/standalone/README.md) · [Board diagnostics / 板级诊断](../hardware/bench/README.md) | Physical boot / 实机引导 |
+| 92–93 · REQ-001/019/026/045 | [Offline paired inspection / 双卷离线核验](../distribution/resident/INSPECT.md) | Power loss and rollback / 掉电及回滚 |
+| 94 · Development only / 仅研发 | [Fixed cases and reference / 固定题及参考实现](../tools/codex_lab/README.md) | Provider billing and independent qualification / 服务商计费与独立评级 |
+
+Formal CTS status unchanged. / 正式 CTS 状态不变。
+
 ## 86–90 · [Resident system / 常驻系统](../management/INTEGRATION-86-90.md)
 
 | Scope / 范围 | Partial exercise / 局部验证 | Open / 待验 |

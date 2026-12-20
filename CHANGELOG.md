@@ -1,5 +1,11 @@
 # PAOS v0.5 draft / 架构草案
 
+## v0.6 Alpha · 91–95 · 2026-12-20
+
+Added a [standalone RAM desktop](distribution/standalone/README.md), [durable paired lab](distribution/resident/DURABLE.md), offline receipt audit, Pi and ESP diagnostics and a [development-only Codex adapter](tools/codex_lab/README.md). Preserved the default PC build and Core format. No release or device activation.
+
+新增独立内存桌面、跨进程持久协作实验、离线回执核验、树莓派和 ESP 诊断，以及仅限研发的 Codex 适配器。保留默认 PC 构建和核心格式。未发版或激活设备。
+
 ## 86–90 · Resident prototype / 常驻原型
 
 Added an opt-in [shared boot image and Micro firmware](distribution/resident/README.md), independent ledgers, repeated authorized comparisons, a supervised assistant and eight desktop views. The default PC image and existing database format are unchanged. No release or physical activation.

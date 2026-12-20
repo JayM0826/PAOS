@@ -15,6 +15,8 @@ _VERSION = b"codex-cli 0.179.0"
 # Authenticode checked at review. Re-review the flags and pin before upgrading.
 # 评审时核验 Authenticode 签名，升级须重新评审开关和摘要。
 _PIN = "a6820f2e507da17ca63f7d27b0ab1dae8481895f99f8f3192924c6c0fddd2213"
+PROMPT_SHA = "8dd2f91a0602e9c2ac0ee98d257c9b0427b3cdbbf48100d28ba96a95f191e595"
+SCHEMA_SHA = "5b729e4274d336f6f9696076b2f6b9b03cf22e50028677a5c6851d11fcb2c00c"
 _OFF = (
     "shell_tool", "shell_snapshot", "apps", "hooks", "plugins", "browser_use",
     "browser_use_external", "computer_use", "image_generation", "in_app_browser",
@@ -131,6 +133,11 @@ def _process(command, work, env, *, data=b"", timeout=15):
 def _prepare(root):
     binary = _executable()
     env = _environment(root)
+    if os.name == "nt":
+        profile = Path(env["USERPROFILE"]) / ".codex"
+        home = Path(env.get("CODEX_HOME", profile))
+        _check(home.is_absolute() and not any((home / name).exists()
+                                              for name in ("AGENTS.md", "AGENTS.override.md")))
     work = root / "empty"
     work.mkdir(mode=0o700)
     version, _ = _process([binary, "--version"], work, env)
@@ -286,7 +293,10 @@ def run(*, consent=False, observe=None):
             data = cases.prompt().encode("utf-8")
             _check(0 < len(data) < 3072 and b"\0" not in data)
             schema = root / "response.json"
-            schema.write_text(json.dumps(cases.schema(), allow_nan=False), encoding="ascii")
+            spec = json.dumps(cases.schema(), allow_nan=False).encode("ascii")
+            _check(hashlib.sha256(spec).hexdigest() == SCHEMA_SHA
+                   and hashlib.sha256(data).hexdigest() == PROMPT_SHA)
+            schema.write_bytes(spec)
             command = [binary, *_EXEC, "--output-schema", str(schema), "-"]
             phase = "execution"
             start = time.monotonic_ns()

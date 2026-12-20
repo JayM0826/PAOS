@@ -140,10 +140,32 @@ class Inspection(unittest.TestCase):
         self.create("links")
         with vault.inspect(self.root) as info:
             with os.fdopen(os.memfd_create("test-fsck", os.MFD_ALLOW_SEALING), "w+b") as dst:
-                check._image(info.volumes["desktop"], dst.fileno())
+                check._image(info.volumes["desktop"], dst.fileno(), info.images["desktop"])
                 with self.assertRaises(subprocess.CalledProcessError):
                     check._tool(dst.fileno())
         self.denied()
+
+    def test_changed_second_read_never_reaches_fsck(self):
+        self.create()
+        original = os.pread
+        verified = set()
+        changed = []
+
+        def substitute(fd, length, offset):
+            data = original(fd, length, offset)
+            if length == check._VOLUME and offset == 0:
+                verified.add(fd)
+            elif fd in verified and length == 1 << 20 and offset == 0:
+                # Change a byte outside the filesystem superblock only on the copy.
+                # 仅在第二次读取时改变超级块外的一个字节。
+                changed.append(fd)
+                return bytes([data[0] ^ 1]) + data[1:]
+            return data
+
+        with patch.object(os, "pread", side_effect=substitute), patch.object(check, "_tool") as tool:
+            self.denied()
+        self.assertEqual(len(changed), 1)
+        tool.assert_not_called()
 
     def test_hidden_intermediate_event_mismatch(self):
         self.create("event")

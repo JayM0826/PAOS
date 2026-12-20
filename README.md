@@ -4,6 +4,18 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+**[PAOS v0.6 Alpha · Boot a standalone PC](distribution/standalone/README.md)**
+
+Start a PC from one USB image. The desktop shows memory and logical CPUs before it has a network, a peer or a model. Press Enter to request a fresh reading. The Rust Core checks the grant and records the receipt. This unsigned candidate runs in RAM and has been tested in QEMU.
+
+![The PAOS desktop after two Core tasks in QEMU](assets/paos-standalone.png)
+
+[Keep a Full and Edge session across launches](distribution/resident/DURABLE.md) · [Check the two histories offline](distribution/resident/INSPECT.md) · [Test model decisions on a development machine](tools/codex_lab/README.md) · [Board candidates](management/INTEGRATION-91-95.md)
+
+These are separate experiments. The standalone desktop has no persistent user disk. Physical boot and installation are pending.
+
+### Networked lab · Earlier milestone
+
 **[PAOS v0.6 Alpha · Resident prototype](distribution/resident/README.md)**
 
 Full and Edge boot the same read-only UEFI image with separate state volumes. Micro boots its own Cortex-M3 firmware. From the Full desktop, authorize a memory comparison once, run it repeatedly and revoke it at any time between tasks. Edge measures its available memory, updates Micro's indicator and verifies the reply. Both systems record the outcome in their own Rust Core.

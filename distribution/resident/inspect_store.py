@@ -1,4 +1,5 @@
 """Read-only cross-check of a committed resident lab pair. / 只读复核已提交的常驻双端状态。"""
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -30,7 +31,7 @@ def _require(ok):
         raise InspectionError("resident inspection blocked")
 
 
-def _image(src, dst):
+def _image(src, dst, expected):
     # Only a private sealed copy can reach the filesystem tools. No loop device or mount.
     # 文件系统工具只读私有密封副本，不使用回环设备或挂载。
     import fcntl
@@ -43,6 +44,15 @@ def _image(src, dst):
         _require(len(data) == 1 << 20 and os.write(dst, data) == len(data))
     fcntl.fcntl(dst, fcntl.F_ADD_SEALS, fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW
                 | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
+    # Compare the sealed copy with the digest from the previously checked manifest.
+    # 密封后对实际交付的副本复算摘要，核对已校验的清单。
+    _require(os.fstat(dst).st_size == _VOLUME)
+    digest = sha256()
+    for offset in range(0, _VOLUME, 1 << 20):
+        data = os.pread(dst, 1 << 20, offset)
+        _require(len(data) == 1 << 20)
+        digest.update(data)
+    _require(digest.hexdigest() == expected)
     # ext4 lab profile only. Reject an external journal and pending recovery before fsck.
     # 检查前排除外置日志和待回放状态，仅接受实验用 ext4 格式。
     sb = os.pread(dst, 1024, 1024)
@@ -163,7 +173,7 @@ def _receipts(db, role, info, cli):
 
 def _role(role, info, cli):
     with os.fdopen(os.memfd_create("resident-snapshot", os.MFD_ALLOW_SEALING), "w+b") as disk:
-        _image(info.volumes[role], disk.fileno())
+        _image(info.volumes[role], disk.fileno(), info.images[role])
         raw, data = _files(disk.fileno(), role)
     _identity(raw, role, info)
     with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:

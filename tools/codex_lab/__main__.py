@@ -8,7 +8,7 @@ import sys
 
 from . import adapter, cases
 
-PROMPT_SHA = "8dd2f91a0602e9c2ac0ee98d257c9b0427b3cdbbf48100d28ba96a95f191e595"
+PROMPT_SHA = adapter.PROMPT_SHA
 
 
 def save(path, value):
@@ -30,7 +30,8 @@ def measure(directory, *, approve=False):
     # mkdir is the exclusive claim. Never remove it, including on uncertain exit.
     # 创建目录即为独占领取；即使结果未决也不撤销。
     directory.mkdir(mode=0o700)
-    save(directory / "claim.json", dict(cli=version, prompt_sha256=PROMPT_SHA, attempts=1))
+    save(directory / "claim.json", dict(cli=version, prompt_sha256=PROMPT_SHA,
+                                        schema_sha256=adapter.SCHEMA_SHA, attempts=1))
     def observe(record):
         # Record only known categories, usage and the fixed vocabulary.
         # 仅保留已知事件类型、用量和固定枚举，不保存自由文本。

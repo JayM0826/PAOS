@@ -1,5 +1,11 @@
 # PAOS engineering roadmap
 
+## v0.6 Alpha · [91–95 · Independent boot and persistent identities / 独立启动与持久身份](management/INTEGRATION-91-95.md)
+
+Separate local boot from paired recovery and development model evaluation. Verify each boundary before combining them. Keep physical activation, power failure and credential provisioning as separate acceptance steps.
+
+分别验证本机启动、双端持久恢复和开发机模型联验，再评估合入同一系统。实机激活、真实掉电和设备凭据配置分别验收。
+
 ## v0.6 Alpha · [86–90 · A resident three-profile prototype / 常驻三规格原型](management/INTEGRATION-86-90.md)
 
 Move from a single approved operation to a reusable session. Boot a shared system image, retain identities and receipts, reconnect a trusted peer and restart the assistant and display independently. [Joint acceptance](distribution/resident/RUN.md) includes real elapsed time, ten cold restarts and explicit denial. [ADR-042](spec/adr/ADR-042-resident.md) separates PC-class role tests from board support.
