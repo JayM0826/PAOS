@@ -11,6 +11,8 @@ mod storage;
 #[cfg(not(target_os = "linux"))]
 #[path = "storage_stub.rs"]
 mod storage;
+#[cfg(target_os = "linux")]
+pub mod system;
 
 use paos_policy::{authorize, require_new_call};
 use paos_types::{

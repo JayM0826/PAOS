@@ -4,6 +4,10 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+**[General Core · phase one](docs/GENERAL-CORE.md)** · Start with an empty domain. Register a device and a service, grant access for one task and follow its events across restarts. The Linux Core works without a display, a model or a network. The optional UEFI image uses the same Rust API for Desktop, Edge and Server. Micro acknowledges a bounded command in separate firmware.
+
+[12 acceptance criteria](spec/en/PAOS-Architecture-v0.5-en.md#s22-core-phase-one) · [Run the local checks](distribution/corelab/ACCEPTANCE.md) · [Compare profiles](distribution/corelab/PROFILES.md) · [Batches 61–65](https://github.com/JayM0826/PAOS/issues/255) · [简体中文](README.zh-CN.md)
+
 **[One task across two boots](distribution/assistant/README.md)** · Which device has the most memory available? In QEMU, Desktop, Edge and Server boot from the same PAOS UEFI image. After a separate confirmation, the system compares live readings, checks the Cortex-M3 receipt and records the recommendation. If the desktop stops after the record is committed and before the result appears, a fresh offline boot can display the original receipt and balance. Incomplete tasks stay blocked.
 
 [![PAOS desktop displaying a saved recommendation after offline recovery in QEMU](assets/paos-assistant-recovery.png)](distribution/assistant/EVIDENCE.md)

@@ -1,5 +1,11 @@
 # PAOS v0.5 draft / 架构草案
 
+## v0.6 Alpha development · 61–65 · 2026-12-20
+
+[General Core](docs/GENERAL-CORE.md) introduces empty domains, dynamic services, task-specific grants, concurrent execution, durable events and a shared budget. The [optional assistant](distribution/assistant/CORE.md) now uses Core for dispatch, charging and offline recovery. [Twelve checks](spec/en/PAOS-Architecture-v0.5-en.md#s22-core-phase-one) define the scope. Pilot state is separate. No migration, live provider, hardware certification or new wire version.
+
+[通用 Core](docs/GENERAL-CORE.md)支持空白域、动态服务、任务授权、并发执行、持久事件和统一预算。[选配助理](distribution/assistant/CORE.md)现通过 Core 派发、记账和离线恢复。[十二项标准](spec/zh/PAOS-Architecture-v0.5-zh.md#s22-core-phase-one)规定验收范围。原有试验状态保持独立，本轮不含旧库迁移、真实模型调用、实机认证或通信协议升版。
+
 ## v0.6 Alpha development · 56–60 · 2026-12-20
 
 [One task across two boots](distribution/assistant/README.md) adds confirmed input, in-guest HTTPS evaluation, authenticated memory comparison, a Micro receipt and offline recovery on the same optional UEFI image. The [three delivery questions](management/BATCHES.md) now apply to every checkpoint. [61–65](management/INTEGRATION-46-65.md) remain proposals.

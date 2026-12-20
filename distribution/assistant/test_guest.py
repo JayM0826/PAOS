@@ -7,9 +7,10 @@ import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 
+from distribution.fabric.discovery import TTL
+from distribution.fabric.runtime import settle
 from distribution.fabric.service import Budget
-from . import frontend, guest
-from .state import StateError, Store
+from . import core, frontend, guest
 
 
 class Peer:
@@ -40,7 +41,7 @@ class Peer:
 class Workflow(unittest.TestCase):
     def setUp(self):
         self.domain = "e" * 64
-        self.root = self.enterContext(tempfile.TemporaryDirectory())
+        self.root = str(Path(self.enterContext(tempfile.TemporaryDirectory())).resolve())
         self.enterContext(patch.object(guest, "ROOT", self.root))
         self.console = self.enterContext(patch.object(guest, "console", return_value=20))
         self.render = self.enterContext(patch.object(guest, "render"))
@@ -48,9 +49,6 @@ class Workflow(unittest.TestCase):
         self.sample = self.enterContext(patch.object(guest.jobs, "sample",
                                                      return_value="SAMPLE 1 10000 7000"))
         self.logs = self.enterContext(redirect_stdout(io.StringIO()))
-
-    def store(self):
-        return Store(self.root, self.domain)
 
     def test_unsupported_console_input(self):
         for args in ([], ["confirm", "y"], ["RESULT", "root"], ["EXIT", "server"]):
@@ -66,19 +64,67 @@ class Workflow(unittest.TestCase):
         for deny in (0, 1, 19, 22, -9):
             self.console.return_value = deny
             with self.assertRaises(PermissionError):
-                guest.desktop(Peer(), self.store())
+                guest.desktop(Peer(), self.domain)
         self.assertEqual(os.listdir(self.root), [])
         self.sample.assert_not_called()
 
     def test_denied_inference_is_terminal(self):
         for result in ((349, 651), (350, 660)):
             peer, store = Peer(), Mock()
-            with patch.object(guest.intelligence, "route", return_value=result):
+            with patch.object(core, "session", return_value=nullcontext(store)), \
+                    patch.object(guest.intelligence, "route", return_value=result):
                 with self.assertRaises(ValueError):
                     guest.desktop(peer, store)
             self.assertFalse(peer.requests)
-            store.commit.assert_not_called()
+            store.finish.assert_not_called()
         self.sample.assert_not_called()
+
+    def test_long_exchange_refreshes_discovery_before_each_claim(self):
+        clock = Mock()
+        now, last_tick = 0.0, None
+        clock.monotonic.side_effect = lambda: now
+        peer = Peer()
+        store = Mock(authorized=lambda: True)
+        refresh = []
+
+        def tick():
+            nonlocal now, last_tick
+            now += 0.25
+            last_tick = now
+            return {"edge", "server"}
+
+        def preflight(service, needed):
+            self.assertIs(service, peer)
+            refresh.append(needed)
+            settle(service, needed)
+
+        def claim(step):
+            if step != "local":
+                self.assertIsNotNone(last_tick)
+                self.assertLess(now - last_tick, TTL)
+
+        def finish(_):
+            nonlocal now
+            now += TTL + 1
+
+        store.claim.side_effect = claim
+        store.finish.side_effect = finish
+        peer.tick = tick
+        guest.runtime.settle.side_effect = preflight
+        with patch.object(guest.runtime, "time", clock):
+            guest.compare(peer, store, "compare", 350, 650)
+        self.assertEqual(refresh, [{"server"}, {"edge"}, {"server"}, {"edge"}])
+        self.assertEqual(len(peer.requests), 4)
+
+    def test_expired_discovery_never_claims_or_repeats_peer_step(self):
+        peer = Peer()
+        store = Mock(authorized=lambda: True)
+        guest.runtime.settle.side_effect = [None, TimeoutError("session expired")]
+        with self.assertRaises(TimeoutError):
+            guest.compare(peer, store, "compare", 350, 650)
+        self.assertEqual(peer.requests, ["PROBE 1"])
+        self.assertEqual(store.claim.call_args_list, [call("local"), call("server")])
+        self.render.assert_not_called()
 
     def test_revocation_during_sampling(self):
         peer = Peer()
@@ -118,27 +164,31 @@ class Workflow(unittest.TestCase):
             guest.compare(Peer(server=10001), Mock(authorized=lambda: True), "show", 350, 650)
         self.render.assert_not_called()
 
+    @unittest.skipUnless(os.environ.get("PAOS_CORE_CLI"), "requires PAOS_CORE_CLI")
     def test_incomplete_receipt_is_not_retried(self):
+        self.enterContext(patch.object(core, "CLI", os.environ["PAOS_CORE_CLI"]))
         peer = Peer(fail=True)
         with self.assertRaises(EOFError):
-            guest.desktop(peer, self.store())
+            guest.desktop(peer, self.domain)
         self.assertEqual(len(peer.requests), 4)
-        with self.assertRaises(StateError):
+        with self.assertRaises(core.CoreError):
             guest.resume(self.domain)
-        with self.assertRaises(StateError):
-            guest.desktop(peer, self.store())
+        with self.assertRaises(core.CoreError):
+            guest.desktop(peer, self.domain)
         self.assertEqual(len(peer.requests), 4)
         self.render.assert_not_called()
 
+    @unittest.skipUnless(os.environ.get("PAOS_CORE_CLI"), "requires PAOS_CORE_CLI")
     def test_loss_after_commit_then_recover_with_no_network(self):
+        self.enterContext(patch.object(core, "CLI", os.environ["PAOS_CORE_CLI"]))
         self.render.side_effect = [OSError("screen lost"), None]
         with self.assertRaises(OSError):
-            guest.desktop(Peer(), self.store())
+            guest.desktop(Peer(), self.domain)
         files = list(Path(self.root).iterdir())
         before = [f.read_bytes() for f in files]
         with patch.object(guest, "Service", side_effect=AssertionError), \
                 patch.object(guest.intelligence, "route", side_effect=AssertionError):
-            with self.assertRaises(StateError):
+            with self.assertRaises(core.CoreError):
                 guest.resume("a" * 64)
             guest.resume(self.domain)
         self.assertEqual(self.render.call_args_list, [call("RESULT", "desktop"),

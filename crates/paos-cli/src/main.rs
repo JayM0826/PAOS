@@ -15,6 +15,8 @@ mod rating;
 mod route;
 #[cfg(test)]
 mod route_tests;
+#[cfg(target_os = "linux")]
+mod system;
 #[cfg(feature = "task-center-html")]
 mod task_center;
 
@@ -354,6 +356,13 @@ fn main() -> ExitCode {
     else {
         return ExitCode::FAILURE;
     };
+    #[cfg(target_os = "linux")]
+    if matches!(
+        args.first().map(String::as_str),
+        Some("system-init" | "system-open" | "system-read")
+    ) {
+        return system::run(&args);
+    }
     match execute(&args) {
         Ok(status) => status,
         Err(code) => {

@@ -9,6 +9,7 @@ normal=$(mktemp -d)
 cut=$(mktemp -d)
 python3 -B -m distribution.assistant.run "$USB" "$ELF" "$normal" --approve
 python3 -B -m distribution.assistant.run "$USB" "$ELF" "$cut" --approve --cut --query 'show memory usage'
+python3 -B -m distribution.assistant.evidence "$normal"
 python3 -B -m distribution.assistant.evidence "$cut" --cut
 python3 -B -m unittest distribution.assistant.test_run distribution.fabric.test_run
 ```
@@ -26,3 +27,13 @@ python3 -B -m unittest distribution.assistant.test_run distribution.fabric.test_
 The [verifier](evidence.py) checks four logs and the query, confirmation and restored frames, plus the result frame only on normal shutdown. The runner also compares the requested query and fresh enrollment digest. This tests guest restart under emulation with automated consent. Hardware power loss, long-term storage, a human approval ceremony and live provider inference remain unverified.
 
 [核验工具](evidence.py)检查四份日志及查询、确认、恢复画面，正常关机时还检查结果画面。驱动另行比对指定问题和当次登记摘要。验证范围为仿真来宾在自动确认后的重启恢复。真实硬件掉电、长期存储、真人授权体验及真实线上模型推理仍待验证。
+
+## Compare runtime behavior / 比对运行行为
+
+After both trials, run the [profile check](../corelab/PROFILES.md) with the reviewed CLI used for the image, `/usr/bin/clang` and an executable temporary directory. It verifies both recordings and exercises a new five-step task against the C indicator session on the host. The original [guest task](CORE.md) also includes inference. The checker never contacts the guests or repeats inference. Collect the image and firmware digests separately. Recordings alone cannot identify which build ran.
+
+两次实验结束后，使用构建该镜像时经审核的 CLI、`/usr/bin/clang` 和允许执行文件的临时目录运行[规格核查](../corelab/PROFILES.md)。工具先核对两份记录，再在宿主新建五步任务，联验 C 指示器状态机。原[来宾任务](CORE.md)还包括推理步骤。核查过程不连接来宾、不重复推理。镜像和固件摘要须另外留存，仅凭记录无法判定运行了哪一版构建。
+
+```sh
+python3 -B -m distribution.corelab.profiles /inputs/paos "$normal" "$cut"
+```

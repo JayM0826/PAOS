@@ -20,7 +20,7 @@ class GuestModules(unittest.TestCase):
 
     def test_assistant_allowlist(self):
         expected = {
-            "assistant": "__init__ frontend guest intelligence keyboard panel state",
+            "assistant": "__init__ core frontend guest intelligence keyboard panel peer_core",
             "inference": "__init__ budget fixture hardware provider ratings runtime schedule",
             "fabric": "discovery jobs panel runtime service trust",
         }

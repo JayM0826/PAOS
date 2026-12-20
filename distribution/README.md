@@ -6,6 +6,40 @@
 
 **[Shared UEFI image and guest networking / 共用 UEFI 镜像与来宾网络](fabric/README.md)** · An opt-in isolated experiment for three x86 guests and the Micro indicator. The offline PC boot path stays available. / 单独选择三台 x86 来宾和 Micro 指示器的隔离联验，保留原有离线 PC 启动路径。
 
+<a id="core-lab"></a>
+## 61–65 · Run the general Core checks / 复核通用 Core
+
+[Architecture / 架构](../spec/adr/ADR-037-general-core.md) · [12 checks / 十二项核查](../docs/TRACEABILITY.md) · [Guest path / 来宾流程](assistant/CORE.md)
+
+On a trusted Linux builder, start at the repository root as a regular user with the locked Rust dependencies cached. The [build check](../tools/verify_core_headless.py) copies the selected sources to a temporary workspace and builds Core and the CLI without default features. Leave `CARGO_TARGET_DIR` unset or point it to a separate absolute cache outside the checkout and output.
+
+在受信 Linux 构建环境预先缓存锁定的 Rust 依赖，以普通账户从仓库根目录执行。[构建检查](../tools/verify_core_headless.py)将所选源码复制到临时工作区，关闭默认特性构建 Core 和命令行程序。`CARGO_TARGET_DIR` 可留空，或指定仓库与输出目录之外独立缓存的绝对路径。
+
+```bash
+out="$(mktemp -d /tmp/paos-core.XXXXXXXX)"
+python3 -B tools/verify_core_headless.py --build "$out"
+chmod 0500 "$out/paos"
+python3 -B -m distribution.corelab.check "$out/paos"
+cargo test --frozen -p paos-core --lib system::
+```
+
+The [CLI exercise](corelab/check.py) uses a new temporary database. Expect one successful claim and one successful reservation in separate races. Of 100 simulated units, 30 settle, 60 remain held after process loss and 10 are available. Check the Rust tests separately for overlapping callbacks and the [trusted in-process service](../crates/paos-core/src/system/host.rs). The CLI exercise alone cannot demonstrate process supervision or guest boot.
+
+[命令行实验](corelab/check.py)使用新的临时数据库。两组竞争分别应有一次领取和一次预留成功。模拟额度共 100，已结算 30，进程丢失后仍预留 60，可用 10。另查 Rust 测试中的回调重叠和[受信进程内服务](../crates/paos-core/src/system/host.rs)。命令行实验本身无法验证进程监管或来宾启动。
+
+For the image, follow the [assistant run guide](assistant/RUN.md) for a normal shutdown and a forced stop after commit. Set `NORMAL` and `CUT` to their respective recording directories. With the [evidence dependencies](assistant/EVIDENCE.md) and `/usr/bin/clang`, run the offline comparison in the same shell.
+
+镜像验证按[助理运行指南](assistant/RUN.md)分别执行正常关机和提交后强停，将 `NORMAL` 和 `CUT` 指向对应的记录目录。准备[证据核验依赖](assistant/EVIDENCE.md)和 `/usr/bin/clang`，在同一终端离线比对。
+
+```bash
+PAOS_CORE_CLI="$out/paos" python3 -B -m unittest distribution.assistant.test_peer_core distribution.corelab.test_check distribution.corelab.test_profiles
+python3 -B -m distribution.corelab.profiles "$out/paos" "$NORMAL" "$CUT"
+```
+
+[Profiles](corelab/PROFILES.md) verifies both recordings, then uses their observations for fresh local tasks and exercises the Micro state machine compiled for the host. This comparison omits the inference step. The recorded guest experiment covers the loopback classifier and emulated UART separately. Full covers Desktop and Server here. Edge executes authorized actions. Micro acknowledges one bounded output. Profile conformance remains unverified.
+
+[分规格核查](corelab/PROFILES.md)验证两份记录，再用观测值创建本地任务，运行编译为宿主程序的 Micro 状态机。比对省略推理步骤。回环分类和仿真串口另由来宾实验记录覆盖。在此场景下，Full 承载桌面和服务器，Edge 执行获准动作，Micro 仅确认一次受限输出。运行规格符合性仍待验证。
+
 ## Separate accounts / 分账户
 
 On each matching native runner, `bash distribution/qemu/build.sh --ci x86_64` or `bash distribution/qemu/build.sh --ci aarch64` adds one direct boot on a fresh 64 MiB ext4 disk. PID 1 fixes service UID 1101, allowed UID 1102 and other UID 1103. Both callers have GID 1200. Before and after the exercise, check socket directory/socket 2710/0620, private directory/database 0700/0600 and an actual EACCES read. No console commands select accounts. / 两种原生运行器各新增一次独立虚拟盘直启。初始化进程固定服务、获准及其他账户，两调用方同组。演示前后检查上述目录、套接字与数据库权限，并实际验证拒读。串口不能选账户。

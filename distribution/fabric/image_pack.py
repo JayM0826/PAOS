@@ -13,7 +13,7 @@ ASSISTANT = {
     "fabric": GUEST,
     "inference": ("__init__", "budget", "fixture", "hardware", "provider", "ratings",
                   "runtime", "schedule"),
-    "assistant": ("__init__", "guest", "frontend", "keyboard", "state", "intelligence", "panel"),
+    "assistant": ("__init__", "guest", "frontend", "keyboard", "core", "peer_core", "intelligence", "panel"),
 }
 EXTENSIONS = ("_ssl", "_hashlib", "_queue", "_contextvars", "_ctypes",
               "_decimal", "_bz2", "_lzma", "mmap", "termios", "resource")
