@@ -4,7 +4,7 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
-**[One task across two boots](distribution/assistant/README.md)** · Which device has the most memory available? In QEMU, Desktop, Edge and Server boot from the same PAOS UEFI image. After a separate confirmation, the system compares live readings, checks the Cortex-M3 receipt and records the recommendation. Even if the desktop stops before showing the result, a fresh offline boot can display the original receipt and balance.
+**[One task across two boots](distribution/assistant/README.md)** · Which device has the most memory available? In QEMU, Desktop, Edge and Server boot from the same PAOS UEFI image. After a separate confirmation, the system compares live readings, checks the Cortex-M3 receipt and records the recommendation. If the desktop stops after the record is committed and before the result appears, a fresh offline boot can display the original receipt and balance. Incomplete tasks stay blocked.
 
 [![PAOS desktop displaying a saved recommendation after offline recovery in QEMU](assets/paos-assistant-recovery.png)](distribution/assistant/EVIDENCE.md)
 

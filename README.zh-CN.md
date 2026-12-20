@@ -4,7 +4,7 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
-**[一项任务，两次启动](distribution/assistant/README.md)** · 哪台设备的可用内存最多？在 QEMU 中，桌面、边缘节点和服务器从同一份 PAOS UEFI 镜像启动。单独确认后，系统比较三台来宾的实时读数，核验 Cortex-M3 回执，再保存推荐。即使桌面在显示结果前突然关机，再次离线启动也能看到这次推荐和原有余额。
+**[一项任务，两次启动](distribution/assistant/README.md)** · 哪台设备的可用内存最多？在 QEMU 中，桌面、边缘节点和服务器从同一份 PAOS UEFI 镜像启动。单独确认后，系统比较三台来宾的实时读数，核验 Cortex-M3 回执，再保存推荐。如果桌面在提交记录后、显示结果前突然关机，再次离线启动也能看到这次推荐和原有余额。未完成的任务不会自动重试。
 
 [![PAOS 桌面在 QEMU 离线重启后显示保存的推荐和余额](assets/paos-assistant-recovery.png)](distribution/assistant/EVIDENCE.md)
 
