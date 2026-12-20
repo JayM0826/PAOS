@@ -88,3 +88,19 @@ class BundleTests(unittest.TestCase):
         for item in (self.root / "edge").iterdir():
             self.assertEqual(entries["identity/" + item.name],
                              ([0o100600, 65534, 65534], item.read_bytes()))
+
+    def test_relocatable_link_sources(self):
+        here = bundle.HERE
+        # OpenSSL diagnostics expand __FILE__. Keep build paths out of guest images.
+        # OpenSSL 诊断宏展开源文件名，来宾程序不得暴露构建路径。
+        import shutil
+        for i in ("first", "different-length"):
+            src = self.root / i
+            for part in ("tls", "guest"):
+                shutil.copytree(here / part, src / "link" / part)
+            (src / "constellation").mkdir()
+            shutil.copyfile(here.parent / "constellation/node.h", src / "constellation/node.h")
+            with patch.object(bundle, "HERE", src / "link"):
+                bundle._compile("full", src)
+        self.assertEqual((self.root / "first/full.init").read_bytes(),
+                         (self.root / "different-length/full.init").read_bytes())

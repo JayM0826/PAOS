@@ -56,12 +56,14 @@ def _compile(role, folder):
     include = prefix / "include"
     init = folder / (role + ".init")
     subprocess.run([target + "-gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+                    f"-ffile-prefix-map={HERE}=distribution/link",
                     "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-static", "-s",
                     "-I", include / target, "-I", include, "-I", HERE / "tls",
                     HERE / "guest/init.c", HERE / "tls/tls.c",
                     lib / "libssl.a", lib / "libcrypto.a",
                     lib / "libz.a", lib / "libzstd.a", "-ldl", "-pthread", "-o", init],
                    check=True, timeout=180)
+    check(os.fsencode(HERE) + b"/" not in init.read_bytes())
     check(b"INTERP" not in subprocess.check_output(["readelf", "-l", init], timeout=10))
 
 
