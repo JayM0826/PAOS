@@ -56,14 +56,26 @@ class Bench(unittest.TestCase):
                 def boot(_emu, private, _config, command, *, persist=False):
                     self.assertNotEqual(private, image)
                     calls.append(command)
+                    if len(calls) == 1:
+                        private.write_bytes(private.read_bytes().ljust(verify.FLASH, b"\xff"))
                     if len(calls) == 3:
                         self.assertTrue(persist)
                         data = bytearray(private.read_bytes().ljust(verify.FLASH, b"\xff"))
                         if mode != "forgot":
-                            data[0 if mode == "outside" else verify.BEGIN] = 0
+                            marker = b"PS95" + bytes.fromhex(handle.decode()) + struct.pack("<II", 0, 0xffffffff)
+                            offset = 0 if mode == "outside" else verify.BEGIN
+                            data[offset:offset + len(marker)] = marker
                         private.write_bytes(data)
                         return handle
-                    if len(calls) in (4, 6):
+                    if len(calls) in (13, 15, 17):
+                        self.assertEqual(command, "STATUS 1")
+                        self.assertTrue(persist)
+                        seq = (len(calls)-11)//2
+                        data = bytearray(private.read_bytes())
+                        data[verify.BEGIN + 20] = seq
+                        private.write_bytes(data)
+                        return seq
+                    if len(calls) in (4, 6, 14, 16, 18):
                         return b"0123" * 8 if mode == "replacement" else handle
                     if (len(calls), mode) in ((5, "recreate"), (8, "damaged")):
                         return handle

@@ -35,9 +35,13 @@ def clean_image(data):
 def reply(stdout):
     before, marker, tail = stdout.partition(READY)
     require(marker and (not before or before.endswith(b"\n")))
-    require(not re.search(rb"\b(?:PAOS|DENY|HANDLE)\b", before))
+    require(not re.search(rb"\b(?:PAOS|DENY|HANDLE|STATUS)\b", before))
     if tail == b"DENY\n" + END:
         return None
+    status = re.fullmatch(rb"STATUS ([1-9][0-9]{0,9}) ESP32S3 FLASH 2097152 NVS OK\n" + END, tail)
+    if status:
+        require(int(status[1]) <= 0xffffffff)
+        return int(status[1])
     match = re.fullmatch(rb"HANDLE ([0-9a-f]{32})\n" + END, tail)
     require(match and len(set(bytes.fromhex(match[1].decode()))) > 1)
     return match[1]
@@ -72,29 +76,60 @@ def verify(emulator, firmware):
         image = root / "guest.bin"
         image.write_bytes(data)
 
-        def run(command, **kw):
-            return boot(emulator, image, config, command, **kw)
+        boots = 0
 
-        require(run("READ 1") is None)
-        require(run("CREATE 2") is None)
+        def run(command, *, persist=False):
+            nonlocal boots
+            boots += 1
+            return boot(emulator, image, config, command, persist=persist)
+
+        def changed(previous):
+            current = image.read_bytes()
+            require(len(current) == FLASH and current != previous)
+            require(current[:BEGIN] == baseline[:BEGIN] and current[LIMIT:] == baseline[LIMIT:])
+            return current
+
+        def unchanged(command, result, previous):
+            require(run(command, persist=True) == result)
+            require(image.read_bytes() == previous)
+
+        # Keep the eight original handle checks. / 保留原标记的八次启动检查。
+        unchanged("READ 1", None, baseline)
+        unchanged("CREATE 2", None, baseline)
         handle = run("CREATE 1", persist=True)
-        require(handle is not None)
-        saved = image.read_bytes()
-        require(len(saved) == FLASH and saved != baseline)
-        require(saved[:BEGIN] == baseline[:BEGIN] and saved[LIMIT:] == baseline[LIMIT:])
-        require(run("READ 1") == handle)
-        require(run("CREATE 1", persist=True) is None)
-        require(image.read_bytes() == saved)
-        require(run("READ 1") == handle)
-        # No valid NVS page, but not blank either. / 无有效 NVS 页，也不是空白区。
+        require(type(handle) is bytes)
+        saved = changed(baseline)
+        unchanged("READ 1", handle, saved)
+        unchanged("CREATE 1", None, saved)
+        unchanged("READ 1", handle, saved)
         image.write_bytes(saved[:BEGIN] + bytes(LIMIT - BEGIN) + saved[LIMIT:])
         require(run("CREATE 1") is None)
         require(run("READ 1") is None)
+
+        # Flip the initial marker on a private copy while preserving the handle blob.
+        # 在私有副本上破坏初始标记，独立的公开标记记录保持原样。
+        marker = b"PS95" + bytes.fromhex(handle.decode("ascii")) + struct.pack("<II", 0, 0xffffffff)
+        require(saved[BEGIN:LIMIT].count(marker) == 1)
+        offset = saved.index(marker, BEGIN, LIMIT)
+        damaged = bytearray(saved)
+        damaged[offset] ^= 1
+        image.write_bytes(damaged)
+        require(run("STATUS 1") is None)
+        require(run("READ 1") is None)
+        require(run("CREATE 1") is None)
+
+        image.write_bytes(saved)
+        unchanged("STATUS 10", None, saved)
+        for seq in range(1, 4):
+            require(run("STATUS 1", persist=True) == seq)
+            saved = changed(saved)
+            unchanged("READ 1", handle, saved)
     require(data == firmware.read_bytes())
-    return {"schema": "paos.micro.bench.v1", "emulator": "esp-emu 1.5.0",
-            "hardware": "not_run", "chip": "esp32s3", "boots": 8,
-            "sha256": hashlib.sha256(data).hexdigest(), "reads_after_creation": 2,
-            "denials": 5, "authentication": False}
+    return {"schema": "paos.micro.bench.v2", "emulator": "esp-emu 1.5.0",
+            "hardware": "not_run", "chip": "esp32s3", "boots": boots,
+            "sha256": hashlib.sha256(data).hexdigest(), "reads_after_creation": 5,
+            "checkpoint_sequence": [1, 2, 3], "configured_flash_bytes": FLASH,
+            "denials": 9, "authentication": False}
 
 
 if __name__ == "__main__":
