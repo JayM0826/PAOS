@@ -2,6 +2,10 @@
 
 ## 2026-12-20 · 71–75 · Independent boots / 三规格独立启动
 
+[Product checkpoint / 产品交接基线](https://github.com/JayM0826/PAOS/commit/2030957b7d1328b0b3c86158496a06ca320d3d6a) · [Review / 评审](https://github.com/JayM0826/PAOS/pull/268) · [Seven boots / 七次启动](https://github.com/JayM0826/PAOS/actions/runs/50609934260)
+
+Use the merged revision for the next-session check. The original development baseline below records the starting point of the work. / 下一会话用合并后的提交核验，以下原始研发基线记录本轮起点。
+
 [71 · Build three profiles / 统一构建](https://github.com/JayM0826/PAOS/issues/263) · [72 · Board support / 板级适配](https://github.com/JayM0826/PAOS/issues/264) · [73 · Independent runtimes / 独立运行](https://github.com/JayM0826/PAOS/issues/265) · [74 · Offline delegation / 离线委托](https://github.com/JayM0826/PAOS/issues/266) · [75 · Boot and reconcile / 联合启动与回执](https://github.com/JayM0826/PAOS/issues/267)
 
 [Baseline / 基线](https://github.com/JayM0826/PAOS/commit/76d0379b2d3474efcf2ffb7eb4cbb4d3d79724b6) · [Source builds and seven boots / 源码构建与七次启动](https://github.com/JayM0826/PAOS/actions/runs/50607738426) · [Dual RTOS / 双 RTOS](https://github.com/JayM0826/PAOS/actions/runs/50607738431) · G1, partial G3/G4 · Pre-alpha.

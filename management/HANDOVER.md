@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-20
 Branch / 分支 · `native/paos-71-75`
-Baseline / 基线 · `76d0379b2d3474efcf2ffb7eb4cbb4d3d79724b6`
+Baseline / 基线 · `2030957b7d1328b0b3c86158496a06ca320d3d6a`
 
 ## Scope / 范围
 
@@ -20,7 +20,7 @@ Isolated UART only. Never attach the fixture to actuators or trust serial data a
 
 ## Resume / 恢复
 
-Check the merged tree, exact main CI and #267. Keep historical receipts read-only. Verify the saved manifest against a separately recorded digest before repeating the seven boots. / 核对合并树、主线精确提交 CI 与任务 267。历史回执只读，复跑七次启动前用另存的摘要核对清单。
+Use the [merged product](https://github.com/JayM0826/PAOS/pull/268) as the checkpoint baseline. Check the merged tree, exact main CI and #267. Keep historical receipts read-only. Verify the saved manifest against a separately recorded digest before repeating the seven boots. / 以合并后的产品提交为交接基线。核对合并树、主线精确提交 CI 与任务 267。历史回执只读，复跑七次启动前用另存的摘要核对清单。
 
 ## Next batch / 下一批
 
