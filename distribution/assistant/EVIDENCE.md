@@ -38,3 +38,7 @@ Success prints JSON with scope `offline-consistency-only`. The three device valu
 The event and frame formats are unchanged from batch 60. The recordings alone cannot distinguish the former store from [Rust Core](CORE.md). Use the matching image manifest and source, then run the [private pipe tests](test_core.py) against the reviewed CLI to check receipts, authorization and uncertain reservations. The [profile comparison](../corelab/PROFILES.md) creates separate temporary tasks from verified observations. It never opens the original guest store.
 
 事件和画面沿用第 60 批格式。仅凭录制文件无法区分旧存储与 [Rust Core](CORE.md)。请核对配套的镜像清单和源码，再用已审核的 CLI 运行[私有管道测试](test_core.py)，复核回执、权限和结果未决的预留。[运行规格比对](../corelab/PROFILES.md)用已核验的观测值新建临时任务，不访问原来宾状态库。
+
+Batch 70 keeps the same recording format. The boot marker carries only a CA digest prefix. Device fingerprints stay off the serial console. The [Core integration test](test_core.py) uses temporary Fabric credentials and four real TLS handshakes over socket pairs, compares both stored leaf bindings with the enrollment pins and checks read-only recovery. Application replies in that test are fixtures. Separate negative cases cover a changed observation, stale peer identity, incorrect CA and an archived store. Use the boot experiment for actual guest traffic.
+
+第 70 批沿用原有录制格式。启动标记只含 CA 摘要前缀，设备指纹不写入串口。[Core 集成测试](test_core.py)使用一次性 Fabric 凭据，通过套接字对进行四次真实 TLS 握手，将两条已存叶证书绑定与登记指纹比对，并验证只读恢复。该测试的业务应答来自固定样例。其他反例覆盖观测值变化、设备身份过期、CA 不符和误用归档库。来宾实际通信需另跑启动实验。

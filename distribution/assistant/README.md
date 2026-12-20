@@ -10,6 +10,10 @@ All three guests use the [general Rust Core](CORE.md). Desktop and Server exerci
 
 三台来宾均使用[通用 Rust Core](CORE.md)。桌面与服务器承担 Full 角色，Edge 负责采样和显示授权，Micro 固件通过串口接收一次显示指令。[运行规格比对](../corelab/PROFILES.md)只核查这组具体行为。[旧版 Python 存储](STATE.md)仅用于独立回归测试。
 
+On the v2 image the desktop records authenticated peer leaf fingerprints before dispatch. The offline boot checks the original CA and active identity records, with no peer keys or network. User certificate authorization and the isolated median process run in the separate [Linux lab](../continuity/README.md).
+
+v2 镜像的桌面在派发前记录已认证的对端叶证书指纹。离线启动核验原 CA 和有效的身份记录，无需对端私钥和网络。用户证书授权及隔离的中位数进程在独立 [Linux 实验](../continuity/README.md)中运行。
+
 ## Run the experiment / 复现实验
 
 Use the trusted x86_64 Linux [builder](../pc/Dockerfile) and matching PAOS source as an ordinary user. The **paos-constellation** artifact of a successful [CI run](https://github.com/JayM0826/PAOS/actions/workflows/ci.yml) contains the lab USB file under `assistant/`, the firmware under `minimal/` and the recordings under `assistant-normal/` and `assistant-cut/`. Check `SHA256SUMS` in the unpacked artifact. Alternatively build the [image](IMAGE.md) and [indicator](../indicator/build.sh) from reviewed inputs. Keep this opt-in profile in the private emulator.

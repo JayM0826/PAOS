@@ -1,16 +1,35 @@
 """Workflow gates, real isolated admission and offline recovery. / 流程边界、隔离准入与离线恢复。"""
-from contextlib import nullcontext, redirect_stdout
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext, redirect_stdout
 import io
 import os
 from pathlib import Path
+import socket
+import ssl
 import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 
+from distribution.fabric import enroll, trust
 from distribution.fabric.discovery import TTL
 from distribution.fabric.runtime import settle
 from distribution.fabric.service import Budget
 from . import core, frontend, guest
+
+
+class Paired:
+    """Real Fabric handshakes over socket pairs. / 用本地套接字对执行真实 Fabric 握手。"""
+    def __init__(self, root):
+        enroll.provision(root, approve=True)
+        self.roles = {role: trust.Trust(role, root / role) for role in trust.PEERS}
+
+    @contextmanager
+    def client(self, _raw, role):
+        left, right = socket.socketpair()
+        with left, right, ThreadPoolExecutor(max_workers=1) as pool:
+            remote = pool.submit(self.roles[role].server, right, "desktop")
+            with self.roles["desktop"].client(left, role) as channel, remote.result():
+                yield channel
 
 
 class Peer:
@@ -19,10 +38,19 @@ class Peer:
         self.budget = Budget("desktop")
         self.requests = []
         self.revoked = None
+        self.trust = Mock()
+        self.trust.client.side_effect = self.channel
+
+    @staticmethod
+    def channel(_raw, role):
+        channel = Mock()
+        channel.getpeercert.return_value = role.encode("ascii")
+        return nullcontext(channel)
 
     def call(self, role, action, request, validate, *, authorized):
-        if not authorized():
-            raise PermissionError("expired task")
+        with self.trust.client(None, role):
+            if not authorized():
+                raise PermissionError("expired task")
         self.budget.start(role, action)
         self.requests.append(request)
         status = "LOW" if self.edge * 5 < 10000 else "NORMAL"
@@ -41,6 +69,7 @@ class Peer:
 class Workflow(unittest.TestCase):
     def setUp(self):
         self.domain = "e" * 64
+        self.anchor = "b" * 64
         self.root = str(Path(self.enterContext(tempfile.TemporaryDirectory())).resolve())
         self.enterContext(patch.object(guest, "ROOT", self.root))
         self.console = self.enterContext(patch.object(guest, "console", return_value=20))
@@ -49,6 +78,34 @@ class Workflow(unittest.TestCase):
         self.sample = self.enterContext(patch.object(guest.jobs, "sample",
                                                      return_value="SAMPLE 1 10000 7000"))
         self.logs = self.enterContext(redirect_stdout(io.StringIO()))
+
+    def test_enrollment_requires_one_ca(self):
+        root = Path(self.root)
+        path = root / "desktop" / "ca.crt"
+        with patch.object(guest, "CA", path):
+            with self.assertRaises(FileNotFoundError):
+                guest.enrollment()
+            enroll.provision(root, approve=True)
+            ca = path.read_bytes()
+            for bad in (b"", b"invalid", (path.parent / "peer.crt").read_bytes(), ca + ca):
+                path.write_bytes(bad)
+                with self.assertRaises((ValueError, ssl.SSLError, PermissionError)):
+                    guest.enrollment()
+
+    def test_observation_failure_blocks_application_traffic(self):
+        service = Mock()
+        service.budget = Budget("desktop")
+        channel, store = Mock(), Mock()
+        store.observe.side_effect = core.CoreError("mismatch")
+        service.trust.client.return_value = nullcontext(channel)
+        service.trust = guest.ObservedTrust(service.trust, store)
+        with patch("distribution.fabric.service.endpoint", return_value=Mock()):
+            with self.assertRaises(core.CoreError):
+                guest.Service.call(service, "server", "probe", "PROBE 1", Mock(),
+                                   authorized=lambda: True)
+        channel.getpeercert.assert_called_once_with(binary_form=True)
+        channel.sendall.assert_not_called()
+        self.assertEqual(service.budget.remaining[0], ("server", "probe"))
 
     def test_unsupported_console_input(self):
         for args in ([], ["confirm", "y"], ["RESULT", "root"], ["EXIT", "server"]):
@@ -64,7 +121,7 @@ class Workflow(unittest.TestCase):
         for deny in (0, 1, 19, 22, -9):
             self.console.return_value = deny
             with self.assertRaises(PermissionError):
-                guest.desktop(Peer(), self.domain)
+                guest.desktop(Peer(), self.domain, self.anchor)
         self.assertEqual(os.listdir(self.root), [])
         self.sample.assert_not_called()
 
@@ -74,7 +131,7 @@ class Workflow(unittest.TestCase):
             with patch.object(core, "session", return_value=nullcontext(store)), \
                     patch.object(guest.intelligence, "route", return_value=result):
                 with self.assertRaises(ValueError):
-                    guest.desktop(peer, store)
+                    guest.desktop(peer, self.domain, self.anchor)
             self.assertFalse(peer.requests)
             store.finish.assert_not_called()
         self.sample.assert_not_called()
@@ -169,12 +226,12 @@ class Workflow(unittest.TestCase):
         self.enterContext(patch.object(core, "CLI", os.environ["PAOS_CORE_CLI"]))
         peer = Peer(fail=True)
         with self.assertRaises(EOFError):
-            guest.desktop(peer, self.domain)
+            guest.desktop(peer, self.domain, self.anchor)
         self.assertEqual(len(peer.requests), 4)
         with self.assertRaises(core.CoreError):
-            guest.resume(self.domain)
+            guest.resume(self.domain, self.anchor)
         with self.assertRaises(core.CoreError):
-            guest.desktop(peer, self.domain)
+            guest.desktop(peer, self.domain, self.anchor)
         self.assertEqual(len(peer.requests), 4)
         self.render.assert_not_called()
 
@@ -183,14 +240,14 @@ class Workflow(unittest.TestCase):
         self.enterContext(patch.object(core, "CLI", os.environ["PAOS_CORE_CLI"]))
         self.render.side_effect = [OSError("screen lost"), None]
         with self.assertRaises(OSError):
-            guest.desktop(Peer(), self.domain)
+            guest.desktop(Peer(), self.domain, self.anchor)
         files = list(Path(self.root).iterdir())
         before = [f.read_bytes() for f in files]
         with patch.object(guest, "Service", side_effect=AssertionError), \
                 patch.object(guest.intelligence, "route", side_effect=AssertionError):
             with self.assertRaises(core.CoreError):
-                guest.resume("a" * 64)
-            guest.resume(self.domain)
+                guest.resume("a" * 64, self.anchor)
+            guest.resume(self.domain, self.anchor)
         self.assertEqual(self.render.call_args_list, [call("RESULT", "desktop"),
                                                      call("RESUME", "desktop")])
         self.assertEqual([f.read_bytes() for f in files], before)
