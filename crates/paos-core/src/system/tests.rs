@@ -28,6 +28,11 @@ fn empty_store_stays_unseeded_and_bound() {
     let folder = Folder::new();
     let file = folder.0.join("empty.db");
     let mut system = System::create_bound(&file, "home").unwrap();
+    let level: i64 = system
+        .db
+        .query_row("PRAGMA synchronous", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(level, 3);
     let expected = json!({"tasks":0,"services":0,"principals":0,"events":0,"accounts":0});
     assert_eq!(system.execute_json(r#"{"op":"status"}"#).unwrap(), expected);
     drop(system);

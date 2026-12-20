@@ -12,6 +12,12 @@ The desktop holds one `core.db` in its existing private state directory. The [ea
 
 桌面在原私有状态目录中保存一份 `core.db`。[旧 Python 存储](STATE.md)单独用于回归，不进入启动镜像。没有自动迁移或导入旧状态盘的路径。实验仍从空白临时盘开始，驱动退出即释放。历史回放应配套保留当时的源码和状态格式。
 
+## Commit boundary / 提交边界
+
+The writable Core uses SQLite rollback journals in DELETE mode. It sets and verifies `synchronous=EXTRA` so the journal unlink also gets a directory sync. The guest closes the control pipe and verifies the client exit before announcing COMMIT. The lab may then kill Desktop without a clean shutdown. The recovery boot performs filesystem recovery before remounting read-only. The Core reader cannot repair an unresolved SQLite transaction. Fail closed if the committed receipt cannot be read. The test covers the emulated storage stack only.
+
+可写 Core 使用 SQLite 的 DELETE 回滚日志模式，设置并核对 `synchronous=EXTRA`，使日志删除后也同步所在目录。来宾关闭控制管道并核对客户端退出状态后才报告 COMMIT。实验可在此时强停桌面。恢复启动先处理文件系统日志，再切换到只读挂载。Core 只读端不能修复未决 SQLite 事务，无法读取已提交回执时停止。仅验证仿真存储链路。
+
 ## One comparison / 一次比较
 
 After confirmation the adapter registers the operator and three device records, starts six services, issues distinct task-bound grants and submits a single ordered task. The admitted classifier supplies only a label. Rust checks the active grant and step at dispatch and settlement. The caller refreshes discovery before each peer claim within the existing session deadline and rechecks authority after the TLS handshake. Edge and Server also consult separate local Core instances before handling authenticated requests.

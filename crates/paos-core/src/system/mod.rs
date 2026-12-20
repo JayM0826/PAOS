@@ -188,7 +188,12 @@ fn configure(db: &Connection, read_only: bool) -> Result<()> {
     if read_only {
         db.execute_batch("PRAGMA query_only=ON;")?;
     } else {
-        db.execute_batch("PRAGMA synchronous=FULL;")?;
+        // DELETE mode must persist the removal of the rollback journal before
+        // acknowledging a commit. 恢复盘只读挂载前必须持久化回滚日志的删除。
+        db.execute_batch("PRAGMA synchronous=EXTRA;")?;
+        if db.query_row("PRAGMA synchronous", [], |row| row.get::<_, i64>(0))? != 3 {
+            return Err(Error::Corrupt);
+        }
     }
     Ok(())
 }
