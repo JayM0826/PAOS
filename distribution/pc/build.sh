@@ -50,8 +50,8 @@ if [[ $# == 1 && $1 == --self-test ]]; then
     exit
 fi
 
-[[ ( $# == 2 || ( $# == 3 && $3 == --probe-crash ) ) && $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] ||
-    fail 'expected nonroot Linux build with optional crash fixture'
+[[ ( $# == 2 || ( $# == 3 && ( $3 == --probe-crash || $3 == --fabric ) ) ) && $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] ||
+    fail 'expected nonroot Linux build with optional --probe-crash or --fabric'
 out=$1
 cli=$2
 [[ $out == /* && -d $out && ! -L $out && -z $(find "$out" -mindepth 1 -print -quit) ]] || fail 'need empty output directory'
@@ -71,7 +71,6 @@ esp=$out/esp
 efi=$esp/EFI/BOOT
 mkdir -p "$root"/{bin,dev,proc,sys,state,drivers} "$efi" "$esp/boot"
 install -m 0644 "$kernel" "$esp/boot/vmlinuz"
-install -m 0755 "$pc/init.sh" "$root/init"
 install -m 0700 /bin/busybox "$root/busybox"
 install -m 0755 "$cli" "$root/bin/paos"
 
@@ -85,31 +84,47 @@ while read -r lib; do
     install -D -m 0755 "$lib" "$root$lib"
 done < "$work/libs"
 
-sources=("$pc/guest.c")
-inputs=("$pc"/{build.sh,init.sh,live.h,system_status.h,disk.py,Dockerfile})
-flags=(-std=gnu11 -static -O2 -Wall -Wextra -I"$out")
-if [[ -f $pc/font.py ]]; then
-    python3 -B "$pc/font.py" "$out/font.h"
-    inputs+=("$pc/font.py" /usr/share/fonts/truetype/wqy/wqy-microhei.ttc)
+if [[ ${3:-} == --fabric ]]; then
+    # Same USB/UEFI and Linux substrate, with an opt-in, RAM-only network role.
+    # 复用 USB/UEFI 与 Linux 基础，按需选用内存中的联网角色。
+    fabric=distribution/fabric
+    install -m 0755 "$fabric/init.sh" "$root/init"
+    /usr/bin/python3 -IB "$fabric/image_pack.py" "$root"
+    inputs=("$pc"/{build.sh,disk.py,Dockerfile} "$fabric"/{init.sh,image_pack.py,image.sh})
+    /usr/bin/python3 -B "$fabric/panel_assets.py" "$root/fabric"
+    inputs+=("$fabric/panel_assets.py" /usr/share/fonts/truetype/wqy/wqy-microhei.ttc)
+    gcc -std=gnu11 -static -O2 -Wall -Wextra -Werror "$fabric/route.c" -o "$root/bin/fabric-route"
+    inputs+=("$fabric/route.c" distribution/constellation/{meminfo.h,node.h} "$pc"/{live.h,query.c})
+    sources=()
+    for module in "$root"/fabric/*.py; do sources+=("$fabric/${module##*/}"); done
+else
+    install -m 0755 "$pc/init.sh" "$root/init"
+    inputs=("$pc"/{build.sh,init.sh,live.h,system_status.h,disk.py,Dockerfile})
+    sources=("$pc/guest.c")
+    flags=(-std=gnu11 -static -O2 -Wall -Wextra -I"$out")
+    if [[ -f $pc/font.py ]]; then
+        python3 -B "$pc/font.py" "$out/font.h"
+        inputs+=("$pc/font.py" /usr/share/fonts/truetype/wqy/wqy-microhei.ttc)
+    fi
+    if [[ -f $pc/ui.c ]]; then
+        sources+=("$pc/ui.c")
+        flags+=(-DPAOS_GUI)
+    fi
+    # The same low-privilege worker survives UI replacement.
+    # 更换前端时保留同一个低权服务进程和额度。
+    inputs+=("$pc/session.h" "$pc/sessiond.c" "$pc/query.c")
+    gcc -std=gnu11 -static -O2 -Wall -Wextra -DPAOS_QUERY \
+        "$pc/sessiond.c" "$pc/query.c" -o "$root/bin/sessiond"
+    flags+=(-DPAOS_QUERY -DPAOS_SESSION)
+    if [[ $# == 3 ]]; then
+        # Test image only. Production input and code paths stay unchanged.
+        # 仅故障镜像链接测试函数，正式候选没有可触发的运行时开关。
+        [[ -f $pc/ui.c ]] || fail 'crash fixture requires graphics'
+        sources+=("$pc/crash_fixture.c")
+        flags+=(-Wl,--wrap=pc_draw,--wrap=waitpid)
+    fi
+    gcc "${flags[@]}" "${sources[@]}" -o "$root/bin/guest"
 fi
-if [[ -f $pc/ui.c ]]; then
-    sources+=("$pc/ui.c")
-    flags+=(-DPAOS_GUI)
-fi
-# The same low-privilege worker survives UI replacement.
-# 更换前端时保留同一个低权服务进程和额度。
-inputs+=("$pc/session.h" "$pc/sessiond.c" "$pc/query.c")
-gcc -std=gnu11 -static -O2 -Wall -Wextra -DPAOS_QUERY \
-    "$pc/sessiond.c" "$pc/query.c" -o "$root/bin/sessiond"
-flags+=(-DPAOS_QUERY -DPAOS_SESSION)
-if [[ $# == 3 ]]; then
-    # Test image only. Production input and code paths stay unchanged.
-    # 仅故障镜像链接测试函数，正式候选没有可触发的运行时开关。
-    [[ -f $pc/ui.c ]] || fail 'crash fixture requires graphics'
-    sources+=("$pc/crash_fixture.c")
-    flags+=(-Wl,--wrap=pc_draw,--wrap=waitpid)
-fi
-gcc "${flags[@]}" "${sources[@]}" -o "$root/bin/guest"
 sha256sum "${inputs[@]}" "${sources[@]}" > "$out/inputs.sha256"
 record_input() {
     local digest
@@ -120,9 +135,19 @@ record_input "$kernel" "vmlinuz-$release"
 record_input "$config" "config-$release"
 record_input "$cli" paos
 record_input /bin/busybox busybox
-record_input /usr/local/share/paos/container-build-lock.txt container-build-lock.txt
-
 drivers=(xhci_pci hid_generic usbhid sd_mod usb_storage bochs ahci)
+lock=/usr/local/share/paos/container-build-lock.txt
+if [[ ${3:-} == --fabric ]]; then
+    drivers+=(virtio_net virtio_rng qemu_fw_cfg)
+    if [[ ! -f $lock ]]; then
+        # Do not imply that a local Linux build used the pinned CI snapshot.
+        # 本地构建记录实际工具链，不能冒充 CI 快照。
+        dpkg-query -W python3 python3-pil gcc libc6 busybox-static util-linux \
+            cpio grub-efi-amd64-bin dosfstools mtools > "$out/local-packages.txt"
+        lock=$out/local-packages.txt
+    fi
+fi
+record_input "$lock" "${lock##*/}"
 if grep -qx CONFIG_FRAMEBUFFER_CONSOLE=m "$config"; then
     drivers+=(fbcon)
 else
