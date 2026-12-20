@@ -138,6 +138,7 @@ record_input /bin/busybox busybox
 drivers=(xhci_pci hid_generic usbhid sd_mod usb_storage bochs ahci)
 lock=/usr/local/share/paos/container-build-lock.txt
 if [[ ${3:-} == --fabric ]]; then
+    grep -qx CONFIG_VIRTIO_CONSOLE=y "$config" || fail 'missing virtio serial support'
     drivers+=(virtio_net virtio_rng qemu_fw_cfg)
     if [[ ! -f $lock ]]; then
         # Do not imply that a local Linux build used the pinned CI snapshot.

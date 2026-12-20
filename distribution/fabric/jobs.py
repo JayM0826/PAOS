@@ -4,6 +4,7 @@
 import os
 import re
 import select
+import stat
 import subprocess
 import time
 from threading import Lock
@@ -63,19 +64,16 @@ def classify(sample: str) -> str:
 
 
 def _open_uart() -> int:
-    import termios
-
-    if os.geteuid() != 1101 or os.getegid() != 1101 or os.getgroups():
+    if (os.getuid(), os.geteuid(), os.getgid(), os.getegid()) != (1101,) * 4 or os.getgroups():
         raise PermissionError("expected Edge guest")
-    fd = os.open("/dev/ttyS1", os.O_RDWR | os.O_NOCTTY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    # PID 1 selects the named virtio port, independent of firmware console traffic.
+    # PID 1 按名称选择专用 virtio 端口，与固件控制台分离。
+    fd = os.open("/dev/paos-micro", os.O_RDWR | os.O_NOCTTY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
-        attrs = termios.tcgetattr(fd)
-        attrs[:6] = [0, 0, termios.CS8 | termios.CLOCAL | termios.CREAD, 0,
-                     termios.B115200, termios.B115200]
-        attrs[6][termios.VMIN] = 1
-        attrs[6][termios.VTIME] = 0
-        termios.tcsetattr(fd, termios.TCSANOW, attrs)
-        termios.tcflush(fd, termios.TCIFLUSH)
+        info = os.fstat(fd)
+        if (not stat.S_ISCHR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600
+                or (info.st_uid, info.st_gid) != (1101, 1101)):
+            raise PermissionError("expected private Micro device")
     except BaseException:
         os.close(fd)
         raise
@@ -118,8 +116,8 @@ def display(result: str, *, before_write=None) -> str:
     fd = _open_uart()
     phase = "READY"
     try:
-        # Start Micro only once the Edge port is in raw mode.
-        # Edge 串口完成原始模式配置后才允许启动 Micro。
+        # Start Micro only once Edge holds the dedicated port.
+        # Edge 打开并核验专用端口后才允许启动 Micro。
         print("FABRIC UART ready", flush=True)
         _expect(fd, b"READY MICRO\n", time.monotonic() + 8)
         end = time.monotonic() + 2

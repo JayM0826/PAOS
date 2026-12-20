@@ -28,20 +28,6 @@ def uart(fd):
     return ["-chardev", f"socket,id=uart,fd={fd}", "-serial", "chardev:uart"]
 
 
-def clear_firmware_output(wire):
-    """OVMF mirrors boot text onto ttyS1. Micro is still off.
-    OVMF 同时向第二串口输出启动信息，仅在 Micro 尚未启动时清空。
-    """
-    count = 0
-    while True:
-        try:
-            part = wire.recv(4096, socket.MSG_DONTWAIT)
-        except BlockingIOError:
-            return count
-        count += len(part)
-        require(part and count <= 65536, "invalid preboot UART stream")
-
-
 def command(role, usb, wires, qmp, micro=None):
     """QEMU's Ethernet hub forwards frames. No host packet processing or LAN uplink.
     以太网帧由 QEMU 集线器转发，宿主不处理数据包，不接外网。
@@ -69,7 +55,9 @@ def command(role, usb, wires, qmp, micro=None):
         args += ["-netdev", f"socket,id=port,fd={wires[0]}"]
     args += ["-device", f"virtio-net-pci,id=lan,romfile=,netdev=port,mac=52:54:00:46:50:1{ROLES.index(role)+1}"]
     if micro is not None:
-        args += uart(micro)
+        args += ["-device", "virtio-serial-pci,id=microbus",
+                 "-chardev", f"socket,id=channel,fd={micro}",
+                 "-device", "virtserialport,bus=microbus.0,nr=1,chardev=channel,name=org.paos.micro"]
     return args
 
 
@@ -161,10 +149,10 @@ class Lab:
 
     def react(self, role, line):
         if role == "edge" and line == "FABRIC UART ready":
-            # Do not lose READY to early firmware UART setup. / 串口就绪后才启动固件。
+            # This independent port carries no firmware output. Data or EOF fails closed.
+            # 专用端口与固件控制台分离，启动前出现任何数据或对端关闭均拒绝。
             require(self.micro is None, "duplicate UART ready")
-            preboot = clear_firmware_output(self.micro_wire)
-            print(f"UART preboot bytes / 串口启动字节 {preboot}", flush=True)
+            require(not select.select([self.micro_wire], [], [], 0)[0], "unexpected channel input or EOF")
             fd = self.micro_wire.fileno()
             args = ["qemu-system-arm", *COMMON, "-machine", "mps2-an385", "-cpu", "cortex-m3",
                     "-nic", "none", "-semihosting-config", "enable=off", *uart(fd),

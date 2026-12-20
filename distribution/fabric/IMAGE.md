@@ -34,7 +34,11 @@ Use the [isolated runner](run.py) with the same read-only image for each guest. 
 |---|---|---|---|
 | desktop | Full | 10.77.0.11/24 | framebuffer / 帧缓冲 |
 | server | Full | 10.77.0.12/24 | none / 无 |
-| edge | Edge | 10.77.0.13/24 | Micro UART / Micro 串口 |
+| edge | Edge | 10.77.0.13/24 | Dedicated virtio port to Micro UART / 专用 virtio 端口连接 Micro 串口 |
+
+Edge looks up the single named port `org.paos.micro` in sysfs. The kernel must include virtio console support. PID 1 binds the character device inside devtmpfs at `/dev/paos-micro` before dropping privileges. The console cannot write boot text to the indicator.
+
+Edge 在 sysfs 中查找名称为 `org.paos.micro` 的唯一端口。内核须内建 virtio 控制台支持。初始进程降权前在 devtmpfs 中将字符设备绑定到 `/dev/paos-micro`，控制台不会将启动文本写到指示器。
 
 PID 1 accepts only those roles. Each of `ca.crt`, `peer.crt`, `peer.key` and `pins.json` must have 1–16,384 bytes. The files reside in a 64 MiB tmpfs with mode 0600. The service starts once with UID/GID 1101, no supplementary groups, an empty capability bounding set and no new privileges. No default gateway is configured. A malformed role or missing file stops startup. The lab assumes a trusted hypervisor and temporary credentials. Any admitted service code runs in the same trusted guest account. It has no independent per-application sandbox. Shutdown discards the state.
 

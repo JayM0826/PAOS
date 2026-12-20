@@ -36,7 +36,26 @@ done
 case "$role" in
     desktop) address=10.77.0.11; device=/dev/fb0 ;;
     server)  address=10.77.0.12; device= ;;
-    edge)    address=10.77.0.13; device=/dev/ttyS1 ;;
+    edge)
+        address=10.77.0.13
+        # Console and Micro must never share a firmware output path.
+        # 依照设备名绑定专用端口，固件控制台不能向 Micro 发送字节。
+        device=/dev/paos-micro
+        tries=0
+        while [ ! -c "$device" ]; do
+            for port in /sys/class/virtio-ports/vport[0-9]p1; do
+                [ -f "$port/name" ] || continue
+                [ "$(/busybox cat "$port/name")" = org.paos.micro ] || continue
+                source=/dev/${port##*/}
+                [ -c "$source" ] || continue
+                /busybox ln "$source" "$device" || fail micro
+            done
+            [ -c "$device" ] && break
+            tries=$((tries + 1))
+            [ "$tries" -le 5 ] || fail micro
+            /busybox sleep 1
+        done
+        ;;
     *) fail role ;;
 esac
 

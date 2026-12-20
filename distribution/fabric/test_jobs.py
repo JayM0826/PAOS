@@ -1,6 +1,7 @@
 """No physical UART or host memory reads. / 不接触物理串口或读取宿主内存。"""
 import os
 import select
+import stat
 import subprocess
 import sys
 import unittest
@@ -149,21 +150,39 @@ class Uart(unittest.TestCase):
         self.write.assert_not_called()
 
 
-@unittest.skipUnless(sys.platform == "linux", "Linux guest UART")
+@unittest.skipUnless(sys.platform == "linux", "Linux guest virtio port")
 class Port(unittest.TestCase):
-    def test_raw_115200_on_pseudoterminal(self):
-        import termios
-        master, slave = os.openpty()
-        self.addCleanup(os.close, master)
-        self.addCleanup(os.close, slave)
-        with patch.object(os, "geteuid", return_value=1101), patch.object(os, "getegid", return_value=1101), \
-                patch.object(os, "getgroups", return_value=[]), patch.object(os, "open", return_value=slave):
-            self.assertEqual(jobs._open_uart(), slave)
-        fields = termios.tcgetattr(slave)
-        self.assertEqual(fields[4:6], [termios.B115200] * 2)
-        self.assertEqual(fields[3] & (termios.ICANON | termios.ECHO), 0)
-        os.write(master, b"READY MICRO\n")
-        jobs._expect(slave, b"READY MICRO\n", jobs.time.monotonic() + 1)
+    def setUp(self):
+        for name in ("getuid", "geteuid", "getgid", "getegid"):
+            self.enterContext(patch.object(os, name, return_value=1101))
+        self.enterContext(patch.object(os, "getgroups", return_value=[]))
+        self.open = self.enterContext(patch.object(os, "open", return_value=55))
+        self.info = self.enterContext(patch.object(os, "fstat"))
+        self.close = self.enterContext(patch.object(os, "close"))
+
+    def test_only_named_private_character_port(self):
+        self.info.return_value = Mock(st_mode=stat.S_IFCHR | 0o600, st_uid=1101, st_gid=1101)
+        self.assertEqual(jobs._open_uart(), 55)
+        self.open.assert_called_once_with("/dev/paos-micro", os.O_RDWR | os.O_NOCTTY |
+                                          os.O_NOFOLLOW | os.O_NONBLOCK)
+        self.info.assert_called_once_with(55)
+        self.close.assert_not_called()
+
+    def test_reject_other_process_identities_before_open(self):
+        for name, value in [("getuid", 0), ("geteuid", 0), ("getgid", 0), ("getegid", 0),
+                            ("getgroups", [1101])]:
+            with patch.object(os, name, return_value=value), self.assertRaises(PermissionError):
+                jobs._open_uart()
+        self.open.assert_not_called()
+
+    def test_reject_wrong_device_type_owner_or_mode(self):
+        for mode, owner, group in [(stat.S_IFREG | 0o600, 1101, 1101), (stat.S_IFCHR | 0o660, 1101, 1101),
+                                   (stat.S_IFCHR | 0o600, 0, 1101), (stat.S_IFCHR | 0o600, 1101, 0)]:
+            self.info.return_value = Mock(st_mode=mode, st_uid=owner, st_gid=group)
+            with self.assertRaises(PermissionError):
+                jobs._open_uart()
+            self.close.assert_called_once_with(55)
+            self.close.reset_mock()
 
 
 if __name__ == "__main__":

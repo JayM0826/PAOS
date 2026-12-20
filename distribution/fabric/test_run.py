@@ -26,7 +26,11 @@ class RunnerTests(unittest.TestCase):
             args = run.command(role, 3, wires, 6, 7 if role == "edge" else None)
             nic, = [arg for arg in args if arg.startswith("virtio-net-pci,id=lan,")]
             macs.add(nic.split("mac=")[1])
-            self.assertEqual(args.count("-serial"), 2 if role == "edge" else 1)
+            self.assertEqual(args.count("-serial"), 1)
+            self.assertEqual(args[args.index("-serial") + 1], "stdio")
+            for arg in ("virtio-serial-pci,id=microbus", "socket,id=channel,fd=7",
+                        "virtserialport,bus=microbus.0,nr=1,chardev=channel,name=org.paos.micro"):
+                self.assertEqual(args.count(arg), int(role == "edge"))
             self.assertEqual(args.count("-fw_cfg"), 5)
             self.assertIn("name=opt/paos/role,string=" + role, args)
             self.assertIn("if=none,id=usb,format=raw,readonly=on,file=/proc/self/fd/3", args)
@@ -104,26 +108,24 @@ class RunnerTests(unittest.TestCase):
                 run.Control(self.stack, host)
 
     @unittest.skipUnless(os.name == "posix", "Unix socket pairs")
-    def test_ovmf_uart_bytes_cannot_reach_micro(self):
-        uart, arm = run.pair(self.stack)
-        boot = b"\x1b[2J\x1b[01;01H" + b"x" * 264 + b"\r\n"
-        self.assertEqual(len(boot), 278)
-        uart.sendall(boot)
-        self.assertEqual(run.clear_firmware_output(arm), 278)
-        self.assertEqual(run.clear_firmware_output(arm), 0)
-        arm.sendall(b"READY MICRO\n")
-        self.assertEqual(uart.recv(64), b"READY MICRO\n")
-        uart.sendall(b"SHOW 1 LOW\n")
-        self.assertEqual(arm.recv(64), b"SHOW 1 LOW\n")
+    def test_refuse_any_early_channel_input_without_consuming_it(self):
+        for payload in (b"\0", b"\x1b[2J" + b"x" * 274, b"SHOW 1 LOW\n"):
+            lab = run.Lab(self.stack, self.temp, self.temp, False)
+            lab.micro_wire, edge = run.pair(self.stack)
+            edge.sendall(payload)
+            with patch.object(run, "launch") as start, self.assertRaisesRegex(RuntimeError, "input"):
+                lab.react("edge", "FABRIC UART ready")
+            start.assert_not_called()
+            self.assertEqual(lab.micro_wire.recv(512), payload)
 
-    @patch.object(socket, "MSG_DONTWAIT", getattr(socket, "MSG_DONTWAIT", 64), create=True)
-    def test_preboot_rejects_disconnect_and_excess(self):
-        for content in (b"", b"x" * 4096):
-            wire = Mock()
-            wire.recv.return_value = content
-            with self.assertRaisesRegex(RuntimeError, "preboot"):
-                run.clear_firmware_output(wire)
-            self.assertLessEqual(wire.recv.call_count, 17)
+    @unittest.skipUnless(os.name == "posix", "Unix socket pairs")
+    def test_refuse_closed_channel(self):
+        lab = run.Lab(self.stack, self.temp, self.temp, False)
+        lab.micro_wire, edge = run.pair(self.stack)
+        edge.close()
+        with patch.object(run, "launch") as start, self.assertRaisesRegex(RuntimeError, "EOF"):
+            lab.react("edge", "FABRIC UART ready")
+        start.assert_not_called()
 
     @unittest.skipUnless(os.name == "posix", "Unix socket pairs")
     def test_one_micro_only_after_uart_setup(self):
