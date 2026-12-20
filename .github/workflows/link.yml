@@ -1,0 +1,43 @@
+name: PAOS native link / 原生网络联验
+on:
+  workflow_dispatch:
+  push:
+    paths: &sources
+      - '.github/workflows/link.yml'
+      - 'distribution/link/**'
+      - 'distribution/triad/kernel/**'
+      - 'distribution/triad/micro/**'
+      - 'distribution/triad/run.py'
+      - 'distribution/constellation/**'
+      - 'distribution/indicator/**'
+      - '!**/*.md'
+  pull_request:
+    paths: *sources
+permissions:
+  contents: read
+jobs:
+  link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    container:
+      image: debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
+    steps:
+      - name: Provision isolated toolchain / 准备隔离工具链
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential flex bison bc libelf-dev libssl-dev zlib1g-dev libssl3t64 \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross clang lld python3 openssl \
+            qemu-system-x86 qemu-system-arm seabios curl ca-certificates xz-utils \
+            util-linux passwd git cpio
+          useradd -m lab
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build and boot under an ordinary account / 普通账户编译与联验
+        shell: bash
+        run: |
+          install -d -o lab -g lab -m 700 /home/lab/test
+          cp -R distribution /home/lab/test/
+          cd /home/lab/test
+          runuser -u lab -- env -i HOME=/home/lab PATH=/usr/bin:/bin LC_ALL=C.UTF-8 bash distribution/link/ci.sh
