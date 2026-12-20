@@ -9,7 +9,7 @@ fail() { printf 'PC image: %s\n' "$*" >&2; exit 1; }
 # Preserve kmod order across requests. Never interpret install commands.
 # 保留依赖顺序，拒绝执行安装命令。
 driver_plan() {
-    local action path rest
+    local action path rest mode=${1:-}
     local -A seen=()
     while read -r action path rest; do
         [[ -z $rest ]] || return 1
@@ -18,6 +18,12 @@ driver_plan() {
             insmod)
                 [[ $path =~ ^(/usr)?/lib/modules/([^/]+)/kernel/([a-zA-Z0-9_+./-]+\.ko(\.(xz|gz|zst))?)$ &&
                    ${BASH_REMATCH[2]} == "$release" && $path != *..* ]] || return 1
+                # Debian adds an optional SSE4.2 accelerator for ext4. The
+                # baseline QEMU CPU uses the mandatory generic driver instead.
+                # 仿真 CPU 不保证支持 SSE4.2，助理镜像固定使用通用 CRC32C。
+                if [[ $mode == --assistant && $path == */crc32c-intel.ko* ]]; then
+                    continue
+                fi
                 ;;
             *) return 1 ;;
         esac
@@ -38,6 +44,12 @@ insmod $base/c.ko.gz
 insmod $base/d.ko"
     result=$(driver_plan <<< "$lines"$'\n'"$lines")
     [[ $result == "$lines" ]] || fail 'driver order'
+    local intel="insmod $base/arch/x86/crypto/crc32c-intel.ko.xz"
+    local generic="insmod $base/crypto/crc32c_generic.ko.xz"
+    result=$(driver_plan --assistant <<< "$intel"$'\n'"$generic")
+    [[ $result == "$generic" ]] || fail 'assistant generic CRC32C'
+    result=$(driver_plan --fabric <<< "$intel"$'\n'"$generic")
+    [[ $result == "$intel"$'\n'"$generic" ]] || fail 'unexpected driver removal'
     for bad in '' 'install false' 'insmod /lib/modules/other/kernel/a.ko' \
         "insmod $base/../a.ko" "insmod $base/a.ko.bad" "insmod $base/a.ko arg"; do
         if driver_plan <<< "$bad" >/dev/null; then fail 'unsafe driver plan'; fi
@@ -50,8 +62,9 @@ if [[ $# == 1 && $1 == --self-test ]]; then
     exit
 fi
 
-[[ ( $# == 2 || ( $# == 3 && ( $3 == --probe-crash || $3 == --fabric ) ) ) && $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] ||
-    fail 'expected nonroot Linux build with optional --probe-crash or --fabric'
+[[ ( $# == 2 || ( $# == 3 && ( $3 == --probe-crash || $3 == --fabric || $3 == --assistant ) ) ) &&
+   $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] ||
+    fail 'expected nonroot Linux build with optional --probe-crash, --fabric or --assistant'
 out=$1
 cli=$2
 [[ $out == /* && -d $out && ! -L $out && -z $(find "$out" -mindepth 1 -print -quit) ]] || fail 'need empty output directory'
@@ -84,19 +97,30 @@ while read -r lib; do
     install -D -m 0755 "$lib" "$root$lib"
 done < "$work/libs"
 
-if [[ ${3:-} == --fabric ]]; then
-    # Same USB/UEFI and Linux substrate, with an opt-in, RAM-only network role.
-    # 复用 USB/UEFI 与 Linux 基础，按需选用内存中的联网角色。
+if [[ ${3:-} == --fabric || ${3:-} == --assistant ]]; then
+    # Both isolated labs reuse the PC boot chain. Only Assistant includes persistent storage.
+    # 两套隔离实验复用 PC 启动链，只有助理实验使用独立持久盘。
     fabric=distribution/fabric
-    install -m 0755 "$fabric/init.sh" "$root/init"
-    /usr/bin/python3 -IB "$fabric/image_pack.py" "$root"
-    inputs=("$pc"/{build.sh,disk.py,Dockerfile} "$fabric"/{init.sh,image_pack.py,image.sh})
-    /usr/bin/python3 -B "$fabric/panel_assets.py" "$root/fabric"
-    inputs+=("$fabric/panel_assets.py" /usr/share/fonts/truetype/wqy/wqy-microhei.ttc)
+    sources=()
+    if [[ $3 == --assistant ]]; then
+        assistant=distribution/assistant
+        mkdir "$root/persist"
+        install -m 0755 "$assistant/init.sh" "$root/init"
+        /usr/bin/python3 -IB "$fabric/image_pack.py" "$root" --assistant
+        /usr/bin/python3 -B "$assistant/assets.py" "$root/$assistant"
+        inputs=("$pc"/{build.sh,disk.py,Dockerfile} "$fabric"/{image_pack.py,panel_assets.py}
+                "$assistant"/{init.sh,image.sh,assets.py})
+        for module in "$root"/distribution/*/*.py; do sources+=("${module#"$root/"}"); done
+    else
+        install -m 0755 "$fabric/init.sh" "$root/init"
+        /usr/bin/python3 -IB "$fabric/image_pack.py" "$root"
+        inputs=("$pc"/{build.sh,disk.py,Dockerfile} "$fabric"/{init.sh,image_pack.py,image.sh,panel_assets.py})
+        /usr/bin/python3 -B "$fabric/panel_assets.py" "$root/fabric"
+        for module in "$root"/fabric/*.py; do sources+=("$fabric/${module##*/}"); done
+    fi
+    inputs+=(/usr/share/fonts/truetype/wqy/wqy-microhei.ttc)
     gcc -std=gnu11 -static -O2 -Wall -Wextra -Werror "$fabric/route.c" -o "$root/bin/fabric-route"
     inputs+=("$fabric/route.c" distribution/constellation/{meminfo.h,node.h} "$pc"/{live.h,query.c})
-    sources=()
-    for module in "$root"/fabric/*.py; do sources+=("$fabric/${module##*/}"); done
 else
     install -m 0755 "$pc/init.sh" "$root/init"
     inputs=("$pc"/{build.sh,init.sh,live.h,system_status.h,disk.py,Dockerfile})
@@ -137,9 +161,14 @@ record_input "$cli" paos
 record_input /bin/busybox busybox
 drivers=(xhci_pci hid_generic usbhid sd_mod usb_storage bochs ahci)
 lock=/usr/local/share/paos/container-build-lock.txt
-if [[ ${3:-} == --fabric ]]; then
+if [[ ${3:-} == --fabric || ${3:-} == --assistant ]]; then
     grep -qx CONFIG_VIRTIO_CONSOLE=y "$config" || fail 'missing virtio serial support'
     drivers+=(virtio_net virtio_rng qemu_fw_cfg)
+    if [[ $3 == --assistant ]]; then
+        drivers+=(evdev virtio_blk crc32c_generic ext4)
+        record_input /usr/bin/openssl openssl
+        record_input /usr/sbin/blkid blkid
+    fi
     if [[ ! -f $lock ]]; then
         # Do not imply that a local Linux build used the pinned CI snapshot.
         # 本地构建记录实际工具链，不能冒充 CI 快照。
@@ -157,7 +186,7 @@ fi
 for driver in "${drivers[@]}"; do
     modprobe --show-depends -S "$release" --ignore-install "$driver"
 done > "$work/deps"
-driver_plan < "$work/deps" > "$work/plan"
+driver_plan "${3:-}" < "$work/deps" > "$work/plan"
 : > "$root/load"
 while read -r action path; do
     if [[ $action == builtin ]]; then
@@ -195,6 +224,9 @@ initrd /boot/initrd.gz
 boot
 halt
 CFG
+if [[ ${3:-} == --assistant ]]; then
+    sed -i '/^linux /s/$/ vt.global_cursor_default=0/' "$efi/grub.cfg"
+fi
 grub-mkimage -O x86_64-efi -p /EFI/BOOT -c "$efi/grub.cfg" -o "$efi/BOOTX64.EFI" \
     part_gpt fat normal linux boot halt all_video efi_gop video video_fb gzio
 find "$esp" -exec touch -d "@$SOURCE_DATE_EPOCH" {} +

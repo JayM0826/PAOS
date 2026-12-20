@@ -16,9 +16,9 @@ One worker accepts a single length-framed POST per connection to `/v1/chat/compl
 
 单线程服务每条连接只接受一次到 `/v1/chat/completions` 的定长 POST 请求。首部最多 8 KiB，正文最多 16 KiB，整个连接限时三秒。`lab.calls` 统计完整请求帧，包含令牌被拒的请求，不计握手失败或报文不完整。服务不记录请求内容。
 
-Replies look up the six public [status-v1 cases](ratings.py) and return `unknown` otherwise. Usage is fixed at 48 input tokens and one output token. This tests protocol handling and accounting with synthetic data. It cannot measure model quality, provider availability, actual token use or spending.
+Replies look up the six public [status-v1 cases](ratings.py). The extra public query `compare device memory` returns `system` and does not enter the rating set. All other inputs return `unknown`. Usage is fixed at 48 input tokens and one output token. This tests protocol handling and accounting with synthetic data. It cannot measure model quality, provider availability, actual token use or spending.
 
-响应按六条公开的 [status-v1 样例](ratings.py)查表，其他输入返回 `unknown`。用量固定为 48 个输入词元和 1 个输出词元。本实验用模拟数据验证协议处理与记账，不能据此评定模型能力、供应商可用性、实际用量或支出。
+响应按六条公开的 [status-v1 样例](ratings.py)查表。另一个公开问题 `compare device memory` 返回 `system`，不进入评分集。其余输入返回 `unknown`。用量固定为 48 个输入词元和 1 个输出词元。本实验用模拟数据验证协议处理与记账，不能据此评定模型能力、供应商可用性、实际用量或支出。
 
 For model IDs ending in the exact name `qwen3.7-plus` (case-insensitive, optional slash-separated namespace), the fixture requires `enable_thinking` set to JSON `false` and simulates an empty tool list and null reasoning field. All other IDs must omit the option. This checks the selected wire format only.
 

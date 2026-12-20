@@ -28,13 +28,10 @@ def uart(fd):
     return ["-chardev", f"socket,id=uart,fd={fd}", "-serial", "chardev:uart"]
 
 
-def command(role, usb, wires, qmp, micro=None):
-    """QEMU's Ethernet hub forwards frames. No host packet processing or LAN uplink.
-    以太网帧由 QEMU 集线器转发，宿主不处理数据包，不接外网。
-    """
-    require(role in ROLES and len(wires) == (2 if role == "desktop" else 1)
-            and (role == "edge") == (micro is not None), "invalid wiring")
-    args = ["qemu-system-x86_64", *COMMON, "-machine", "q35", "-m", str(MEMORY),
+def usb_command(role, usb, qmp):
+    """USB and console only. / 仅配置启动介质和控制台。"""
+    require(role in (*ROLES, "resume"), "invalid boot role")
+    return ["qemu-system-x86_64", *COMMON, "-machine", "q35", "-m", str(MEMORY),
             "-vga", "std", "-serial", "stdio", "-device", "virtio-rng-pci",
             "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={OVMF}/OVMF_CODE_4M.fd",
             "-drive", "if=pflash,unit=1,format=raw,file=vars.fd",
@@ -44,6 +41,15 @@ def command(role, usb, wires, qmp, micro=None):
             "-boot", "strict=on",
             "-chardev", f"socket,id=qmp,fd={qmp}", "-mon", "chardev=qmp,mode=control",
             "-fw_cfg", f"name=opt/paos/role,string={role}"]
+
+
+def command(role, usb, wires, qmp, micro=None):
+    """QEMU's Ethernet hub forwards frames. No host packet processing or LAN uplink.
+    以太网帧由 QEMU 集线器转发，宿主不处理数据包，不接外网。
+    """
+    require(role in ROLES and len(wires) == (2 if role == "desktop" else 1)
+            and (role == "edge") == (micro is not None), "invalid wiring")
+    args = usb_command(role, usb, qmp)
     for name in ("peer.crt", "peer.key", "ca.crt", "pins.json"):
         args += ["-fw_cfg", f"name=opt/paos/{name},file={name}"]
     if role == "desktop":
@@ -116,6 +122,8 @@ def checked_usb(stack, image):
 
 
 class Lab:
+    COLLECT_SECONDS = 240
+
     def __init__(self, stack, folder, output, disrupt):
         self.stack, self.folder, self.output = stack, folder, output
         self.links = [("FABRIC READY desktop", False), ("FABRIC LOST server", True)] if disrupt else []
@@ -123,6 +131,9 @@ class Lab:
         self.micro = None
         self.control = {}
         self.guests = {}
+
+    def launch_guest(self, role, args, root, fds):
+        return launch(self.stack, args, root, fds)
 
     def boot(self, usb, elf):
         self.elf = elf
@@ -139,7 +150,7 @@ class Lab:
             if role == "edge":
                 fds.append(serial.fileno())
             args = command(role, usb, ports, guest.fileno(), serial.fileno() if role == "edge" else None)
-            self.guests[role] = launch(self.stack, args, root, fds)
+            self.guests[role] = self.launch_guest(role, args, root, fds)
             for wire in (*wires[role], guest):
                 wire.close()
             self.control[role] = Control(self.stack, host)
@@ -195,12 +206,15 @@ class Lab:
             print(f"QMP {phase} capture {attempt}", flush=True)
             return
 
-    def observe(self):
-        end = time.monotonic() + 240
-        ports = {p.stdout: role for role, p in self.guests.items()}
+    def check_exit(self, role, code, done):
+        require(code == 0 and done, role + " stopped before success")
+
+    def collect(self, guests):
+        end = time.monotonic() + self.COLLECT_SECONDS
+        ports = {p.stdout: role for role, p in guests.items()}
         logs = {r: self.stack.enter_context((self.output / (r + ".log")).open("xb", buffering=0))
-                for r in ROLES}
-        buffers = dict.fromkeys(ROLES, b"")
+                for r in guests}
+        buffers = dict.fromkeys(guests, b"")
         done = set()
         while ports:
             require(self.micro is None or self.micro.poll() is None, "Micro exited")
@@ -208,8 +222,7 @@ class Lab:
                 role = ports[port]
                 part = port.read(8192)
                 if not part:
-                    require(self.guests[role].wait(timeout=5) == 0 and role in done,
-                            role + " stopped before success")
+                    self.check_exit(role, guests[role].wait(timeout=5), role in done)
                     del ports[port]
                     continue
                 require(logs[role].tell() + len(part) <= MIB, role + " log limit")
@@ -222,6 +235,9 @@ class Lab:
                         done.add(role)
                     self.react(role, line)
                 require(len(buffers[role]) < 65536, role + " line limit")
+
+    def observe(self):
+        self.collect(self.guests)
         require(self.micro is not None and self.micro.poll() is None, "no live Micro")
         require(not self.links and self.panel == ["ready.ppm", "result.ppm"], "incomplete experiment")
 

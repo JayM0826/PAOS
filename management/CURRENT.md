@@ -1,5 +1,19 @@
 # Current priorities / 当前优先级
 
+## 2026-12-20 · 56–60 · One task across two boots / 一项任务，两次启动
+
+[56 · Confirmation / 确认](https://github.com/JayM0826/PAOS/issues/245) · [57 · State / 状态](https://github.com/JayM0826/PAOS/issues/246) · [58 · Admission / 准入](https://github.com/JayM0826/PAOS/issues/247) · [59 · Comparison / 比较](https://github.com/JayM0826/PAOS/issues/248) · [60 · Recovery and main CI / 恢复与主线](https://github.com/JayM0826/PAOS/issues/249)
+
+[Baseline / 基线](https://github.com/JayM0826/PAOS/commit/44a08ee5b8b191512ab2d4754dbb462db0704459) · [Reproduce / 复现](https://github.com/JayM0826/PAOS/blob/44a08ee5b8b191512ab2d4754dbb462db0704459/distribution/assistant/README.md) · ADR-036 · G1/G2/G3/G4/G6. Pre-alpha. Five of five scoped packages implemented and integrated in one optional x86_64 QEMU image. The default PC image remains offline. Stop at 60. Batches 61–65 are planning only.
+
+五个限定工作包已实现并在同一选配 x86_64 仿真镜像集成，仍为 Pre-alpha。默认 PC 镜像保持离线。到第 60 批交接即停，61–65 仅作规划。
+
+| Delivery question / 交付三问 | Evidence and boundary / 证据与边界 |
+|---|---|
+| What can the user do now? / 用户新增能力 | Earlier guest checks and host inference were separate. Now the automated console confirms a comparison, gets a recommendation and recovers the same committed receipt after a cold boot. A pending task cannot be replayed. / 过去来宾检查与宿主推理分开。现可在仿真控制台确认比较、查看推荐，并在冷启动后取回相同的已提交回执。未决任务不得重发。 |
+| What entered the image? / 哪些能力已入镜像 | The USB boots all three roles and the offline reader. The guest owns evaluation, selection, peer calls and the ledger. The lab supplies temporary enrollment, input and an anonymous state disk. Micro uses separate firmware. / 三种角色和离线恢复共用启动盘。来宾负责评测、选择、对端调用和记账。实验提供临时登记、模拟输入和匿名状态盘，Micro 另用固件。 |
+| Which physical devices passed? / 哪些实机通过 | 0 tested, 0 nominated, `not_run`. Only QEMU was authorized. No physical USB, host power loss, persistent pairing or external model trial. / 实测 0 台，指定 0 台。仅授权仿真，未操作实物 U 盘，未验收宿主掉电、长期配对或外部模型。 |
+
 ## 2026-12-20 · 51–55 · Approved online routing / 经授权的线上优先调度
 
 [51 · HTTPS](https://github.com/JayM0826/PAOS/issues/239) · [52 · CPU](https://github.com/JayM0826/PAOS/issues/240) · [53 · Ratings / 评价](https://github.com/JayM0826/PAOS/issues/241) · [54 · Ledger / 预算](https://github.com/JayM0826/PAOS/issues/242) · [55 · Integration and CI / 联验与主线](https://github.com/JayM0826/PAOS/issues/243)

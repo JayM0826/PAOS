@@ -125,7 +125,9 @@ def _reply(body):
     if (type(prompt) is not str or not prompt.strip() or "\0" in prompt
             or len(prompt.encode("utf-8")) > 4096):
         raise ValueError("invalid prompt")
-    label = dict(CASES).get(prompt, "unknown")
+    # The assistant's public task is outside the status-v1 rating set.
+    # 助理机新增的公开任务不计入 status-v1 评分。
+    label = "system" if prompt == "compare device memory" else dict(CASES).get(prompt, "unknown")
     message = {"role": "assistant", "content": label}
     if qwen:
         message.update(reasoning_content=None, tool_calls=[])

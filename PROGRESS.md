@@ -1,5 +1,44 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-20 · 56–60 · One task across two boots / 一项任务，两次启动
+
+[56 · Confirmation / 确认](https://github.com/JayM0826/PAOS/issues/245) · [57 · State / 状态](https://github.com/JayM0826/PAOS/issues/246) · [58 · Admission / 准入](https://github.com/JayM0826/PAOS/issues/247) · [59 · Comparison / 比较](https://github.com/JayM0826/PAOS/issues/248) · [60 · Recovery and main CI / 恢复与主线](https://github.com/JayM0826/PAOS/issues/249)
+
+[Baseline / 基线](https://github.com/JayM0826/PAOS/commit/44a08ee5b8b191512ab2d4754dbb462db0704459) · [Reproduce / 复现](https://github.com/JayM0826/PAOS/blob/44a08ee5b8b191512ab2d4754dbb462db0704459/distribution/assistant/README.md) · ADR-036 · G1/G2/G3/G4/G6. Pre-alpha. Five of five scoped packages implemented and integrated in one optional x86_64 QEMU image. The default PC image remains offline. Stop at 60. Batches 61–65 are planning only.
+
+五个限定工作包已实现并在同一选配 x86_64 仿真镜像集成，仍为 Pre-alpha。默认 PC 镜像保持离线。到第 60 批交接即停，61–65 仅作规划。
+
+| Delivery question / 交付三问 | Evidence and boundary / 证据与边界 |
+|---|---|
+| What can the user do now? / 用户新增能力 | Earlier guest checks and host inference were separate. Now the automated console confirms a comparison, gets a recommendation and recovers the same committed receipt after a cold boot. A pending task cannot be replayed. / 过去来宾检查与宿主推理分开。现可在仿真控制台确认比较、查看推荐，并在冷启动后取回相同的已提交回执。未决任务不得重发。 |
+| What entered the image? / 哪些能力已入镜像 | The USB boots all three roles and the offline reader. The guest owns evaluation, selection, peer calls and the ledger. The lab supplies temporary enrollment, input and an anonymous state disk. Micro uses separate firmware. / 三种角色和离线恢复共用启动盘。来宾负责评测、选择、对端调用和记账。实验提供临时登记、模拟输入和匿名状态盘，Micro 另用固件。 |
+| Which physical devices passed? / 哪些实机通过 | 0 tested, 0 nominated, `not_run`. Only QEMU was authorized. No physical USB, host power loss, persistent pairing or external model trial. / 实测 0 台，指定 0 台。仅授权仿真，未操作实物 U 盘，未验收宿主掉电、长期配对或外部模型。 |
+
+### Measured results / 实测记录
+
+[Executable change / 受测实现](https://github.com/JayM0826/PAOS/commit/ac0fe9fbb38d6e7f1bd0c92fbdb90cd1f37db51b) · [Decisions / 决策](spec/adr/ADR-036-boot-task.md) · [Partial coverage / 局部覆盖](docs/TRACEABILITY.md). The baseline adds documentation and a captured frame only. Source and system inputs are distinct. These digests identify local outputs. Check each CI artifact against its own manifest.
+
+基线在受测实现上仅补文档和实测截图。下列摘要对应本机构建，CI 工件按随附清单独立核对。
+
+- 192 MiB USB · SHA-256 `c997d7e40210fe07cb068cb00fc0169b296fd9ab02564456b16d389130270760`
+- Cortex-M3 minimal ELF · SHA-256 `fe100247e052cadce57c7ca328798aaf15a5e006f9b789ad9510d9924b32a532`
+
+| Trial / 实验 | Available KiB, Desktop · Edge · Server / 可用内存 | Receipt / 回执 | Events · Frames / 事件与画面 | Time / 耗时 | WSL busy · session RSS peak / 子系统忙碌率与会话 RSS 峰值 |
+|---|---|---|---|---|---|
+| `compare device memory` · clean / 正常 | 542200 · 533300 · 553528 | NORMAL · Server | 34 · 4 | 87.905 s | 28.84% · 1545.19 MiB |
+| `show memory usage` · post-commit cut / 提交后强停 | 547208 · 537332 · 549748 | NORMAL · Server | 32 · 3 | 84.683 s | 25.18% · 1547.59 MiB |
+
+Both trials used fresh enrollments and seven loopback HTTPS requests each. Six public probes and one approved classification consumed 350 of 1,000 simulated micro-USD. Neither trial sent memory readings to the classifier. No paid calls, real model quality claims, rerouting of workloads or local inference fallback. The second boot replayed the ext4 journal as needed, mounted the volume read-only and displayed the saved winner and 650 balance without a NIC or peer key. A new store denied replay. The runner releases the RAM volume on exit.
+
+两轮各用全新登记，分别完成六次公开评测和一次获准分类，均为来宾内回环 HTTPS 固定应答。每轮模拟消耗 350 微美元，余额 650。未向分类器传输内存读数，未付费调用、评估真实模型质量、迁移工作负载或回退至本机模型。恢复时按需回放 ext4 日志，再以只读方式挂载，未接网卡或对端私钥即可查看原推荐及余额。新建存储对象也拒绝重放。实验驱动退出即释放内存盘。
+
+### Engineering and review / 研发与评审
+
+- One lead and eight simultaneous assignments at peak, continuous mode off. Initial allocation around 04:10 UTC covered boot, runner, display, input, state, inference, verification and rules. Cross-reviews and regression were reassigned from 04:14 to 04:27 UTC. No work past batch 60. Exact agent CPU time, token usage and cost are unknown. / 主进程统筹，子 Agent 并发派工峰值八个，关闭持续模式。约 UTC 04:10 分派镜像、驱动、显示、输入、存储、推理、核验和规则，04:14 至 04:27 轮转交叉审核与回归。子任务实际 CPU 时长、令牌和费用未知，未执行第 61 批。
+- 8 WSL CPUs and 12,709 MiB total RAM. Headless CLI built in 27.766 s. Rust fmt, build, clippy and tests on unchanged sources took 51.827 s, 169 passed, 6 ignored. Shared ccache rose from 51/53 to 52/54 across those builds. Two image builds took 12.187 and 10.066 s with identical bytes. Busy time covers all WSL work. RSS sums samples in the measured session and may count shared pages more than once. / WSL 八核、总内存 12,709 MiB。无屏 CLI 构建 27.766 秒。未变更 Rust 的格式、构建、静态检查和测试耗时 51.827 秒，169 通过、6 忽略。并行构建期间共享 ccache 计数从 51/53 增至 52/54。两轮镜像构建 12.187 和 10.066 秒，字节一致。忙碌率涵盖整个子系统，按会话采样汇总的 RSS 可能重复统计共享页。
+- Isolated Linux passed 82 assistant tests and 121 inference tests. Six historical suites passed 492 checks in 198.792 s with three lower-priority workers overlapping emulation. Rechecked all 89 Fabric cases on the final runner with its package-specific discovery command. Windows passed the static checks, 22 CTS tooling tests and nine partial intelligence replays. All 118 formal CTS and 10 language evaluations remain `not_run`. / 隔离 Linux 上助理测试 82 项、推理测试 121 项通过。六组历史回归 492 项通过，三路低优先级进程与仿真并行，耗时 198.792 秒。最终驱动按 Fabric 专用发现命令复验其 89 项。Windows 静态检查、22 项 CTS 工具测试及九项智能局部回放通过。118 项正式 CTS 及 10 项语言评估保持未运行。
+- The first UEFI attempt stopped at the CPU-specific CRC32C module. The assistant profile now selects the generic implementation. Independent review found WAL recovery side files and impossible pressure labels. Reject both before display. Recheck task approval after TLS and reject extra guest log lines. Confirmed the new build in both scenarios. A classification receipt alone cannot complete a peer operation. A lost response leaves the task blocked. / 首次启动因处理器专用 CRC32C 模块失败，助理配置改用通用实现。独立评审发现 WAL 恢复副文件及不可能的压力分级，现已拒绝。TLS 握手后复核任务授权，额外来宾日志行也无法通过。修订镜像两种场景均已复验。分类回执不能代表跨机任务成功，丢失应答的任务保持阻塞。
+
 ## 2026-12-20 · 51–55 · Approved online routing / 经授权的线上优先调度
 
 [51 · HTTPS](https://github.com/JayM0826/PAOS/issues/239) · [52 · CPU](https://github.com/JayM0826/PAOS/issues/240) · [53 · Ratings / 评价](https://github.com/JayM0826/PAOS/issues/241) · [54 · Ledger / 预算](https://github.com/JayM0826/PAOS/issues/242) · [55 · Integration and CI / 联验与主线](https://github.com/JayM0826/PAOS/issues/243)

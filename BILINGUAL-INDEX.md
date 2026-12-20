@@ -1,5 +1,7 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
+[One task across two boots / 一项任务，两次启动](distribution/assistant/README.md) · [Delivery questions / 交付三问](management/BATCHES.md) · [ADR-036](spec/adr/ADR-036-boot-task.md)
+
 [Vision / 愿景](VISION.md) · [Engineering memory / 研发记忆](management/README.md) · [Handover / 交接](management/HANDOVER.md)
 
 PAOS v0.5 · Native intelligence and independent builds / 原生智能与独立构建草案。Runtime schemas stay at 0.1 and 0.2. 运行时数据格式版本不变。

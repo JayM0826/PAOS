@@ -6,6 +6,14 @@
 
 ## English · PC Live development plan
 
+### Batches 56–60 · Optional assistant image
+
+Apply the [three delivery questions](../management/BATCHES.md) to the [ADR-036 experiment](../spec/adr/ADR-036-boot-task.md). These are acceptance targets. Record the tested image and actual outcomes in [PROGRESS](../PROGRESS.md).
+
+- **User task.** [56](https://github.com/JayM0826/PAOS/issues/245) adds a separate confirmation after one of two fixed keyboard queries. [57](https://github.com/JayM0826/PAOS/issues/246) binds one result and its consumed grant to the enrolled group. Verify the saved recommendation without repeating the task.
+- **Inside the image.** [58](https://github.com/JayM0826/PAOS/issues/247) runs the classification and accounting path against a fixed HTTPS fixture on Desktop loopback. [59](https://github.com/JayM0826/PAOS/issues/248) compares three live guest readings and checks the separate Micro firmware's receipt. The host injects USB input and observes the result.
+- **Physical devices.** [60](https://github.com/JayM0826/PAOS/issues/249) targets QEMU. Stop Desktop after commit and recover from a host-backed, temporary state volume. Physical USB boot, host power loss and PC recovery remain `not_run`. The default offline candidate and its rescue checks stay separate.
+
 **[Batches 31–35](../management/UI-31-35.md) · [GUI independence](../spec/adr/ADR-032-ui-independence.md).** Verify two distinct lifetimes. On the [PC Live USB](../distribution/pc/LIVE.md), replacing the UI must clear a pending confirmation and preserve the query service's launch count. In the [three-guest experiment](THREE-GUEST-DEMO.md), the Desktop service must retain one result across a panel change.
 
 The [branch preflight](https://github.com/JayM0826/PAOS/actions/runs/50501583899) showed the latter sequence. After the panel exited, Edge measured its own memory. Server checked the fixed intent offline and used a deterministic threshold. Below 20% available means `LOW`. Exactly 20% or more means `NORMAL`. A new panel retrieved the same result. These diskless guests use direct kernel boot and a fixed serial relay with networking disabled. Verify the two headless guests, an open panel, a replacement client and abnormal termination separately. See [#206](https://github.com/JayM0826/PAOS/issues/206) for final main evidence. No release, hardware activation or later batch is authorized here.
@@ -171,6 +179,14 @@ These estimates assume four parallel tracks. Re-estimate using the first complet
 <a id="zh"></a>
 
 ## 中文 · PC Live 研发计划
+
+### 第 56–60 批 · 可选助理镜像
+
+按[三个交付问题](../management/BATCHES.md)复核 [ADR-036 实验](../spec/adr/ADR-036-boot-task.md)。以下为验收目标，受测镜像与实际结论记入[进度记录](../PROGRESS.md)。
+
+- **用户任务。** [第 56 批](https://github.com/JayM0826/PAOS/issues/245)在两条预设键盘查询之后增加单独确认。[第 57 批](https://github.com/JayM0826/PAOS/issues/246)把一次结果及已消耗的授权绑定到登记设备组。复查原推荐时不得重复执行。
+- **镜像内功能。** [第 58 批](https://github.com/JayM0826/PAOS/issues/247)在桌面来宾中用回环 HTTPS 固定回复验证分类与记账。[第 59 批](https://github.com/JayM0826/PAOS/issues/248)比较三台来宾实时读数，核验独立 Micro 固件回执。宿主注入 USB 按键并观察结果。
+- **具名实机。** [第 60 批](https://github.com/JayM0826/PAOS/issues/249)目标环境为 QEMU。提交后停止桌面来宾，使用宿主提供的临时状态卷恢复。实体 U 盘启动、宿主掉电和 PC 实机恢复均为 `not_run`。默认离线候选镜像及其救援检查单独验收。
 
 **[第 31–35 批](../management/UI-31-35.md) · [图形界面独立](../spec/adr/ADR-032-ui-independence.md)。** 分开验证两种服务生命周期。在 [PC Live 启动盘](../distribution/pc/LIVE.md)上，替换界面须清除待确认请求，同时保留查询服务的调用计数。在[三机实验](THREE-GUEST-DEMO.md)中，Desktop 服务须在面板更换前后保留同一次任务的结果。
 

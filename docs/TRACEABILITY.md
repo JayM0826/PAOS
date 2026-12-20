@@ -1,5 +1,19 @@
 # Pilot requirements traceability
 
+## 56–60 · Booted assistant / 启动后的助理任务
+
+[ADR-036](../spec/adr/ADR-036-boot-task.md) · [Acceptance targets / 验收目标](../management/INTEGRATION-46-65.md) · [Results / 实测](../PROGRESS.md). The table maps checks to parts of the [formal cases](../spec/tests/acceptance.json). All 118 system cases remain `not_run`. / 下表列出各项检查与正式用例的局部对应关系。118 项系统用例均保持 `not_run`。
+
+| Batch / 批次 | Related cases / 关联用例 | Check in scope / 本轮检查 | Missing evidence / 尚缺证据 |
+| --- | --- | --- | --- |
+| [56](https://github.com/JayM0826/PAOS/issues/245) | CTS-030 · REQ-030 | [Keyboard](../distribution/assistant/test_keyboard.py) · Require separate confirmation, reject buffered approval / 独立确认，拒绝预存按键 | Trusted UI binding the exact action digest, domain and expiry / 可信界面绑定动作摘要、域和有效期 |
+| [57](https://github.com/JayM0826/PAOS/issues/246) | CTS-019 · REQ-019 | [State](../distribution/assistant/test_state.py) · Reject incomplete or foreign receipts / 拒绝未完成或归属不符的回执 | Reconciliation of pending external outcomes / 未决外部执行结果对账 |
+| [58](https://github.com/JayM0826/PAOS/issues/247) | CTS-111 · REQ-099 | [Inference](../distribution/assistant/test_intelligence.py) · Recheck permission and account for each loopback call / 逐次复核授权并记录回环费用 | Competing live requests and reconciliation before retry / 真实请求竞争与重试前对账 |
+| [59](https://github.com/JayM0826/PAOS/issues/248) | CTS-112/115 · REQ-100/099/102 | [Operation](../distribution/assistant/intelligence.py) · Two required commands, one permitted test endpoint / 两个必需分类的操作，单一授权测试端点 | All five dependency modes, published revisions and provider changes / 五类依赖模式、发布版本与服务商变更 |
+| [60](https://github.com/JayM0826/PAOS/issues/249) | CTS-038/049 · REQ-038/039/045 | [Evidence](../distribution/assistant/evidence.py) · Check a cold boot after a committed result / 核验提交结果后的冷启动 | Reference system health, full storage, pre-commit failure and physical recovery / 参考系统健康流程、空间耗尽、提交前故障和实物恢复 |
+
+## Earlier pilots / 先前原型
+
 [Batches 51–55 / 第 51–55 批](../distribution/inference/ACCEPTANCE.md) · [ADR-035](../spec/adr/ADR-035-online-inference.md) · G3 · WP-031/033A/033B. The host pilot maps each check to its remaining acceptance work. Isolated protocol checks cannot establish live provider performance. / 宿主试验逐项记录验证范围与验收缺口。隔离协议测试无法证明线上服务表现。
 
 | Pilot path / 试验路径 | Related REQ / 关联需求 | Partial checks only / 仅局部验证 |
