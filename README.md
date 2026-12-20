@@ -4,9 +4,15 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
-**[Choosing where inference runs](distribution/inference/README.md)** · PAOS can prioritize an approved online model for status queries. A local CPU classifier is optional and must pass hardware admission. Before each dispatch, the pilot checks current permissions, bilingual accuracy and the available budget. [Reproduce the isolated trial](distribution/inference/ACCEPTANCE.md) · [Batches 51–55](https://github.com/JayM0826/PAOS/issues/243).
+**[One task across two boots](distribution/assistant/README.md)** · Which device has the most memory available? In QEMU, Desktop, Edge and Server boot from the same PAOS UEFI image. After a separate confirmation, the system compares live readings, checks the Cortex-M3 receipt and records the recommendation. Even if the desktop stops before showing the result, a fresh offline boot can display the original receipt and balance.
 
-The Linux trial uses a loopback HTTPS service to test the online protocol. The local path runs the real Rust classifier. External model quality and deployment in the boot image remain unverified.
+[![PAOS desktop displaying a saved recommendation after offline recovery in QEMU](assets/paos-assistant-recovery.png)](distribution/assistant/EVIDENCE.md)
+
+[Reproduce the two trials](distribution/assistant/RUN.md) · [Batches 56–60](https://github.com/JayM0826/PAOS/issues/249) · [Roadmap through 65](management/INTEGRATION-46-65.md) · [简体中文](README.zh-CN.md)
+
+The opt-in image accepts two preset questions over an emulated keyboard. The guest evaluates an isolated HTTPS test service with fixed replies. Device readings stay out of the prompt. The temporary state disk survives the VM restart within this test. Physical boot, long-term storage and live model quality remain unverified. Default PC Live stays offline.
+
+**[Inference policy](distribution/inference/README.md)** · Online models are the usual path after the operator authorizes a destination. Local inference requires opt-in and measured hardware capacity. [Check the Linux pilot](distribution/inference/ACCEPTANCE.md) for separate tests with the Rust CPU classifier.
 
 **[One USB image, three roles](distribution/fabric/README.md)** · Desktop, Server and Edge boot independently in QEMU. They discover each other over private Ethernet. The desktop authenticates its peers, keeps working while its panel is closed and waits for an acknowledgment from a Cortex-M3 through Edge. [Run the link-loss scenario](distribution/fabric/RUN.md) · [Batches 46–65](management/INTEGRATION-46-65.md) · [Evidence](https://github.com/JayM0826/PAOS/issues/236).
 

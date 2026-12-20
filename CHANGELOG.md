@@ -1,5 +1,11 @@
 # PAOS v0.5 draft / 架构草案
 
+## v0.6 Alpha development · 56–60 · 2026-12-20
+
+[One task across two boots](distribution/assistant/README.md) adds confirmed input, in-guest HTTPS evaluation, authenticated memory comparison, a Micro receipt and offline recovery on the same optional UEFI image. The [three delivery questions](management/BATCHES.md) now apply to every checkpoint. [61–65](management/INTEGRATION-46-65.md) remain proposals.
+
+[一项任务，两次启动](distribution/assistant/README.md)在同一选配 UEFI 镜像内串联输入确认、来宾 HTTPS 评测、经认证的跨机内存比较、Micro 回执与离线恢复。每个检查点均须回答[三项交付问题](management/BATCHES.md)。[第 61–65 批](management/INTEGRATION-46-65.md)仅作规划。
+
 ## v0.6 Alpha development · 51–55 · 2026-12-20
 
 [Inference selection](distribution/inference/README.md) adds an approved HTTPS path, measured optional CPU admission, six-sample ratings, an atomic local ledger and revocation checks around dispatch. This Linux pilot keeps the boot image offline. [Scope and evidence](https://github.com/JayM0826/PAOS/issues/243).
