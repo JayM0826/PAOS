@@ -1,0 +1,153 @@
+"""Workflow gates, real isolated admission and offline recovery. / 流程边界、隔离准入与离线恢复。"""
+from contextlib import nullcontext, redirect_stdout
+import io
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, call, patch
+
+from distribution.fabric.service import Budget
+from . import frontend, guest
+from .state import StateError, Store
+
+
+class Peer:
+    def __init__(self, edge=2010, server=7000, fail=False):
+        self.edge, self.server, self.fail = edge, server, fail
+        self.budget = Budget("desktop")
+        self.requests = []
+        self.revoked = None
+
+    def call(self, role, action, request, validate, *, authorized):
+        if not authorized():
+            raise PermissionError("expired task")
+        self.budget.start(role, action)
+        self.requests.append(request)
+        status = "LOW" if self.edge * 5 < 10000 else "NORMAL"
+        reply = {"probe": f"SAMPLE 1 10000 {self.server}", "sample": f"SAMPLE 1 10000 {self.edge}",
+                 "classify": f"RESULT 1 {status}", "display": f"ACK 1 {status}"}[action]
+        if action == "display" and self.fail:
+            raise EOFError("receipt lost")
+        validate(reply)
+        self.budget.confirm()
+        return reply
+
+    def revoke(self, role):
+        self.revoked = role
+
+
+class Workflow(unittest.TestCase):
+    def setUp(self):
+        self.domain = "e" * 64
+        self.root = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(guest, "ROOT", self.root))
+        self.console = self.enterContext(patch.object(guest, "console", return_value=20))
+        self.render = self.enterContext(patch.object(guest, "render"))
+        self.enterContext(patch.object(guest.runtime, "settle"))
+        self.sample = self.enterContext(patch.object(guest.jobs, "sample",
+                                                     return_value="SAMPLE 1 10000 7000"))
+        self.logs = self.enterContext(redirect_stdout(io.StringIO()))
+
+    def store(self):
+        return Store(self.root, self.domain)
+
+    def test_unsupported_console_input(self):
+        for args in ([], ["confirm", "y"], ["RESULT", "root"], ["EXIT", "server"]):
+            with self.assertRaises(PermissionError):
+                frontend.main(args)
+        with patch("distribution.assistant.keyboard.confirm", return_value="show memory usage"):
+            self.assertEqual(frontend.main(["confirm"]), 21)
+        with patch("distribution.assistant.keyboard.confirm", return_value="test"):
+            with self.assertRaises(PermissionError):
+                frontend.main(["confirm"])
+
+    def test_no_consent_no_account(self):
+        for deny in (0, 1, 19, 22, -9):
+            self.console.return_value = deny
+            with self.assertRaises(PermissionError):
+                guest.desktop(Peer(), self.store())
+        self.assertEqual(os.listdir(self.root), [])
+        self.sample.assert_not_called()
+
+    def test_denied_inference_is_terminal(self):
+        for result in ((349, 651), (350, 660)):
+            peer, store = Peer(), Mock()
+            with patch.object(guest.intelligence, "route", return_value=result):
+                with self.assertRaises(ValueError):
+                    guest.desktop(peer, store)
+            self.assertFalse(peer.requests)
+            store.commit.assert_not_called()
+        self.sample.assert_not_called()
+
+    def test_revocation_during_sampling(self):
+        peer = Peer()
+        store = Mock()
+        store.authorized.side_effect = [True, True, True, False]
+        with self.assertRaises(PermissionError):
+            guest.compare(peer, store, "compare", 350, 650)
+        self.assertEqual(peer.requests, ["PROBE 1"])
+        self.render.assert_not_called()
+
+    def test_task_revoked_during_handshake(self):
+        service = Mock()
+        service.budget = Budget("desktop")
+        channel = Mock()
+        service.trust.client.return_value = nullcontext(channel)
+        with patch("distribution.fabric.service.endpoint", return_value=Mock()):
+            with self.assertRaises(PermissionError):
+                guest.Service.call(service, "server", "probe", "PROBE 1", Mock(),
+                                   authorized=lambda: False)
+        service.trust.client.assert_called_once()
+        channel.sendall.assert_not_called()
+        self.assertEqual(service.budget.remaining[0], ("server", "probe"))
+
+    def test_peer_answers_and_tie_order(self):
+        for edge, server, expected, status in ((2000, 7000, "desktop", "NORMAL"),
+                                                (1999, 7001, "server", "LOW"),
+                                                (9999, 9999, "edge", "NORMAL")):
+            peer = Peer(edge, server)
+            result = guest.compare(peer, Mock(authorized=lambda: True), "show", 350, 650)
+            self.assertEqual((result.winner, result.status), (expected, status))
+            self.assertEqual(peer.revoked, "server")
+            self.assertEqual(peer.requests, ["PROBE 1", "READ 1",
+                                             f"SAMPLE 1 10000 {edge}", f"RESULT 1 {status}"])
+
+    def test_no_result_on_bad_peer(self):
+        with self.assertRaises(ValueError):
+            guest.compare(Peer(server=10001), Mock(authorized=lambda: True), "show", 350, 650)
+        self.render.assert_not_called()
+
+    def test_incomplete_receipt_is_not_retried(self):
+        peer = Peer(fail=True)
+        with self.assertRaises(EOFError):
+            guest.desktop(peer, self.store())
+        self.assertEqual(len(peer.requests), 4)
+        with self.assertRaises(StateError):
+            guest.resume(self.domain)
+        with self.assertRaises(StateError):
+            guest.desktop(peer, self.store())
+        self.assertEqual(len(peer.requests), 4)
+        self.render.assert_not_called()
+
+    def test_loss_after_commit_then_recover_with_no_network(self):
+        self.render.side_effect = [OSError("screen lost"), None]
+        with self.assertRaises(OSError):
+            guest.desktop(Peer(), self.store())
+        files = list(Path(self.root).iterdir())
+        before = [f.read_bytes() for f in files]
+        with patch.object(guest, "Service", side_effect=AssertionError), \
+                patch.object(guest.intelligence, "route", side_effect=AssertionError):
+            with self.assertRaises(StateError):
+                guest.resume("a" * 64)
+            guest.resume(self.domain)
+        self.assertEqual(self.render.call_args_list, [call("RESULT", "desktop"),
+                                                     call("RESUME", "desktop")])
+        self.assertEqual([f.read_bytes() for f in files], before)
+        self.assertEqual(self.sample.call_count, 1)
+        self.assertIn("ASSIST DENIED replay", self.logs.getvalue())
+        self.assertNotIn("compare device memory", self.logs.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -134,13 +134,17 @@ class Service:
                 return
         raise RuntimeError("revocation failed")
 
-    def call(self, peer, action, request, validate):
+    def call(self, peer, action, request, validate, *, authorized=None):
         data = frame(request)
         self.check(peer)
         with closing(endpoint(self.role)) as raw:
             raw.settimeout(5)
             raw.connect((IPS[peer], PORT))
             with self.trust.client(raw, peer) as channel:
+                # Recheck the task after TLS, before spending the peer step.
+                # 握手后、消耗对端调用次数之前再次确认任务仍获准。
+                if authorized is not None and authorized() is not True:
+                    raise PermissionError("expired task")
                 self.check(peer)
                 self.budget.start(peer, action)
                 if action in ("sample", "classify"):
