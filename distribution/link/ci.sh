@@ -5,7 +5,7 @@ umask 077
 [[ $EUID != 0 ]] || exit 2
 work=$(mktemp -d)
 file=linux-source-6.12_6.12.122-1_all.deb
-curl -fsSL --retry 3 "https://security.debian.org/debian-security/pool/updates/main/l/linux/$file" -o "$work/linux.deb"
+curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 "https://security.debian.org/debian-security/pool/updates/main/l/linux/$file" -o "$work/linux.deb"
 bash distribution/triad/kernel/extract.sh "$work/linux.deb" "$work/src"
 export PAOS_LINUX_SRC="$work/src/linux-source-6.12" PAOS_JOBS="$(nproc)"
 bash distribution/link/openssl.sh "$work/ssl"

@@ -46,6 +46,8 @@ def record(page):
         keys = int(page == "summary")
         line += (" efi64=1 fb=1 display=1 xhci=1 ahci=1 nvme=0"
                  f" storage=1 keyboard={keys} input={keys}")
+    if page == "no_keys":
+        line += " controls=0"
     return (line + "\n").encode("ascii")
 
 
@@ -62,6 +64,10 @@ def mismatch(pages, observed):
             fields = tail.partition(b"tty=")[2]
             if fields.startswith(b"0"):
                 return f"observer display failure at step {step}"
+            if page == "no_keys" and pages[-1] == "summary":
+                for stage in range(5):
+                    if tail.endswith(f" controls={stage}\n".encode()):
+                        return f"observer missing controls after stage {stage}"
             expected = record(page)
             for i, (a, b) in enumerate(zip(tail, expected)):
                 if a != b:

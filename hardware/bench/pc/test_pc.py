@@ -59,7 +59,7 @@ class Bench(unittest.TestCase):
 
     def test_fixed_failure_categories(self):
         self.assertEqual(run.mismatch(["summary"], run.record("no_keys")),
-                         "unexpected observer page no_keys at step 1")
+                         "observer missing controls after stage 0")
         self.assertNotIn("PRIVATE", run.mismatch(["summary"], b"\nPAOS_PRIVATE"))
         self.assertNotIn("PRIVATE", run.mismatch(["summary"], run.record("summary") + b"PRIVATE"))
 

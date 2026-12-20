@@ -9,6 +9,8 @@
 #include <sys/ioctl.h>
 #include <time.h>
 
+enum status { MISSING, NODE, DEVICE, USB_INPUT, KEY_BITS, READY };
+static enum status controls;
 enum page { SUMMARY, GUIDE, CONFIRM, STOPPED, NO_KEYS };
 static const char *const names[] = {"summary", "guide", "confirm", "stopped", "no_keys"};
 
@@ -76,6 +78,7 @@ static void draw(int screen, int serial, enum page page)
                 " storage=%d keyboard=%d input=%d", seen[EFI], seen[FB], seen[DISPLAY],
                 seen[XHCI], seen[AHCI], seen[NVME], seen[STORAGE], seen[KEYBOARD], seen[INPUT]);
     }
+    if (page == NO_KEYS) dprintf(serial, " controls=%d", controls);
     dprintf(serial, "\n");
 }
 
@@ -101,6 +104,11 @@ int main(void)
     return 0;
 }
 #else
+static void mark(enum status stage)
+{
+    if (controls < stage) controls = stage;
+}
+
 static int keyboard(void)
 {
     const unsigned keys[] = {KEY_Q, KEY_R, KEY_H, KEY_Y, KEY_N};
@@ -111,11 +119,19 @@ static int keyboard(void)
         if (fd < 0) continue;
         struct input_id id;
         unsigned char bits[KEY_MAX / 8 + 1] = {0};
-        bool ok = !ioctl(fd, EVIOCGID, &id) && id.bustype == BUS_USB &&
-                  ioctl(fd, EVIOCGBIT(EV_KEY, sizeof bits), bits) > 0;
+        mark(NODE);
+        bool ok = !ioctl(fd, EVIOCGID, &id);
+        if (ok) mark(DEVICE);
+        ok = ok && id.bustype == BUS_USB;
+        if (ok) mark(USB_INPUT);
+        ok = ok && ioctl(fd, EVIOCGBIT(EV_KEY, sizeof bits), bits) > 0;
+        if (ok) mark(KEY_BITS);
         for (unsigned j = 0; j < sizeof keys / sizeof keys[0]; ++j)
             if (!(bits[keys[j] / 8] & (1u << (keys[j] % 8)))) ok = false;
-        if (ok) return fd;
+        if (ok) {
+            mark(READY);
+            return fd;
+        }
         close(fd);
     }
     return -1;
@@ -151,23 +167,24 @@ stop:
 static void start_bench(void)
 {
     unsigned long flags = MS_RDONLY | MS_NOSUID | MS_NOEXEC;
-    if (mount("devtmpfs", "/dev", "devtmpfs", flags, NULL) ||
-        mount("sysfs", "/sys", "sysfs", flags | MS_NODEV, NULL) || chdir("/sys"))
+    if (mount("sysfs", "/sys", "sysfs", flags | MS_NODEV, NULL) || chdir("/sys"))
         return;
-    int screen = open("/dev/tty1", O_WRONLY | O_NOCTTY);
-    if (screen < 0 || ioctl(screen, KDSKBMODE, K_OFF)) return;
-    int serial = uart();
+    /* Wait for the input class before mounting the singleton devtmpfs
+     * read-only. Early read-only mounts can prevent late node creation.
+     * 先等待输入设备枚举，再只读挂载共享的 devtmpfs，避免阻断节点创建。 */
     sleep(3);
-    /* A busy machine can enumerate USB after the initial delay.
-     * 忙碌时 USB 枚举可能较晚，限时等待控制键盘和存储接口。 */
-    int keys = -1;
     for (unsigned attempt = 0; attempt < 7; ++attempt) {
         if (attempt) sleep(1);
         bool seen[COUNT] = {false};
         scan(USB, "bus/usb/devices", seen);
-        if (keys < 0) keys = keyboard();
-        if (keys >= 0 && seen[STORAGE]) break;
+        scan(EVENT, "class/input", seen);
+        if (seen[STORAGE] && seen[KEYBOARD] && seen[INPUT]) break;
     }
+    if (mount("devtmpfs", "/dev", "devtmpfs", flags, NULL)) return;
+    int screen = open("/dev/tty1", O_WRONLY | O_NOCTTY);
+    if (screen < 0 || ioctl(screen, KDSKBMODE, K_OFF)) return;
+    int serial = uart();
+    int keys = keyboard();
     pid_t child = fork();
     if (!child) {
         if (setgroups(0, NULL) || setgid(65534) || setuid(65534) ||

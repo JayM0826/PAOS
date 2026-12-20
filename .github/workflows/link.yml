@@ -8,6 +8,8 @@ on:
       - 'distribution/triad/kernel/**'
       - 'distribution/triad/micro/**'
       - 'distribution/triad/run.py'
+      - 'distribution/triad/view.py'
+      - 'distribution/pc/state_pack.py'
       - 'distribution/constellation/**'
       - 'distribution/indicator/**'
       - '!**/*.md'
