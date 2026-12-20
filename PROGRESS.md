@@ -1,5 +1,63 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-20 · 61–65 · General Core phase one / 通用 Core 第一阶段
+
+[61 · API / 接口](https://github.com/JayM0826/PAOS/issues/251) · [62 · Registry / 登记](https://github.com/JayM0826/PAOS/issues/252) · [63 · Scheduling / 调度](https://github.com/JayM0826/PAOS/issues/253) · [64 · Recovery / 恢复](https://github.com/JayM0826/PAOS/issues/254) · [65 · Image and main CI / 镜像与主线](https://github.com/JayM0826/PAOS/issues/255)
+
+[Baseline / 基线](https://github.com/JayM0826/PAOS/commit/3ee5443a18841dc48123441eaa33e1367078de6b) · [Guide / 接口](https://github.com/JayM0826/PAOS/blob/3ee5443a18841dc48123441eaa33e1367078de6b/docs/GENERAL-CORE.md) · [ADR-037](spec/adr/ADR-037-general-core.md) · G1 with G2/G3/G6 · Pre-alpha.
+
+All five work packages address the twelve checks in §22.1 within the trusted Linux and QEMU reference configurations. The roadmap still requires persistent identities, stronger isolation and hardware verification. Stop at 65.
+
+五个工作包按架构 §22.1 十二项标准在受信 Linux 和 QEMU 参考配置内验收。长期身份、更强隔离与实机验证仍待推进。止于第 65 批。
+
+| Delivery question / 交付三问 | Evidence and boundary / 证据与边界 |
+|---|---|
+| What can the user do now? / 用户新增能力 | Start an empty domain, authorize multiple services for a task, execute independent tasks concurrently, resume an event subscription and inspect retained holds without a display or model. / 可从空白域为一项任务授权多个服务、并行处理不同任务、续读事件并检查未结预留，无须屏幕或模型。 |
+| What entered the image? / 哪些能力已入镜像 | The optional UEFI image runs the headless Rust CLI on Desktop, Server and Edge. The desktop commits a six-step task and recovers it through Core. Each peer checks its own grants. Micro runs a separate minimal ELF. PC Live stays offline. / 选配 UEFI 镜像的三个角色均运行无屏 Rust 程序，桌面通过 Core 提交并恢复六步任务，对端单独验权。Micro 使用独立精简固件。默认 PC Live 保持离线。 |
+| Which physical devices passed? / 哪些实机通过 | None nominated, none tested. The USB and four devices are emulated. Hardware remains `not_run`. / 指定与实测均为零。U 盘和四台设备均为仿真，实机未运行。 |
+
+### Evidence for §22.1 / 十二项标准的证据
+
+[Scope / 范围](management/INTEGRATION-46-65.md) · [Mapping / 逐项追踪](docs/TRACEABILITY.md) · [Local / 本地](distribution/corelab/ACCEPTANCE.md) · [Guest / 来宾](distribution/assistant/CORE.md) · [Profiles / 运行规格](distribution/corelab/PROFILES.md). The tested executable tree matches the baseline. The last change to the guest guide describes the durability boundary. Use each CI build's own digests.
+
+受测程序与基线一致，最后一次文档更新说明了提交持久性边界。各次 CI 构建请使用各自摘要核验。
+
+| Batch · criteria / 批次与标准 | Observation / 实测 |
+|---|---|
+| 61 · 1, 10 | Empty store, owner binding, duplicate create denied. Isolated build with no UI assets. Deterministic execution without a model or peer. / 空库重开与域绑定，拒绝覆盖。独立构建无界面资源，无模型与对端也能处理确定性任务。 |
+| 62 · 2, 5 | Dynamic users and devices, capability lookup, wrong deployment and revoked grants denied. A trusted local operator supplies identity. / 动态登记用户、设备、能力并查询。错误部署和撤权均拒绝。身份由受信本地操作者提供。 |
+| 63 · 3, 4, 7 | Overlapping handlers, bounded workers, ordered steps, priority and FIFO, event rollback and cursor recovery. Two competing clients produced one successful claim. / 处理器并行、并发上限、多步顺序、优先级与同级先进先出、事件回滚与游标恢复。双客户端竞争只有一次领取成功。 |
+| 64 · 6, 8, 9 | Trusted handler failure, recovery and uninstall. One reservation won a race. After a client kill, 30 settled, 60 held and 10 available. Twenty final runs agreed on 59 events, three completed, two cancelled and two uncertain tasks. / 受信处理器故障、恢复和卸载。争抢预算仅一次成功。终止客户端后已结 30、保留 60、可用 10。最终 20 轮均为 59 个事件，任务完成 3、取消 2、未知 2。 |
+| 65 · 11, 12 | Two independent enrollments and offline recovery boots. Full and Edge consulted local Rust instances. Cortex-M3 acknowledged over UART. A separate replay tested swapped grants, repeated completion and incorrect firmware commands. / 两次独立登记并离线恢复。Full 与 Edge 查询各自的 Rust 核心。Cortex-M3 通过串口回执。另行回放验证错配授权、重复执行和固件错误命令。 |
+
+- UEFI image / 镜像 · 192 MiB · SHA-256 `232091f2a54b5192dd92c361e3ff70a8a5cc9d6700e0e4c0672d7103cb80197b`
+- Headless CLI / 无屏程序 · SHA-256 `50ff2b61e2dd28126d890cc3e6429b5cd1fec067f9d88de40a3466039de4327c`
+- Minimal Cortex-M3 / 精简固件 · SHA-256 `fe100247e052cadce57c7ca328798aaf15a5e006f9b789ad9510d9924b32a532`
+
+| Boot / 启动 | Available KiB, Desktop · Edge · Server / 可用内存 | Receipt / 回执 | Events · Frames / 事件与画面 | Wall / 耗时 | WSL busy · session RSS peak / 子系统忙碌率与会话 RSS 峰值 |
+|---|---|---|---|---|---|
+| Normal / 正常 | 546804 · 541948 · 556448 | NORMAL · Server | 34 · 4 | 247.287 s | 66.89% · 1535.48 MiB |
+| After commit, before display / 提交后显示前强停 | 547956 · 536560 · 552432 | NORMAL · Server | 32 · 3 | 133.988 s | 48.16% · 1548.43 MiB |
+
+Each trial used six evaluations and one classification on a guest loopback HTTPS fixture. Each spent 350 of 1,000 simulated micro-USD. The desktop recovered 650 and the original receipt offline, refusing replay. No readings went to the classifier. Online models normally require approval for destination and data, with budget. Local inference requires measured capacity and explicit selection. Neither real inference nor physical USB boot was tested.
+
+两轮各在来宾回环 HTTPS 固定应答上做六次评测和一次分类，模拟消耗 350 微美元。桌面离线恢复原回执和余额 650，拒绝重放。分类器未收到设备读数。常规线上模型须经目的地、数据授权并满足预算，本机推理须实测达标且主动选择。真实模型与实物 U 盘启动均未测试。
+
+### Review and engineering measurements / 审核与研发效能
+
+- Direct coordination from 06:32 UTC. Eight concurrent assignments under a ceiling of twelve, limited to eight by the workspace. Registry, tasks, scheduler and service host, ledger, guest, profiles, black-box tests and architecture worked across five packages. Assignment window approximately 06:34–06:52 UTC including follow-up reviews. The lead owned store, events, CLI, integration, CI and handover. No exact model overlap, tokens or cost available. No BatchRelay, continuous mode or paid requests.
+- 06:32 UTC 开始主进程统筹，授权上限 12，按环境上限并发派工 8 个。登记、任务、调度与托管、账本、来宾、运行规格、黑盒测试、架构八个方向跨五批协作，含交叉审核和补派的派工窗口约 06:34–06:52 UTC。主进程负责存储、事件、命令行、集成、CI 与交接。精确推理重叠、令牌和费用未知。未启用 BatchRelay 或持续模式，无付费调用。
+- Independent review caught a service-stop race, raw file closes releasing SQLite locks and lost reservation acknowledgments. A first QEMU run failed between peer calls. Refresh discovery before dispatch while preserving the original expiry and authorization. No blind retry. A second preflight failed on read-only recovery after a hard stop. Restored and checked SQLite EXTRA sync for rollback journal removal. The error alone did not uniquely establish the cause. Under overlapping boots a revised trial recovered the receipt and denied replay, then timed out displaying it (229.667 s total). A fresh enrollment on the same image passed without changing any timeout. Run these scenarios serially. Build fixes included a numeric binding and module ordering. The optional tool suite lacked jsonschema on Linux and was rerun on Windows with dependencies (165 passed, two skipped).
+- 交叉审核发现服务停止竞态、裸文件关闭释放 SQLite 锁和预留应答丢失误判。首次仿真在远程调用间失败，改为派发前刷新发现记录，保留原有效期和授权，不盲目重发。另一次强停后只读恢复失败。恢复 SQLite EXTRA 目录同步并校验等级。错误信息不足以唯一确定根因，修订后多组并跑时一次已恢复回执并拒绝重放，随后画面超时，整轮用时 229.667 秒。同一镜像新登记后完整通过，未放宽时限。建议顺序运行两种场景。另修正数值绑定与模块排序。Linux 补充工具测试缺少 jsonschema，改在依赖齐全的 Windows 重跑，165 项通过，2 项跳过。
+- WSL 8 vCPU, 12,709 MiB. Formatting, build, strict Clippy and Rust tests took 69.138 s (79.19% busy, 1,136.08 MiB peak session RSS), 207 passed including 38 system tests, six special fixture tests ignored locally. Isolated build 6.523 s. Image builds 10.259 and 28.740 s with identical bytes from the same CLI and inputs. Shared ccache snapshot 52/54 → 53/55 hits, excluding Cargo. CPU is system-wide per window. Concurrent work contributes. RSS sums sampled processes in that session.
+- WSL 配置 8 核、12,709 MiB。格式、构建、严格 Clippy 与 Rust 测试共 69.138 秒，系统忙碌率 79.19%，会话 RSS 峰值 1,136.08 MiB。通过 207 项，含新核心 38 项，本地忽略 6 项专用环境测试。独立构建 6.523 秒。同一命令行程序与输入两次打包 10.259、28.740 秒，逐字节一致。共享 ccache 采样命中从 52/54 到 53/55，不含 Cargo。忙碌率含同期其他任务，会话 RSS 为进程采样之和。
+- Linux tests passed across six existing suites (492, two lanes, 135.793 s), Core lab (14), assistant (101) and inference (121). Fabric's 89 are counted once. Twenty black-box repetitions took 61.643 s. Spec, layout, bilingual, handover and policy checks passed, with 22 CTS harness tests and nine partial case observations. All 118 formal CTS and ten language evaluations stay `not_run`.
+- Linux 六组既有回归 492 项，双路用时 135.793 秒。核心实验 14 项、助理 101 项、推理 121 项通过。Fabric 的 89 项只计一次。黑盒复验 20 轮用时 61.643 秒。规范、布局、双语、交接和策略检查通过，另有 CTS 工具测试 22 项及 9 项局部观测。118 项正式 CTS 与 10 项语言评估保持未运行。
+
+The operator is trusted, handlers run in process and subscription history has no pruning policy yet. Strict priority can starve lower priorities. Cancel stale queued tasks explicitly. Unknown effects need reconciliation. No public API listener, old database migration, persistent trust, real device activation, Alpha release or cross-device exactly-once guarantee.
+
+信任本地操作者，服务在进程内运行，尚无订阅历史清理策略。严格优先级可能导致低优先级饥饿。失效排队任务须显式取消。未知结果待对账。本轮不提供公网监听、旧库迁移、持久信任、实机激活、Alpha 发行或跨设备恰好一次保证。
+
 ## 2026-12-20 · 56–60 · One task across two boots / 一项任务，两次启动
 
 [56 · Confirmation / 确认](https://github.com/JayM0826/PAOS/issues/245) · [57 · State / 状态](https://github.com/JayM0826/PAOS/issues/246) · [58 · Admission / 准入](https://github.com/JayM0826/PAOS/issues/247) · [59 · Comparison / 比较](https://github.com/JayM0826/PAOS/issues/248) · [60 · Recovery and main CI / 恢复与主线](https://github.com/JayM0826/PAOS/issues/249)

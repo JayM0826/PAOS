@@ -1,5 +1,21 @@
 # Current priorities / 当前优先级
 
+## 2026-12-20 · 61–65 · General Core phase one / 通用 Core 第一阶段
+
+[61 · API / 接口](https://github.com/JayM0826/PAOS/issues/251) · [62 · Registry / 登记](https://github.com/JayM0826/PAOS/issues/252) · [63 · Scheduling / 调度](https://github.com/JayM0826/PAOS/issues/253) · [64 · Recovery / 恢复](https://github.com/JayM0826/PAOS/issues/254) · [65 · Image and main CI / 镜像与主线](https://github.com/JayM0826/PAOS/issues/255)
+
+[Baseline / 基线](https://github.com/JayM0826/PAOS/commit/3ee5443a18841dc48123441eaa33e1367078de6b) · [Guide / 接口](https://github.com/JayM0826/PAOS/blob/3ee5443a18841dc48123441eaa33e1367078de6b/docs/GENERAL-CORE.md) · [ADR-037](../spec/adr/ADR-037-general-core.md) · G1 with G2/G3/G6 · Pre-alpha.
+
+All five work packages address the twelve checks in §22.1 within the trusted Linux and QEMU reference configurations. The roadmap still requires persistent identities, stronger isolation and hardware verification. Stop at 65.
+
+五个工作包按架构 §22.1 十二项标准在受信 Linux 和 QEMU 参考配置内验收。长期身份、更强隔离与实机验证仍待推进。止于第 65 批。
+
+| Delivery question / 交付三问 | Evidence and boundary / 证据与边界 |
+|---|---|
+| What can the user do now? / 用户新增能力 | Start an empty domain, authorize multiple services for a task, execute independent tasks concurrently, resume an event subscription and inspect retained holds without a display or model. / 可从空白域为一项任务授权多个服务、并行处理不同任务、续读事件并检查未结预留，无须屏幕或模型。 |
+| What entered the image? / 哪些能力已入镜像 | The optional UEFI image runs the headless Rust CLI on Desktop, Server and Edge. The desktop commits a six-step task and recovers it through Core. Each peer checks its own grants. Micro runs a separate minimal ELF. PC Live stays offline. / 选配 UEFI 镜像的三个角色均运行无屏 Rust 程序，桌面通过 Core 提交并恢复六步任务，对端单独验权。Micro 使用独立精简固件。默认 PC Live 保持离线。 |
+| Which physical devices passed? / 哪些实机通过 | None nominated, none tested. The USB and four devices are emulated. Hardware remains `not_run`. / 指定与实测均为零。U 盘和四台设备均为仿真，实机未运行。 |
+
 ## 2026-12-20 · 56–60 · One task across two boots / 一项任务，两次启动
 
 [56 · Confirmation / 确认](https://github.com/JayM0826/PAOS/issues/245) · [57 · State / 状态](https://github.com/JayM0826/PAOS/issues/246) · [58 · Admission / 准入](https://github.com/JayM0826/PAOS/issues/247) · [59 · Comparison / 比较](https://github.com/JayM0826/PAOS/issues/248) · [60 · Recovery and main CI / 恢复与主线](https://github.com/JayM0826/PAOS/issues/249)
