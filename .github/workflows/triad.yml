@@ -55,7 +55,7 @@ jobs:
           cargo build --locked -p paos-cli --release
       - name: Exercise negative paths / 验证拒绝路径
         run: |
-          python3 -B -m unittest -v distribution.triad.{test_build,test_run,kernel.test_kernel,full.test_full,edge.test_edge,micro.test_micro}
+          python3 -B -m unittest -v distribution.triad.{test_build,test_run,test_view,kernel.test_kernel,full.test_full,edge.test_edge,micro.test_micro}
       - name: Build and check the three profiles / 构建并校验三种规格
         run: |
           export PAOS_LINUX_SRC="$RUNNER_TEMP/src/linux-source-6.12" PAOS_JOBS="$(nproc)"
@@ -63,5 +63,8 @@ jobs:
           digest=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["manifest_sha256"])' < "$RUNNER_TEMP/record.json")
           python3 -B -m distribution.triad verify "$RUNNER_TEMP/out" --profile all --sha256 "$digest"
           echo "TRIAD_DIGEST=$digest" >> "$GITHUB_ENV"
-      - name: Boot independently and exercise offline delegation / 独立启动及离线委托
-        run: python3 -B -m distribution.triad.run "$RUNNER_TEMP/out" --sha256 "$TRIAD_DIGEST"
+      - shell: bash
+        name: Boot independently and exercise offline delegation / 独立启动及离线委托
+        run: |
+          python3 -B -m distribution.triad.run "$RUNNER_TEMP/out" --sha256 "$TRIAD_DIGEST" | tee "$RUNNER_TEMP/report.json"
+          python3 -B -m distribution.triad.view "$RUNNER_TEMP/report.json" --sha256 "$TRIAD_DIGEST" > "$RUNNER_TEMP/report.html"

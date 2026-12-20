@@ -4,6 +4,10 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+**[Full, Edge and Micro · three independent boots](distribution/triad/README.md)** · Can a task finish after the PC powers off? In QEMU, an x86-64 Full guest delegates a lighting task and shuts down. ARM64 Edge checks the simulated reading from a Cortex-M3 and waits for its acknowledgment. On a fresh boot, Full fetches the result from Edge. Build both Linux kernels from source and the Micro firmware with one command.
+
+[Build by profile](distribution/triad/BUILD.md) · [Reproduce the seven boots](distribution/triad/RUN.md) · [Check two RTOS ports](distribution/triad/rtos/README.md) · [Batches 71–75](management/INTEGRATION-71-75.md) · [简体中文](README.zh-CN.md)
+
 **[Identity, isolated execution and recovery](distribution/continuity/README.md)** · What survives a device replacement? In the Linux lab, rotate a certificate, reject the old grant, run a measurement in a restricted process and restart Core with a charge still unresolved. Read an earlier receipt without reactivating the retired device. The optional UEFI image checks its saved trust evidence before displaying a result offline.
 
 [Architecture §22.2](spec/en/PAOS-Architecture-v0.5-en.md#s22-continuity) · [Upgrade an existing store](docs/CORE-UPGRADE.md) · [Batches 66–70](management/INTEGRATION-66-70.md) · [Evidence](https://github.com/JayM0826/PAOS/issues/261) · [简体中文](README.zh-CN.md)
