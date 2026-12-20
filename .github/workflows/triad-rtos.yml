@@ -41,8 +41,12 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e IDF_TARGET=esp32s3 \
             --mount "type=bind,source=$RUNNER_TEMP/triad,target=/work" --workdir /work/rtos/esp-idf \
             --mount "type=bind,source=$RUNNER_TEMP/esp-cache,target=/opt/esp/root_managed_components" \
-            "$ESP_IDF_IMAGE" idf.py merge-bin -f raw --flash-offset 0x0 -o /work/triad.bin
+            "$ESP_IDF_IMAGE" bash -euc '
+              idf.py merge-bin -f raw --flash-offset 0x0 -o /work/triad.bin
+              idf.py -B probe -D PAOS_PROBE=ON merge-bin -f raw --flash-offset 0x0 -o /work/probe.bin
+            '
           cp "$RUNNER_TEMP/triad/triad.bin" "$RUNNER_TEMP/micro.bin"
+          cp "$RUNNER_TEMP/triad/probe.bin" "$RUNNER_TEMP/probe.bin"
       - name: Prepare the Zephyr workspace
         if: matrix.backend == 'zephyr'
         run: |
@@ -69,9 +73,26 @@ jobs:
           cd "$RUNNER_TEMP/z"
           west build -b esp32s3_devkitc/esp32s3/procpu "$GITHUB_WORKSPACE/distribution/triad/rtos/zephyr"
           cp build/zephyr/zephyr.bin "$RUNNER_TEMP/micro.bin"
-      - name: Check two independent boots with raw UART0 input
+          west build -b esp32s3_devkitc/esp32s3/procpu -d probe "$GITHUB_WORKSPACE/distribution/triad/rtos/zephyr" -- -DPAOS_PROBE=ON
+          cp probe/zephyr/zephyr.bin "$RUNNER_TEMP/probe.bin"
+      - name: Check the light fixture and read-only probe on UART0
         run: |
           python3 -B -m unittest distribution.triad.rtos.test_verify
+          python3 -B -m unittest distribution.triad.rtos.test_probe
           sha256sum "$RUNNER_TEMP/micro.bin"
           emulator=$(bash profiles/micro/bench/install_esp_emu.sh "$RUNNER_TEMP/esp-emu")
           python3 distribution/triad/rtos/verify.py "$emulator" "$RUNNER_TEMP/micro.bin"
+          out="$RUNNER_TEMP/board-probe"
+          mkdir "$out"
+          cp "$RUNNER_TEMP/probe.bin" "$out/probe.bin"
+          python3 distribution/triad/rtos/verify_probe.py "$emulator" "$out/probe.bin" "${{ matrix.backend }}" > "$out/report.json"
+          cd "$out"
+          cat report.json
+          sha256sum probe.bin report.json > SHA256SUMS
+      - name: Keep verified lab probe for one day / 探测产物保留一天
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: micro-probe-${{ matrix.backend }}
+          path: ${{ runner.temp }}/board-probe/
+          retention-days: 1
+          if-no-files-found: error
