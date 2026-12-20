@@ -1,0 +1,67 @@
+name: PAOS hardware probes / 板级只读探测
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/board-probes.yml'
+      - 'hardware/armboard/**'
+      - 'hardware/probe/**'
+      - 'distribution/triad/kernel/**'
+      - 'distribution/triad/edge/**'
+      - '!**/*.md'
+  pull_request:
+    paths:
+      - '.github/workflows/board-probes.yml'
+      - 'hardware/armboard/**'
+      - 'hardware/probe/**'
+      - 'distribution/triad/kernel/**'
+      - 'distribution/triad/edge/**'
+      - '!**/*.md'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [uefi, pi3b]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install build tools / 安装构建工具
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends flex bison bc libelf-dev libssl-dev zlib1g-dev \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross cpio dosfstools mtools grub-efi-amd64-bin \
+            qemu-system-x86 qemu-system-arm ovmf python3-pil device-tree-compiler
+      - name: Verify and extract kernel source / 校验、提取内核源码
+        run: |
+          file=linux-source-6.12_6.12.122-1_all.deb
+          curl -fLsS --retry 3 "https://security.debian.org/debian-security/pool/updates/main/l/linux/$file" -o "$RUNNER_TEMP/linux.deb"
+          bash distribution/triad/kernel/extract.sh "$RUNNER_TEMP/linux.deb" "$RUNNER_TEMP/src"
+
+      - name: UEFI probe / 只读探测
+        if: matrix.board == 'uefi'
+        shell: bash
+        run: |
+          export PAOS_LINUX_SRC="$RUNNER_TEMP/src/linux-source-6.12" PAOS_JOBS="$(nproc)"
+          export PAOS_PROBE_WORK="$RUNNER_TEMP/probe-obj"
+          bash hardware/probe/kernel.sh "$RUNNER_TEMP/probe-kernel"
+          bash hardware/probe/image.sh "$RUNNER_TEMP/probe-kernel" "$RUNNER_TEMP/probe"
+          /usr/bin/python3 -B -m unittest -v hardware.probe.test_probe
+          disk="$RUNNER_TEMP/probe/probe.img"
+          /usr/bin/python3 -B -m hardware.probe.run "$disk" "$RUNNER_TEMP/probe-evidence" \
+            --sha256 "$(sha256sum < "$disk" | cut -d' ' -f1)"
+      - name: BCM2837 probe / 树莓派探测
+        if: matrix.board == 'pi3b'
+        shell: bash
+        run: |
+          export PAOS_LINUX_SRC="$RUNNER_TEMP/src/linux-source-6.12" PAOS_JOBS="$(nproc)"
+          export PAOS_PI_WORK="$RUNNER_TEMP/pi-obj"
+          python3 -B -m unittest -v hardware.armboard.test_board
+          bash hardware/armboard/build.sh "$RUNNER_TEMP/pi3b" > "$RUNNER_TEMP/pi3b.pin"
+          python3 -B -m hardware.armboard.check "$RUNNER_TEMP/pi3b" \
+            --sha256 "$(cut -d' ' -f1 "$RUNNER_TEMP/pi3b.pin")"
