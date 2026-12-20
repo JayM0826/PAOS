@@ -4,6 +4,10 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+**[Identity, isolated execution and recovery](distribution/continuity/README.md)** · What survives a device replacement? In the Linux lab, rotate a certificate, reject the old grant, run a measurement in a restricted process and restart Core with a charge still unresolved. Read an earlier receipt without reactivating the retired device. The optional UEFI image checks its saved trust evidence before displaying a result offline.
+
+[Architecture §22.2](spec/en/PAOS-Architecture-v0.5-en.md#s22-continuity) · [Upgrade an existing store](docs/CORE-UPGRADE.md) · [Batches 66–70](management/INTEGRATION-66-70.md) · [Evidence](https://github.com/JayM0826/PAOS/issues/261) · [简体中文](README.zh-CN.md)
+
 **[General Core · phase one](docs/GENERAL-CORE.md)** · Start with an empty domain. Register a device and a service, grant access for one task and follow its events across restarts. The Linux Core works without a display, a model or a network. The optional UEFI image uses the same Rust API for Desktop, Edge and Server. Micro acknowledges a bounded command in separate firmware.
 
 [12 acceptance criteria](spec/en/PAOS-Architecture-v0.5-en.md#s22-core-phase-one) · [Run the local checks](distribution/corelab/ACCEPTANCE.md) · [Compare profiles](distribution/corelab/PROFILES.md) · [Batches 61–65](https://github.com/JayM0826/PAOS/issues/255) · [简体中文](README.zh-CN.md)

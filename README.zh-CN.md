@@ -4,6 +4,10 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+**[身份、隔离执行与恢复](distribution/continuity/README.md)** · 换掉一台设备后，旧凭证还能执行任务吗？在 Linux 实验中轮换证书、拒绝旧授权，在受限进程中处理测量数据，再带着一笔未决费用重启 Core。恢复后可以查看旧回执，退役设备仍然无权执行。选配 UEFI 镜像也会在离线显示结果前核对保存的信任记录。
+
+[架构规范 §22.2](spec/zh/PAOS-Architecture-v0.5-zh.md#s22-continuity) · [升级已有数据库](docs/CORE-UPGRADE.md) · [第 66–70 批路线](management/INTEGRATION-66-70.md) · [验收记录](https://github.com/JayM0826/PAOS/issues/261) · [English](README.md)
+
 **[通用 Core 第一阶段](docs/GENERAL-CORE.md)** · 从空白计算域开始，登记设备与服务，为一项任务授权，重启后继续订阅事件。Linux Core 可以无屏、无模型、离线运行。选配的 UEFI 镜像让桌面、边缘节点和服务器通过同一套 Rust 接口执行任务。Micro 在独立固件中处理限定指令并回执。
 
 [十二项验收标准](spec/zh/PAOS-Architecture-v0.5-zh.md#s22-core-phase-one) · [本地复验](distribution/corelab/ACCEPTANCE.md) · [运行规格对照](distribution/corelab/PROFILES.md) · [第 61–65 批记录](https://github.com/JayM0826/PAOS/issues/255) · [English](README.md)

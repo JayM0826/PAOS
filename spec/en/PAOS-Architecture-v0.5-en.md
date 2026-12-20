@@ -789,6 +789,21 @@ When online inference is the selected normal route, apply the destination, data 
 
 [ADR-037](../adr/ADR-037-general-core.md) specifies the local test boundary and the remaining verification work. Preserve the distinctions between Task, Run, Invocation and Transaction in [§10](#s10). Report trusted local commands, booted guests and named physical hardware separately. These criteria do not change the public wire contract or grant a CTS verdict.
 
+<a id="s22-continuity"></a>
+### 22.2 General Core · Authority and recovery checks
+
+Test the same local domain before and after an interruption. History should survive even when authority to execute ends. These checks extend §22.1 under G1 and supply partial evidence for G3, G4 and G6. [ADR-038](../adr/ADR-038-continuity.md) defines the trusted operator's role and the private store formats.
+
+| Batch | Required observation in the reference implementation | References |
+|---|---|---|
+| 66 | Reopen a registered user and device with distinct certificate bindings. Rotate or suspend one binding. Reject its old epoch and grants even after resumption. | REQ-001, REQ-010, REQ-012 |
+| 67 | Observe both authenticated identities in the Linux lab. Match the actor and the actual service device at grant time. Reject a substituted certificate or a grant request that omits a required binding. | REQ-010, REQ-022, REQ-023 |
+| 68 | Supervise one fixed computation in a constrained child. Check authority before work and before accepting its result. Deny file and network access. Withhold success on crash, timeout or revocation. | REQ-003, REQ-052, REQ-071 |
+| 69 | Inspect the old store read-only. Upgrade explicitly with writers stopped. Check the domain, schema and integrity. Recover a cold snapshot only as a separate archive. Refuse execution there. | REQ-019, REQ-027, REQ-045 |
+| 70 | After stopping workers, mark interrupted work unknown and retain holds. Preserve committed receipts. Separately, boot the assistant offline and verify the saved result against the original lab trust anchor without repeating a call. | REQ-019, REQ-038, REQ-099 |
+
+Separate host authentication, guest observations and offline inspection in the evidence. None establishes personal pairing, a fresh session on reboot, transfer of domain authority or protection against rollback of the entire store. Keep the public contract, product gates and formal CTS status unchanged.
+
 <a id="s23"></a>
 ## 23. Architecture decisions and open questions
 

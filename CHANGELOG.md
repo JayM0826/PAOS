@@ -1,5 +1,11 @@
 # PAOS v0.5 draft / 架构草案
 
+## v0.6 Alpha development · 66–70 · 2026-12-20
+
+[Core store v2](docs/CORE-UPGRADE.md) adds durable identity bindings, certificate rotation, suspension and restart accounting. The [Linux lab](distribution/continuity/README.md) runs one isolated median service and restores read-only archives. The optional assistant checks observed peer evidence after a cold boot. Stop every old client before upgrading a v1 store. No automatic upgrade or new public wire protocol.
+
+[Core 存储 v2](docs/CORE-UPGRADE.md)增加持久身份绑定、凭证轮换、暂停和重启记账。[Linux 实验](distribution/continuity/README.md)运行隔离的中位数服务并恢复只读归档。选配助理冷启动后核验此前记录的对端信息。升级 v1 前须停止全部旧客户端。不会自动升库，外部通信协议保持不变。
+
 ## v0.6 Alpha development · 61–65 · 2026-12-20
 
 [General Core](docs/GENERAL-CORE.md) introduces empty domains, dynamic services, task-specific grants, concurrent execution, durable events and a shared budget. The [optional assistant](distribution/assistant/CORE.md) now uses Core for dispatch, charging and offline recovery. [Twelve checks](spec/en/PAOS-Architecture-v0.5-en.md#s22-core-phase-one) define the scope. Pilot state is separate. No migration, live provider, hardware certification or new wire version.
