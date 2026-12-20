@@ -1,5 +1,35 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-20 · 81–85 · Physical candidates and native guest networking / 实机候选和来宾原生网络
+
+[81 · Full](https://github.com/JayM0826/PAOS/issues/276) · [82 · Edge + Micro](https://github.com/JayM0826/PAOS/issues/277) · [83 · Identity / 身份](https://github.com/JayM0826/PAOS/issues/278) · [84 · Network / 网络](https://github.com/JayM0826/PAOS/issues/279) · [85 · Acceptance / 验收](https://github.com/JayM0826/PAOS/issues/280)
+
+[Plan / 计划](management/INTEGRATION-81-85.md) · [Decision / 决策](spec/adr/ADR-041-link.md) · [Bench / 台架](hardware/bench/README.md) · [Guest link / 来宾网络](distribution/link/README.md)
+
+[Base / 起点](https://github.com/JayM0826/PAOS/commit/577b08276516a64d25380f0ba1a9b6095bdccc55) · [Checkpoint / 交接基线](https://github.com/JayM0826/PAOS/commit/927dabda2a7558de22f6cf28e37e83b03d7d2b76) · [Final checks / 最终复验](https://github.com/JayM0826/PAOS/issues/280) · Pre-alpha · G1 + partial G3/G4/G6.
+
+| Question / 问题 | Evidence / 证据 |
+|---|---|
+| What can I try? / 能试用什么 | Boot the PC observer, exercise keyboard controls and inspect a verified network transcript. / 启动电脑观察器、操作键盘并查看经校验的网络轨迹。 |
+| What runs inside PAOS? / 哪些逻辑进入来宾 | Full and Edge run TCP and mutual TLS inside separate Linux kernels. Only an authorized read starts Micro over a private UART. / Full 与 Edge 各自运行 Linux 网络栈和双向 TLS，仅通过授权的读取会启动串口连接的 Micro。 |
+| Physical passes / 实机通过 | 0. The owner selected emulation and bench preparation. No media writes or physical boots. / 零。按本轮范围完成仿真与台架准备，未写物理介质、未启动实机。 |
+
+**Bench** · The PC observer disabled Linux networking and block devices. Late keyboard arrival reproduced a failure on the previous candidate. Delaying the read-only device filesystem mount until after input enumeration restored the controls. The Pi volume passed byte readback and a direct boot using extracted inputs, bypassing firmware. Two reviewers checked the matching vendor files against signed Debian metadata. No Pi firmware was committed. An ESP32-S3 emulator performed eight starts, including five expected denials and two matching reads after creation. A persistent public handle cannot prove key possession.
+
+**台架** · PC 观察器关闭 Linux 网络与块设备。旧候选在键盘延迟到达时可复现失效，改为先等待输入枚举、再只读挂载设备文件系统后恢复。树莓派通过卷回读和提取内核直启，未经过厂商引导。两名 Agent 分别按 Debian 签名元数据核验配套文件，厂商二进制未入库。ESP32-S3 仿真 8 次启动，含 5 次预期拒绝、创建后两次标记匹配。持久标记不能证明密钥持有。
+
+**Link** · [CI](https://github.com/JayM0826/PAOS/actions/runs/50628189262). Two independent CLI processes reopened the enrolled pair. Four five-scenario runs matched exactly across 52 guest boots and 136 status events. A write attempt and stale identity each failed before Micro started. Refreshing both role images restored reads. Terminal revocation prevented both exports. This is one fixed operation in an isolated network, separate from the signed task journal. No general RPC, remote discovery, real actuator or model call.
+
+**网络** · 两次独立命令重开同一身份域。四轮五场景验证共 52 次来宾启动、136 条状态事件，轨迹逐项一致。越权写入和旧身份均在启动 Micro 前被拒。刷新双端镜像后读取恢复。撤销后禁止双端继续导出。仅在隔离网络执行固定读取，独立于签名任务日志，无通用 RPC、远程发现、实物执行器或模型调用。
+
+**Review** · Pi and identity agents rejected nested credential paths and distinguished uncertain publication from a pre-write error. Integration tests require an explicit revoked-store exception. Guest and TLS agents reviewed role isolation and permissions. Micro and Pi checked each other's image evidence. Identity and PC rechecked the observer. Static link failures exposed missing compression libraries. Added six verified OpenSSL and compression packages for two architectures. Prior tests were rerun with the required CLI and sodium paths.
+
+**审核** · 树莓派与身份专项复核后拒绝凭据路径嵌套，区分发布后状态不明与写入前失败。集成验收仅接受明确的撤销异常。来宾与 TLS 相互检查角色和权限。Micro 与树莓派交叉复验镜像，身份与 PC 复核观察器。静态链接暴露缺失的压缩库，补齐两种架构共六份固定摘要依赖。旧测试补配 CLI 与 sodium 路径后复跑。
+
+**Measurements** · Eight specialists. Linux lab, 8 logical CPUs and 12 GiB. Five compiler jobs. Initial kernel rebuild from prior objects 1,248 s. Warm rebuild 11.551 s with identical outputs. Link tests 48/48, prior autonomy and RTOS tests 56/56. Local Rust 221 passed and six skipped. One exercise took 25.526 s. Three concurrent repeats took 37.937–38.432 s each. Per-agent active overlap and compiler hit rate unavailable. Final CI timings on #280. CTS 0/118, language trials 0/10.
+
+**效能** · 八个专项，Linux 8 逻辑核、12 GiB，五路内核编译。复用旧对象首次改配重编 1,248 秒，热缓存重建 11.551 秒，结果逐字节一致。网络测试 48/48，原自治与 RTOS 测试 56/56。Rust 本地通过 221 项，跳过 6 项。单轮联验 25.526 秒，三轮并发复验各 37.937–38.432 秒。未采集 Agent 活跃重叠和编译缓存命中率。最终 CI 计时见任务 280。CTS 0/118、语言评估 0/10。
+
 ## 2026-12-20 · 76–80 · Board probes and autonomy / 板级探测与自治
 
 [76 · Full / 只读 PC 探测](https://github.com/JayM0826/PAOS/issues/270) · [77 · Edge and Micro / 板级启动](https://github.com/JayM0826/PAOS/issues/271) · [78 · Delegation / 可信委托](https://github.com/JayM0826/PAOS/issues/272) · [79 · Edge recovery / 持久自治](https://github.com/JayM0826/PAOS/issues/273) · [80 · Joint acceptance / 三规格联验](https://github.com/JayM0826/PAOS/issues/274)

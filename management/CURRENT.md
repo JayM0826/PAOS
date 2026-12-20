@@ -1,5 +1,15 @@
 # Current priorities / 当前优先级
 
+## 2026-12-20 · 81–85 · Board candidates and native networking / 板级候选与原生网络
+
+[81 · Full](https://github.com/JayM0826/PAOS/issues/276) · [82 · Edge + Micro](https://github.com/JayM0826/PAOS/issues/277) · [83 · Identity / 身份](https://github.com/JayM0826/PAOS/issues/278) · [84 · Network / 网络](https://github.com/JayM0826/PAOS/issues/279) · [85 · Acceptance / 验收](https://github.com/JayM0826/PAOS/issues/280)
+
+[Integration / 计划](INTEGRATION-81-85.md) · [Decision / 架构决策](../spec/adr/ADR-041-link.md) · [Bench / 台架](../hardware/bench/README.md) · [Exercise / 联验](../distribution/link/README.md) · [Main and review / 主线与审核](https://github.com/JayM0826/PAOS/issues/280) · [Handover / 交接](HANDOVER.md)
+
+Stop at 85. The PC diagnostic, Pi boot volume and ESP firmware are private bench candidates. No physical activation. The isolated Full and Edge guests authenticate each other before a fixed Micro read. Separate host provisioning and private UART remain trusted. Reopening a local identity is different from hardware custody. Keep the prior signed delegation lab as an independent regression.
+
+止于第 85 批。PC 诊断、树莓派启动卷和 ESP 固件均为私有台架候选，未激活实机。隔离环境中，Full 和 Edge 相互认证后向 Micro 发起固定读取。实验信任配发端和私有串口。可重开本地身份库，尚无硬件密钥托管。保留原签名委托独立回归。
+
 ## 2026-12-20 · 76–80 · Board probes and autonomy / 板级探测与自治
 
 [76 · Full / 只读 PC 探测](https://github.com/JayM0826/PAOS/issues/270) · [77 · Edge and Micro / 板级启动](https://github.com/JayM0826/PAOS/issues/271) · [78 · Delegation / 可信委托](https://github.com/JayM0826/PAOS/issues/272) · [79 · Edge recovery / 持久自治](https://github.com/JayM0826/PAOS/issues/273) · [80 · Joint acceptance / 三规格联验](https://github.com/JayM0826/PAOS/issues/274)
