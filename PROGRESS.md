@@ -1,5 +1,58 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-20 · 66–70 · Durable identity and recovery / 持久身份与恢复
+
+[66 · Identity / 身份](https://github.com/JayM0826/PAOS/issues/257) · [67 · Device trust / 设备信任](https://github.com/JayM0826/PAOS/issues/258) · [68 · Isolated worker / 隔离服务](https://github.com/JayM0826/PAOS/issues/259) · [69 · Storage / 存储](https://github.com/JayM0826/PAOS/issues/260) · [70 · Recovery and main CI / 恢复与主线](https://github.com/JayM0826/PAOS/issues/261)
+
+[Baseline / 基线](https://github.com/JayM0826/PAOS/commit/a735bdfc8a6d31450e43dcbb9695d24df4144853) · [Reproduce / 复现](https://github.com/JayM0826/PAOS/blob/a735bdfc8a6d31450e43dcbb9695d24df4144853/distribution/continuity/README.md) · [ADR-038](spec/adr/ADR-038-continuity.md) · G1, partial G3/G4/G6 · Pre-alpha.
+
+Five coordinated packages cover local authority, a fixed Linux worker and two boot scenarios. Stop at 70. Do not resume dispatch until uncertain work is reconciled. Production user enrollment, key custody and active failover remain open.
+
+五个工作包覆盖本地授权、固定 Linux 服务和两种启动场景。第 70 批结束后停止。未决任务须先对账再处理。生产用户登记、密钥保管和可写故障切换仍待推进。
+
+| Delivery question / 交付三问 | Evidence and boundary / 证据与边界 |
+|---|---|
+| What can the user do now? / 用户新增能力 | Rotate a user or device credential, suspend and retire a device, supervise a restricted measurement and inspect a prior receipt without restoring execution rights. / 可轮换用户或设备凭证、暂停与退役设备、监管受限测量服务，恢复历史回执时不恢复旧执行权。 |
+| What entered the image? / 哪些能力已入镜像 | The optional UEFI image boots Core v2. Desktop observes the authenticated peer certificates and checks the enrollment anchor and recorded identities offline. User certificate admission, the isolated worker and archive tooling are separate Linux tests. / 选配 UEFI 镜像启动 v2 核心。桌面记录经过认证的对端证书，离线核对登记锚点和身份记录。用户证书准入、隔离服务与归档工具在 Linux 单独验证。 |
+| Which physical devices passed? / 哪些实机通过 | Zero nominated or exercised, `not_run`. Virtual USB, three x86 guests and emulated Micro only. / 指定及实测均为零。仅虚拟 U 盘、三台 x86 来宾与仿真 Micro。 |
+
+### Verification and limits / 验证与边界
+
+[Plan / 计划](management/INTEGRATION-66-70.md) · [Identity / 身份](docs/IDENTITY.md) · [Store upgrade / 升级](docs/CORE-UPGRADE.md) · [Recovery / 恢复](docs/RESTART.md) · [Guest / 来宾](distribution/assistant/CORE.md) · [Partial case mapping / 局部用例追踪](docs/TRACEABILITY.md)
+
+| Package / 工作包 | Observation / 实测 |
+|---|---|
+| 66 · 67 | The Linux lab used private TLS 1.3 socket pairs with separate test identities. User rotation reached epoch 2. Suspension, resumption and device rotation reached epoch 4. A prior certificate and a stale grant could not authorize new work. The operator controls both endpoints. / Linux 私有套接字使用双向 TLS 1.3，双方为独立测试身份。用户轮换到第 2 代，设备暂停、恢复和轮换到第 4 代。旧凭据和旧授权均失效。两端由同一受信操作者控制。 |
+| 68 | A fixed x86-64 child filtered its own system calls before consuming input. Kernel tests denied file, socket and wrong-pipe operations. Timeout and crash paths reaped the child. The executable, loader and local operator are trusted. No arbitrary code admission. / x86-64 固定服务子进程读取输入前限制系统调用，实测拒绝文件、网络及错误管道访问，超时与崩溃后回收进程。信任程序、加载器与操作者，未开放任意程序接入。 |
+| 69 | A batch 65 CLI created a real v1 fixture. Wrong owner and implicit upgrade refused. Explicit upgrade kept the completed result 7, changed RUNNING to UNKNOWN and retained 40 of 100 units. DDL fault injection rolled back recovery. A digest-checked archive permitted historical reads only. Plaintext, offline, private Linux storage up to 16 MiB for archives. / 第 65 批程序生成真实 v1 样本。错误域及隐式升级被拒绝。显式升级保留结果 7，运行中转为未知，100 单位保留 40。建表故障注入验证恢复整体回滚。归档校验后仅可读历史，限 Linux 私有存储离线明文归档，最大 16 MiB。 |
+| 70 | After a median of 17, another task lost the Core process after recording a started hold. A quiescent recovery interrupted one task, revoked one grant and stopped one service. The second pass changed nothing. A new authorized measurement returned 3. Restoring a pre-retirement archive left the live device retired. / 中位数 17 提交后，另一项任务在登记已开始的预留后被强停。静止恢复中断一项任务、撤销一份授权、停止一个服务。二次恢复无变化。新授权测量返回 3。恢复退役前的归档并未激活已退役设备。 |
+
+| QEMU boot / 仿真启动 | Available KiB, Desktop · Edge · Server / 可用内存 | Result · Events · Frames / 结果、事件、画面 | Wall / 用时 | WSL busy · session peak RSS / 忙碌率与会话峰值 |
+|---|---|---|---|---|
+| Normal / 正常 | 542228 · 540320 · 555164 | Server · 34 · 4 | 105.312 s | 27.13% · 1536.08 MiB |
+| Cut after commit / 提交后强停 | 536328 · 544728 · 551468 | Server · 32 · 3 | 119.228 s | 30.84% · 1528.77 MiB |
+
+Each trial observed the admitted TLS peer leaves during dispatch, received ACK 1 NORMAL from the separate Micro firmware and recovered a committed recommendation offline. Six fixture evaluations and one classification spent 350 of 1,000 simulated units. Recovery denied replay. It checked the enrollment CA and recorded identity state without fresh peer authentication. The disposable disk and temporary enrollment cannot prove durable personal pairing or resistance to complete disk replacement.
+
+各轮派发时观察已认证对端证书，独立 Micro 固件返回 ACK 1 NORMAL，离线恢复已提交的推荐，拒绝重放。六次固定应答评测和一次分类合计模拟支出 350，余额 650。恢复核对登记 CA 和已保存的身份状态，未重新连接认证对端。临时磁盘和登记无法证明长期个人配对或整盘替换防护。
+
+- Local UEFI image / 本地镜像 · 192 MiB · SHA-256 `acdb18f5e9e5eda1fc71059f54ee93a0083edc7b2d9525f3dcc52b1b31dbb5cd`
+- Headless Core CLI / 无屏程序 · SHA-256 `7de94d0260646d2562bbacfee21b8880fa0293de3cc021909442c4a73bcae1af`
+- Minimal Micro / 精简固件 · SHA-256 `fe100247e052cadce57c7ca328798aaf15a5e006f9b789ad9510d9924b32a532`
+
+### Engineering measurements and review / 研发效能与审核
+
+- Direct lead coordination from 07:47 UTC. Eight concurrent specialist assignments at peak within a requested maximum of twelve. Identity, TLS, worker, supervisor, snapshot, restart, boot and architecture ran across five packages with follow-up reviews until approximately 08:03 UTC. The lead integrated schema, upgrade, demo and CI. Continuous mode and BatchRelay off. Tokens, model overlap and cost unavailable.
+- 主进程 07:47 UTC 开始统筹。授权最多 12 个，环境与仓库限制下并发派工峰值 8 个，身份、TLS、工作进程、监管、快照、重启、启动和架构八项并行，含交叉审核及补派至约 08:03 UTC。主进程负责存储格式、升级、演示和 CI。未开启持续模式或 BatchRelay，令牌、精确推理重叠及成本未知。
+- Independent reviews reproduced two errors. An old store with a reserved journal suffix could be mistaken for a sidecar. A cancelled command could leave an unread response for the next request. Reserved paths and conflicting legacy files are now rejected. Real SQLite crash journals still recover. Cancelled streams are invalidated. Regression tests also retain caller cancellation after cleanup failure.
+- 交叉复核复现两处问题。使用日志后缀的旧库可能被误当附属文件，命令取消时的残留回复可能被误用。现拒绝保留名和旧库冲突，验证真实 SQLite 热日志仍能恢复。中断管道立即作废，清理失败时仍保留调用方取消信号。
+- Initial build directory and Rust test mutability and lint failures were corrected. The first concurrent emulation stopped in the fixture inference phase before the planned cut. No unique cause established. Rebuilt and ran the final guest trials one at a time without changing timeouts, authorization or accounting. Local checks used Windows Python for schema validation because the WSL interpreter lacked jsonschema.
+- 首次固件输出目录、Rust 测试可变性与严格检查问题均已修正。第一轮并发仿真在模拟推理阶段提前停止，根因未唯一确定。重建后顺序完成两轮来宾验证，未调整时限、授权或记账。WSL 缺少 jsonschema，规范验证使用已安装依赖的 Windows Python。
+- WSL 8 vCPU and 12,709 MiB. Rust format, build, strict Clippy and tests took 75.403 s (40.22% busy, 1,312.02 MiB peak RSS). 221 passed including 52 general Core tests, six fixture-specific tests ignored locally. Isolated CLI 22.349 s. Two image builds using the same executable took 14.504 s and 8.667 s and matched byte for byte. Shared ccache snapshot 53/55 to 54/56 eligible hits, excluding Cargo. Busy percent covers the whole subsystem. RSS sums samples in a command session. Timings overlap.
+- WSL 8 核、12,709 MiB。Rust 格式、构建、严格 Clippy 与测试 75.403 秒，忙碌率 40.22%，会话 RSS 峰值 1,312.02 MiB。通过 221 项，含通用 Core 52 项，本地忽略 6 项专用环境测试。隔离命令行构建 22.349 秒，同一可执行文件两次打包分别为 14.504、8.667 秒，逐字节一致。共享 ccache 采样命中 53/55 至 54/56，不含 Cargo。忙碌率为子系统全局值，RSS 为会话内采样总和，时间窗口有重叠。
+- Continuity 51, assistant 106, Core lab 14, inference 121 passed. Six legacy labs passed 492 checks with two lanes in 161.131 s. Isolated continuity scenario 1.725 s. Bilingual, layout, policy, handover, 22 CTS runner checks and nine partial observations verified. All 118 formal CTS and ten language evaluations remain `not_run`. No external inference, spending, signing, release or hardware activation.
+- 连续性 51、助理 106、核心实验 14、推理 121 项通过。既有六组实验双路回归 492 项通过，用时 161.131 秒。隔离连续性演示 1.725 秒。双语、布局、策略、交接、22 项 CTS 工具测试和 9 项局部观测均已核查。118 项正式 CTS 和 10 项语言评估保持未运行。未调用外部模型、付费、签名、发行或激活硬件。
+
 ## 2026-12-20 · 61–65 · General Core phase one / 通用 Core 第一阶段
 
 [61 · API / 接口](https://github.com/JayM0826/PAOS/issues/251) · [62 · Registry / 登记](https://github.com/JayM0826/PAOS/issues/252) · [63 · Scheduling / 调度](https://github.com/JayM0826/PAOS/issues/253) · [64 · Recovery / 恢复](https://github.com/JayM0826/PAOS/issues/254) · [65 · Image and main CI / 镜像与主线](https://github.com/JayM0826/PAOS/issues/255)
