@@ -1,0 +1,5 @@
+arm_64bit=1
+enable_uart=1
+kernel=kernel8.img
+device_tree=paos-pi3b.dtb
+initramfs probe.gz followkernel

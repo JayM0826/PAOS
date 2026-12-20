@@ -1,5 +1,13 @@
 # Pilot requirements traceability
 
+## 76–80 · Hardware and durable delegation / 硬件与持久委托
+
+[Plan / 计划](../management/INTEGRATION-76-80.md) · [ADR-040](../spec/adr/ADR-040-autonomy.md) · [Reproduce / 复现](../distribution/autonomy/README.md) · [Results / 证据](../PROGRESS.md)
+
+[REQ-005](../spec/en/PAOS-Architecture-v0.5-en.md#s04) separates deployment profiles from roles and boards. See [hardware](../hardware/README.md) for three independent probe paths. The signed simulation covers one task with fixed audience and time bounds. A separate Micro UART remains trusted. Stopping and reloading a virtual disk tests the stored phase. It cannot establish board-level power-loss guarantees. All formal CTS remain not_run.
+
+[REQ-005](../spec/zh/PAOS-Architecture-v0.5-zh.md#s04) 区分运行规格、设备职责与板型。三条独立探测路径见[硬件目录](../hardware/README.md)。签名实验限定一个任务的受众与有效期。Micro 串口单独受信。停止来宾并重新载入虚拟磁盘可检查持久阶段，无法替代板级掉电测试。正式 CTS 保持未运行。
+
 ## 71–75 · Profile and board selection / 规格与板型
 
 [REQ-005](../spec/en/PAOS-Architecture-v0.5-en.md#s04) · [规格、角色与能力](../spec/zh/PAOS-Architecture-v0.5-zh.md#s04) · [ADR-039](../spec/adr/ADR-039-triad.md) · [Plan / 计划](../management/INTEGRATION-71-75.md) · [Results / 结果](../PROGRESS.md)

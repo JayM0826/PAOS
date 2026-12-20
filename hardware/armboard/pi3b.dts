@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0
+/* Keep the upstream BCM2837 clocks, SDHOST and CPU spin tables.
+ * 保留上游 BCM2837 时钟、SDHOST 与 CPU 启动表。 */
+#include "bcm2837-rpi-3-b.dts"
+
+/ {
+    chosen {
+        stdout-path = "serial0:115200n8";
+    };
+};
+
+/* Make PL011 the header UART. / 把 PL011 接到引脚排。 */
+&uart0 {
+    pinctrl-0 = <&uart0_gpio14>;
+    status = "okay";
+};
+&bt { status = "disabled"; };
+&uart1 { status = "disabled"; };
+
+/* SDHOST handles the card. No radio is required for this probe.
+ * SDHOST 接管存储卡，诊断不启用无线接口。 */
+&sdhci { status = "disabled"; };

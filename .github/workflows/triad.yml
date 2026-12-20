@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/triad.yml'
       - 'distribution/triad/**'
+      - 'distribution/autonomy/**'
+      - '!distribution/autonomy/**/*.md'
       - 'distribution/pc/disk.py'
       - 'distribution/pc/state_pack.py'
       - 'distribution/constellation/node.h'
@@ -18,6 +20,8 @@ on:
     paths:
       - '.github/workflows/triad.yml'
       - 'distribution/triad/**'
+      - 'distribution/autonomy/**'
+      - '!distribution/autonomy/**/*.md'
       - 'distribution/pc/disk.py'
       - 'distribution/pc/state_pack.py'
       - 'distribution/constellation/node.h'
@@ -68,3 +72,12 @@ jobs:
         run: |
           python3 -B -m distribution.triad.run "$RUNNER_TEMP/out" --sha256 "$TRIAD_DIGEST" | tee "$RUNNER_TEMP/report.json"
           python3 -B -m distribution.triad.view "$RUNNER_TEMP/report.json" --sha256 "$TRIAD_DIGEST" > "$RUNNER_TEMP/report.html"
+      - name: Private delegation and crash recovery / 私有委托及中断恢复
+        shell: bash
+        run: |
+          bash distribution/autonomy/sodium.sh "$RUNNER_TEMP/sodium"
+          export PAOS_SODIUM="$RUNNER_TEMP/sodium/usr"
+          export PAOS_CLI="$PWD/target/release/paos"
+          python3 -B -m unittest -v distribution.autonomy.{test_session,test_relay,test_view,trust.test_trust,journal.test_journal,full.test_full,edge.test_edge}
+          python3 -B -m distribution.autonomy "$RUNNER_TEMP/out" --sha256 "$TRIAD_DIGEST" | tee "$RUNNER_TEMP/autonomy.json"
+          python3 -B -m distribution.autonomy.view "$RUNNER_TEMP/autonomy.json" --sha256 "$TRIAD_DIGEST" > "$RUNNER_TEMP/autonomy.html"

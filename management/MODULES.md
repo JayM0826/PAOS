@@ -1,5 +1,9 @@
 # Module map / 模块导航
 
+## [76–80 · Hardware and autonomous recovery / 板级适配与自治恢复](INTEGRATION-76-80.md)
+
+[PC](../hardware/probe/README.md) · [Pi 3B](../hardware/armboard/README.md) · [ESP32-S3](../distribution/triad/rtos/README.md) · [Full](../distribution/autonomy/full/README.md) · [Edge](../distribution/autonomy/edge/README.md) · [Signed messages / 签名](../distribution/autonomy/trust/README.md) · [State / 状态](../distribution/autonomy/journal/README.md) · [Fault injection / 故障注入](../distribution/autonomy/RELAY.md)
+
 ## [71–75 · Full, Edge, Micro](INTEGRATION-71-75.md)
 
 [Recipes / 配方](../distribution/triad/BUILD.md) · [Linux / 内核](../distribution/triad/kernel/README.md) · [Full](../distribution/triad/full/README.md) · [Edge](../distribution/triad/edge/README.md) · [Micro](../distribution/triad/micro/README.md) · [RTOS](../distribution/triad/rtos/README.md) · [Relay / 中继](../distribution/triad/RUN.md)

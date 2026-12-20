@@ -1,35 +1,35 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-20
-Branch / 分支 · `native/paos-71-75`
-Baseline / 基线 · `2030957b7d1328b0b3c86158496a06ca320d3d6a`
+Branch / 分支 · `native/paos-76-80`
+Baseline / 基线 · `4da89c343ade984a90662cf7dbf520b3d928c5e1`
 
 ## Scope / 范围
 
-[71–75 / 计划](INTEGRATION-71-75.md) · #263–267 · [ADR-039](../spec/adr/ADR-039-triad.md). One coordinator and eight specialist roles including independent review. No continuous mode. / 主进程统筹五批，八个专项含独立审核，关闭持续模式。
+[76–80 / 计划](INTEGRATION-76-80.md) · #270–274 · [ADR-040](../spec/adr/ADR-040-autonomy.md). One coordinator, eight specialists including independent reviews, continuous mode off. / 一名主协调，八个专项含交叉审核，持续模式关闭。
 
 ## Evidence / 证据
 
-[Build, boot and report / 构建、启动和报告](../distribution/triad/README.md) · [Measurements / 实测](../PROGRESS.md) · [Reviewed PR and main checks / 评审与主线](https://github.com/JayM0826/PAOS/issues/267). Full powers off before the forwarded poll. Edge retains the simulated lamp receipt until Full boots and fetches it. / Full 关机后才转发采样。Edge 保留模拟灯回执，等待 Full 重启取回。
+[Measurements / 实测](../PROGRESS.md) · [Private lab / 私有实验](../distribution/autonomy/README.md) · [Review and final main / 评审和主线](https://github.com/JayM0826/PAOS/issues/274). Accepted tasks resume, uncertain actions block, committed results remain queryable in the session. PC, Pi and ESP probes are independent. / 实验会话中，已接受任务可恢复，未决动作被阻断，已提交结果可查。PC、树莓派与 ESP 各自验证。
 
 ## Pending and blockers / 遗留与阻塞
 
-Isolated UART only. Never attach the fixture to actuators or trust serial data as authority. No general KAL/HAL, physical qualification or durable Edge restart yet. Earlier [Core recovery limits](../distribution/continuity/README.md) still apply. Online inference needs transfer permission and budget. Eligible local inference is optional. All 118 formal CTS and ten language evaluations remain not_run.
+Trusted launcher time and Micro UART, matching whole-disk rollback, durable enrollment and physical qualification remain open. Never distribute temporary private images. No physical activation or model call. Online inference normally needs transfer authorization and budget. Local inference requires hardware admission and opt-in. Formal CTS and language evaluations remain not_run.
 
-仅隔离串口，禁止连接执行器或接受串口内容作为授权。通用内核及硬件抽象、实机认证、Edge 重启恢复待完成。继续遵守[现有核心恢复限制](../distribution/continuity/README.md)。默认线上推理须满足外发授权和预算，本机达标后可选。118 项正式 CTS 和十项语言评估仍未运行。
+仍依赖启动器时间与 Micro 私有串口。整套旧状态防回退、长期凭证和实机认证待验证。临时私有镜像严禁分发。无实机激活或模型调用。默认在线推理需授权与预算，本机硬件达标后可选。正式 CTS 和语言评估保持未运行。
 
 ## Resume / 恢复
 
-Use the [merged product](https://github.com/JayM0826/PAOS/pull/268) as the checkpoint baseline. Check the merged tree, exact main CI and #267. Keep historical receipts read-only. Verify the saved manifest against a separately recorded digest before repeating the seven boots. / 以合并后的产品提交为交接基线。核对合并树、主线精确提交 CI 与任务 267。历史回执只读，复跑七次启动前用另存的摘要核对清单。
+Verify clean main, exact CI and #274. Keep [75](INTEGRATION-71-75.md) as a separate fallback. Rebuild a fresh lab with its own identities for every run. / 复核干净主线、精确提交 CI 和任务 274。保留 75 批独立回退路径。每轮新建实验身份。
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 76
+- Batch / 批次 · 81
 - Agent limit / 子 Agent 上限 · 1
-- Milestone / 里程碑 · Planning only, durable authenticated delegation / 仅规划，持久化认证委托
-- Acceptance / 验收 · Recheck the three profiles and stop / 核对三规格后停止
-- Budget / 预算 · No implementation authorized beyond 75 / 第 75 批以后未授权实施
-- Architecture / 架构 · Separate authorization, transport and board support / 授权、传输与板级适配分离
-- Evidence / 证据 · Verify main CI and issue 267 / 复核主线 CI 和任务 267
-- Blockers / 阻塞 · Await a new mandate / 等待新授权
+- Milestone / 里程碑 · Planning only, independent board validation / 仅规划，独立实机验证
+- Acceptance / 验收 · Confirm prior evidence and stop / 复核既有证据后停止
+- Budget / 预算 · No implementation authorized after 80 / 未授权第八十批以后的实现
+- Architecture / 架构 · Preserve the uncertain-action barrier / 保留未决操作阻断
+- Evidence / 证据 · Main CI and issue 274 / 主线验证与任务记录
+- Blockers / 阻塞 · New mandate required / 等待新授权
 - First step / 第一步 · Read current priorities / 阅读当前优先级

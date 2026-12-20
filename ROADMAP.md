@@ -1,5 +1,11 @@
 # PAOS engineering roadmap
 
+## v0.6 Alpha · [76–80 · Hardware and recovery / 硬件适配与恢复](management/INTEGRATION-76-80.md)
+
+Prove a new board port with its own boot evidence. Prove a recovery rule with an interruption at the relevant state transition. [ADR-040](spec/adr/ADR-040-autonomy.md) defines the scope for one signed delegation. Physical activation, production credentials and independent rollback protection remain open.
+
+每个板级目标单独记录启动证据。每条恢复规则在对应状态转换处注入中断。[ADR-040](spec/adr/ADR-040-autonomy.md) 定义单项签名委托范围。实机激活、生产凭证与独立防回退机制待验证。
+
 ## v0.6 Alpha · [71–75 · Full, Edge, Micro / 三规格并进](management/INTEGRATION-71-75.md)
 
 Build independent targets from shared sources and prove that Edge can complete a bounded delegation while Full is off. Keep the same Micro command handler across Cortex-M3, FreeRTOS and Zephyr. Require separate evidence for serial simulation, authenticated connectivity, durable recovery and physical boards. [Design](spec/adr/ADR-039-triad.md) · [Run](distribution/triad/RUN.md).
