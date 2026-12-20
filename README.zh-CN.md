@@ -4,6 +4,12 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+**[一次光照读取，三台设备协作](distribution/link/README.md)** · Full 与 Edge 分别启动自己的 Linux 内核，通过 TCP 和 TLS 1.3 相互认证。Edge 从 Micro 模拟传感器读到 12 lux。重开身份库，仍可再次读取。轮换 Full 证书后，用旧客户端重连，更新后的 Edge 会在传感器启动前拒绝请求。
+
+[复现五个场景](distribution/link/RELAY.md) · [准备 PC、树莓派 3B 和 ESP32-S3 台架](hardware/bench/README.md) · [第 81–85 批](management/INTEGRATION-81-85.md) · [English](README.md)
+
+网络演示在隔离虚拟机中运行。板级候选镜像有各自的启动流程，实机兼容性另验。
+
 **[突然断电后，任务该不该继续？](distribution/autonomy/README.md)** Full 签发照明任务后关机。Edge 重启，读取 Micro 的模拟光照值，完成任务并保存结果。Edge 再次重启后，Full 可以取回签名回执。另一轮故意扣留执行确认，Edge 会停下来等待核实，避免重复操作。
 
 [复现 13 次来宾启动](distribution/autonomy/RELAY.md) · [UEFI 电脑探测](hardware/probe/README.md) · [树莓派 3B](hardware/armboard/README.md) · [ESP32-S3](distribution/triad/rtos/README.md) · [第 76–80 批](management/INTEGRATION-76-80.md) · [English](README.md)

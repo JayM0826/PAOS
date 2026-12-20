@@ -1,0 +1,51 @@
+name: Micro bench continuity / 微型设备台架连续性
+on:
+  push:
+    paths:
+      - '.github/workflows/bench-micro.yml'
+      - 'hardware/bench/micro/**'
+      - 'profiles/micro/bench/install_esp_emu.sh'
+  pull_request:
+    paths:
+      - '.github/workflows/bench-micro.yml'
+      - 'hardware/bench/micro/**'
+      - 'profiles/micro/bench/install_esp_emu.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  esp32s3:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build a pristine bench image / 构建空白台架镜像
+        env:
+          ESP_IDF_IMAGE: espressif/idf:v5.5.6@sha256:851f136a2c09cf17c13e952b9975606d7d1050be1480b1fd82c7ea4bce78cfb3
+        run: |
+          cp -a hardware/bench/micro/esp-idf "$RUNNER_TEMP/bench"
+          mkdir "$RUNNER_TEMP/esp-cache"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e IDF_TARGET=esp32s3 \
+            --mount "type=bind,source=$RUNNER_TEMP/bench,target=/work" --workdir /work \
+            --mount "type=bind,source=$RUNNER_TEMP/esp-cache,target=/opt/esp/root_managed_components" \
+            "$ESP_IDF_IMAGE" idf.py merge-bin -f raw --flash-offset 0x0 -o /work/bench.bin
+      - name: Boot isolated flash copies / 启动隔离闪存副本
+        run: |
+          python3 -B -m unittest hardware.bench.micro.test_verify
+          out="$RUNNER_TEMP/pristine"
+          mkdir "$out"
+          cp "$RUNNER_TEMP/bench/bench.bin" "$out/bench.bin"
+          emulator=$(bash profiles/micro/bench/install_esp_emu.sh "$RUNNER_TEMP/esp-emu")
+          python3 -B hardware/bench/micro/verify.py "$emulator" "$out/bench.bin" > "$out/report.json"
+          cd "$out"
+          cat report.json
+          sha256sum bench.bin report.json > SHA256SUMS
+      - name: Keep only pristine firmware and redacted evidence / 仅保留空白固件与脱敏记录
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: micro-bench-esp32s3
+          path: ${{ runner.temp }}/pristine/
+          retention-days: 1
+          if-no-files-found: error

@@ -4,6 +4,12 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+**[One reading across three devices](distribution/link/README.md)** · Full and Edge boot their own Linux kernels and authenticate each other over TCP with TLS 1.3. Edge reads 12 lux from the simulated Micro sensor. Reopen the identity store and repeat the read. Rotate Full's certificate and reconnect the old client. The updated Edge refuses it before the sensor starts.
+
+[Reproduce the five scenarios](distribution/link/RELAY.md) · [Prepare a PC, Pi 3B or ESP32-S3](hardware/bench/README.md) · [Batches 81–85](management/INTEGRATION-81-85.md) · [简体中文](README.zh-CN.md)
+
+The network demonstration runs in isolated virtual machines. The board candidates have separate boot procedures. Physical qualification is pending.
+
 **[What survives a power cut?](distribution/autonomy/README.md)** Full signs a lighting task and powers down. Edge restarts, gets a simulated reading from Micro and saves the outcome. After another Edge restart, Full can fetch the signed receipt. Withhold the acknowledgment in a separate run and Edge stops instead of repeating an uncertain action.
 
 [Reproduce 13 guest boots](distribution/autonomy/RELAY.md) · [UEFI PC probe](hardware/probe/README.md) · [Raspberry Pi 3B](hardware/armboard/README.md) · [ESP32-S3](distribution/triad/rtos/README.md) · [Batches 76–80](management/INTEGRATION-76-80.md) · [简体中文](README.zh-CN.md)

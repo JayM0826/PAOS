@@ -1,5 +1,15 @@
 # Pilot requirements traceability
 
+## 81–85 · [Hardware and native link / 硬件与原生网络](../management/INTEGRATION-81-85.md)
+
+| Reference / 关联 | Partial evidence / 部分证据 | Open / 待验 |
+|---|---|---|
+| REQ-005, REQ-089, REQ-090 · CTS-090, CTS-100/101 | [Bench / 台架](../hardware/bench/README.md) · candidate files and virtual boot / 候选文件和仿真启动 | Physical boot and recovery / 实物启动与救援 |
+| REQ-001, REQ-026 · CTS-001 | [Offline store / 离线身份库](../distribution/link/identity/README.md) · new process, rotation, provisioning refusal / 重开、轮换与拒绝配发 | Hardware custody and rollback / 硬件托管与防回退 |
+| REQ-010, REQ-022, REQ-023 · CTS-022/023 | [Private link / 隔离网络](../distribution/link/README.md) · mutual TLS and one read / 双向认证与单项读取 | General authorization and Micro peer identity / 通用授权与 Micro 对端身份 |
+
+[ADR-041](../spec/adr/ADR-041-link.md) limits these associations to future coverage. Formal CTS remain not_run. / 仅作后续覆盖关联，正式 CTS 仍未运行。
+
 ## 76–80 · Hardware and durable delegation / 硬件与持久委托
 
 [Plan / 计划](../management/INTEGRATION-76-80.md) · [ADR-040](../spec/adr/ADR-040-autonomy.md) · [Reproduce / 复现](../distribution/autonomy/README.md) · [Results / 证据](../PROGRESS.md)
