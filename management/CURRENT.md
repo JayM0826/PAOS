@@ -1,5 +1,21 @@
 # Current priorities / 当前优先级
 
+## 2026-12-20 · 71–75 · Independent boots / 三规格独立启动
+
+[71 · Build three profiles / 统一构建](https://github.com/JayM0826/PAOS/issues/263) · [72 · Board support / 板级适配](https://github.com/JayM0826/PAOS/issues/264) · [73 · Independent runtimes / 独立运行](https://github.com/JayM0826/PAOS/issues/265) · [74 · Offline delegation / 离线委托](https://github.com/JayM0826/PAOS/issues/266) · [75 · Boot and reconcile / 联合启动与回执](https://github.com/JayM0826/PAOS/issues/267)
+
+[Baseline / 基线](https://github.com/JayM0826/PAOS/commit/76d0379b2d3474efcf2ffb7eb4cbb4d3d79724b6) · [Source builds and seven boots / 源码构建与七次启动](https://github.com/JayM0826/PAOS/actions/runs/50607738426) · [Dual RTOS / 双 RTOS](https://github.com/JayM0826/PAOS/actions/runs/50607738431) · G1, partial G3/G4 · Pre-alpha.
+
+| Delivery question / 交付三问 | Evidence and boundary / 证据与边界 |
+|---|---|
+| What can the user do now? / 用户新增能力 | Build a selected profile or all three. Power down the delegator and retrieve the result on a fresh boot. / 单选或同时构建三种规格。委托端关机，在新一次启动中取回结果。 |
+| What entered the images? / 哪些能力已入镜像 | Linux 6.12.122 from source, UEFI x86-64 Full with local Core, ARM64 Edge with a fixed controller and Cortex-M3 Micro firmware. One retained RAM receipt at Edge. / 源码编译两种 Linux 6.12.122，UEFI x86-64 Full 运行本地 Core，ARM64 Edge 运行专用控制器，Cortex-M3 Micro 独立固件提供模拟能力。Edge 在内存保留一条回执。 |
+| Which physical devices passed? / 哪些实机通过 | Zero, `not_run`. UART relay in QEMU. ESP32-S3 backends tested separately in emulation. / 实机为零。QEMU 串口中继，ESP32-S3 两种后端单独仿真。 |
+
+[Plan / 计划](INTEGRATION-71-75.md) · [Build and replay / 构建与复验](../distribution/triad/README.md) · [ADR-039](../spec/adr/ADR-039-triad.md) · [Results / 实测](../PROGRESS.md) · [Previous / 上轮](INTEGRATION-66-70.md)
+
+Stop at 75. Keep [earlier recovery limits](../distribution/continuity/README.md). Physical deployment, authenticated delegation and Edge recovery across power loss remain open. / 止于第 75 批。保留[已有恢复约束](../distribution/continuity/README.md)。实机部署、认证委托和 Edge 掉电恢复仍待验证。
+
 ## 2026-12-20 · 66–70 · Durable identity and recovery / 持久身份与恢复
 
 [66 · Identity / 身份](https://github.com/JayM0826/PAOS/issues/257) · [67 · Device trust / 设备信任](https://github.com/JayM0826/PAOS/issues/258) · [68 · Isolated worker / 隔离服务](https://github.com/JayM0826/PAOS/issues/259) · [69 · Storage / 存储](https://github.com/JayM0826/PAOS/issues/260) · [70 · Recovery and main CI / 恢复与主线](https://github.com/JayM0826/PAOS/issues/261)

@@ -4,6 +4,10 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+**[Full、Edge、Micro 三规格独立启动](distribution/triad/README.md)** · 电脑关机后，任务还能完成吗？在 QEMU 里，x86-64 Full 委托照明任务后关机。ARM64 Edge 根据 Cortex-M3 的模拟读数决定开灯，核对回执并保存结果。Full 再次启动时直接向 Edge 取回结果。一条构建命令可从源码编译两套 Linux 内核和 Micro 固件。
+
+[按规格构建](distribution/triad/BUILD.md) · [复现七次启动](distribution/triad/RUN.md) · [用两套 RTOS 验证同一 Micro 程序](distribution/triad/rtos/README.md) · [第 71–75 批](management/INTEGRATION-71-75.md) · [English](README.md)
+
 **[身份、隔离执行与恢复](distribution/continuity/README.md)** · 换掉一台设备后，旧凭证还能执行任务吗？在 Linux 实验中轮换证书、拒绝旧授权，在受限进程中处理测量数据，再带着一笔未决费用重启 Core。恢复后可以查看旧回执，退役设备仍然无权执行。选配 UEFI 镜像也会在离线显示结果前核对保存的信任记录。
 
 [架构规范 §22.2](spec/zh/PAOS-Architecture-v0.5-zh.md#s22-continuity) · [升级已有数据库](docs/CORE-UPGRADE.md) · [第 66–70 批路线](management/INTEGRATION-66-70.md) · [验收记录](https://github.com/JayM0826/PAOS/issues/261) · [English](README.md)

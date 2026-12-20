@@ -1,5 +1,11 @@
 # PAOS engineering roadmap
 
+## v0.6 Alpha · [71–75 · Full, Edge, Micro / 三规格并进](management/INTEGRATION-71-75.md)
+
+Build independent targets from shared sources and prove that Edge can complete a bounded delegation while Full is off. Keep the same Micro command handler across Cortex-M3, FreeRTOS and Zephyr. Require separate evidence for serial simulation, authenticated connectivity, durable recovery and physical boards. [Design](spec/adr/ADR-039-triad.md) · [Run](distribution/triad/RUN.md).
+
+从共享源码构建独立目标，验证 Full 关机时 Edge 能完成限定委托。Cortex-M3、FreeRTOS 与 Zephyr 复用同一 Micro 指令处理程序。串口仿真、认证联网、持久恢复和实物板卡分别取证。[设计](spec/adr/ADR-039-triad.md) · [复验](distribution/triad/RUN.md)。
+
 ## v0.6 Alpha · [Batches 66–70](management/INTEGRATION-66-70.md)
 
 **Keep receipts usable when permission to execute has ended.** Extend the [general Core checks](spec/en/PAOS-Architecture-v0.5-en.md#s22-continuity) under G1. [ADR-038](spec/adr/ADR-038-continuity.md) defines the private test boundary. Record the Linux and QEMU results separately in [PROGRESS](PROGRESS.md).

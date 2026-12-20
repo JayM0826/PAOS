@@ -1,0 +1,77 @@
+name: Triad Micro UART / 三规格 Micro 串口
+on:
+  push:
+    paths:
+      - '.github/workflows/triad-rtos.yml'
+      - 'distribution/triad/micro/runtime.h'
+      - 'distribution/triad/rtos/**'
+      - 'profiles/micro/bench/install_esp_emu.sh'
+  pull_request:
+    paths:
+      - '.github/workflows/triad-rtos.yml'
+      - 'distribution/triad/micro/runtime.h'
+      - 'distribution/triad/rtos/**'
+      - 'profiles/micro/bench/install_esp_emu.sh'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  micro:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [esp-idf, zephyr]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.backend == 'zephyr'
+        with:
+          python-version: '3.12'
+      - name: Build on ESP-IDF / FreeRTOS
+        if: matrix.backend == 'esp-idf'
+        env:
+          ESP_IDF_IMAGE: espressif/idf:v5.5.6@sha256:851f136a2c09cf17c13e952b9975606d7d1050be1480b1fd82c7ea4bce78cfb3
+        run: |
+          cp -a distribution/triad "$RUNNER_TEMP/triad"
+          mkdir "$RUNNER_TEMP/esp-cache"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e IDF_TARGET=esp32s3 \
+            --mount "type=bind,source=$RUNNER_TEMP/triad,target=/work" --workdir /work/rtos/esp-idf \
+            --mount "type=bind,source=$RUNNER_TEMP/esp-cache,target=/opt/esp/root_managed_components" \
+            "$ESP_IDF_IMAGE" idf.py merge-bin -f raw --flash-offset 0x0 -o /work/triad.bin
+          cp "$RUNNER_TEMP/triad/triad.bin" "$RUNNER_TEMP/micro.bin"
+      - name: Prepare the Zephyr workspace
+        if: matrix.backend == 'zephyr'
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          python -m pip install west
+          west init -m https://github.com/zephyrproject-rtos/zephyr --mr v4.5.0 -o=--depth=1 "$RUNNER_TEMP/z"
+          cd "$RUNNER_TEMP/z"
+          west update --narrow -o=--depth=1 hal_espressif
+          west packages pip --install
+      - name: Install Zephyr SDK
+        if: matrix.backend == 'zephyr'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          source "$RUNNER_TEMP/venv/bin/activate"
+          cd "$RUNNER_TEMP/z"
+          west sdk install --version 1.0.1 --gnu-toolchains xtensa-espressif_esp32s3_zephyr-elf \
+            --personal-access-token "$GITHUB_TOKEN"
+      - name: Build on Zephyr
+        if: matrix.backend == 'zephyr'
+        run: |
+          source "$RUNNER_TEMP/venv/bin/activate"
+          cd "$RUNNER_TEMP/z"
+          west build -b esp32s3_devkitc/esp32s3/procpu "$GITHUB_WORKSPACE/distribution/triad/rtos/zephyr"
+          cp build/zephyr/zephyr.bin "$RUNNER_TEMP/micro.bin"
+      - name: Check two independent boots with raw UART0 input
+        run: |
+          python3 -B -m unittest distribution.triad.rtos.test_verify
+          sha256sum "$RUNNER_TEMP/micro.bin"
+          emulator=$(bash profiles/micro/bench/install_esp_emu.sh "$RUNNER_TEMP/esp-emu")
+          python3 distribution/triad/rtos/verify.py "$emulator" "$RUNNER_TEMP/micro.bin"

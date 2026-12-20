@@ -1,5 +1,9 @@
 # Module map / 模块导航
 
+## [71–75 · Full, Edge, Micro](INTEGRATION-71-75.md)
+
+[Recipes / 配方](../distribution/triad/BUILD.md) · [Linux / 内核](../distribution/triad/kernel/README.md) · [Full](../distribution/triad/full/README.md) · [Edge](../distribution/triad/edge/README.md) · [Micro](../distribution/triad/micro/README.md) · [RTOS](../distribution/triad/rtos/README.md) · [Relay / 中继](../distribution/triad/RUN.md)
+
 [Image and guest services / 镜像与来宾服务](../distribution/fabric/README.md) · [Scope and evidence / 范围与证据](INTEGRATION-46-65.md) · [Trust boundary / 信任边界](../spec/adr/ADR-034-guest-network.md)
 
 ## General Core / 通用 Core

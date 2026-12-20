@@ -1,0 +1,70 @@
+name: PAOS three-profile boot / 三规格启动
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/triad.yml'
+      - 'distribution/triad/**'
+      - 'distribution/pc/disk.py'
+      - 'distribution/pc/state_pack.py'
+      - 'distribution/constellation/node.h'
+      - 'distribution/constellation/inventory.py'
+      - 'distribution/constellation/machines.py'
+      - 'distribution/indicator/link.py'
+      - 'distribution/indicator/layout.ld'
+      - '!distribution/triad/**/*.md'
+      - '!distribution/triad/rtos/**'
+  pull_request:
+    paths:
+      - '.github/workflows/triad.yml'
+      - 'distribution/triad/**'
+      - 'distribution/pc/disk.py'
+      - 'distribution/pc/state_pack.py'
+      - 'distribution/constellation/node.h'
+      - 'distribution/constellation/inventory.py'
+      - 'distribution/constellation/machines.py'
+      - 'distribution/indicator/link.py'
+      - 'distribution/indicator/layout.ld'
+      - '!distribution/triad/**/*.md'
+      - '!distribution/triad/rtos/**'
+permissions:
+  contents: read
+jobs:
+  triad:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install build tools / 安装构建工具
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends flex bison bc libelf-dev libssl-dev zlib1g-dev \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross cpio dosfstools mtools grub-efi-amd64-bin \
+            qemu-system-x86 qemu-system-arm ovmf clang lld
+      - name: Verify and extract kernel source / 校验、提取内核源码
+        run: |
+          file=linux-source-6.12_6.12.122-1_all.deb
+          curl -fLsS --retry 3 "https://security.debian.org/debian-security/pool/updates/main/l/linux/$file" -o "$RUNNER_TEMP/linux.deb"
+          bash distribution/triad/kernel/extract.sh "$RUNNER_TEMP/linux.deb" "$RUNNER_TEMP/src"
+      - name: Build Core / 构建核心
+        run: |
+          channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml","rb"))["toolchain"]["channel"])')
+          rustup toolchain install "$channel" --profile minimal
+          cargo build --locked -p paos-cli --release
+      - name: Exercise negative paths / 验证拒绝路径
+        run: |
+          python3 -B -m unittest -v distribution.triad.{test_build,test_run,test_view,kernel.test_kernel,full.test_full,edge.test_edge,micro.test_micro}
+      - name: Build and check the three profiles / 构建并校验三种规格
+        run: |
+          export PAOS_LINUX_SRC="$RUNNER_TEMP/src/linux-source-6.12" PAOS_JOBS="$(nproc)"
+          python3 -B -m distribution.triad build "$RUNNER_TEMP/out" > "$RUNNER_TEMP/record.json"
+          digest=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["manifest_sha256"])' < "$RUNNER_TEMP/record.json")
+          python3 -B -m distribution.triad verify "$RUNNER_TEMP/out" --profile all --sha256 "$digest"
+          echo "TRIAD_DIGEST=$digest" >> "$GITHUB_ENV"
+      - shell: bash
+        name: Boot independently and exercise offline delegation / 独立启动及离线委托
+        run: |
+          python3 -B -m distribution.triad.run "$RUNNER_TEMP/out" --sha256 "$TRIAD_DIGEST" | tee "$RUNNER_TEMP/report.json"
+          python3 -B -m distribution.triad.view "$RUNNER_TEMP/report.json" --sha256 "$TRIAD_DIGEST" > "$RUNNER_TEMP/report.html"

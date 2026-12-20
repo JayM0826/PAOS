@@ -1,5 +1,13 @@
 # Pilot requirements traceability
 
+## 71–75 · Profile and board selection / 规格与板型
+
+[REQ-005](../spec/en/PAOS-Architecture-v0.5-en.md#s04) · [规格、角色与能力](../spec/zh/PAOS-Architecture-v0.5-zh.md#s04) · [ADR-039](../spec/adr/ADR-039-triad.md) · [Plan / 计划](../management/INTEGRATION-71-75.md) · [Results / 结果](../PROGRESS.md)
+
+[Build](../distribution/triad/build.py) checks the selected board, image structure and recipe digests. [Run](../distribution/triad/run.py) checks denial on three cold boots and handoff on four more. [RTOS](../distribution/triad/rtos/README.md) checks the same Micro dispatch on two additional backends separately. Formal CTS remain not_run.
+
+构建器核对板级目标、镜像结构及构建配方摘要。联验分别冷启动三次检查拒绝路径，再启动四次验证委托与取回。双 RTOS 单独验证同一套 Micro 指令分发。正式 CTS 状态保持未运行。
+
 ## 66–70 · Authority and recovery / 授权与恢复
 
 [§22.2](../spec/en/PAOS-Architecture-v0.5-en.md#s22-continuity) · [第 22.2 节](../spec/zh/PAOS-Architecture-v0.5-zh.md#s22-continuity) · [ADR-038](../spec/adr/ADR-038-continuity.md) · [Reproduction / 复现](../management/INTEGRATION-66-70.md) · [Results / 实测](../PROGRESS.md)
