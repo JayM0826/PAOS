@@ -2,6 +2,18 @@
 
 ## 2026-12-20 · 71–75 · Independent boots / 三规格独立启动
 
+### Checkpoint after integration / 集成后交接
+
+[Product revision / 产品提交](https://github.com/JayM0826/PAOS/commit/2030957b7d1328b0b3c86158496a06ca320d3d6a) · [PR #268](https://github.com/JayM0826/PAOS/pull/268) · [Boot](https://github.com/JayM0826/PAOS/actions/runs/50609934260) · [RTOS](https://github.com/JayM0826/PAOS/actions/runs/50609934256) · [Core](https://github.com/JayM0826/PAOS/actions/runs/50609934340)
+
+The reviewed and merged trees match. All 16 PR checks passed. Local measurements cover eight specialist roles, six parallel Linux compilation jobs and three repeated seven-boot runs (23.120, 19.613, 21.669 seconds, median 21.669). The same 37 events appeared in each, in the unpacked bundle and in a fifth run from merged main. All 47 profile tests also passed on that revision. The seven files from individual builds matched their integrated versions byte for byte. A changed image, a rewritten manifest under the original digest and unexpected files were rejected.
+
+受审与合并文件树一致，PR 通过 16 项检查。八个专项分工，Linux 内核六路编译。三轮七次启动联验分别耗时 23.120、19.613、21.669 秒，中位数 21.669 秒。解压包复跑和合并主线第五轮均得到相同的 37 条事件，主线本地复跑 47 项专项测试全部通过。三种规格单独构建的七个文件均与集成版逐字节相同。篡改镜像、在原摘要约束下重写清单或夹带额外文件均被拒绝。
+
+Two assembly runs with a shared object cache took 19.884 and 10.088 seconds with identical files. This excludes kernel compilation. The lab cache snapshot showed 1,010 hits in 3,418 cacheable calls across sessions. Per-batch cache rate, exact agent overlap, tokens and cost were not measured. The initial strict handover check rejected the pre-development baseline after the squash merge. Pin the merged product before changing only these three checkpoint records.
+
+共用对象缓存的两次组装分别用时 19.884、10.088 秒，文件相同，均不含内核首次编译。实验环境累计 3,418 次可缓存调用中命中 1,010 次，含其他会话。本轮独立命中率、Agent 精确重叠时间、令牌和费用未计量。首次严格交接检查拒绝了压缩合并前的研发起点，改用已合并产品作为基线，此后只更新三份交接记录。
+
 [71 · Build three profiles / 统一构建](https://github.com/JayM0826/PAOS/issues/263) · [72 · Board support / 板级适配](https://github.com/JayM0826/PAOS/issues/264) · [73 · Independent runtimes / 独立运行](https://github.com/JayM0826/PAOS/issues/265) · [74 · Offline delegation / 离线委托](https://github.com/JayM0826/PAOS/issues/266) · [75 · Boot and reconcile / 联合启动与回执](https://github.com/JayM0826/PAOS/issues/267)
 
 [Baseline / 基线](https://github.com/JayM0826/PAOS/commit/76d0379b2d3474efcf2ffb7eb4cbb4d3d79724b6) · [Source builds and seven boots / 源码构建与七次启动](https://github.com/JayM0826/PAOS/actions/runs/50607738426) · [Dual RTOS / 双 RTOS](https://github.com/JayM0826/PAOS/actions/runs/50607738431) · G1, partial G3/G4 · Pre-alpha.
