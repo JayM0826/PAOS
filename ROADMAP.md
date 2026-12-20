@@ -2,12 +2,14 @@
 
 ## v0.6 Alpha · [Batches 46–65](management/INTEGRATION-46-65.md)
 
-The next milestone connects PAOS services across independent boots of one virtual USB image. The default PC build remains offline. Only batches **46–50** are authorized for implementation. The next three stages are proposals. See [delivery rules](management/BATCHES.md) and [acceptance records](PROGRESS.md) for evidence.
+The [batch 50 checkpoint](https://github.com/JayM0826/PAOS/issues/236) connected three independent boots of one virtual USB image and a Cortex-M3 indicator. **Batches 51–55** extend the intent classifier in a separate host pilot. An explicitly selected policy prefers eligible online services. Local CPU inference requires opt-in and a fresh hardware check. The PC image stays offline by default. Batches 56–65 remain plans.
+
+[Inference decision](spec/adr/ADR-035-online-inference.md) · [Delivery rules](management/BATCHES.md) · [Acceptance records](PROGRESS.md)
 
 | Batches | Deliverable | Demonstration target |
 | --- | --- | --- |
 | 46–50 | Unified runtime, image and private network | Boot Desktop, Server and Edge in QEMU. Verify guest identities, recover from a link interruption and display a Micro receipt. |
-| 51–55 | AI runtime and resource management | Run a real model and route a task by measured capability, authorization and resource limits. |
+| 51–55 | Inference and resource management | Connect an OpenAI-compatible HTTPS adapter, gate the local Rust classifier, measure bilingual accuracy, reserve cost and dispatch. Report isolated HTTPS, local CPU and live provider evidence separately. |
 | 56–60 | Personal computing domain | Restore authorized state after a partition or restart without duplicating tasks. |
 | 61–65 | Integrated prototype | Replace the UI, inspect tasks and devices, exercise recovery and review the Alpha evidence. |
 
@@ -105,12 +107,14 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 
 ## v0.6 Alpha · [第 46–65 批](management/INTEGRATION-46-65.md)
 
-下一个里程碑要求多个 PAOS 节点从同一份虚拟 U 盘镜像独立启动并协作。默认 PC 构建保持离线。仅**第 46–50 批**获准实施，后续三个阶段仅作规划。验收依据见[交付规则](management/BATCHES.md)与[实测记录](PROGRESS.md)。
+[第 50 批](https://github.com/JayM0826/PAOS/issues/236)已联通从同一虚拟 U 盘镜像独立启动的三个节点和 Cortex-M3 指示器。**第 51–55 批**在独立的宿主试验中扩展意图分类。仅在明确选择线上优先策略后，才优先使用满足条件的线上服务。本机 CPU 推理须主动启用并通过即时硬件检查。PC 镜像默认保持离线。第 56–65 批仍在规划中。
+
+[推理架构决策](spec/adr/ADR-035-online-inference.md) · [交付规则](management/BATCHES.md) · [验收记录](PROGRESS.md)
 
 | 批次 | 交付物 | 演示目标 |
 | --- | --- | --- |
 | 46–50 | 统一运行环境、镜像和隔离网络 | 在 QEMU 启动桌面、服务器和边缘节点，核验来宾身份，在断链后恢复连接并显示 Micro 回执。 |
-| 51–55 | AI 运行时与资源管理 | 运行真实模型，依据能力实测、授权和资源上限派发任务。 |
+| 51–55 | 推理与资源管理 | 接入兼容 OpenAI 的 HTTPS 接口，检查本地 Rust 分类器准入条件，测量双语准确率，预留费用并派发。隔离 HTTPS、本机 CPU 与真实线上服务分别举证。 |
 | 56–60 | 个人计算域 | 网络分区或重启后恢复获授权的状态，避免重复执行任务。 |
 | 61–65 | 集成原型 | 替换界面，查看任务与设备，演练恢复并评审 Alpha 证据。 |
 

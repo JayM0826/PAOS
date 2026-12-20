@@ -2,9 +2,9 @@
 
 [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Delivery rules / 交付规则](BATCHES.md) · [Results / 实测记录](../PROGRESS.md) · [Handover / 交接](HANDOVER.md)
 
-**Implement 46–50 only.** Start from [batch 45](https://github.com/JayM0826/PAOS/issues/226) at [e1d5f55](https://github.com/JayM0826/PAOS/commit/e1d5f55c2697d85548ac7c69f45e0895e60e8d90). Move the memory check from a host coordinator into independently booted PAOS guests. The tables define acceptance targets. Consult the linked issues for results. Batches 51–65 require a new mandate. Keep G0–G7 and V0–V4 unchanged.
+**Implement 51–55, plan 56–65.** [Batch 50](https://github.com/JayM0826/PAOS/issues/236) moved the memory check from a host coordinator into independently booted PAOS guests. Start the inference pilot from the [verified checkpoint](https://github.com/JayM0826/PAOS/commit/62e1d71cf66864672842245b3bc01dd1cd0bc9ea). The tables define acceptance targets. Consult the linked issues for results. Keep G0–G7 and V0–V4 unchanged.
 
-**仅实施第 46–50 批。** 从[第 45 批](https://github.com/JayM0826/PAOS/issues/226)主线 `e1d5f55` 出发，将由宿主协调的内存检查移入独立启动的 PAOS 来宾。下表列出验收目标，实测结论见各批任务。第 51–65 批须另获授权。沿用 G0–G7 和 V0–V4。
+**实施第 51–55 批，第 56–65 批仅规划。** [第 50 批](https://github.com/JayM0826/PAOS/issues/236)已将原由宿主协调的内存检查移入独立启动的 PAOS 来宾。推理试验从已核验的主线 `62e1d71` 出发。下表列出验收目标，实测结论见各批任务。沿用 G0–G7 和 V0–V4。
 
 ## 46–50 · One system across four emulated devices / 四台仿真设备协作
 
@@ -24,7 +24,31 @@
 
 **边界。** 受信操作者为本轮配置短期身份。发现只产生候选。Micro 的网络边界由 Edge 负责。本轮不验收实体配对、跨重启信任、通用远程调用、模型推理或多服务器竞选。虚拟以太网交换机只转发帧，应用决策由 PAOS 负责。
 
-## 51–65 · Planning only / 仅规划
+## 51–55 · Inference under explicit policy / 按明确策略调度推理
+
+[ADR-035](../spec/adr/ADR-035-online-inference.md) · G3 · WP-031/033A/033B · REQ-031/094–099/102–105
+
+The trusted host pilot compares two ways to classify the same status query. An explicit `online-first` policy can prefer an eligible service. No endpoint is enabled by default. The previous image remains a separate offline regression. Rollback stops new invocations and retains the ledger for reconciliation.
+
+在可信宿主试验中比较同一状态查询的两种分类路径。显式选择 `online-first` 策略后才优先考虑合格线上服务。默认不启用任何端点。原有镜像保留离线回归。回退时停止新调用并保留账本供对账。
+
+| Batch / 批次 | Deliverable / 成果 | Acceptance target / 验收目标 |
+| --- | --- | --- |
+| [51](https://github.com/JayM0826/PAOS/issues/239) | Online adapter / 线上接口 | Accept a configured OpenAI-compatible HTTPS endpoint. Check label and usage, reject redirects and malformed responses. / 接入已配置的兼容 OpenAI 的 HTTPS 端点。核对标签和用量，拒绝重定向与畸形回复。 |
+| [52](https://github.com/JayM0826/PAOS/issues/240) | Optional local CPU / 可选本机 CPU | Require opt-in and measured CPU and RAM capacity. Recheck before invoking Rust `intent-hex`. Verify denial when capacity falls. / 主动选择后核验处理器与内存实测值。调用 Rust `intent-hex` 前复查，容量不足时拒绝。 |
+| [53](https://github.com/JayM0826/PAOS/issues/241) | Ratings / 智能评级 | Recompute English, Chinese and overall accuracy from six public `status-v1` examples. Reject stale, altered or mismatched reports. / 用六个公开样例复算中英文及整体准确率，拒绝过期、被改动或配置不符的报告。 |
+| [54](https://github.com/JayM0826/PAOS/issues/242) | Cost ledger / 费用账本 | Reserve the ceiling atomically. Race duplicate attempts, reopen the ledger and verify a single settlement or a retained hold. / 原子预留费用上限。并发提交相同调用，重开账本，核验至多结算一次，结果未知时保留预留额。 |
+| [55](https://github.com/JayM0826/PAOS/issues/243) | Integrated dispatch / 调度联验 | Combine 51–54. Dispatch one eligible request. Revoke transfer before dispatch and verify zero sends. Interrupt after start and verify no automatic retry. / 集成 51–54，派发一次合格请求。发送前撤权应为零发送，启动后中断应禁止自动重发。 |
+
+**Evidence.** Separate the deterministic loopback HTTPS test, the measured local CLI run and any authorized external service run. The first exercises protocol handling and the second measures a CPU classifier. A live result requires its own observed response. Keep private provider configuration and credentials outside the repository. Report untested paths explicitly.
+
+**证据。** 固定回复的回环 HTTPS 测试、本机 CLI 实测和获准的外部服务调用分开记录。前两者分别验证协议处理和 CPU 分类器。真实线上结果须有单独观测到的回复。私有服务配置及凭据不得入库。未测路径单独标注。
+
+**CTS preparation.** Ratings relate to CTS-104–107, dispatch and cost to CTS-108–111, and transfer policy to CTS-115/118. Independent evaluation, the full set of model dependency modes, provider reconciliation and personal-domain execution remain open. No formal verdict follows from the pilot.
+
+**CTS 准备。** 评级关联 CTS-104–107，派发与费用关联 CTS-108–111，传输策略关联 CTS-115/118。独立评价、完整的模型依赖模式、服务商对账与个人域内跨机执行仍待完成。试验不产生正式验收结论。
+
+## 56–65 · Planning only / 仅规划
 
 Each stage depends on review of the previous demonstration. Independent components may proceed concurrently within an approved stage. A batch number alone grants no permission to implement, activate devices or publish a release.
 
@@ -32,11 +56,6 @@ Each stage depends on review of the previous demonstration. Independent componen
 
 | Batch / 批次 | Deliverable / 成果 | Acceptance target / 验收目标 |
 | --- | --- | --- |
-| 51 | AI runtime / AI 运行时 | Replace the inference backend without changing the caller. Contain a backend crash. / 调用方不变即可更换推理后端，隔离后端崩溃。 |
-| 52 | Local models / 本地模型 | Load a reviewed model, run offline inference, unload and verify resource release. / 加载经审核模型，离线推理，卸载后核查资源释放。 |
-| 53 | Ratings / 智能评级 | Recompute dimension scores from measured trials. Reject stale or incompatible evidence. / 按实测复算各维评分，拒绝失效或不兼容证据。 |
-| 54 | Budgets / 资源预算 | Measure CPU and memory use. Reject reservations over quota and reconcile usage. / 实测处理器与内存用量，拒绝超额预留并核对用量。 |
-| **55** | **AI dispatch / 智能调度** | Route a real task by declared requirements, scores and budget. Revoke transfer permission and verify no data leaves. / 按需求声明、评分和预算派发真实推理任务，撤销传输权限后验证数据未外发。 |
 | 56 | Personal domain / 个人计算域 | Enroll and remove a device. Keep user identity separate from device keys. / 登记并移除设备，区分用户身份与设备密钥。 |
 | 57 | Persistent state / 持久状态 | Recover configuration, grants, task history and receipts after restart. Deny stale grants. / 重启后恢复配置、授权、任务历史及回执，拒绝过期授权。 |
 | 58 | Synchronization / 状态同步 | Resolve conflicting updates after a partition. Apply revocations before resuming work. / 网络分区后解决更新冲突，先处理撤权再恢复工作。 |
@@ -48,7 +67,7 @@ Each stage depends on review of the previous demonstration. Independent componen
 | 64 | Reliability / 可靠性 | Exercise startup, interrupted updates, rollback and load in a disposable environment. Report failure and recovery times. / 在一次性环境演练启动、更新中断、回退及负载，报告故障及恢复耗时。 |
 | **65** | **Alpha review / Alpha 评审** | Rebuild the image and rerun the full demonstration. Review compatibility, CTS gaps and unresolved blockers before deciding readiness. / 重建镜像并复跑完整演示，审查兼容性、CTS 缺口和遗留阻塞，再判定是否就绪。 |
 
-## Eight workstreams and reuse / 八条研发线与复用
+## 46–50 · Eight workstreams and reuse / 八条研发线与复用
 
 | Owner / 负责线 | Integration boundary / 集成边界 |
 | --- | --- |
@@ -61,7 +80,7 @@ Each stage depends on review of the previous demonstration. Independent componen
 | Security and data / 安全与数据 | Review endpoint identity, permissions and volatile state separately from the [older gateway trust model](../spec/adr/ADR-033-lab-gateways.md). / 将端点身份、授权及易失状态与旧网关信任模型分开审核。 |
 | Quality / 测试与质量 | Independently compare observations, failures and artifacts. Reviewers recheck fixes by another author. / 独立比对观测、故障与产物，由其他人员复核修复。 |
 
-## Verification and budget / 验证与预算
+## 46–50 · Verification / 验证
 
 Run `python3 -B -m unittest discover -s distribution/fabric -v` from the repository root on Linux. Run [the QEMU scenario](../distribution/fabric/run.py) separately. These checks address parts of the [formal cases](../spec/tests/acceptance.json). Keep [partial evidence](../cts/README.md) separate. All 118 system cases and 10 language evaluations remain `not_run`.
 
@@ -76,10 +95,12 @@ Run `python3 -B -m unittest discover -s distribution/fabric -v` from the reposit
 | CTS-024 · REQ-024, REQ-025 | [run.py](../distribution/fabric/run.py) `--disrupt` · Drop and restore one link / 单链路中断恢复 | Two replicas, revocation-first sync and single authority under partition / 双副本、撤权优先同步与分区期间唯一授权方 |
 | CTS-041 · REQ-014, REQ-018, REQ-032, REQ-037 | [test_jobs.py](../distribution/fabric/test_jobs.py) · No retry after a wrong UART receipt / 串口回执不符时不重试 | Provider disconnect after send, retained unknown outcome, cancellation and user alert / 发出后外部服务断链、保留结果未知状态、取消与用户告警 |
 
-One lead manages five packages through batch 50, with at most eight concurrent specialists including reviewers. Reassign available specialists to independent work during tests and review. Use one writer per file. Recheck changed dependencies, review at intake, integration and merge, then verify the exact main commit and CI. Retain failed runs, assignment intervals, build and test timings, cache statistics and measured CPU and memory use. Pause dependent merges on regression and fix or revert through review.
+## 51–55 · Integration and budget / 集成与预算
 
-主进程直管至第 50 批共五个工作包，含评审在内最多八个子 Agent 并行。测试与审核期间把空闲人员调往独立任务。每个文件只设一名写入人。依赖变化须复验，立项、集成及合并时各复核一次，再核对主线精确提交与 CI。保留失败记录、派工区间、构建与测试耗时、缓存统计和处理器、内存实测。回归失败时暂停依赖合并，审核后修复或回退。
+One lead manages five packages through batch 55, with at most eight concurrent specialists including reviewers. Reassign available specialists to independent work during tests and review. Use one writer per file. Recheck changed dependencies, review at intake, integration and merge, then verify the exact main commit and CI. Retain failed runs, assignment intervals, build and test timings, cache statistics and measured CPU and memory use. Pause dependent merges on regression and fix or revert through review.
 
-No additional spending, BatchRelay dispatch, continuous mode, public service, hardware activation, signing or release. Report unavailable token and cost data as unknown. Stop after the batch 50 handover.
+主进程直管至第 55 批共五个工作包，含评审在内最多八个子 Agent 并行。测试与审核期间把空闲人员调往独立任务。每个文件只设一名写入人。依赖变化须复验，立项、集成及合并时各复核一次，再核对主线精确提交与 CI。保留失败记录、派工区间、构建与测试耗时、缓存统计和处理器、内存实测。回归失败时暂停依赖合并，审核后修复或回退。
 
-不增加支出，不启用 BatchRelay 派发、持续模式、公开服务、实机激活、签名或发行。无法获取的令牌和费用数据标为未知。第 50 批交接后停止。
+No implicit spending, BatchRelay dispatch, continuous mode, public listener, hardware activation, signing or release. Report unavailable token and cost data as unknown. Stop after the batch 55 handover.
+
+不隐含支出授权，不启用 BatchRelay 派发、持续模式、公开监听、实机激活、签名或发行。无法获取的令牌和费用数据标为未知。第 55 批交接后停止。

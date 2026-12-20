@@ -1,5 +1,11 @@
 # PAOS v0.5 draft / 架构草案
 
+## v0.6 Alpha development · 51–55 · 2026-12-20
+
+[Inference selection](distribution/inference/README.md) adds an approved HTTPS path, measured optional CPU admission, six-sample ratings, an atomic local ledger and revocation checks around dispatch. This Linux pilot keeps the boot image offline. [Scope and evidence](https://github.com/JayM0826/PAOS/issues/243).
+
+[推理调度](distribution/inference/README.md)接入经批准的 HTTPS 端点，增加可选 CPU 准入、六样本评级、本地原子账本和派发前撤权复查。Linux 实验保持原镜像离线。[范围与证据](https://github.com/JayM0826/PAOS/issues/243)。
+
 ## v0.6 Alpha development · 46–50 · 2026-12-20
 [Shared UEFI image](distribution/fabric/README.md), isolated guest discovery, TLS 1.3 peers and a checked Micro receipt. [Delivery rules](management/BATCHES.md) and [plan through 65](management/INTEGRATION-46-65.md). No product release or formal CTS verdict.
 

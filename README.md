@@ -4,6 +4,10 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+**[Choosing where inference runs](distribution/inference/README.md)** · PAOS can prioritize an approved online model for status queries. A local CPU classifier is optional and must pass hardware admission. Before each dispatch, the pilot checks current permissions, bilingual accuracy and the available budget. [Reproduce the isolated trial](distribution/inference/ACCEPTANCE.md) · [Batches 51–55](https://github.com/JayM0826/PAOS/issues/243).
+
+The Linux trial uses a loopback HTTPS service to test the online protocol. The local path runs the real Rust classifier. External model quality and deployment in the boot image remain unverified.
+
 **[One USB image, three roles](distribution/fabric/README.md)** · Desktop, Server and Edge boot independently in QEMU. They discover each other over private Ethernet. The desktop authenticates its peers, keeps working while its panel is closed and waits for an acknowledgment from a Cortex-M3 through Edge. [Run the link-loss scenario](distribution/fabric/RUN.md) · [Batches 46–65](management/INTEGRATION-46-65.md) · [Evidence](https://github.com/JayM0826/PAOS/issues/236).
 
 The guest network uses temporary operator-approved identities. The demo checks memory against a fixed threshold. Physical PC boot, persistent pairing and model inference remain separate milestones.

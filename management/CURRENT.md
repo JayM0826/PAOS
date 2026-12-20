@@ -1,5 +1,13 @@
 # Current priorities / 当前优先级
 
+## 2026-12-20 · 51–55 · Approved online routing / 经授权的线上优先调度
+
+[51 · HTTPS](https://github.com/JayM0826/PAOS/issues/239) · [52 · CPU](https://github.com/JayM0826/PAOS/issues/240) · [53 · Ratings / 评价](https://github.com/JayM0826/PAOS/issues/241) · [54 · Ledger / 预算](https://github.com/JayM0826/PAOS/issues/242) · [55 · Integration and CI / 联验与主线](https://github.com/JayM0826/PAOS/issues/243)
+
+[Source / 源码](https://github.com/JayM0826/PAOS/commit/fae85885e8312d4ce4b2030545ee730b6b18d5f6) · [Runbook / 复现](https://github.com/JayM0826/PAOS/blob/fae85885e8312d4ce4b2030545ee730b6b18d5f6/distribution/inference/README.md) · G3 · WP-033A/B · ADR-035. The new operator pilot exercises five linked targets in isolated Linux. Choose `online-first` for approved services. Use local inference only after opt-in and measured hardware admission. Keep the PC and guest boot paths offline. External inference and formal CTS remain unverified. Stop after 55.
+
+隔离 Linux 中完成五个工作包的联验。经特定目的地授权后，线上服务是常规推理路径。硬件满足要求并单独选择后才可本地执行。现有 PC 和来宾启动路径保持离线。真实外部推理与正式 CTS 未验收。止于第 55 批。
+
 ## Batch 50 · Integrated checkpoint / 第 50 批主线交接
 
 [PR #237](https://github.com/JayM0826/PAOS/pull/237) · [Integrated source / 已集成源码](https://github.com/JayM0826/PAOS/commit/00fa786820049357caceb09cb824b72917858eff) · [Branch CI](https://github.com/JayM0826/PAOS/actions/runs/50571215702) · [PR CI](https://github.com/JayM0826/PAOS/actions/runs/50571220123) · [Main CI / 主线验证](https://github.com/JayM0826/PAOS/actions/runs/50571996522) · [Final status / 最终状态](https://github.com/JayM0826/PAOS/issues/236)

@@ -1,5 +1,13 @@
 # Pilot requirements traceability
 
+[Batches 51–55 / 第 51–55 批](../distribution/inference/ACCEPTANCE.md) · [ADR-035](../spec/adr/ADR-035-online-inference.md) · G3 · WP-031/033A/033B. The host pilot maps each check to its remaining acceptance work. Isolated protocol checks cannot establish live provider performance. / 宿主试验逐项记录验证范围与验收缺口。隔离协议测试无法证明线上服务表现。
+
+| Pilot path / 试验路径 | Related REQ / 关联需求 | Partial checks only / 仅局部验证 |
+| --- | --- | --- |
+| HTTPS and optional CPU / HTTPS 与可选 CPU | REQ-003/015/021/031/097–099 | CTS-031, CTS-118 · Destination approval and local admission / 目标授权与本机准入 |
+| Ratings and selection / 评级与选路 | REQ-094–098/100 | CTS-104–110 · Accuracy, freshness and deterministic ordering / 准确率、时效与确定性排序 |
+| Reservation, dispatch and audit / 预留、派发与审计 | REQ-099/102–105 | CTS-111, CTS-115, CTS-116 · Holds, revocation and redaction / 保留额度、撤权与脱敏 |
+
 [Guest networking / 来宾组网](../spec/adr/ADR-034-guest-network.md) · [46–50 checks and open CTS evidence / 第 46–50 批验证与正式验收缺口](../management/INTEGRATION-46-65.md) · G1/G2/G3/G5/G6 · WP-011/013/021/033B/053/060/061. Isolated UEFI guests and emulated UART only. / 仅覆盖隔离 UEFI 来宾及仿真串口。
 
 [GUI independence / 图形界面独立](../spec/adr/ADR-032-ui-independence.md) · G0/G1/G4/G6 · REQ-003/009/014/018/030/053/067/069–071/091–093 · CTS-003/009/014/030/041/061/076/078–080/102/103. Headless builds, UI replacement, crash isolation and the three-guest serial lab are distinct acceptance targets. No CTS status changes. / 无图形构建、界面替换、崩溃隔离和三来宾串口实验分别验收。系统 CTS 状态不变。

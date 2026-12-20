@@ -4,6 +4,7 @@
 
 | Area / 方向 | Start here / 入口 | Work / 工作包 | Check / 验证重点 |
 |---|---|---|---|
+| Inference / 推理 | [Runtime](../distribution/inference/runtime.py) · [Checks](../distribution/inference/ACCEPTANCE.md) | WP-033A/B · [ADR-035](../spec/adr/ADR-035-online-inference.md) | Separate ratings, transfer approval and spending / 区分评级、外发授权与费用许可 |
 | Core / 核心 | [Core](../crates/paos-core/) | WP-010 | Replay and quota / 重放与配额 |
 | Security / 安全 | [Policy](../crates/paos-policy/) · [Daemon](../crates/paos-local/) · [ADR-030](../spec/adr/ADR-030-application-identity.md) · [Offline sessions / 离线会话](../tools/app_identity/) | WP-002/011 | Linux account, proposed application identity and transfer denial / Linux 账户、应用身份提案与转交拒绝 |
 | Distributed / 分布式 | [Snapshot / 快照](../docs/WP-042-LOCAL-SNAPSHOT.md) | WP-040–042 | Local snapshot only / 仅本地快照 |

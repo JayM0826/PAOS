@@ -38,6 +38,10 @@ jobs:
       - run: python -B -m unittest discover -s tools/service_directory
       - run: python -B -m unittest discover -s tools/placement
       - run: python -B -m tools.placement --all
+      - name: Check inference admission and accounting on loopback / 仅回环验证推理准入及预算
+        run: |
+          python -W error -B -m unittest discover -s distribution/inference -t .
+          python -B -m distribution.inference demo
       - run: python -B -m unittest discover -s cts
       - name: Replay offline intelligence cases / 回放离线智能检查
         shell: bash
@@ -101,6 +105,28 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Verify the optional local status classifier / 验证可选本机状态分类器
+        run: |
+          lab=$(mktemp -d "$RUNNER_TEMP/paos-intent.XXXXXXXX")
+          install -m 0700 target/debug/paos "$lab/paos"
+          cli=$(realpath "$lab/paos")
+          python3 -B -m distribution.inference demo --local-cli "$cli" > "$RUNNER_TEMP/intent-lab.json"
+          cat "$RUNNER_TEMP/intent-lab.json"
+          state=$(python3 - "$RUNNER_TEMP/intent-lab.json" <<'PY'
+          import json
+          import sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              check = json.load(f)
+          if check["scope"] != "loopback-https" or check["online"]["state"] != "SETTLED":
+              sys.exit("loopback trial failed")
+          print(check["local"]["state"])
+          PY
+          )
+          case "$state" in
+            SETTLED) python3 -B -m distribution.inference.test_boot_bridge --local-cli "$cli" ;;
+            NOT_ADMITTED) echo "::warning::Hardware not admitted. Local verification skipped / 本地硬件未准入，未运行本机联验" ;;
+            *) exit 1 ;;
+          esac
       - name: Exercise the trimmed CLI separately / 单独验证裁剪后的命令行
         run: |
           cargo test --locked --offline -p paos-cli --no-default-features --target-dir "$RUNNER_TEMP/trimmed-tests"
