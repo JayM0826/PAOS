@@ -7,8 +7,7 @@ import tempfile
 from pathlib import Path
 
 READY = b"MICRO READY lux.read lamp.set"
-# Each exchange starts from a fresh boot. --exit-on stops at the final byte,
-# which may precede the final LF.
+# Each exchange starts from a fresh boot. Match the last response through LF.
 CASES = (
     (r"SET 1 ON\nPOLL 2\nLONGPOLL 1\nPOLL 1\nSET 1 ON\n",
      b"DENY\nDENY\nDENY\nLUX 1 12\nACK 1 ON"),
@@ -19,7 +18,9 @@ CASES = (
 
 def check(stdout, expected):
     marker = READY + b"\n"
-    if stdout.count(marker) != 1 or stdout.partition(marker)[2].removesuffix(b"\n") != expected:
+    before, _, replies = stdout.partition(marker)
+    if (stdout.count(marker) != 1 or (before and not before.endswith(b"\n"))
+            or replies != expected + b"\n"):
         raise ValueError(f"unexpected UART0 output: {stdout[-1000:]!r}")
 
 
@@ -32,7 +33,7 @@ def verify(emulator, image):
                 [emulator, "--config", config, "--chip", "esp32s3",
                  "--firmware", image, "--console", "uart0", "--timeout", "15s",
                  "--inject-on", READY.decode("ascii"), "--inject", request,
-                 "--exit-on", expected.splitlines()[-1].decode("ascii")],
+                 "--exit-on", expected.splitlines()[-1].decode("ascii") + "\n"],
                 check=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=30,
             )
             check(result.stdout, expected)
