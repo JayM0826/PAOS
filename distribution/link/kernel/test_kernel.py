@@ -34,6 +34,19 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(smoke.Failure):
                 smoke.check_config(self.fragments("arm64") + value, "arm64")
 
+    def test_no_network_backend_or_physical_disk(self):
+        for arch in smoke.TARGETS:
+            bare = smoke.command(arch, 10, "init.gz", 11, False)
+            nic = smoke.command(arch, 10, "init.gz", 11, True)
+            self.assertEqual(nic[:-2], bare)
+            self.assertTrue(nic[-1].startswith("virtio-net-"))
+            self.assertEqual(nic[nic.index("-nic") + 1], "none")
+            self.assertNotIn("-netdev", nic)
+            self.assertNotIn("netdev=", " ".join(nic))
+            self.assertEqual(nic.count("-drive"), 1)
+            self.assertTrue(nic[nic.index("-drive") + 1].endswith("file=/proc/self/fd/11"))
+            self.assertEqual(nic.count("-serial"), 2)
+
 
 @unittest.skipUnless(sys.platform == "linux" and os.geteuid() != 0, "unprivileged Linux")
 class BuildTests(unittest.TestCase):

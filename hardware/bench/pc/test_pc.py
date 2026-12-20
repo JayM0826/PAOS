@@ -1,4 +1,5 @@
 """Candidate refusal and interaction tests. / 候选镜像拒绝路径与交互测试。"""
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -57,11 +58,14 @@ class Bench(unittest.TestCase):
                 run.check_mode(data)
 
     def test_reject_wrong_keyboard_or_extra_report(self):
-        for line in (run.record("no_keys"), run.record("summary") + b"unexpected"):
+        for line in (run.record("no_keys"), run.record("summary") + b"unexpected",
+                     b"\nPAOS_PROBE_1\n" + run.record("summary"),
+                     b"\nPAOS_LAB\n" + run.record("summary")):
             with self.assertRaises(run.Failure):
                 run.expect(SimpleNamespace(raw_serial=lambda: line),
                            SimpleNamespace(poll=lambda: None), 0, ["summary"])
 
+    @unittest.skipIf(os.geteuid() == 0, "builder requires an ordinary account")
     def test_builder_rejects_block_or_network_config(self):
         kernel = self.work / "kernel"
         kernel.mkdir()
@@ -69,9 +73,17 @@ class Bench(unittest.TestCase):
         config = (HERE.parents[1] / "probe/probe.config").read_text()
         config += "".join(f"CONFIG_{flag}=y\n" for flag in
                           "X86_64 EFI EFI_STUB INPUT_EVDEV USB_HID USB_XHCI_PCI DEVTMPFS".split())
-        for flag in ("BLOCK", "NET"):
-            (kernel / "x86.config").write_text(config + f"CONFIG_{flag}=y\n")
+        # A positive control must reach compilation. / 对照组须实际到达编译步骤。
+        gcc = self.work / "gcc"
+        gcc.write_text('#!/bin/sh\n: > "$STAMP"\nexit 78\n')
+        gcc.chmod(0o700)
+        for flag in ("control", "BLOCK", "NET"):
+            extra = "" if flag == "control" else f"CONFIG_{flag}=y\n"
+            (kernel / "x86.config").write_text(config + extra)
             out = self.work / flag
-            result = subprocess.run(["bash", HERE / "image.sh", kernel, out], timeout=20)
-            self.assertNotEqual(result.returncode, 0)
+            stamp = self.work / f"{flag}.stamp"
+            env = dict(os.environ, PATH=f"{self.work}:{os.defpath}", STAMP=str(stamp))
+            result = subprocess.run(["bash", HERE / "image.sh", kernel, out], env=env, timeout=20)
+            self.assertEqual(result.returncode, 78 if flag == "control" else 1)
+            self.assertEqual(stamp.exists(), flag == "control")
             self.assertFalse((out / "bench.img").exists())

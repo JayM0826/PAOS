@@ -21,6 +21,14 @@ _STATE = "identity.json"
 _ROOT_PIN = "authority.sha256"
 
 
+class RevokedError(RuntimeError):
+    """A fully validated store records a revoked role. / 已验证的库明确记录撤销。"""
+
+
+class PublicationUncertainError(RuntimeError):
+    """Rename succeeded but durability or cleanup failed. / 已替换，同步或清理失败。"""
+
+
 def _require(ok):
     if not ok:
         raise ValueError
@@ -28,10 +36,18 @@ def _require(ok):
 
 @contextmanager
 def _guard():
+    visible = False
+
+    def published():
+        nonlocal visible
+        visible = True
+
     try:
         _require(os.geteuid() != 0)
-        yield
+        yield published
     except (ValueError, OSError, subprocess.SubprocessError, TypeError, RecursionError):
+        if visible:
+            raise PublicationUncertainError("lab identity published, inspect before retry") from None
         raise RuntimeError("lab identity denied") from None
 
 
@@ -46,6 +62,10 @@ def _entry(path):
     _require(path.name and ".." not in path.parts and
              path.parent.resolve(strict=True) == path.parent)
     _private(path.parent, stat.S_IFDIR | 0o700)
+    # Never nest a store or an export inside another credentials directory.
+    # 禁止在已有凭据目录内嵌套身份库或导出。
+    reserved = {_STATE, _ROOT_PIN, "ca.pem", "cert.pem", "key.pem", "peer.sha256"}
+    _require(path.name not in reserved and reserved.isdisjoint(os.listdir(path.parent)))
     return path
 
 
@@ -139,17 +159,18 @@ def _encode(state):
                       sort_keys=True, separators=(",", ":")).encode("ascii") + b"\n"
 
 
-def _publish(folder, target):
+def _publish(folder, target, published):
     _private(folder, stat.S_IFDIR | 0o700)
     _sync(folder)
     _fresh(target)
     folder.rename(target)
+    published()
     _sync(target.parent)
 
 
 def create(root):
     """Enroll two new lab peers. Never replace an existing store. / 只创建新库。"""
-    with _guard():
+    with _guard() as published:
         root = _entry(root)
         _fresh(root)
         with TemporaryDirectory(dir=root.parent) as tmp:
@@ -161,7 +182,7 @@ def create(root):
             stage.mkdir(mode=0o700)
             _write(stage / _ROOT_PIN, (_pin(files["ca.pem"]) + "\n").encode("ascii"))
             _write(stage / _STATE, _encode(dict(v=1, generation=1, revoked=None, files=files)))
-            _publish(stage, root)
+            _publish(stage, root, published)
 
 
 @contextmanager
@@ -180,7 +201,8 @@ def _store(root):
         _require(type(state) is dict and set(state) == {"v", "generation", "revoked", "files"}
                  and _encode(state) == data and type(state["v"]) is int and state["v"] == 1
                  and type(state["generation"]) is int and 1 <= state["generation"] < 2**63
-                 and state["revoked"] is None)
+                 and (state["revoked"] is None or
+                      (state["revoked"] in _ROLES and state["generation"] > 1)))
         files = state["files"]
         _require(type(files) is dict and set(files) == _FILES)
         with TemporaryDirectory(dir=root.parent) as tmp:
@@ -191,6 +213,8 @@ def _store(root):
             _require(_validate(work) == files)
             _require(_read(root / _ROOT_PIN, 65) ==
                      (_pin(files["ca.pem"]) + "\n").encode("ascii"))
+            if state["revoked"] is not None:
+                raise RevokedError("lab identity revoked")
             yield root, work, state
     finally:
         os.close(fd)
@@ -203,7 +227,7 @@ def reopen(root):
 
 
 def _update(root, role, revoke_only):
-    with _guard(), _store(root) as (root, work, state):
+    with _guard() as published, _store(root) as (root, work, state):
         _require(type(role) is str and role in _ROLES and state["generation"] < 2**63 - 1)
         if revoke_only:
             state["revoked"] = role
@@ -215,6 +239,7 @@ def _update(root, role, revoke_only):
         state["generation"] += 1
         _write(work / "next", _encode(state))
         os.replace(work / "next", root / _STATE)
+        published()
         _sync(root)
 
 
@@ -230,7 +255,7 @@ def revoke(root, role):
 
 def export(root, role, dest):
     """Publish only the selected identity and peer pin. / 只交付本端凭据及对端证书摘要。"""
-    with _guard(), _store(root) as (root, _, state):
+    with _guard() as published, _store(root) as (root, _, state):
         _require(type(role) is str and role in _ROLES)
         dest = _entry(dest)
         _require(root not in dest.parents)
@@ -244,4 +269,4 @@ def export(root, role, dest):
                               ("key.pem", role + ".key")):
                 _write(stage / name, files[key].encode("ascii"))
             _write(stage / "peer.sha256", (_pin(files[other + ".pem"]) + "\n").encode("ascii"))
-            _publish(stage, dest)
+            _publish(stage, dest, published)

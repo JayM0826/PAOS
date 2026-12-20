@@ -47,8 +47,10 @@ class Channel(unittest.TestCase):
         identity.create(store)
         for role in ("full", "edge"):
             identity.export(store, role, cls.base / role)
-            identity.rotate(store, role)
-        identity.export(store, "edge", cls.base / "next")
+        identity.rotate(store, "full")
+        identity.export(store, "edge", cls.base / "rotated")
+        identity.create(cls.base / "otherstore")
+        identity.export(cls.base / "otherstore", "full", cls.base / "other")
 
     def setUp(self):
         temp = TemporaryDirectory()
@@ -56,12 +58,7 @@ class Channel(unittest.TestCase):
         self.work = Path(temp.name)
         self.full, self.edge = self.work / "full", self.work / "edge"
         shutil.copytree(self.base / "full", self.full)
-        # Issue a new, matching set. Individual tests may replace one side.
-        store = self.work / "store"
-        identity.create(store)
-        identity.export(store, "full", self.work / "active")
-        self.full = self.work / "active"
-        identity.export(store, "edge", self.edge)
+        shutil.copytree(self.base / "edge", self.edge)
 
     def open(self, sock, edge):
         d = self.edge if edge else self.full
@@ -107,8 +104,14 @@ class Channel(unittest.TestCase):
                 self.assertEqual((bad_a, bad_b), (1, 0) if role == self.full else (0, 1))
             p.write_bytes(previous)
 
+    def test_reject_stale_full_after_rotation(self):
+        shutil.copy(self.base / "rotated/peer.sha256", self.edge / "peer.sha256")
+        with self.pair() as (_, b, __, rejected):
+            self.assertFalse(b)
+            self.assertEqual(rejected, 1)
+
     def test_wrong_ca_with_matching_pin(self):
-        shutil.copy(self.base / "full/ca.pem", self.full / "ca.pem")
+        shutil.copy(self.base / "other/ca.pem", self.full / "ca.pem")
         with self.pair() as (a, _, rejected, __):
             self.assertFalse(a)
             self.assertEqual(rejected, 1)
@@ -145,6 +148,25 @@ class Channel(unittest.TestCase):
             self.assertEqual(self.tls.channel_send(a, b"one"), 0)
             self.assertEqual(self.receive(b, 3), (-1, b""))
             self.assertEqual(self.receive(b), (-1, b""))
+
+    def test_malformed_input_from_independent_client(self):
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+        ctx.load_verify_locations(self.full / "ca.pem")
+        ctx.load_cert_chain(self.full / "cert.pem", self.full / "key.pem")
+        for bad in (b"\n", b"ok\r\n", b"ok\x00\n", b"\xff\n", b"x" * 129 + b"\n"):
+            a, b = sockets()
+            with self.subTest(wire=bad), a, b, ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(self.open, b, 1)
+                with ctx.wrap_socket(a, server_hostname="edge.paos.invalid") as peer:
+                    edge, rejected = future.result(timeout=10)
+                    try:
+                        self.assertTrue(edge and not rejected)
+                        peer.sendall(bad + b"second\n")
+                        self.assertEqual(self.receive(edge), (-1, b""))
+                        self.assertEqual(self.receive(edge), (-1, b""))
+                    finally:
+                        self.tls.channel_close(edge)
 
     def test_handshake_timeout_and_restored_descriptor(self):
         a, b = sockets(1)

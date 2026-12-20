@@ -7,8 +7,8 @@ from contextlib import ExitStack
 import gzip
 import json
 import os
-import re
 from pathlib import Path
+import re
 import stat
 import subprocess
 import sys
@@ -57,8 +57,25 @@ def probe(root, cc):
     return archive
 
 
+def command(arch, kernel, initrd, disk, with_nic):
+    _, target, board, cpu, console, bus, _ = TARGETS[arch]
+    cmd = [f"qemu-system-{target}", "-machine", board, "-cpu", cpu, "-accel", "tcg",
+           "-no-user-config", "-nodefaults", "-no-reboot", "-smp", "1", "-m", "256",
+           "-nic", "none", "-monitor", "none", "-display", "none", "-serial", "stdio",
+           "-serial", "null", "-rtc", "base=utc",
+           "-kernel", f"/proc/self/fd/{kernel}", "-initrd", initrd,
+           "-append", f"console={console},115200 quiet rdinit=/init",
+           "-device", f"virtio-rng-{bus}",
+           "-drive", f"if=none,id=scratch,format=raw,file=/proc/self/fd/{disk}",
+           "-device", f"virtio-blk-{bus},drive=scratch"]
+    if with_nic:
+        model = "virtio-net-pci,romfile=" if bus == "pci" else "virtio-net-device"
+        cmd.extend(["-device", model])
+    return cmd
+
+
 def check_target(out, arch):
-    name, target, board, cpu, console, bus, cc = TARGETS[arch]
+    name, *_, cc = TARGETS[arch]
     check_config(read(out / f"{arch}.config", MIB), arch)
     digest = sha(read(out / name, 64 * MIB))
     trace = []
@@ -67,19 +84,10 @@ def check_target(out, arch):
         kernel = snapshot(stack, out / name, local(out / name), digest)
         disk = stack.enter_context(os.fdopen(os.memfd_create("paos-link-disk"), "w+b"))
         disk.truncate(MIB)
-        cmd = [f"qemu-system-{target}", "-machine", board, "-cpu", cpu, "-accel", "tcg",
-               "-no-user-config", "-nodefaults", "-no-reboot", "-smp", "1", "-m", "256",
-               "-nic", "none", "-monitor", "none", "-display", "none", "-serial", "stdio",
-               "-serial", "null",
-               "-kernel", f"/proc/self/fd/{kernel}", "-initrd", initrd,
-               "-append", f"console={console},115200 quiet rdinit=/init",
-               "-device", f"virtio-rng-{bus}",
-               "-drive", f"if=none,id=scratch,format=raw,file=/proc/self/fd/{disk.fileno()}",
-               "-device", f"virtio-blk-{bus},drive=scratch"]
         for with_nic in (False, True):
             with ExitStack() as guest:
-                nic = ["-device", f"virtio-net-{bus}"] if with_nic else []
-                proc = subprocess.Popen(cmd + nic, cwd="/", stdin=subprocess.DEVNULL,
+                cmd = command(arch, kernel, initrd, disk.fileno(), with_nic)
+                proc = subprocess.Popen(cmd, cwd="/", stdin=subprocess.DEVNULL,
                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                         env={"PATH": os.defpath, "LC_ALL": "C"},
                                         pass_fds=(kernel, disk.fileno()), bufsize=0)

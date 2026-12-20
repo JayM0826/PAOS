@@ -37,15 +37,17 @@ static const char *check(void)
     cfmakeraw(&tty);
     if (tcsetattr(aux, TCSANOW, &tty)) return "UART2 ERROR";
     if (access("/dev/hwrng", F_OK)) return "RNG ERROR";
+    int no_nic = 0;
     for (int i = 0; i < 50; i++) {
         if (!access("/dev/vda", F_OK)) {
             if (!ioctl(net, SIOCGIFFLAGS, &request))
                 return request.ifr_flags & IFF_LOOPBACK ? "LOOPBACK" : "eth0 RTC RNG vda UART2";
             if (errno != ENODEV) return "IOCTL ERROR";
+            no_nic = 1;
         }
         usleep(100000);
     }
-    return access("/dev/vda", F_OK) ? "DISK ERROR" : "NO NIC";
+    return no_nic ? "NO NIC" : "DISK ERROR";
 }
 
 int main(void)

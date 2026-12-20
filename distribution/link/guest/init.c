@@ -25,6 +25,8 @@
 #define EDGE_IP "10.85.0.2"
 #define READING "RESULT 1 LUX 12"
 
+static int console_fd = STDOUT_FILENO;
+
 static int parse(char *args, int edge)
 {
     char *save = NULL;
@@ -98,7 +100,7 @@ static int connect_once(void)
      * 固定地址仅用于限定路由，对端身份须由双向 TLS 核验。 */
     struct sockaddr_in *local = IS_EDGE ? &edge : &full;
     if (timeout(fd, IS_EDGE ? 180 : 30) || bind(fd, (struct sockaddr *)local, sizeof *local) ||
-        (IS_EDGE && listen(fd, 1)) || node_send(1, ROLE " READY")) goto fail;
+        (IS_EDGE && listen(fd, 1)) || node_send(console_fd, ROLE " READY")) goto fail;
     if (IS_EDGE) {
         struct sockaddr_in peer = {0};
         socklen_t len = sizeof peer;
@@ -135,9 +137,9 @@ static int read_sensor(const char *path)
     int fd = serial(path);
     if (fd < 0) return -1;
     char buf[64];
-    int failed = node_send(1, "EDGE UART") ||
+    int failed = node_send(console_fd, "EDGE UART") ||
         node_recv(fd, buf, sizeof buf) || strcmp(buf, "MICRO READY lux.read lamp.set") ||
-        node_send(1, "EDGE SENSOR READY") || node_send(fd, "POLL 1") ||
+        node_send(console_fd, "EDGE SENSOR READY") || node_send(fd, "POLL 1") ||
         node_recv(fd, buf, sizeof buf) || strcmp(buf, "LUX 1 12");
     close(fd);
     return failed;
@@ -154,7 +156,7 @@ static enum outcome exchange(struct channel *c, int edge, int bad, int (*sample)
 {
     char buf[129];
     if (edge) {
-        if (channel_send(c, "READY 1") || node_send(1, "EDGE AUTH") ||
+        if (channel_send(c, "READY 1") || node_send(console_fd, "EDGE AUTH") ||
             channel_recv(c, buf, sizeof buf)) return BLOCKED;
         /* Never open the sensor UART before checking the exact delegated capability.
          * 未核对唯一授权的读取操作前，不得打开传感器串口。 */
@@ -166,7 +168,7 @@ static enum outcome exchange(struct channel *c, int edge, int bad, int (*sample)
     /* Wait for the server's application-level acceptance before sending a command.
      * 收到服务端应用层确认后才发送命令。 */
     if (channel_recv(c, buf, sizeof buf) || strcmp(buf, "READY 1")) return TLS_REJECT;
-    if (node_send(1, "FULL AUTH") || channel_send(c, bad ? "SET 1 ON" : "READ 1 LUX") ||
+    if (node_send(console_fd, "FULL AUTH") || channel_send(c, bad ? "SET 1 ON" : "READ 1 LUX") ||
         channel_recv(c, buf, sizeof buf)) return BLOCKED;
     if (bad) return !strcmp(buf, "DENY") ? DENIED : BLOCKED;
     return !strcmp(buf, READING) ? SUCCESS : BLOCKED;
@@ -206,11 +208,10 @@ int main(void)
     if (getpid() != 1) return 1;
     if (mount("devtmpfs", "/dev", "devtmpfs", MS_NOSUID | MS_NOEXEC, NULL))
         for (;;) pause();
-    int fd = serial(CONSOLE);
-    if (fd < 0 || dup2(fd, 1) < 0) for (;;) pause();
-    if (fd != 1) close(fd);
+    console_fd = serial(CONSOLE);
+    if (console_fd < 0) for (;;) pause();
     enum outcome out = BLOCKED;
-    if (write(1, "\n", 1) == 1 &&
+    if (write(console_fd, "\n", 1) == 1 &&
         !mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL)) {
         pid_t pid = fork();
         if (!pid) worker();
@@ -220,6 +221,7 @@ int main(void)
             out = WEXITSTATUS(status);
     }
     const char *markers[] = {"BLOCKED", "TLS REJECT", "PEER REJECT", "DENY", READING};
-    node_send(1, ROLE " %s", markers[out]);
+    node_send(console_fd, ROLE " %s", markers[out]);
+    close(console_fd);
     for (;;) pause();
 }

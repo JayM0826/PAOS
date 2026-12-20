@@ -14,6 +14,7 @@ from distribution.constellation.machines import Failure, local, reap, remaining,
 from distribution.pc import boot_test as boot, disk
 from distribution.triad.run import snapshot
 
+
 def screen(frame, keyboard):
     # The EFI console uses 8 x 16 cells in this QEMU fixture.
     # 本仿真固定使用 8 x 16 字符单元。
@@ -53,7 +54,7 @@ def expect(vm, process, deadline, pages):
     while True:
         require(process.poll() is None, "emulator stopped")
         serial = vm.raw_serial()
-        pos = serial.find(b"PAOS_BENCH_")
+        pos = serial.find(b"PAOS_")
         if pos >= 0:
             require(pos > 0 and serial[pos - 1] == 10, "bad record boundary")
             observed = serial[pos - 1:]

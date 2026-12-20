@@ -59,15 +59,19 @@ def _compile(role, folder):
                     "-fstack-protector-strong", "-D_FORTIFY_SOURCE=2", "-static", "-s",
                     "-I", include / target, "-I", include, "-I", HERE / "tls",
                     HERE / "guest/init.c", HERE / "tls/tls.c",
-                    lib / "libssl.a", lib / "libcrypto.a", "-ldl", "-pthread", "-o", init],
+                    lib / "libssl.a", lib / "libcrypto.a",
+                    lib / "libz.a", lib / "libzstd.a", "-ldl", "-pthread", "-o", init],
                    check=True, timeout=180)
     check(b"INTERP" not in subprocess.check_output(["readelf", "-l", init], timeout=10))
 
 
 def build(kernels, folder):
+    # Reject paths that would pollute an enrolled domain or a credential export.
+    folder = identity._entry(folder)
+    inputs = {name: file(kernels / name, FILES[name] << 20) for name in ("bzImage", "Image")}
     folder.mkdir(mode=0o700)
-    for name in ("bzImage", "Image"):
-        (folder / name).write_bytes(file(kernels / name, FILES[name] << 20))
+    for name, data in inputs.items():
+        (folder / name).write_bytes(data)
     subprocess.run(["bash", HERE.parent / "triad/micro/build.sh", folder],
                    check=True, timeout=60)
     with ThreadPoolExecutor(max_workers=2) as pool:

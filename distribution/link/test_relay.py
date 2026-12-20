@@ -80,17 +80,29 @@ class TestLink(unittest.TestCase):
         def substitute(stack, role, cmd, fds):
             self.assertIn("-nodefaults", cmd)
             self.assertNotIn("-net", cmd)
-            self.assertNotIn("user", cmd)
+            self.assertNotIn("-drive", cmd)
+            self.assertEqual(cmd.count("-chardev"), int(role != "full"))
+            self.assertEqual(cmd.count("-serial"), 2 if role == "edge" else 1)
+            self.assertEqual(cmd[cmd.index("-kernel") + 1], f"/proc/self/fd/{fds[0]}")
             self.assertEqual(len(set(fds)), len(fds))
             self.assertEqual(len(fds), {"edge": 4, "full": 3, "micro": 2}[role])
             if role != "micro":
-                self.assertIn(f"socket,id=link,fd={fds[2]}", cmd)
+                self.assertNotIn("-nic", cmd)
+                self.assertEqual(cmd[cmd.index("-netdev") + 1], f"socket,id=link,fd={fds[2]}")
+                self.assertEqual(cmd[cmd.index("-rtc") + 1], "base=utc")
+                self.assertEqual(cmd[cmd.index("-initrd") + 1], f"/proc/self/fd/{fds[1]}")
+                bus = "pci" if role == "full" else "device"
+                self.assertIn(f"virtio-rng-{bus}", cmd)
+                self.assertEqual(cmd.count("-device"), 2)
+                self.assertTrue(any(s.startswith(f"virtio-net-{bus},") and "netdev=link," in s
+                                    for s in cmd))
                 args = cmd[cmd.index("-append") + 1].split()
                 self.assertIn(f"paos.role={role}", args)
                 self.assertEqual("paos.bad=1" in args, role == "full" and case == "bad")
                 self.assertEqual(cmd.count("-netdev"), 1)
             else:
                 self.assertIn("enable=off", cmd)
+                self.assertEqual(cmd[cmd.index("-nic") + 1], "none")
                 self.assertNotIn("-netdev", cmd)
             if role != "full":
                 self.assertIn(f"socket,id=wire,fd={fds[-1]}", cmd)

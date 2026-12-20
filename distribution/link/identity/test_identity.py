@@ -118,11 +118,14 @@ class IdentityTests(unittest.TestCase):
                 capture_output=True, timeout=60)
             self.assertEqual(result.returncode, 0)
             self.assertFalse(result.stdout or result.stderr)
-        self.denied(identity.reopen, self.root)
+        self.assertRaises(identity.RevokedError, identity.reopen, self.root)
         self.denied(identity.create, self.root)
         for role in ("edge", "full"):
-            self.denied(identity.export, self.root, role, self.out / "out")
-            self.denied(identity.rotate, self.root, role)
+            self.assertRaises(identity.RevokedError, identity.export, self.root, role, self.out / "out")
+            self.assertRaises(identity.RevokedError, identity.rotate, self.root, role)
+        # Corruption must never be counted as proof of revocation.
+        (self.root / "authority.sha256").unlink()
+        self.denied(identity.export, self.root, "full", self.out / "out")
         self.assertFalse((self.out / "out").exists())
 
     def test_atomic_failures(self):
@@ -135,6 +138,35 @@ class IdentityTests(unittest.TestCase):
             self.denied(identity.create, self.out / "new")
             self.denied(identity.export, self.root, "edge", self.out / "export")
         self.assertEqual(set(self.out.iterdir()), {self.root})
+
+    def test_post_rename_sync_failure(self):
+        before = identity.reopen(self.root)
+        with patch.object(identity, "_sync", side_effect=OSError):
+            self.assertRaises(identity.PublicationUncertainError, identity.rotate, self.root, "edge")
+        self.assertNotEqual(before["edge"], identity.reopen(self.root)["edge"])
+        target = self.out / "peer"
+        with patch.object(identity, "_sync", side_effect=[None, OSError()]):
+            self.assertRaises(identity.PublicationUncertainError, identity.export, self.root, "full", target)
+        self.assertTrue((target / "key.pem").is_file())
+        with patch.object(identity, "_sync", side_effect=OSError):
+            self.assertRaises(identity.PublicationUncertainError, identity.revoke, self.root, "full")
+        self.assertRaises(identity.RevokedError, identity.reopen, self.root)
+
+    def test_no_nested_store_or_export(self):
+        other = self.out / "other"
+        identity.create(other)
+        for folder in (self.root, other, self.peer("edge", 1)):
+            before = set(folder.iterdir())
+            self.denied(identity.create, folder / "nested")
+            self.denied(identity.export, self.root, "full", folder / "another")
+            self.assertEqual(set(folder.iterdir()), before)
+        for reserved in ("identity.json", "authority.sha256", "ca.pem", "cert.pem", "key.pem", "peer.sha256"):
+            dest = self.out / reserved
+            self.denied(identity.create, dest)
+            self.denied(identity.export, self.root, "edge", dest)
+            self.assertFalse(dest.exists())
+        self.assertTrue(identity.reopen(other))
+        self.assertTrue(identity.reopen(self.root))
 
     def test_wrong_mode_or_paths(self):
         self.denied(identity.create, self.root)

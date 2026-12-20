@@ -30,7 +30,7 @@ with TemporaryDirectory() as tmp:
     identity.revoke(root, "edge")
     try:
         identity.reopen(root)
-    except RuntimeError:
+    except identity.RevokedError:
         print("Pair blocked / 双端已阻断")
     else:
         raise SystemExit("Unexpected reopen / 意外重开")
@@ -48,8 +48,8 @@ python3 -B -m unittest -v distribution.link.identity.test_identity
 
 ## Operator limits / 操作边界
 
-- Use owner-only directories (0700) for the root, destinations and their immediate parents. Both the store and exports need fresh, distinct paths without symlinks or parent traversal. Keep other writers out. Regular files require one link and mode 0600. A nonblocking directory lock serializes access. Identity updates use one file replacement plus directory synchronization. If an operation reports failure, stop deployment and inspect the store before retrying. A synchronization failure after rename can leave the new state visible.
-- 身份库、导出目录和各自的直接父目录须由当前用户独占（0700）。库和导出目录须使用不同的新路径，禁止符号链接和上级跳转。排除其他写入者。普通文件只允许一个硬链接，权限 0600。用非阻塞目录锁串行化访问，身份更新采用单文件替换并同步目录。操作失败须先停止部署、核对状态再重试。重命名后若同步失败，新状态仍可能已可见。
+- Use owner-only directories (0700) for the root, destinations and their immediate parents. Both the store and exports need fresh, distinct paths without symlinks or parent traversal. Keep other writers out. Regular files require one link and mode 0600. A nonblocking directory lock serializes access. Identity updates use one file replacement plus directory synchronization. Never nest stores or exports. Keep their file names reserved within the parent directory. A validated revocation raises `RevokedError`. A failed directory sync or cleanup after rename raises `PublicationUncertainError` and the new state can be visible. Other denials use `RuntimeError`. Stop deployment and inspect the store before retrying.
+- 身份库、导出目录和各自的直接父目录须由当前用户独占（0700）。库和导出目录须使用不同的新路径，禁止符号链接和上级跳转。排除其他写入者。普通文件只允许一个硬链接，权限 0600。用非阻塞目录锁串行化访问，身份更新采用单文件替换并同步目录。身份库和导出目录禁止相互嵌套，内部文件名在直接父目录中也保留。核验确认撤销时抛出 `RevokedError`。重命名后若同步或清理失败则抛出 `PublicationUncertainError`，新状态仍可能已可见。其他拒绝报告 `RuntimeError`。操作失败须先停止部署、核对状态再重试。
 - Treat the whole directory and every exported image as secret. Storage is plaintext. The checksum detects accidental damage only. The operator controls the trust anchor, state and clock. Anyone controlling the account can replace or roll back those files. Never publish, log or upload them. Hardware key protection and rollback resistance remain open.
 - 整个目录和每份导出镜像都含敏感凭据。文件明文存储，校验和只能发现意外损坏。信任锚、状态和时钟均由操作者控制。能控制该账户的人能替换或回滚文件。禁止发布、记录或上传这些材料。硬件密钥保护和防回滚仍待实现。
 - The tests perform a real local TLS 1.3 handshake with strict certificate checks and compare both pins. Old and new peers fail to pair after rotation. Existing old pairs can still talk to each other. Revocation blocks local provisioning and does not push a revocation list to a running guest. Stop and retire all prior images and sessions independently. A verified transport alone grants no task permission. Formal CTS remain unrun.

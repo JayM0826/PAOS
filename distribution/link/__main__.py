@@ -38,7 +38,7 @@ def exercise(folder, work):
     for role in ("full", "edge"):
         try:
             identity.export(domain, role, work / ("revoked-" + role))
-        except RuntimeError:
+        except identity.RevokedError:
             continue
         raise ValueError("revocation not enforced")
     return {"runs": [first, reopened, forbidden, stale, rotated], "revoked_exports_denied": 2}
