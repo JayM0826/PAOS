@@ -4,6 +4,12 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+**[一份启动镜像，三种设备职责](distribution/fabric/README.md)** · 桌面、服务器和边缘节点在 QEMU 中独立启动，通过隔离以太网发现彼此。桌面服务核验对端身份，面板关闭期间继续执行任务，等待 Edge 转回 Cortex-M3 的回执。[复现断网恢复](distribution/fabric/RUN.md) · [第 46–65 批路线](management/INTEGRATION-46-65.md) · [验收记录](https://github.com/JayM0826/PAOS/issues/236)。
+
+来宾网络使用操作者批准的临时身份。演示用固定阈值判断内存状态。普通电脑实机启动、持久配对与模型推理仍需分别验收。
+
+[![QEMU 中收到 Micro 回执后的 PAOS 桌面实测画面](assets/paos-guest-task.png)](distribution/fabric/PANEL.md)
+
 **[两台服务器，任务交给谁？](distribution/mesh/README.md)** 两台无屏 Full 服务器报告可用内存，控制器先核对服务需求，再把 Edge 样本交给其中一台。Cortex-M3 指示器确认结果。可[本地重建](distribution/local/README.md)或[复核 26 条记录](distribution/mesh/EVIDENCE.md)。本地网关之间使用双向 TLS，串口仍在受信实验环境内。
 
 [English](README.md) · [架构规范 v0.5](spec/zh/PAOS-Architecture-v0.5-zh.md) · [硬件适配](hardware/README.md#zh) · [开发路线](ROADMAP.md) · [验证记录](PROGRESS.md) · [开发指南](docs/CODEX-START.md)

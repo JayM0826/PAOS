@@ -1,5 +1,10 @@
 # PAOS v0.5 draft / 架构草案
 
+## v0.6 Alpha development · 46–50 · 2026-12-20
+[Shared UEFI image](distribution/fabric/README.md), isolated guest discovery, TLS 1.3 peers and a checked Micro receipt. [Delivery rules](management/BATCHES.md) and [plan through 65](management/INTEGRATION-46-65.md). No product release or formal CTS verdict.
+
+[共用 UEFI 镜像](distribution/fabric/README.md)、隔离来宾发现、TLS 1.3 双向认证和 Micro 回执核验。[交付原则](management/BATCHES.md)与[至 65 批的计划](management/INTEGRATION-46-65.md)同步更新。尚未发布产品或判定正式 CTS。
+
 ## v0.5 · Native intelligence · 2026-12-17
 
 [ADR-029](spec/adr/ADR-029-intelligence.md) connects configuration ratings, budget-aware scheduling and per-operation service declarations. §§40–44 add REQ-091–105 and CTS-102–118, including target builds and decision privacy. All 118 system cases remain `not_run`. Runtime APIs and grants are unchanged. Existing listings need reviewed declarations before automatic selection.

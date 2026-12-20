@@ -1,5 +1,7 @@
 # PAOS independent boot lab
 
+**[Shared UEFI image and guest networking / 共用 UEFI 镜像与来宾网络](fabric/README.md)** · An opt-in isolated experiment for three x86 guests and the Micro indicator. The offline PC boot path stays available. / 单独选择三台 x86 来宾和 Micro 指示器的隔离联验，保留原有离线 PC 启动路径。
+
 ## Separate accounts / 分账户
 
 On each matching native runner, `bash distribution/qemu/build.sh --ci x86_64` or `bash distribution/qemu/build.sh --ci aarch64` adds one direct boot on a fresh 64 MiB ext4 disk. PID 1 fixes service UID 1101, allowed UID 1102 and other UID 1103. Both callers have GID 1200. Before and after the exercise, check socket directory/socket 2710/0620, private directory/database 0700/0600 and an actual EACCES read. No console commands select accounts. / 两种原生运行器各新增一次独立虚拟盘直启。初始化进程固定服务、获准及其他账户，两调用方同组。演示前后检查上述目录、套接字与数据库权限，并实际验证拒读。串口不能选账户。
