@@ -76,12 +76,18 @@ def verify(emulator, firmware):
         image = root / "guest.bin"
         image.write_bytes(data)
 
-        boots = 0
+        boots = denials = reads = 0
+        checkpoints = []
 
         def run(command, *, persist=False):
-            nonlocal boots
+            nonlocal boots, denials, reads
             boots += 1
-            return boot(emulator, image, config, command, persist=persist)
+            result = boot(emulator, image, config, command, persist=persist)
+            if result is None:
+                denials += 1
+            elif command == "READ 1":
+                reads += 1
+            return result
 
         def changed(previous):
             current = image.read_bytes()
@@ -108,9 +114,13 @@ def verify(emulator, firmware):
 
         # Flip the initial marker on a private copy while preserving the handle blob.
         # 在私有副本上破坏初始标记，独立的公开标记记录保持原样。
-        marker = b"PS95" + bytes.fromhex(handle.decode("ascii")) + struct.pack("<II", 0, 0xffffffff)
-        require(saved[BEGIN:LIMIT].count(marker) == 1)
-        offset = saved.index(marker, BEGIN, LIMIT)
+        def checkpoint_offset(sequence):
+            marker = (b"PS95" + bytes.fromhex(handle.decode("ascii"))
+                      + struct.pack("<II", sequence, 0xffffffff ^ sequence))
+            require(saved[BEGIN:LIMIT].count(marker) == 1)
+            return saved.index(marker, BEGIN, LIMIT)
+
+        offset = checkpoint_offset(0)
         damaged = bytearray(saved)
         damaged[offset] ^= 1
         image.write_bytes(damaged)
@@ -121,15 +131,18 @@ def verify(emulator, firmware):
         image.write_bytes(saved)
         unchanged("STATUS 10", None, saved)
         for seq in range(1, 4):
-            require(run("STATUS 1", persist=True) == seq)
+            actual = run("STATUS 1", persist=True)
+            require(type(actual) is int and actual == seq)
             saved = changed(saved)
+            checkpoint_offset(actual)
+            checkpoints.append(actual)
             unchanged("READ 1", handle, saved)
     require(data == firmware.read_bytes())
     return {"schema": "paos.micro.bench.v2", "emulator": "esp-emu 1.5.0",
             "hardware": "not_run", "chip": "esp32s3", "boots": boots,
-            "sha256": hashlib.sha256(data).hexdigest(), "reads_after_creation": 5,
-            "checkpoint_sequence": [1, 2, 3], "configured_flash_bytes": FLASH,
-            "denials": 9, "authentication": False}
+            "sha256": hashlib.sha256(data).hexdigest(), "reads_after_creation": reads,
+            "checkpoint_sequence": checkpoints, "configured_flash_bytes": FLASH,
+            "denials": denials, "authentication": False}
 
 
 if __name__ == "__main__":

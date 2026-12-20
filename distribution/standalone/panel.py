@@ -1,0 +1,251 @@
+"""Standalone Full display and local USB input. / 独立 Full 桌面与本地 USB 输入。"""
+import fcntl
+import mmap
+import os
+from pathlib import Path
+import select
+import sys
+import zlib
+
+from ..assistant import keyboard as kb
+from ..fabric import panel as fb
+
+ROOT = Path(__file__).resolve().parent
+SIDES = (800, 1200)
+KEYS = {2: "1", 3: "2", 16: "q", 28: "enter"}
+STATUS = {"ready": "就绪   Ready", "done": "已读取   Measured", "denied": "未执行   Denied",
+          "error": "错误   Error", "stopped": "正在关机   Powering off"}
+NUMBERS = ("total", "available", "cpus", "tasks")
+FIELDS = {*NUMBERS, "page", "core", "keyboard", "status"}
+DIGITS = "0123456789"
+# Logical size and ordered cells of each strip. / 各组图块的逻辑尺寸与顺序。
+TILES = {
+    "large": (28, 64, DIGITS), "small": (16, 36, DIGITS),
+    "status": (218, 36, tuple(STATUS)), "core": (196, 36, (False, True)),
+    "controls": (736, 60, (False, True)),
+}
+
+
+def _check(s):
+    if (type(s) is not dict or s.keys() != FIELDS
+            or type(s["page"]) is not int or s["page"] not in (1, 2)
+            or any(type(s[k]) is not int or not 0 <= s[k] < 10**10 for k in NUMBERS)
+            or not s["total"] or not s["cpus"] or s["available"] > s["total"]
+            or type(s["core"]) is not bool or type(s["keyboard"]) is not bool
+            or type(s["status"]) is not str or s["status"] not in STATUS):
+        raise ValueError("invalid standalone snapshot")
+
+
+class Keyboard:
+    """Arm only after painting. Unknown keys have no action. / 绘制后才接收新按键。"""
+    def __init__(self):
+        self.fd = kb._open_keyboard()
+        self.armed = None
+        try:
+            bits = int.from_bytes(kb._get(self.fd, 0x21, 96), "little")
+            if not all(bits & (1 << code) for code in KEYS):
+                raise PermissionError("incomplete USB keyboard")
+        except BaseException:
+            self.close()
+            raise
+
+    def arm(self):
+        self.armed = None
+        self.armed = kb._arm(self.fd)
+
+    def read(self):
+        armed, self.armed = self.armed, None
+        if armed is None:
+            raise PermissionError("keyboard not armed")
+        select.select([self.fd], [], [])
+        code = kb._stroke(self.fd, armed, kb._now() + 5_000_000)
+        kb._neutral(self.fd)
+        return KEYS.get(code, "invalid")
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+
+def _asset(name, side, expected):
+    with (ROOT / f"{name}-{side}.bgra.z").open("rb") as stream:
+        data = stream.read(expected + 1)
+    decoder = zlib.decompressobj()
+    raw = decoder.decompress(data, expected + 1)
+    if len(data) > expected or len(raw) != expected or not decoder.eof or decoder.unused_data:
+        raise ValueError("invalid display asset")
+    return raw
+
+
+def pixels(state, side):
+    """Compose one 4:3 BGRA frame without Pillow. / 来宾只用标准库合成画面。"""
+    _check(state)
+    if type(side) is not int or side not in SIDES:
+        raise ValueError("unsupported display width")
+
+    def scale(n):
+        return n * side // 800
+
+    image = bytearray(_asset(f"page{state['page']}", side, 3 * side * side))
+    strips = {}
+
+    def put(name, x, y, token):
+        w, h, entries = TILES[name]
+        width, height = scale(w), scale(h)
+        size = width * height * 4
+        if name not in strips:
+            strips[name] = _asset(name, side, size * len(entries))
+        src = entries.index(token) * size
+        dst = (scale(y) * side + scale(x)) * 4
+        for _ in range(height):
+            image[dst:dst+4*width] = strips[name][src:src+4*width]
+            src += width * 4
+            dst += side * 4
+
+    def number(key, x, y, size="small"):
+        for n, digit in enumerate(str(state[key])):
+            put(size, x + n*TILES[size][0], y, digit)
+
+    put("status", 542, 90, state["status"])
+    put("controls", 32, 516, state["keyboard"])
+    if state["page"] == 1:
+        number("available", 56, 192, "large")
+        number("total", 438, 192, "large")
+        # Available share, rounded down to whole pixels. / 可用内存占比向下取整到像素。
+        span = scale(688) * state["available"] // state["total"]
+        fill = b"\xc5\xe1\x57\xff" * span
+        for row in range(scale(288), scale(300)):
+            dst = (side * row + scale(56)) * 4
+            image[dst:dst+4*span] = fill
+        number("tasks", 52, 416)
+        put("core", 306, 416, state["core"])
+        number("cpus", 550, 416)
+    else:
+        number("cpus", 234, 224, "large")
+        number("total", 548, 340)
+        number("available", 548, 388)
+        number("tasks", 548, 436)
+        put("core", 548, 240, state["core"])
+    return image
+
+
+def show(state):
+    if ROOT != Path("/distribution/standalone") or os.geteuid() != 1101:
+        raise PermissionError("standalone guest required")
+    with open("/dev/fb0", "r+b", buffering=0, opener=fb._open_fb) as device:
+        fd = device.fileno()
+        layout = fb.geometry(fcntl.ioctl(fd, fb.GET_FIXED, bytes(80)),
+                             fcntl.ioctl(fd, fb.GET_VARIABLE, bytes(160)))
+        side = 1200 if layout[0] >= 1200 and layout[1] >= 900 else 800
+        data = pixels(state, side)
+        with mmap.mmap(fd, layout[-1], flags=mmap.MAP_SHARED, prot=mmap.PROT_WRITE) as screen:
+            fb.draw(screen, layout, data, side)
+
+
+def build(directory):
+    """Render the fixed text and numeric glyphs on the builder. / 构建端生成固定文字与数字。"""
+    from PIL import Image
+    from ..assistant.assets import Art, AMBER, BLUE, INK, LINE, MUTED, NAVY, TEAL, TILE
+
+    def save(name, arts):
+        for side in SIDES:
+            chunks = []
+            for art in arts:
+                dims = tuple(n * side // 1600 for n in art.image.size)
+                resized = art.image.resize(dims, Image.Resampling.LANCZOS)
+                chunks.append(resized.tobytes("raw", "BGRA"))
+            (directory / f"{name}-{side}.bgra.z").write_bytes(zlib.compress(b"".join(chunks)))
+
+    for name, (width, height, entries) in TILES.items():
+        cells = []
+        for token in entries:
+            tile = Art(width, height, TILE if name != "controls" else NAVY)
+            text, box = tile.label, tile.box
+            if name in ("large", "small"):
+                size = 44 if name == "large" else 23
+                text(width // 2, height // 2, size, token, align="m", limit=width)
+            elif name == "status":
+                accent = AMBER if token in ("denied", "error") else TEAL
+                box(6, 14, 8, 8, accent, 4)
+                text(25, 18, 16, STATUS[token], accent, limit=190)
+            elif name == "core":
+                text(0, 18, 19, "运行中   Active" if token else "不可用   Offline",
+                     TEAL if token else AMBER, limit=190)
+            elif token:
+                box(0, 3, 258, 54, TEAL, 12)
+                box(12, 12, 61, 36, NAVY, 7)
+                text(42, 30, 16, "Enter", TEAL, align="m")
+                text(88, 30, 16, "读取内存   Measure", NAVY, limit=163)
+                text(288, 30, 15, "USB 键盘已连接   Keyboard ready", MUTED, limit=246)
+                text(734, 30, 16, "Q   关机   Power off", AMBER, align="r", limit=184)
+            else:
+                box(0, 3, 736, 54, TILE, 12)
+                text(20, 30, 16, "只读   Read only", AMBER)
+                text(710, 30, 16, "未检测到可用 USB 键盘   No usable USB keyboard",
+                     MUTED, align="r", limit=505)
+            cells.append(tile)
+        save(name, cells)
+
+    for page in (1, 2):
+        art = Art()
+        box, text = art.box, art.label
+        box(32, 24, 35, 27, TEAL, 10)
+        box(32, 35, 9, 28, TEAL)
+        box(41, 32, 17, 11, NAVY, 5)
+        box(55, 55, 9, 9, TEAL, 4)
+        text(82, 44, 31, "PAOS")
+        box(184, 30, 1, 27, LINE)
+        text(204, 45, 20, "PC Live", MUTED)
+        for i, label in enumerate(("概览   Overview", "硬件   Hardware"), 1):
+            x = 404 + 184 * (i-1)
+            active = i == page
+            if active:
+                box(x, 22, 180, 44, TILE, 10)
+            text(x+14, 44, 16, str(i), TEAL if active else BLUE)
+            text(x+37, 44, 16, label, TEAL if active else MUTED, limit=142)
+        text(32, 108, 16, "离线   Offline", BLUE)
+        box(158, 98, 1, 20, LINE)
+        text(180, 108, 16, "仅在内存中运行   RAM only", MUTED)
+        box(532, 90, 236, 36, TILE, 10)
+        if page == 1:
+            box(32, 146, 736, 190, TILE, 18)
+            text(58, 176, 17, "可用内存   Available   /   MiB", TEAL)
+            text(440, 176, 17, "内存总量   Total   /   MiB", MUTED)
+            box(398, 170, 1, 80, LINE)
+            box(56, 288, 688, 12, LINE)
+            text(56, 318, 13, "可用内存占比   Available share", MUTED)
+            for x, name in ((32, "完成任务   Tasks"), (282, "本机 Rust Core   Local"),
+                            (532, "逻辑 CPU   CPUs")):
+                box(x, 356, 236, 126, TILE, 15)
+                text(x+22, 389, 16, name, BLUE, limit=196)
+        else:
+            box(32, 146, 736, 160, TILE, 18)
+            # A stylized chip, separate from the measured logical CPU count.
+            # 芯片图标与实测逻辑处理器数分开呈现。
+            for offset in range(6):
+                box(88+offset*14, 166, 4, 120, LINE, 2)
+                box(65, 188+offset*14, 120, 4, LINE, 2)
+            box(76, 177, 98, 98, TEAL, 13)
+            box(80, 181, 90, 90, TILE, 10)
+            box(92, 193, 66, 66, LINE, 8)
+            text(125, 226, 19, "CPU", TEAL, align="m")
+            text(236, 180, 19, "x86_64    /    UEFI")
+            text(236, 211, 16, "逻辑处理器   Logical CPUs", BLUE)
+            box(522, 174, 1, 104, LINE)
+            text(548, 205, 17, "本机 Rust Core", BLUE)
+            box(32, 326, 736, 162, TILE, 18)
+            for n, label in enumerate(("内存总量   Total memory   /   MiB",
+                                       "可用内存   Available memory   /   MiB",
+                                       "完成任务   Completed tasks")):
+                y = 358 + 48*n
+                text(58, y, 17, label, MUTED)
+                if n < 2:
+                    box(56, y+24, 688, 1, LINE)
+        save(f"page{page}", [art])
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(2)
+    build(Path(sys.argv[1]))

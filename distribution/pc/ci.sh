@@ -439,6 +439,22 @@ mkdir -m 0700 -- "$work/resident" "$work/indicator" "$work/resident-check"
 (cd "$work/resident" && sha256sum --check --quiet image.sha256)
 (cd "$work" && sha256sum "resident/$image" indicator/indicator.elf) > "$lab/resident.sha256"
 
+# No credentials, network or attached state disks. / 无凭据、无网络、无附加状态盘。
+"${continuity[@]}" "$builder" python3 -B -W error -m unittest discover -s distribution/standalone -t . -v 2>&1 |
+    tee "$lab/standalone-tests.log"
+mkdir -m 0700 -- "$work/standalone" "$lab/standalone-check"
+"${run[@]}" --mount "type=bind,source=$work/standalone,target=/usb" "$builder" \
+    bash distribution/standalone/image.sh /usb /inputs/paos
+(cd "$work/standalone" && sha256sum --check --quiet image.sha256)
+pin=$(sha256sum "$work/standalone/$image" | cut -d' ' -f1)
+"${base[@]}" --mount "type=bind,source=$work/standalone,target=/usb,readonly" \
+    --mount "type=bind,source=$lab/standalone-check,target=/results" "$builder" \
+    python3 -B -m distribution.standalone.run "/usb/$image" /results --sha256 "$pin"
+"${base[@]}" --mount "type=bind,source=$lab/standalone-check,target=/results,readonly" "$builder" \
+    python3 -B -m distribution.standalone.test_panel /results
+(cd "$work/standalone" && sha256sum --check --quiet image.sha256)
+cp "$work/standalone/image.sha256" "$lab/standalone.sha256"
+
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
 sha256sum --check --quiet "$artifact/inputs.sha256"
