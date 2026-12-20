@@ -1,5 +1,21 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-20 · 51–55 · Approved online routing / 经授权的线上优先调度
+
+[51 · HTTPS](https://github.com/JayM0826/PAOS/issues/239) · [52 · CPU](https://github.com/JayM0826/PAOS/issues/240) · [53 · Ratings / 评价](https://github.com/JayM0826/PAOS/issues/241) · [54 · Ledger / 预算](https://github.com/JayM0826/PAOS/issues/242) · [55 · Integration and CI / 联验与主线](https://github.com/JayM0826/PAOS/issues/243)
+
+[Source / 源码](https://github.com/JayM0826/PAOS/commit/fae85885e8312d4ce4b2030545ee730b6b18d5f6) · [Runbook / 复现](https://github.com/JayM0826/PAOS/blob/fae85885e8312d4ce4b2030545ee730b6b18d5f6/distribution/inference/README.md) · G3 · WP-033A/B · ADR-035. The new operator pilot exercises five linked targets in isolated Linux. Choose `online-first` for approved services. Use local inference only after opt-in and measured hardware admission. Keep the PC and guest boot paths offline. External inference and formal CTS remain unverified. Stop after 55.
+
+隔离 Linux 中完成五个工作包的联验。经特定目的地授权后，线上服务是常规推理路径。硬件满足要求并单独选择后才可本地执行。现有 PC 和来宾启动路径保持离线。真实外部推理与正式 CTS 未验收。止于第 55 批。
+
+### Evidence and limits / 实测与边界
+
+- Scope / 范围 · 5/5 work packages integrated in the trusted Linux pilot. 0 live model requests in this trial. No guest rollout or nominated physical device. All 118 formal CTS and 10 language evaluations remain not_run. / 五个工作包均在受信 Linux 实验中集成。本轮按隔离范围验收，真实模型推理请求为零，未部署进来宾或指定实机。正式验收状态不变。
+- [Test matrix / 验收矩阵](distribution/inference/ACCEPTANCE.md) · 121 inference tests passed in the isolated namespace. 22 CTS tooling tests and the clean intelligence replay passed separately. Rust fmt, build and clippy passed. Rust tests on unchanged sources passed 169 with six ignored. Historical baseline regression ran 492 checks across six concurrent suites in 96.793 s, none skipped. / 隔离环境通过 121 项推理测试，另通过 22 项 CTS 工具测试和干净提交的智能局部回放。Rust 格式、构建和静态检查通过，未改动的 Rust 源码测试 169 项通过、6 项忽略。六路并发基线回归 492 项全过，耗时 96.793 秒。
+- Six runs / 六次复验 · Median 0.770 s for loopback only and 0.895 s with the optional Rust CPU route, three trials per mode. The six public evaluation samples and one task settled 300 + 50 of 1,000 simulated micro-USD. Zero extra sends after withdrawal or duplicate attempts. Bare labels granted no reads in the PC policy harness. / 纯回环与加测本地 CPU 各三轮，中位分别为 0.770 和 0.895 秒。六次评测和一次任务合计模拟扣减 350，余额 650。撤权与重放未增加调用，单独标签不能授予 PC 读取权限。
+- Resources / 资源 · One lead and eight peak assignments, approximately 03:19–03:20 UTC first dispatch, reassigned for review. Eight WSL CPUs and 12,423 MiB visible RAM. During six runs the whole subsystem sampled 23.87–35.46% busy. Test session RSS peaked at 65.45 MiB. Rust build and verification took 242.974 s. Shared ccache stayed at 51 hits from 53 cacheable calls across the Rust checks. No inference about billable time. / 主进程直管八个并发专项任务，首轮约在 UTC 03:19–03:20 派发，后续交叉复核。WSL 可见八核和 12,423 MiB 内存。六轮演示期间全子系统忙碌率 23.87%–35.46%，测试会话 RSS 采样峰值 65.45 MiB。Rust 构建验证耗时 242.974 秒，期间 ccache 计数未变，无新增命中。
+- Review / 审核 · Reproduced and fixed missing evaluation permission, revocation during durable start, mixed-mode repeat sends, malformed usage or headers, invalid hardware snapshots, inconsistent ledger totals, unconfirmed commits and the temporary mount alias. Preserve unknown holds and inspect the ledger before further action. / 已复现并修复独立评测权缺失、写入开始状态时撤权、跨模式重复调用、响应异常处理、硬件快照异常、账本总额异常、提交回执不明和临时目录软链问题。结果不明时保留预留，后续先对账。
+
 ## Batch 50 · Integrated checkpoint / 第 50 批主线交接
 
 [PR #237](https://github.com/JayM0826/PAOS/pull/237) · [Integrated source / 已集成源码](https://github.com/JayM0826/PAOS/commit/00fa786820049357caceb09cb824b72917858eff) · [Branch CI](https://github.com/JayM0826/PAOS/actions/runs/50571215702) · [PR CI](https://github.com/JayM0826/PAOS/actions/runs/50571220123) · [Main CI / 主线验证](https://github.com/JayM0826/PAOS/actions/runs/50571996522) · [Final status / 最终状态](https://github.com/JayM0826/PAOS/issues/236)
