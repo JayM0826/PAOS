@@ -48,7 +48,8 @@ def select(profile):
 def recipes(targets):
     paths = {"triad/build.py", "triad/__main__.py"}
     if "full" in targets or "edge" in targets:
-        paths.update(("triad/kernel/build.sh", "triad/kernel/common.config"))
+        paths.update(("triad/kernel/build.sh", "triad/kernel/extract.sh",
+                      "triad/kernel/common.config"))
     for key in targets:
         paths.add(f"triad/{key}/build.sh")
         paths.update(RECIPES[key])

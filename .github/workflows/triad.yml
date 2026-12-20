@@ -5,12 +5,26 @@ on:
     paths:
       - '.github/workflows/triad.yml'
       - 'distribution/triad/**'
+      - 'distribution/pc/disk.py'
+      - 'distribution/pc/state_pack.py'
+      - 'distribution/constellation/node.h'
+      - 'distribution/constellation/inventory.py'
+      - 'distribution/constellation/machines.py'
+      - 'distribution/indicator/link.py'
+      - 'distribution/indicator/layout.ld'
       - '!distribution/triad/**/*.md'
       - '!distribution/triad/rtos/**'
   pull_request:
     paths:
       - '.github/workflows/triad.yml'
       - 'distribution/triad/**'
+      - 'distribution/pc/disk.py'
+      - 'distribution/pc/state_pack.py'
+      - 'distribution/constellation/node.h'
+      - 'distribution/constellation/inventory.py'
+      - 'distribution/constellation/machines.py'
+      - 'distribution/indicator/link.py'
+      - 'distribution/indicator/layout.ld'
       - '!distribution/triad/**/*.md'
       - '!distribution/triad/rtos/**'
 permissions:
@@ -39,10 +53,15 @@ jobs:
           channel=$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml","rb"))["toolchain"]["channel"])')
           rustup toolchain install "$channel" --profile minimal
           cargo build --locked -p paos-cli --release
+      - name: Exercise negative paths / 验证拒绝路径
+        run: |
+          python3 -B -m unittest -v distribution.triad.{test_build,test_run,kernel.test_kernel,full.test_full,edge.test_edge,micro.test_micro}
       - name: Build and check the three profiles / 构建并校验三种规格
         run: |
           export PAOS_LINUX_SRC="$RUNNER_TEMP/src/linux-source-6.12" PAOS_JOBS="$(nproc)"
-          python3 -B -m distribution.triad build "$RUNNER_TEMP/out"
-          python3 -B -m distribution.triad verify "$RUNNER_TEMP/out" --profile all
+          python3 -B -m distribution.triad build "$RUNNER_TEMP/out" > "$RUNNER_TEMP/record.json"
+          digest=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["manifest_sha256"])' < "$RUNNER_TEMP/record.json")
+          python3 -B -m distribution.triad verify "$RUNNER_TEMP/out" --profile all --sha256 "$digest"
+          echo "TRIAD_DIGEST=$digest" >> "$GITHUB_ENV"
       - name: Boot independently and exercise offline delegation / 独立启动及离线委托
-        run: python3 -B -m distribution.triad.run "$RUNNER_TEMP/out"
+        run: python3 -B -m distribution.triad.run "$RUNNER_TEMP/out" --sha256 "$TRIAD_DIGEST"

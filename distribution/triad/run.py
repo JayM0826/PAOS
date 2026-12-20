@@ -62,18 +62,28 @@ def inputs(stack, out, pin):
     return images, {"manifest_sha256": digest, "sha256": hashes}
 
 
+def firmware_pair():
+    """Only matching distribution firmware pairs. / 仅使用发行包的配套固件。"""
+    for suffix in ("_4M", ""):
+        code = OVMF / f"OVMF_CODE{suffix}.fd"
+        seed = OVMF / f"OVMF_VARS{suffix}.fd"
+        if code.is_file() and seed.is_file():
+            return code, seed.resolve(strict=True)
+    raise Failure("missing OVMF code and variables")
+
+
 def launch(stack, role, images):
     if role == "micro":
         return _boot(images["micro.elf"])
     flags = ["-no-user-config", "-nodefaults", "-no-reboot", "-accel", "tcg", "-smp", "1",
              "-nic", "none", "-display", "none", "-monitor", "none", "-serial", "stdio"]
     if role == "full":
-        seed = OVMF / "OVMF_VARS_4M.fd"
+        code, seed = firmware_pair()
         variables = snapshot(stack, seed, local(seed))
         disk = images["full.img"]
         fds = (disk, variables)
         cmd = ["qemu-system-x86_64", "-machine", "q35", "-cpu", "max", "-m", "512", *flags,
-               "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={OVMF}/OVMF_CODE_4M.fd",
+               "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={code}",
                "-drive", f"if=pflash,unit=1,format=raw,file=/proc/self/fd/{variables}",
                "-device", "qemu-xhci,id=usb",
                "-drive", f"if=none,id=live,format=raw,readonly=on,file=/proc/self/fd/{disk}",
@@ -143,7 +153,7 @@ class Serial:
         while part := self.read(deadline):
             tail += part
             require(len(tail) <= 256, "excessive shutdown output")
-        require(not tail or re.fullmatch(rb"(?:\[[ 0-9.]+\] )?reboot: Power down\r?\n", tail),
+        require(re.fullmatch(rb"(?:\[[ 0-9.]+\] )?reboot: Power down\r?\n", tail),
                 "unexpected shutdown output")
         require(self.proc.wait(timeout=remaining(deadline)) == 0, "Full failed to exit cleanly")
         self.trace.append("full exited 0")
@@ -189,6 +199,8 @@ def exercise(images, report):
         micro.send(edge.expect("SET 1 ON"))
         edge.send(micro.expect("ACK 1 ON"))
         edge.expect("STORED 1")
+        edge.quiet()
+        micro.quiet()
         report["offline"] = True
 
         with boot("full") as full:
@@ -203,7 +215,7 @@ def exercise(images, report):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("out", type=Path)
     parser.add_argument("--sha256", help="Expected manifest digest / 预期清单摘要")
     args = parser.parse_args()

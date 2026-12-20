@@ -16,6 +16,8 @@ case ${PAOS_KERNEL_ARCH:-all} in
     *) die 'PAOS_KERNEL_ARCH must be x86, arm64 or all' ;;
 esac
 
+[[ $(uname -sm) == 'Linux x86_64' && $EUID != 0 ]] || die 'expected unprivileged Linux x86_64 builder'
+[[ ! -L $1 ]] || die 'refusing output symlink'
 mkdir -p -- "$1"
 out=$(realpath -e "$1")
 for name in "${artifacts[@]}"; do
@@ -24,6 +26,8 @@ done
 work=${PAOS_KERNEL_WORK:-"$out/work"}
 mkdir -p -- "$work"
 work=$(realpath -e "$work")
+exec 9< "$work"
+flock -n 9 || die 'kernel object directory in use'
 [[ $(make -sC "$src" kernelversion) == 6.12.122 ]] || die 'expected Linux 6.12.122'
 export KBUILD_BUILD_USER=paos KBUILD_BUILD_HOST=triad KBUILD_BUILD_VERSION=1
 export KBUILD_BUILD_TIMESTAMP='Thu Jan 1 00:00:00 UTC 1970' LC_ALL=C

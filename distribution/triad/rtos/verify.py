@@ -31,7 +31,8 @@ def verify(emulator, image):
         for request, expected in CASES:
             result = subprocess.run(
                 [emulator, "--config", config, "--chip", "esp32s3",
-                 "--firmware", image, "--console", "uart0", "--timeout", "15s",
+                 "--firmware", image, "--net", "user,restrict=on",
+                 "--console", "uart0", "--timeout", "15s",
                  "--inject-on", READY.decode("ascii"), "--inject", request,
                  "--exit-on", expected.splitlines()[-1].decode("ascii") + "\n"],
                 check=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=30,

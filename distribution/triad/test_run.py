@@ -34,11 +34,13 @@ if role == 'full':
             raise SystemExit(5)
         if mode == 'extra':
             print('DENY')
-        print('[   1.0] reboot: Power down\r')
+        if mode == 'reset':
+            raise SystemExit(0)
     elif frame == 'RESUME':
         print('FETCH 1')
         read(b'RESULT 1 12 ON')
         print('FULL DONE 1 12 ON')
+    print('[   1.0] reboot: Power down\r')
 elif role == 'edge':
     print('EDGE READY')
     frame = input()
@@ -99,7 +101,7 @@ class RunnerTests(unittest.TestCase):
         self.assertLess(trace.index("edge> STORED 1"), trace.index("full< RESUME"))
 
     def test_failure_blocks_poll(self):
-        for mode in ["dirty", "extra"]:
+        for mode in ["dirty", "extra", "reset"]:
             with self.subTest(mode=mode), self.assertRaises(run.Failure):
                 self.exercise(mode)
             self.assertNotIn("micro< POLL 1", self.report["trace"])
@@ -129,6 +131,17 @@ class RunnerTests(unittest.TestCase):
             link.symlink_to(path)
             with self.assertRaises(run.Failure):
                 run.snapshot(stack, link, 8, digest)
+
+    def test_ovmf_requires_matched_pair(self):
+        with TemporaryDirectory() as root, patch.object(run, "OVMF", Path(root)):
+            (run.OVMF / "OVMF_CODE_4M.fd").touch()
+            (run.OVMF / "OVMF_VARS.fd").touch()
+            with self.assertRaises(run.Failure):
+                run.firmware_pair()
+            (run.OVMF / "OVMF_CODE.fd").touch()
+            self.assertEqual(run.firmware_pair()[0].name, "OVMF_CODE.fd")
+            (run.OVMF / "OVMF_VARS_4M.fd").touch()
+            self.assertEqual(run.firmware_pair()[0].name, "OVMF_CODE_4M.fd")
 
     def test_verified_set_required(self):
         with ExitStack() as stack, patch("distribution.triad.build.verify", side_effect=ValueError) as verify:
