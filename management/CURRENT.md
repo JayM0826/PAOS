@@ -1,5 +1,19 @@
 # Current priorities / 当前优先级
 
+## 2026-12-20 · Batches 46–50 · Isolated UEFI network / 同一镜像与隔离网络联验
+
+[46 · Runtime / 运行时](https://github.com/JayM0826/PAOS/issues/232) · [47 · Image / 镜像](https://github.com/JayM0826/PAOS/issues/233) · [48 · Discovery / 发现](https://github.com/JayM0826/PAOS/issues/234) · [49 · Admission / 准入](https://github.com/JayM0826/PAOS/issues/235) · [50 · Results and main CI / 联验及主线 CI](https://github.com/JayM0826/PAOS/issues/236)
+
+[Plan / 路线](https://github.com/JayM0826/PAOS/blob/main/management/INTEGRATION-46-65.md) · [Reproduce / 复现](https://github.com/JayM0826/PAOS/blob/main/distribution/fabric/RUN.md) · ADR-034 · G1/G2/G3/G5/G6 · WP-011/013/021/033B/053/060/061 · implementation / 实现 `252a25cf85`.
+
+Three x86_64 guests boot the same read-only USB disk. The operator approves one temporary group. Guest Ethernet carries discovery and authenticated service calls. Desktop requests one memory check, the CLI verifies the local route and Edge returns the indicator receipt. A new viewer renders the result. The normal and link-loss runs agreed across 23 and 25 application events respectively. The test also checks three UEFI starts, role addresses, clean exits and the pixels of both frames.
+
+三台 x86_64 来宾从同一只读 U 盘镜像启动。操作者批准本轮临时设备组，来宾经以太网发现并认证调用。桌面发起一次内存检查，CLI 核验本地路由，Edge 返回指示器回执，新面板显示结果。正常和断网重连场景分别核对 23、25 条应用事件，另验三次 UEFI 启动、角色地址、正常退出及两帧面板像素。
+
+No physical activation, persistent trust, real inference or interrupted-task recovery. All 118 system CTS cases and 10 language evaluations remain `not_run`. Planning ends at 65. Implementation stops at 50.
+
+未激活实机，未验收持久信任、真实推理或执行中断恢复。118 项正式 CTS 及 10 项语言评估仍为 `not_run`。路线至第 65 批，实施止于第 50 批。
+
 ## 2026-12-19 · Batch 45 · Schedule across four emulated peers / 四机发现、信任与调度联验
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/226) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-004/006/009/017/024/097–098/102 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)
