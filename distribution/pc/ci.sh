@@ -336,7 +336,17 @@ done
 "${base[@]}" --mount "type=bind,source=$work/fabric,target=/usb,readonly" \
     --mount "type=bind,source=$lab/minimal,target=/micro,readonly" \
     --mount "type=bind,source=$lab/fabric,target=/results" "$builder" \
-    python3 -B distribution/fabric/run.py "/usb/$image" /micro/indicator.elf /results --approve --disrupt
+    python3 -B distribution/fabric/run.py "/usb/$image" /micro/indicator.elf /results --approve --disrupt || {
+        # Keep only bounded captures and role logs, never enrollment or QMP scratch.
+        # 仅留受限画面和角色日志，登记材料与控制目录不进入归档。
+        mkdir -m 0700 "$work/boot/fabric"
+        for item in desktop.log server.log edge.log ready.ppm result.ppm rejected-ready.ppm rejected-result.ppm; do
+            f="$lab/fabric/$item"
+            [[ -f $f && ! -L $f && $(stat -c %s "$f") -le 8388608 ]] || continue
+            cp -- "$f" "$work/boot/fabric/$item"
+        done
+        fail 'guest integration failed'
+    }
 "${base[@]}" --mount "type=bind,source=$lab/fabric,target=/results,readonly" "$builder" \
     python3 -B distribution/fabric/evidence.py /results --disrupt | tee "$lab/fabric.json"
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |

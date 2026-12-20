@@ -46,6 +46,35 @@ class RunnerTests(unittest.TestCase):
                                           r"socket,id=\w+,fd=[45])$")
         self.assertEqual(len(macs), 3)
 
+    def test_capture_waits_for_display_without_dispatch(self):
+        lab = run.Lab(self.stack, self.temp, self.temp, False)
+        (self.temp / "desktop").mkdir()
+        lab.control["desktop"] = screen = Mock()
+        def draw(action, filename):
+            self.assertEqual(action, "screendump")
+            (self.temp / "desktop" / filename).write_bytes(str(screen.execute.call_count).encode())
+        screen.execute.side_effect = draw
+        with patch.object(run.panel_check, "check_bytes",
+                          side_effect=[run.panel_check.PendingFrame(), None]), patch.object(run.time, "sleep"):
+            lab.react("desktop", "PANEL READY")
+        self.assertEqual((self.temp / "ready.ppm").read_bytes(), b"2")
+        self.assertEqual(lab.panel, ["ready.ppm"])
+        self.assertEqual(screen.execute.call_count, 2)
+
+    def test_reject_permanently_wrong_frame(self):
+        lab = run.Lab(self.stack, self.temp, self.temp, False)
+        (self.temp / "desktop").mkdir()
+        (self.temp / "desktop/result.ppm").write_bytes(b"wrong")
+        lab.control["desktop"] = screen = Mock()
+        with patch.object(run.panel_check, "check_bytes", side_effect=run.panel_check.PendingFrame), \
+                patch.object(run.time, "sleep"), patch.object(run.time, "monotonic", return_value=1):
+            with self.assertRaisesRegex(RuntimeError, "settle"):
+                lab.react("desktop", "PANEL NORMAL")
+        self.assertEqual(screen.execute.call_count, 4)
+        self.assertFalse((self.temp / "result.ppm").exists())
+        self.assertEqual((self.temp / "rejected-result.ppm").read_bytes(), b"wrong")
+        self.assertFalse(lab.panel)
+
     def test_wrong_wiring(self):
         for role, wires, micro in (("x", [4], None), ("desktop", [4], None),
                                    ("edge", [4], None), ("server", [4], 5)):

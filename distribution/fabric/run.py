@@ -15,7 +15,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from distribution.constellation.machines import MEMORY, MIB, local, reap, remaining, require
-from distribution.fabric import enroll
+from distribution.fabric import enroll, evidence, panel_check
 from distribution.indicator.link import firmware
 
 ROLES = ("desktop", "server", "edge")
@@ -167,12 +167,33 @@ class Lab:
         if line in ("PANEL READY", "PANEL NORMAL", "PANEL LOW"):
             name = "ready.ppm" if line == "PANEL READY" else "result.ppm"
             require(name not in self.panel, "duplicate frame")
+            self.capture(name, line.split()[1])
+            self.panel.append(name)
+
+    def capture(self, name, phase):
+        # A serial marker can precede a display refresh. Resample pixels only.
+        # 串口标记可能早于显存刷新。只重新取帧，绝不重复任务。
+        end = time.monotonic() + 0.9
+        for attempt in range(1, 5):
             self.control["desktop"].execute("screendump", filename=name)
             frame = self.folder / "desktop" / name
-            require(0 < frame.stat().st_size <= 32 * MIB, "invalid desktop frame")
+            require(0 < frame.stat().st_size <= 1920 * 1080 * 3 + 128, "invalid desktop frame")
+            data = frame.read_bytes()
+            try:
+                panel_check.check_bytes(data, phase)
+            except panel_check.PendingFrame:
+                if attempt == 4 or time.monotonic() >= end:
+                    with (self.output / ("rejected-" + name)).open("xb") as stream:
+                        stream.write(data)
+                    raise RuntimeError("desktop pixels did not settle " + phase) from None
+                time.sleep(0.1)
+                continue
+            except (ValueError, OSError):
+                raise RuntimeError("invalid QMP capture " + phase) from None
             with (self.output / name).open("xb") as stream:
-                stream.write(frame.read_bytes())
-            self.panel.append(name)
+                stream.write(data)
+            print(f"QMP {phase} capture {attempt}", flush=True)
+            return
 
     def observe(self):
         end = time.monotonic() + 240
@@ -220,9 +241,14 @@ def run(image, micro, output, *, approve, disrupt=False):
         lab = Lab(stack, root, output, disrupt)
         lab.boot(usb, elf.fileno())
         lab.observe()
-    from distribution.fabric import evidence, panel_check
-    report = evidence.check(output, disrupt=disrupt)
-    panel_check.verify(output, report["status"])
+    try:
+        report = evidence.check(output, disrupt=disrupt)
+    except (ValueError, OSError):
+        raise RuntimeError("guest evidence rejected") from None
+    try:
+        panel_check.verify(output, report["status"])
+    except (ValueError, OSError):
+        raise RuntimeError("final panel verification rejected") from None
 
 
 def main():

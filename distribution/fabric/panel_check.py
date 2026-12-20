@@ -1,6 +1,8 @@
 """Compare private QMP snapshots with both expected panels. / 核对两次面板截图。"""
 
 import argparse
+import io
+from functools import lru_cache
 import os
 from pathlib import Path
 import stat
@@ -13,16 +15,31 @@ else:
     from panel_assets import compose
 
 
+class PendingFrame(ValueError):
+    """The display has not yet presented the requested frame."""
+
+
+@lru_cache(maxsize=6)
+def reference(phase, side):
+    return compose(phase, side).convert("RGB").tobytes()
+
+
+def check_bytes(data, phase):
+    with Image.open(io.BytesIO(data), formats=["PPM"]) as image:
+        check_frame(image, phase)
+
+
 def check_frame(actual, phase):
     width, height = actual.size
     if actual.mode != "RGB" or not (800 <= width <= 1920 and 600 <= height <= 1080):
         raise ValueError("unsupported desktop capture")
     side = 1200 if width >= 1200 and height >= 900 else 800
-    expected = compose(phase, side).convert("RGB")
-    left, top = (width - side) // 2, (height - expected.height) // 2
-    view = actual.crop((left, top, left + side, top + expected.height))
-    if view.tobytes() != expected.tobytes():
-        raise ValueError(f"desktop pixels disagree with {phase}")
+    expected = reference(phase, side)
+    panel_height = side * 3 // 4
+    left, top = (width - side) // 2, (height - panel_height) // 2
+    view = actual.crop((left, top, left + side, top + panel_height))
+    if view.tobytes() != expected:
+        raise PendingFrame(f"desktop pixels disagree with {phase}")
 
 
 def verify(directory, status):

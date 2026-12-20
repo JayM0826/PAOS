@@ -38,3 +38,11 @@ python3 -B -m unittest -v distribution.fabric.test_run
 The runner limits observation to 240 seconds plus bounded startup, control and cleanup operations. It keeps three serial logs (1 MiB limit each) and two Desktop captures, `ready.ppm` and `result.ppm`. It checks clean guest exits, the [event sequence](evidence.py) and both [panel frames](panel_check.py). On failure inspect the partial files, then use a fresh empty directory. Validate the build provenance separately. Keep physical boot, production pairing, real inference and system CTS outside this demonstration.
 
 来宾观察时限为 240 秒，另有受限的启动、控制及清理操作。保留三份串口日志（每份上限 1 MiB）和桌面截图 `ready.ppm`、`result.ppm`。运行程序核对来宾正常退出、[事件次序](evidence.py)及[两帧面板画面](panel_check.py)。失败时检查留存文件，重试改用新空目录。构建来源须单独核验。实机启动、生产配对、真实推理和系统 CTS 均不在本演示范围内。
+
+## Display timing and failure records / 画面时序与失败记录
+
+The two viewer markers confirm a guest write. QEMU may still be presenting the previous frame. For each marker the runner compares the full expected panel, taking up to four QMP captures with 100 ms between attempts. It resamples only on a pixel mismatch and stops starting retries once the 900 ms window expires. A persistent mismatch rejects the run. Final verification independently checks event order and compares the saved panels again. No guest restart, redispatch or UART resend is allowed.
+
+面板标记确认来宾完成写入，QEMU 仍可能显示旧帧。每个标记最多触发四次 QMP 截图，按完整面板逐像素核对。仅当像素不符才间隔 100 毫秒重新取帧，超过 900 毫秒不再发起重试。始终不符即判失败。结束后另核对事件次序及已保存的面板。禁止重启来宾、重新派发或重发串口命令。
+
+CI preserves bounded guest logs and available frame files in the PC Live failure evidence directory for this step. Enrollment and emulator control files stay outside this directory. / 此步骤失败时，CI 将限长的来宾日志和已有画面保存在 PC Live 失败证据目录，不包含登记材料或仿真控制文件。
