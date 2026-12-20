@@ -57,6 +57,12 @@ class Bench(unittest.TestCase):
             with self.assertRaises(run.Failure):
                 run.check_mode(data)
 
+    def test_fixed_failure_categories(self):
+        self.assertEqual(run.mismatch(["summary"], run.record("no_keys")),
+                         "unexpected observer page no_keys at step 1")
+        self.assertNotIn("PRIVATE", run.mismatch(["summary"], b"\nPAOS_PRIVATE"))
+        self.assertNotIn("PRIVATE", run.mismatch(["summary"], run.record("summary") + b"PRIVATE"))
+
     def test_reject_wrong_keyboard_or_extra_report(self):
         for line in (run.record("no_keys"), run.record("summary") + b"unexpected",
                      b"\nPAOS_PROBE_1\n" + run.record("summary"),

@@ -49,6 +49,27 @@ def record(page):
     return (line + "\n").encode("ascii")
 
 
+def mismatch(pages, observed):
+    # Never echo guest bytes. Return only known categories and a bounded page index.
+    # 禁止回显来宾字节。仅返回预设类别和有界页号。
+    step = len(pages)
+    prefix = b"".join(map(record, pages[:-1]))
+    if not observed.startswith(prefix):
+        return f"observer history changed at step {step}"
+    tail = observed[len(prefix):]
+    for page in ("summary", "guide", "confirm", "stopped", "no_keys"):
+        if tail.startswith(f"\nPAOS_BENCH_1 page={page} tty=".encode()):
+            fields = tail.partition(b"tty=")[2]
+            if fields.startswith(b"0"):
+                return f"observer display failure at step {step}"
+            expected = record(page)
+            for i, (a, b) in enumerate(zip(tail, expected)):
+                if a != b:
+                    return f"observer {page} field mismatch at step {step}, byte {i}"
+            return f"unexpected observer page {page} at step {step}"
+    return f"unexpected observer frame at step {step}"
+
+
 def expect(vm, process, deadline, pages):
     target = b"".join(map(record, pages))
     while True:
@@ -58,7 +79,8 @@ def expect(vm, process, deadline, pages):
         if pos >= 0:
             require(pos > 0 and serial[pos - 1] == 10, "bad record boundary")
             observed = serial[pos - 1:]
-            require(target.startswith(observed), "unexpected observer output")
+            if not target.startswith(observed):
+                raise Failure(mismatch(pages, observed))
             if observed == target:
                 return
         time.sleep(min(.1, remaining(deadline)))
