@@ -90,7 +90,7 @@ def assemble(work, files):
     return candidate
 
 
-def readback(work, files, hashes):
+def extract(work, files):
     """Read only a freshly assembled, private image. / 只回读本次私有构建。"""
     image = work / "candidate"
     require(local(image) == SIZE, "disk size mismatch")
@@ -110,6 +110,10 @@ def readback(work, files, hashes):
         require(files[name] == data, "payload readback mismatch")
         if name in BOOT:
             (work / "boot" / name).write_bytes(data)
+
+
+def readback(work, files, hashes):
+    extract(work, files)
     trace = []
     with check.guest(work, hashes, True, trace) as uart:
         for i, line in enumerate(LINES):

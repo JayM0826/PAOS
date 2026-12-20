@@ -23,6 +23,17 @@ class Bench(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify.reply(bad)
 
+    def test_status(self):
+        valid = verify.READY + b"STATUS 1 ESP32S3 FLASH 2097152 NVS OK\n" + verify.END
+        self.assertEqual(verify.reply(valid), 1)
+        self.assertEqual(verify.reply(valid.replace(b" 1 ", b" 4294967295 ")), 0xffffffff)
+        for bad in (valid.replace(b" 1 ", b" 0 "), valid.replace(b" 1 ", b" 01 "),
+                    valid.replace(b" 1 ", b" 4294967296 "), valid.replace(b"S3", b"C3"),
+                    valid.replace(b"2097152", b"4194304"), valid.replace(b"OK", b"FAIL"),
+                    valid + b"\n", b"STATUS 1\n" + valid, valid + valid):
+            with self.assertRaises(ValueError):
+                verify.reply(bad)
+
     def image(self):
         raw = bytearray(b"\xff" * (128 << 10))
         raw[0] = 0xe9
@@ -46,7 +57,8 @@ class Bench(unittest.TestCase):
             boot.assert_not_called()
 
     def test_session(self):
-        for mode in ("success", "replacement", "outside", "forgot", "recreate", "damaged"):
+        for mode in ("success", "replacement", "outside", "forgot", "recreate", "damaged",
+                     "frozen", "stale", "broken", "spoofed", "mutated", "after", "bad-marker"):
             with self.subTest(mode=mode), TemporaryDirectory() as temp:
                 image = Path(temp) / "bench.bin"
                 image.write_bytes(self.image())
@@ -56,14 +68,40 @@ class Bench(unittest.TestCase):
                 def boot(_emu, private, _config, command, *, persist=False):
                     self.assertNotEqual(private, image)
                     calls.append(command)
+                    if len(calls) == 1:
+                        private.write_bytes(private.read_bytes().ljust(verify.FLASH, b"\xff"))
                     if len(calls) == 3:
                         self.assertTrue(persist)
                         data = bytearray(private.read_bytes().ljust(verify.FLASH, b"\xff"))
                         if mode != "forgot":
-                            data[0 if mode == "outside" else verify.BEGIN] = 0
+                            marker = b"PS95" + bytes.fromhex(handle.decode()) + struct.pack("<II", 0, 0xffffffff)
+                            offset = 0 if mode == "outside" else verify.BEGIN
+                            data[offset:offset + len(marker)] = marker
                         private.write_bytes(data)
                         return handle
-                    if len(calls) in (4, 6):
+                    if len(calls) in (13, 15, 17):
+                        self.assertEqual(command, "STATUS 1")
+                        self.assertTrue(persist)
+                        seq = (len(calls)-11)//2
+                        data = bytearray(private.read_bytes())
+                        if mode == "frozen":
+                            return seq
+                        struct.pack_into("<II", data, verify.BEGIN + 20, seq, 0xffffffff ^ seq)
+                        if mode == "broken":
+                            data[verify.BEGIN + 24] ^= 1
+                        private.write_bytes(data)
+                        if mode == "stale":
+                            return 1
+                        if mode == "spoofed":
+                            return True
+                        return seq
+                    if len(calls) == 9 and mode == "bad-marker":
+                        return 1
+                    if len(calls) == 14 and mode == "mutated":
+                        private.write_bytes(self.image())
+                    if len(calls) == 18 and mode == "after":
+                        return b"0123" * 8
+                    if len(calls) in (4, 6, 14, 16, 18):
                         return b"0123" * 8 if mode == "replacement" else handle
                     if (len(calls), mode) in ((5, "recreate"), (8, "damaged")):
                         return handle
@@ -76,6 +114,10 @@ class Bench(unittest.TestCase):
                         report = verify.verify(emulator, image)
                         self.assertNotIn(handle.decode(), json.dumps(report))
                         self.assertEqual(report["boots"], len(calls))
+                        self.assertEqual(report["boots"], 18)
+                        self.assertEqual(report["reads_after_creation"], 5)
+                        self.assertEqual(report["denials"], 9)
+                        self.assertEqual(report["checkpoint_sequence"], [1, 2, 3])
                     else:
                         with self.assertRaises(ValueError):
                             verify.verify(emulator, image)

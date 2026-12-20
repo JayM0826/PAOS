@@ -1,0 +1,101 @@
+#!/busybox sh
+# Local removable boot. No disk mounts, enrollment or link configuration.
+# 本地可移动启动。不挂载磁盘、不登记、不配置网络。
+set -u
+[ "$$" = 1 ] || exit 1
+umask 077
+ulimit -c 0
+export PATH=/bin:/usr/bin HOME=/state TMPDIR=/dev/shm
+
+idle() {
+    while :; do /busybox sleep 60; done
+}
+
+fail() {
+    echo "STANDALONE FAIL $1" >&2
+    if [ -c /dev/tty1 ]; then
+        echo "PAOS  /  Start stopped ($1). Use the recovery plan." > /dev/tty1
+    fi
+    idle
+}
+
+grant() {
+    [ -c "$2" ] && [ ! -L "$2" ] &&
+        /busybox chmod "$1" "$2" && /busybox chown 1101:1101 "$2" || fail permissions
+}
+
+eligible() {
+    # The last bitmap word is bits 0–63 on x86-64. Check letters, Space,
+    # Enter and number keys 1–8. The app verifies the evdev node again.
+    # x86-64 末字为低 64 位，检查字母、空格、回车及 1–8，再由应用复核设备。
+    [ -r "$1/device/id/bustype" ] && [ -r "$1/device/capabilities/key" ] || return 1
+    read -r bus < "$1/device/id/bustype" && [ "$bus" = 0003 ] || return 1
+    read -r mask < "$1/device/capabilities/key" || return 1
+    mask=${mask##* }
+    case "$mask" in ''|*[!0-9a-f]*) return 1 ;; esac
+    [ "${#mask}" -le 16 ] || return 1
+    keys=$((0x207f07fd3ff03fc))
+    [ "$((0x$mask & keys))" = "$keys" ]
+}
+
+keyboard() {
+    export PAOS_KEYBOARD=0
+    for delay in 1 1 1 1 1; do
+        /busybox sleep "$delay"
+        key=
+        count=0
+        for event in /sys/class/input/event[0-9]*; do
+            [ -d "$event" ] || continue
+            count=$((count + 1))
+            [ "$count" -le 64 ] || return 0
+            eligible "$event" || continue
+            [ -z "$key" ] || return 0
+            key=/dev/input/${event##*/}
+        done
+        if [ -n "$key" ] && [ -c "$key" ]; then
+            grant 0400 "$key"
+            export PAOS_KEYBOARD=1
+            return 0
+        fi
+    done
+    return 0
+}
+
+# Firmware loaded the whole initramfs. Only virtual filesystems follow.
+# 固件引导链已装入完整内存文件系统，后续仅挂载虚拟文件系统。
+/busybox mount -t devtmpfs -o nosuid,noexec devtmpfs /dev || fail dev
+exec </dev/null >/dev/null 2>&1
+/busybox mount -t proc -o ro,nosuid,nodev,noexec proc /proc || fail proc
+/busybox mount -t sysfs -o ro,nosuid,nodev,noexec sysfs /sys || fail sys
+# COM1 is optional. A local display must work without a serial console.
+# 串口为可选输出，本机显示不依赖串口控制台。
+if [ -c /dev/ttyS0 ] && [ -r /sys/class/tty/ttyS0/type ] &&
+    read -r uart < /sys/class/tty/ttyS0/type && [ "$uart" != 0 ] &&
+    ( : >/dev/ttyS0 ); then
+    exec >/dev/ttyS0 2>&1
+fi
+[ "$(/busybox cat /sys/firmware/efi/fw_platform_size)" = 64 ] || fail firmware
+/busybox mkdir -p /dev/shm || fail shm
+private=mode=0700,uid=1101,gid=1101,nosuid,nodev,noexec
+/busybox mount -t tmpfs -o size=8m,nr_inodes=128,"$private" tmpfs /dev/shm || fail shm
+/busybox mount -t tmpfs -o size=64m,nr_inodes=1024,"$private" tmpfs /state || fail state
+/busybox mkdir -m 0700 /state/session &&
+    /busybox chown 1101:1101 /state/session || fail session
+while read -r module; do
+    /busybox insmod "$module" || fail driver
+done < /load || fail list
+
+set -- /sys/class/net/*
+[ "$#" = 1 ] && [ "$1" = /sys/class/net/lo ] || fail network
+read -r flags < /sys/class/net/lo/flags && [ "$((flags & 1))" = 0 ] || fail network
+keyboard
+grant 0600 /dev/fb0
+cd / || fail directory
+echo "PAOS INIT standalone"
+/usr/bin/setpriv --reuid=1101 --regid=1101 --clear-groups --bounding-set=-all \
+    --no-new-privs /usr/bin/python3 -EsBu -m distribution.standalone.guest
+status=$?
+echo "PAOS EXIT standalone $status"
+[ "$status" = 0 ] || fail runtime
+/busybox poweroff -f
+idle

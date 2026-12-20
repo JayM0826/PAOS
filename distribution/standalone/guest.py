@@ -1,0 +1,177 @@
+"""Independent local console. No role or command supplied by the host.
+独立本机控制台。无需宿主指定角色或下发任务。
+"""
+from contextlib import closing
+import os
+from pathlib import Path
+import re
+import sys
+import time
+
+from ..assistant.core import Client, CoreError
+
+ROOT = Path("/state/session")
+SERVICE = "memory"
+LIMIT = 512
+
+
+def memory(path=Path("/proc/meminfo")):
+    fields = {}
+    with path.open("rb") as stream:
+        data = stream.read(65537)
+    if len(data) > 65536:
+        raise ValueError("meminfo size")
+    for line in data.splitlines():
+        if line.startswith((b"MemTotal:", b"MemAvailable:")):
+            match = re.fullmatch(rb"(MemTotal|MemAvailable): +([0-9]{1,13}) kB", line)
+            if not match or match[1] in fields:
+                raise ValueError("meminfo format")
+            fields[match[1]] = int(match[2])
+    if (len(fields) != 2 or not 0 <= fields[b"MemAvailable"] <= fields[b"MemTotal"]
+            or fields[b"MemTotal"] < 1024):
+        raise ValueError("meminfo values")
+    return fields[b"MemTotal"] // 1024, fields[b"MemAvailable"] // 1024
+
+
+def require(condition):
+    if not condition:
+        raise CoreError("standalone protocol")
+
+
+class Session:
+    """Only a fresh physical Enter can request a sample.
+    仅将本机新按下的回车键映射为一次采样。
+    """
+
+    def __init__(self, api):
+        self.api = api
+        self.count = 0
+        self.pending = False
+        self.write("enroll", id="operator", kind="user")
+        self.write("enroll", id="desktop", kind="device")
+        self.write("register", id=SERVICE, device="desktop", capability="memory.read")
+        self.write("start_service", id=SERVICE)
+
+    def write(self, operation, **params):
+        require(self.api.call(operation, **params) == {})
+
+    def measure(self):
+        require(not self.pending and self.count < LIMIT)
+        self.pending = True
+        number = self.count + 1
+        task, grant = f"sample.{number}", f"allow.{number}"
+        self.write("grant", id=grant, actor="operator", service=SERVICE, task=task)
+        self.write("submit", id=task, actor="operator", priority=1,
+                   steps=[dict(service=SERVICE, grant=grant)])
+        claim = self.api.call("claim", id=task)
+        require(claim == {"index": 0, "service": SERVICE} and type(claim["index"]) is int)
+        self.write("check", id=task, index=0)
+        total, available = memory()
+        result = f"mib.{total}.{available}"
+        self.write("finish", id=task, index=0, result=result)
+        receipt = self.api.call("inspect", id=task, receipts=True)
+        require(receipt["state"] == "DONE" and receipt["result"] == result
+                and type(receipt["next"]) is int and receipt["next"] == 1
+                and receipt["steps"] == [dict(service=SERVICE, index=0, result=result)]
+                and type(receipt["steps"][0]["index"]) is int)
+        self.count = number
+        self.pending = False
+        return total, available
+
+
+def event(*parts):
+    print("STANDALONE", *parts, flush=True)
+
+
+def console(session, show, keys):
+    total, available = memory()
+    cpus = os.cpu_count()
+    require(type(cpus) is int and cpus > 0)
+    state = dict(page=1, total=total, available=available, cpus=cpus, tasks=0,
+                 core=True, keyboard=keys is not None, status="ready")
+
+    def idle():
+        if state["keyboard"]:
+            state.update(keyboard=False)
+            show(state.copy())
+            event("INPUT_DOWN")
+        while True:
+            time.sleep(60)
+
+    def display(*message):
+        show(state.copy())
+        if keys is not None:
+            try:
+                keys.arm()
+            except (OSError, ValueError):
+                idle()
+        event(*message)
+
+    display("READY", total, available, cpus, int(keys is not None))
+    if keys is None:
+        # Stay visible. There is no implicit command on missing input.
+        # 缺少输入时只读显示，不自动产生操作。
+        idle()
+    while True:
+        try:
+            key = keys.read()
+        except PermissionError:
+            key = "invalid"
+        except (OSError, ValueError):
+            idle()
+        if key == "q":
+            show(dict(state, status="stopped"))
+            return
+        if key in ("1", "2"):
+            state.update(page=int(key), status="ready" if state["core"] else "error")
+            display("PAGE", state["page"])
+        elif key == "enter" and state["core"] and session.count < LIMIT:
+            try:
+                total, available = session.measure()
+            except (CoreError, ValueError, OSError, KeyError, TypeError):
+                state.update(core=False, status="error")
+                display("ERROR")
+            else:
+                state.update(total=total, available=available, tasks=session.count, status="done")
+                display("DONE", session.count, available)
+        else:
+            state.update(status="denied")
+            display("DENIED")
+
+
+def run():
+    from .panel import Keyboard, show
+    require(os.geteuid() == 1101 and os.environ.get("PAOS_KEYBOARD") in ("0", "1"))
+    # The local domain is unique to this RAM session. It never enrolls a peer.
+    # 会话域仅在本次内存启动中有效，不登记对端。
+    requested_stop = False
+    try:
+        with Client(ROOT / "core.db", os.urandom(32).hex()) as api:
+            session = Session(api)
+            keys = None
+            if os.environ["PAOS_KEYBOARD"] == "1":
+                try:
+                    keys = Keyboard()
+                except OSError:
+                    pass
+            if keys is None:
+                console(session, show, None)
+            else:
+                with closing(keys):
+                    console(session, show, keys)
+            requested_stop = True
+    except (CoreError, OSError):
+        if not requested_stop:
+            raise
+        # A failed Core shutdown cannot cancel an explicit operator poweroff.
+        # 核心清理异常须留痕，但不能取消操作者明确要求的关机。
+        event("CORE_EXIT_ERROR")
+    event("STOP")
+
+
+if __name__ == "__main__":
+    try:
+        run()
+    except Exception as exc:
+        event("FAIL", type(exc).__name__)
+        sys.exit(1)

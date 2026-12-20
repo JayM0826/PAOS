@@ -64,9 +64,9 @@ if [[ $# == 1 && $1 == --self-test ]]; then
     exit
 fi
 
-[[ ( $# == 2 || ( $# == 3 && ( $3 == --probe-crash || $3 == --fabric || $3 == --assistant || $3 == --resident ) ) ) &&
+[[ ( $# == 2 || ( $# == 3 && ( $3 == --probe-crash || $3 == --fabric || $3 == --assistant || $3 == --resident || $3 == --standalone ) ) ) &&
    $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] ||
-    fail 'expected nonroot Linux build with optional --probe-crash, --fabric, --assistant or --resident'
+    fail 'expected nonroot Linux build with optional --probe-crash, --fabric, --assistant, --resident or --standalone'
 out=$1
 cli=$2
 [[ $out == /* && -d $out && ! -L $out && -z $(find "$out" -mindepth 1 -print -quit) ]] || fail 'need empty output directory'
@@ -99,7 +99,38 @@ while read -r lib; do
     install -D -m 0755 "$lib" "$root$lib"
 done < "$work/libs"
 
-if [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident ]]; then
+if [[ ${3:-} == --standalone ]]; then
+    # The portable desktop has no enrollment, discovery or model client.
+    # 独立桌面不打包登记材料、发现服务或模型客户端。
+    target=distribution/standalone
+    install -m 0755 "$target/init.sh" "$root/init"
+    /usr/bin/python3 -IB - "$root" <<'PY'
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path("distribution/fabric").resolve()))
+import image_pack
+
+root = Path(sys.argv[1])
+image_pack.ASSISTANT = {
+    "standalone": ("__init__", "guest", "panel"),
+    "assistant": ("__init__", "core", "keyboard", "panel"),
+    "fabric": ("jobs", "panel"),
+    "inference": ("__init__", "budget"),
+}
+image_pack.package(root, assistant=True)
+# Keep the SQLite extension but omit both lab-only command line tools.
+# 保留 SQLite 扩展，移除两个仅供实验环境使用的工具。
+for tool in ("usr/sbin/blkid", "usr/bin/openssl"):
+    (root / tool).unlink()
+PY
+    /usr/bin/python3 -B -m distribution.standalone.panel "$root/$target"
+    inputs=("$pc"/{build.sh,disk.py,Dockerfile} "$target"/{init.sh,image.sh}
+            distribution/fabric/{image_pack.py,panel_assets.py} distribution/assistant/assets.py
+            /usr/share/fonts/truetype/wqy/wqy-microhei.ttc)
+    sources=()
+    for module in "$root"/distribution/*/*.py; do sources+=("${module#"$root/"}"); done
+elif [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident ]]; then
     # The private labs share a boot chain. Assistant and Resident use separate state volumes.
     # 隔离实验复用 PC 启动链。助理实验与常驻实验使用独立持久盘。
     fabric=distribution/fabric
@@ -185,7 +216,15 @@ record_input "$cli" paos
 record_input /bin/busybox busybox
 drivers=(xhci_pci hid_generic usbhid sd_mod usb_storage bochs ahci)
 lock=/usr/local/share/paos/container-build-lock.txt
-if [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident ]]; then
+if [[ ${3:-} == --standalone ]]; then
+    # GRUB has already loaded both kernel and initramfs from the removable ESP.
+    # GRUB 已从可移动介质装入内核与初始内存文件系统。
+    drivers=(evdev xhci_pci hid_generic usbhid)
+    grep -qx CONFIG_FB_EFI=y "$config" || fail 'missing EFI framebuffer'
+    if grep -Eq '^CONFIG_(BLK_DEV_NVME|BLK_DEV_SD|ATA|MMC|USB_STORAGE|VIRTIO_BLK|VIRTIO_NET|QEMU_FW_CFG)=y$' "$config"; then
+        fail 'unexpected built-in storage, network or configuration driver'
+    fi
+elif [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident ]]; then
     grep -qx CONFIG_VIRTIO_CONSOLE=y "$config" || fail 'missing virtio serial support'
     drivers+=(virtio_net virtio_rng qemu_fw_cfg)
     if [[ $3 == --assistant || $3 == --resident ]]; then
@@ -193,6 +232,8 @@ if [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident ]]; th
         record_input /usr/bin/openssl openssl
         record_input /usr/sbin/blkid blkid
     fi
+fi
+if [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident || ${3:-} == --standalone ]]; then
     if [[ ! -f $lock ]]; then
         # Do not imply that a local Linux build used the pinned CI snapshot.
         # 本地构建记录实际工具链，不能冒充 CI 快照。
@@ -211,6 +252,16 @@ for driver in "${drivers[@]}"; do
     modprobe --show-depends -S "$release" --ignore-install "$driver"
 done > "$work/deps"
 driver_plan "${3:-}" < "$work/deps" > "$work/plan"
+if [[ ${3:-} == --standalone ]]; then
+    while read -r action path; do
+        case "$path" in
+            */kernel/drivers/input/*|*/kernel/drivers/usb/common/*|*/kernel/drivers/usb/core/*|\
+            */kernel/drivers/usb/host/*|*/kernel/drivers/hid/*|*/kernel/drivers/video/*|\
+            usbcore|usb_common|hid|hid_generic|usbhid|evdev|xhci_hcd|xhci_pci|fbcon) ;;
+            *) fail 'unexpected standalone driver dependency' ;;
+        esac
+    done < "$work/plan"
+fi
 : > "$root/load"
 while read -r action path; do
     if [[ $action == builtin ]]; then
@@ -248,7 +299,11 @@ initrd /boot/initrd.gz
 boot
 halt
 CFG
-if [[ ${3:-} == --assistant || ${3:-} == --resident ]]; then
+if [[ ${3:-} == --standalone ]]; then
+    sed -i -e '1i set paos_mode=PAOS_STANDALONE' \
+           -e '/^linux /s/console=ttyS0,115200n8 quiet loglevel=3/quiet loglevel=0/' \
+           -e '/^linux /s/panic=-1/panic=0 efi=noruntime consoleblank=0 vt.global_cursor_default=0/' "$efi/grub.cfg"
+elif [[ ${3:-} == --assistant || ${3:-} == --resident ]]; then
     sed -i '/^linux /s/$/ vt.global_cursor_default=0/' "$efi/grub.cfg"
 fi
 grub-mkimage -O x86_64-efi -p /EFI/BOOT -c "$efi/grub.cfg" -o "$efi/BOOTX64.EFI" \

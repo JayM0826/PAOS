@@ -19,6 +19,41 @@ This tool creates a **local candidate image file** for the BCM2837 Raspberry Pi 
 
 本工具仅为 BCM2837 树莓派 3B 生成**本地候选镜像文件**。镜像为 64 MiB，采用 MBR，唯一的 FAT32 分区从扇区 2048 开始。工具不打开实物设备写入。通过仅表示分区、文件回读和 QEMU 直启探测符合预期，不授予激活权限。
 
+## Interactive Edge status / Edge 交互式状态查询
+
+The [status builder](status.py) keeps the reviewed batch 82 kernel, device tree, boot settings and three unmodified vendor files. It replaces only `probe.gz` with a [static AArch64 PID 1](status.c). The earlier one-shot probe and its three-line serial checker remain available separately.
+
+[状态构建器](status.py)沿用第 82 批复核过的内核、设备树、启动参数及三个未修改的厂商文件。唯一替换的文件是 `probe.gz`，内含[静态 AArch64 PID 1](status.c)。原单次探测和三行串口校验仍可单独使用。
+
+Use the unprivileged Linux dependencies below plus `gcc-aarch64-linux-gnu` and `libc6-dev-arm64-cross`. Only the two manifest digests listed above are accepted. Keep the package’s unmodified copyright file named `COPYRIGHT.raspi-firmware` beside the vendor directory, with SHA-256 `b42abc27eb1f944c7082a8358cec668fa680b3db8f9690f37e48b59ff8f4d795`. A different build or firmware revision requires independent review. Keep each kit private for Pi development. Use a fresh destination under a trusted single-writer directory.
+
+使用下文的普通用户 Linux 环境，另需 `gcc-aarch64-linux-gnu` 和 `libc6-dev-arm64-cross`。仅接受上表两份清单摘要。将软件包的原版权文件命名为 `COPYRIGHT.raspi-firmware`，与厂商目录并列存放，摘要见上。其他板包构建或固件版本需单独复核。产物仅供树莓派私有开发，使用可信且仅有一名写入者的工作目录，每次选择新目标。
+
+```sh
+python3 -B -m hardware.bench.pi.status "$BUNDLE" "$VENDOR" "$WORK/status-kit"
+(cd "$WORK/status-kit" && sha256sum -c SHA256SUMS)
+```
+
+The private kit contains `pi3b.img`, the notice, `report.json` and `SHA256SUMS`. Keep the printed manifest digest separately. The builder checks all eight FAT32 files after extraction, boots only the extracted kernel, DTB and initramfs under QEMU and publishes the kit after a complete dialog. The emulated MMC card is blank and separate. Direct boot bypasses vendor firmware. The local status image digest was `647d48d5be2a5dc1148118e3ca1d6225076c85d01d7de5f268f05b48edd6ea9d` in two builds with the same toolchain.
+
+私有包包含 `pi3b.img`、版权说明、`report.json` 与 `SHA256SUMS`。请独立留存命令打印的清单摘要。构建器逐项核对从 FAT32 回读的八个文件，使用提取的内核、设备树与初始内存盘在 QEMU 直启，完整交互通过后才生成交付目录。仿真 MMC 是另一张空卡，直启绕过厂商固件。相同工具链下两次本地构建的镜像摘要一致，数值见上。
+
+The guest opens the local PL011 console, mounts sysfs read-only, drops to UID/GID 1101 and disables privilege gains. It checks the exact Pi 3B / BCM2837 compatible string. Each accepted query checks the board again, the presence of ttyAMA0 and mmcblk0 in sysfs, CPUs 0–3 online and at least 512 MiB of Linux-visible total RAM. It never opens block devices, exposes serial numbers or starts networking. These thresholds describe this diagnostic profile only.
+
+来宾打开本地 PL011 控制台，以只读方式挂载 sysfs，降权至 UID/GID 1101 并禁止提权。严格核对 Pi 3B / BCM2837 兼容串，每次合法查询都复查板型、sysfs 中的 ttyAMA0 和 mmcblk0、在线 CPU 0–3 与 Linux 可见总内存至少 512 MiB。程序不打开块设备、不输出设备编号、不启动网络。这些阈值仅用于本诊断配置。
+
+| Local UART / 本地串口 | Outcome / 结果 |
+|---|---|
+| `PAOS STATUS READY` | Profile checks passed / 已通过本配置检查 |
+| `STATUS 1`, `STATUS 2`, … | Exact next number only. Reply includes `PI3B PL011 MMC CPU4 RAM512+` / 只接受下一序号，回报本次实测能力 |
+| Duplicate, skipped or unknown short line / 重复、跳号或未知短指令 | `DENY`, next number unchanged / 拒绝，下一序号不变 |
+| `END`, 8 replies, 16 attempts or oversized line / 结束指令、八次有效回复、十六次尝试或超长行 | `PAOS STATUS END`, then idle / 结束查询，进入等待 |
+| `PAOS INCOMPATIBLE` or `PAOS UNAVAILABLE` | Stop, no successful report / 停止，不能据此认定通过 |
+
+Use ASCII with LF only. The local diagnostic has no remote authorization or persistent task state. Tests include a disposable DTB with a changed board identifier. That guest must refuse service. The candidate and the changed-DTB test confer no permission to write media or activate hardware.
+
+指令仅接受 ASCII 和 LF 换行。本机诊断不提供远程授权或任务持久化。测试还会在临时设备树中更改板型标识，要求来宾拒绝提供服务。候选镜像与错误板型测试均不授权写入介质或激活硬件。
+
 ## Inputs / 输入
 
 Use an isolated Linux account without elevation, Python 3.11+, dosfstools, mtools, QEMU with `raspi3b`, and a private local working directory. Run from the repository root. Stop all concurrent writers. Keep the destination outside both input trees. Use an ordinary file path that does not exist yet.

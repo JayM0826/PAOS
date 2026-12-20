@@ -22,6 +22,7 @@ jobs:
       - run: python tools/verify_bilingual.py
       - run: python -B tools/verify_handover.py
       - run: python -B tools/verify_core_headless.py
+      - run: python -B -W error -m unittest tools.codex_lab.test_adapter tools.codex_lab.test_cases
       - run: python -B -m unittest discover -s tools -p test_core_headless.py
       - run: python -B -m unittest discover -s tools -p test_batch_brief.py
       - run: python -B -m unittest discover -s tools -p test_paos_input_cache.py

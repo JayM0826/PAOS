@@ -4,6 +4,18 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+**[PAOS v0.6 Alpha · 从一份 U 盘镜像独立启动电脑](distribution/standalone/README.md)**
+
+启动后，桌面直接显示可用内存和逻辑处理器数量。即使没有网络、其他设备或模型，按下回车也能发起一次新的采样，由 Rust Core 校验授权并记录回执。这份未签名的候选镜像仅在内存中运行，已通过 QEMU 仿真。
+
+![PAOS 在 QEMU 中完成两次核心任务后的实际桌面](assets/paos-standalone.png)
+
+[跨进程保留 Full 与 Edge 的协作状态](distribution/resident/DURABLE.md) · [离线核对两端历史](distribution/resident/INSPECT.md) · [在开发机联验模型决策](tools/codex_lab/README.md) · [硬件候选](management/INTEGRATION-91-95.md)
+
+以上专项分别验收。独立桌面尚未接入持久用户盘，实机启动和安装仍待验证。
+
+### 联网实验 · 前一阶段
+
 **[PAOS v0.6 Alpha · 常驻系统原型](distribution/resident/README.md)**
 
 Full 和 Edge 从同一份只读 UEFI 镜像启动，各自保留独立状态。Micro 启动自己的 Cortex-M3 固件。在 Full 桌面上确认一次授权，就能反复比较两台设备的可用内存，也能在任务之间撤销授权。Edge 采集本机读数，更新 Micro 指示器并回读确认。两端各自的 Rust Core 保存任务结果。

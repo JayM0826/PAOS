@@ -131,6 +131,9 @@ class Panel:
 
     def restart(self):
         self.close()
+        # Cold interpreter and framebuffer startup precede the first ACK only.
+        # 冷启动的解释器和帧缓冲初始化仅占用首帧等待时间。
+        self.first_frame = True
         self.process = subprocess.Popen(
             ["/usr/bin/python3", "-EsBu", "-m", "distribution.resident.panel"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -142,8 +145,9 @@ class Panel:
         p = self.process
         try:
             if (not p or len(data) > 512 or p.stdin.write(data) != len(data)
-                    or not select.select([p.stdout], [], [], 15)[0] or p.stdout.read(1) != b"+"):
+                    or not select.select([p.stdout], [], [], 60 if self.first_frame else 15)[0] or p.stdout.read(1) != b"+"):
                 raise OSError("frame not acknowledged")
+            self.first_frame = False
         except OSError:
             self.close()
             raise

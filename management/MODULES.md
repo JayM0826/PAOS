@@ -1,5 +1,9 @@
 # Module map / 模块导航
 
+## [91–95 · Independent boot / 独立启动](INTEGRATION-91-95.md)
+
+[Desktop / 桌面](../distribution/standalone/README.md) · [Storage / 存储](../distribution/resident/VAULT.md) · [Inspection / 核验](../distribution/resident/INSPECT.md) · [Evaluation / 模型联验](../tools/codex_lab/README.md) · [Pi](../hardware/bench/pi/README.md) · [ESP](../hardware/bench/micro/README.md)
+
 ## [86–90 · Resident / 常驻原型](INTEGRATION-86-90.md)
 
 [Boot / 引导](../distribution/resident/IMAGE.md) · [Controller / 控制器](../distribution/resident/guest.py) · [Identity / 身份](../distribution/resident/IDENTITY.md) · [Core / 核心](../distribution/resident/CORE.md) · [Network / 网络](../distribution/resident/NETWORK.md) · [Micro](../distribution/resident/micro/README.md) · [Assistant / 助理](../distribution/resident/ASSISTANT.md) · [Panel / 界面](../distribution/resident/PANEL.md) · [Runner / 联验](../distribution/resident/RUN.md)

@@ -1,5 +1,19 @@
 # Current priorities / 当前优先级
 
+## 2026-12-20 · 91–95 · PC boot and recovery / 电脑启动与恢复
+
+[91 · Independent PC boot / 电脑独立启动](https://github.com/JayM0826/PAOS/issues/288) · [92 · Persistent pair / 跨进程持久卷](https://github.com/JayM0826/PAOS/issues/289) · [93 · Storage health / 存储核验与故障阻断](https://github.com/JayM0826/PAOS/issues/290) · [94 · Codex development adapter / Codex 研发联验](https://github.com/JayM0826/PAOS/issues/291) · [95 · Hardware and systems acceptance / 硬件适配与整机验收](https://github.com/JayM0826/PAOS/issues/292)
+
+[Plan / 计划](INTEGRATION-91-95.md) · [Decision / 架构](../spec/adr/ADR-043-independent-boot.md) · [Progress / 进度](../PROGRESS.md) · [Handover / 交接](HANDOVER.md)
+
+Independent RAM desktop and cross-process recovery have separate acceptance evidence. Keep the private state and credentials out of the image. Board probes ran in emulation only. Stop at 95. Review only for 96.
+
+独立内存桌面与跨进程恢复分别验收。私有状态与凭据不得进入镜像。板级探测仅经仿真。止于第 95 批，第 96 批仅供复核。
+
+One authorized Codex CLI turn exited successfully but the first parser rejected the response. Its raw output was discarded. Scores, token usage and cost remain unknown. The revised parser has only offline evidence. Do not retry without new approval.
+
+一次获准的 Codex CLI 调用正常退出，首版解析器未接受回执，原始输出已丢弃。得分、词元和费用均未知。修订后的解析器只通过离线验证，未经新授权不得重试。
+
 ## 2026-12-20 · 86–90 · Resident system prototype / 常驻系统原型
 
 [86 · Resident boot / 常驻运行](https://github.com/JayM0826/PAOS/issues/282) · [87 · Reopen identity and Core / 身份与核心恢复](https://github.com/JayM0826/PAOS/issues/283) · [88 · Repeated trusted collaboration / 持续可信协同](https://github.com/JayM0826/PAOS/issues/284) · [89 · Bounded model service / 受控推理服务](https://github.com/JayM0826/PAOS/issues/285) · [90 · Interactive joint acceptance / 交互联验](https://github.com/JayM0826/PAOS/issues/286)
