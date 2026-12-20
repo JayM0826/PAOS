@@ -1,5 +1,26 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-20 · 91–95 · Independent PC and persistent pair / 独立电脑与持久协作
+
+[91 · Independent PC boot / 电脑独立启动](https://github.com/JayM0826/PAOS/issues/288) · [92 · Persistent pair / 跨进程持久卷](https://github.com/JayM0826/PAOS/issues/289) · [93 · Storage health / 存储核验与故障阻断](https://github.com/JayM0826/PAOS/issues/290) · [94 · Codex development adapter / Codex 研发联验](https://github.com/JayM0826/PAOS/issues/291) · [95 · Hardware and systems acceptance / 硬件适配与整机验收](https://github.com/JayM0826/PAOS/issues/292)
+
+[Plan / 计划](management/INTEGRATION-91-95.md) · [Architecture / 架构](spec/adr/ADR-043-independent-boot.md) · [Review and CI / 审核与流水线](https://github.com/JayM0826/PAOS/issues/292)
+
+| Experiment / 实验 | Observations / 结果 |
+|---|---|
+| [Full](distribution/standalone/IMAGE.md) | QEMU UEFI USB with and without a keyboard, 2 and 0 tasks, six pixel checks, zero USB writes. A third boot without a serial port also sampled and powered off. / 两次启动分别完成 2 和 0 个任务，六帧逐像素一致，USB 零写入。第三次去除串口仍能采样关机。 |
+| [Full + Edge + Micro](distribution/resident/DURABLE.md) | Same two identities, 3 launcher processes, 1/0/0 new grants, 1/2/3 matched receipts. Timed launches took 169.406, 137.455 and 92.778 s. Micro starts fresh each round. / 同一对身份，三次启动只在首轮授权，双方回执累计至三条。Micro 每轮重新启动。 |
+| [Storage / 存储](distribution/resident/INSPECT.md) | Two earlier trials failed before the first display acknowledgment and left dirty stores. Only the cold frame window changed from 15 to 60 s. Tests cover second-read substitution and uncertain final sync. / 两组早期试验在首帧确认前失败，未决卷保留。仅首帧等待从 15 秒调为 60 秒。覆盖二次读取变化与最终同步失败。 |
+| [Boards / 板级](hardware/bench/README.md) | Pi 3B extracted kernel, DTB and initramfs in QEMU. ESP32-S3 firmware in esp-emu, 18 boots and three status checkpoints. No real firmware boot claim. / 树莓派提取载荷仿真，ESP 固件仿真 18 次启动及三个状态检查点。未验证实机固件引导。 |
+
+One authorized Codex CLI turn exited successfully but the first parser rejected the response. Its raw output was discarded. Scores, token usage and cost remain unknown. The revised parser has only offline evidence. Do not retry without new approval.
+
+一次获准的 Codex CLI 调用正常退出，首版解析器未接受回执，原始输出已丢弃。得分、词元和费用均未知。修订后的解析器只通过离线验证，未经新授权不得重试。
+
+Rust checks passed with 221 tests and six ignored. The standalone PC uses volatile memory. Persistence belongs to a separate x86-64 guest experiment with private host files. Formal CTS and language evaluations remain not_run.
+
+Rust 通过 221 项，忽略 6 项。独立电脑仅使用易失内存。持久化在另一个 x86-64 来宾实验中通过私有宿主文件完成。正式 CTS 与语言评估仍未运行。
+
 ## 2026-12-20 · 86–90 · A resident system across three profiles / 三规格常驻系统
 
 [86 · Resident boot / 常驻运行](https://github.com/JayM0826/PAOS/issues/282) · [87 · Reopen identity and Core / 身份与核心恢复](https://github.com/JayM0826/PAOS/issues/283) · [88 · Repeated trusted collaboration / 持续可信协同](https://github.com/JayM0826/PAOS/issues/284) · [89 · Bounded model service / 受控推理服务](https://github.com/JayM0826/PAOS/issues/285) · [90 · Interactive joint acceptance / 交互联验](https://github.com/JayM0826/PAOS/issues/286)
