@@ -45,6 +45,18 @@ At delivery, compare before and after using the same scenario. Record **demonstr
 
 交付时用同一场景对比前后，标明**已演示、部分完成或阻塞**，附受测提交及证据。区分宿主、离线、仿真和实机结果。保留 G0–G7、V0–V4 与正式 CTS 状态，流水线通过不能单独推动产品阶段升级。
 
+### Three delivery questions from batch 56 / 第 56 批起的三个交付问题
+
+Answer each question in the batch issue and summarize at the five-batch checkpoint. Link the tested revision and evidence. If a batch only prepares a dependency, name the remaining step instead of claiming a new user capability.
+
+每批在跟踪任务中逐项回答，每五批汇总一次，附受测提交与证据。若本批只完成前置依赖，写明还缺哪一步，保留用户能力的验收缺口。
+
+| Question / 问题 | Evidence to record / 必记证据 |
+| --- | --- |
+| What can the user do now that they could not do before? / 用户现在能完成哪件过去做不到的事？ | Compare the same task before and after, including one denial or failure. Distinguish automated input from a person operating a device. / 对同一任务做前后对比，含一次拒绝或故障，区分自动输入与真人操作。 |
+| What now runs inside the unified boot image? / 哪些功能已在统一启动镜像内运行？ | Name the build, role, executable path and observed result. Identify host setup, external services, simulated providers and separate firmware. / 写明构建、角色、执行路径和实测结果，列出宿主准备、外部服务、模拟提供方和独立固件。 |
+| What passed on which physical devices? / 哪些具名实机通过了哪些验证？ | Identify the approved hardware model, revision, firmware, tests and recovery result without personal identifiers. If none ran, record `not_run` and why. Report emulator results separately. / 记录获准设备型号、硬件修订版、固件、测试和恢复结果，排除个人标识。未做实测时写明 `not_run` 和原因，仿真结果单列。 |
+
 ## 2. Batch budget / 研发批次预算
 
 Set a measurable scope and resource limit before assigning work. Record the maximum parallel agents, work packages, investigation attempts or elapsed time, review checkpoints and any authorized cost ceiling. Reserve time for independent review, corrections and main CI. Record actual counts or elapsed time. Mark unavailable token and cost data unknown.

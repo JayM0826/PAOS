@@ -2,9 +2,9 @@
 
 [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Delivery rules / 交付规则](BATCHES.md) · [Results / 实测记录](../PROGRESS.md) · [Handover / 交接](HANDOVER.md)
 
-**Implement 51–55, plan 56–65.** [Batch 50](https://github.com/JayM0826/PAOS/issues/236) moved the memory check from a host coordinator into independently booted PAOS guests. Start the inference pilot from the [verified checkpoint](https://github.com/JayM0826/PAOS/commit/62e1d71cf66864672842245b3bc01dd1cd0bc9ea). The tables define acceptance targets. Consult the linked issues for results. Keep G0–G7 and V0–V4 unchanged.
+**Implement 56–60, plan 61–65.** Combine the [batch 50 guests](https://github.com/JayM0826/PAOS/issues/236) and [batch 55 inference pilot](https://github.com/JayM0826/PAOS/issues/243) from [302eeb1](https://github.com/JayM0826/PAOS/commit/302eeb102bbee3ef1a297147d0b232a2da579023). The tables define acceptance targets. Consult the linked issues for results. Keep G0–G7 and V0–V4 unchanged.
 
-**实施第 51–55 批，第 56–65 批仅规划。** [第 50 批](https://github.com/JayM0826/PAOS/issues/236)已将原由宿主协调的内存检查移入独立启动的 PAOS 来宾。推理试验从已核验的主线 `62e1d71` 出发。下表列出验收目标，实测结论见各批任务。沿用 G0–G7 和 V0–V4。
+**实施第 56–60 批，第 61–65 批仅规划。** 从主线 `302eeb1` 出发，整合[第 50 批来宾](https://github.com/JayM0826/PAOS/issues/236)和[第 55 批推理试验](https://github.com/JayM0826/PAOS/issues/243)。下表列出验收目标，实测结论见各批任务。沿用 G0–G7 和 V0–V4。
 
 ## 46–50 · One system across four emulated devices / 四台仿真设备协作
 
@@ -48,7 +48,35 @@ The trusted host pilot compares two ways to classify the same status query. An e
 
 **CTS 准备。** 评级关联 CTS-104–107，派发与费用关联 CTS-108–111，传输策略关联 CTS-115/118。独立评价、完整的模型依赖模式、服务商对账与个人域内跨机执行仍待完成。试验不产生正式验收结论。
 
-## 56–65 · Planning only / 仅规划
+## 56–60 · One confirmed task across two boots / 一次确认，两次启动
+
+[ADR-036](../spec/adr/ADR-036-boot-task.md) · G1/G2/G3/G4/G6 · WP-011/012/021/031/033B/042/060/061
+
+| Batch / 批次 | Deliverable / 成果 | Acceptance target / 验收目标 |
+| --- | --- | --- |
+| [56](https://github.com/JayM0826/PAOS/issues/245) | Task identity / 任务身份 | Bind a single task to the current enrollment. Accept one of two questions on the emulated USB keyboard. Reject buffered approval. / 单次任务绑定本轮登记。仿真 USB 键盘仅接受两条预设问题，拒绝预先输入的确认。 |
+| [57](https://github.com/JayM0826/PAOS/issues/246) | State and grants / 状态与授权 | Persist ownership, task state and a final receipt on a dedicated virtual volume. Reject a foreign owner and refuse to resume a pending operation. / 专用虚拟状态卷保存归属、任务状态与最终回执。拒绝归属不符的读取，不续跑未决操作。 |
+| [58](https://github.com/JayM0826/PAOS/issues/247) | Guest inference / 来宾内推理 | Run the batch 55 evaluator, selector and ledger against a loopback HTTPS fixture inside Desktop. Check six ratings samples and one classification. No memory samples go to the classifier. / 在桌面来宾中使用第 55 批评测器、选择器、账本和回环 HTTPS 测试服务。核对六条评级样本和一次分类，不向分类器发送内存读数。 |
+| [59](https://github.com/JayM0826/PAOS/issues/248) | Declared operation / 操作声明 | Require approval, a qualified classification and budget. Compare available KiB across three peers. Verify the Edge classification and Micro receipt. Check simulated cost 350 and balance 650 in micro-USD. / 核验批准、分类资格和预算，比较三台设备可用 KiB，核对 Edge 分级与 Micro 回执。模拟费用 350 微美元，余额 650 微美元。 |
+| [60](https://github.com/JayM0826/PAOS/issues/249) | Image and recovery / 镜像与恢复 | Boot three roles from one UEFI image. Test normal shutdown and a forced Desktop stop after commit. Cold boot Desktop alone and verify the same result offline, with no second dispatch or restored execution grant. / 三种角色共用 UEFI 镜像。分别验证正常关机和提交后强停桌面。桌面单独冷启离线取回原结果，既不重复派发，也不恢复执行权。 |
+
+**User task.** Enter `compare device memory` or `show memory usage`, press Enter, then press `y` on the confirmation screen. Check the recommendation and recover the recorded result after reboot. Distinguish QEMU key injection from hands-on use.
+
+**用户任务。** 输入 `compare device memory` 或 `show memory usage` 后按回车，在确认画面按 `y`。查看推荐结果并在重启后取回原记录。分别标明 QEMU 注入按键与真人实际操作。
+
+**Image boundary.** Input, consent, the fixed-label test service, selection, comparison and recovery run inside the Linux guests. The host sets up the lab and checks evidence. Micro runs separate firmware. The trusted session covers one device group and one task. Keep the default offline build, the earlier guest experiment and host tests available independently.
+
+**镜像边界。** 输入、确认、固定标签测试服务、选路、比较与恢复在 Linux 来宾内运行。宿主准备环境并检查证据。Micro 单独运行固件。受信会话仅覆盖一个设备组和一项任务。默认离线构建、原有来宾实验和宿主测试均可独立复验。
+
+**Physical evidence.** No approved PC or board is under test. Record `not_run` for physical boot and recovery. Do not infer hardware compatibility from virtual USB, simulated power cuts or the development host.
+
+**实机证据。** 本轮未指定获准实测的电脑或板卡，实体启动与恢复记为 `not_run`。虚拟 U 盘、仿真中止及开发宿主均不能证明硬件兼容性。
+
+**Partial evidence.** Relate consent to CTS-030, receipt recovery to CTS-019/038/049 and operation admission to CTS-111/112/115. Verify authority, interrupted work, real storage failures and provider reconciliation independently before any formal result.
+
+**局部证据。** 确认交互关联 CTS-030，回执恢复关联 CTS-019/038/049，操作准入关联 CTS-111/112/115。正式验收前，须独立核验授权、中断任务、真实存储故障及服务商对账。
+
+## 61–65 · Planning only / 仅规划
 
 Each stage depends on review of the previous demonstration. Independent components may proceed concurrently within an approved stage. A batch number alone grants no permission to implement, activate devices or publish a release.
 
@@ -56,15 +84,10 @@ Each stage depends on review of the previous demonstration. Independent componen
 
 | Batch / 批次 | Deliverable / 成果 | Acceptance target / 验收目标 |
 | --- | --- | --- |
-| 56 | Personal domain / 个人计算域 | Enroll and remove a device. Keep user identity separate from device keys. / 登记并移除设备，区分用户身份与设备密钥。 |
-| 57 | Persistent state / 持久状态 | Recover configuration, grants, task history and receipts after restart. Deny stale grants. / 重启后恢复配置、授权、任务历史及回执，拒绝过期授权。 |
-| 58 | Synchronization / 状态同步 | Resolve conflicting updates after a partition. Apply revocations before resuming work. / 网络分区后解决更新冲突，先处理撤权再恢复工作。 |
-| 59 | Recovery / 故障恢复 | Reconcile an interrupted operation and reject a former owner's stale lease. / 核对中断操作结果，拒绝原执行者的过期租约。 |
-| **60** | **Domain demonstration / 计算域联验** | Repeat one authorized task across disconnection and restart. Verify ownership, preserved results and absence of duplicate effects. / 让同一授权任务经历断网和重启，核对归属、留存结果及无重复副作用。 |
-| 61 | Interaction framework / 交互框架 | Replace the UI during a running task and check that pending approvals expire. / 在任务执行中更换界面并验证待审批请求失效。 |
-| 62 | System management / 系统管理 | Inspect devices, resources, grants and models under separate permissions. / 按各自权限查看设备、资源、授权与模型。 |
-| 63 | Task center / 任务中心 | Trace a natural-language request from proposal through explicit approval to receipt. / 从自然语言请求追踪到候选方案、显式批准和回执。 |
-| 64 | Reliability / 可靠性 | Exercise startup, interrupted updates, rollback and load in a disposable environment. Report failure and recovery times. / 在一次性环境演练启动、更新中断、回退及负载，报告故障及恢复耗时。 |
+| 61 | Long-term enrollment / 长期可信登记 | Enroll and retire devices across restarts. Separate personal identity from device keys and require fresh grants on replacement. / 跨重启登记与移除设备。个人身份与设备密钥分离，更换设备后重新授权。 |
+| 62 | Distributed state / 分布式状态 | Reconcile ownership and changes after a partition. Apply revocations first and reject stale leases before resuming work. / 分区恢复后核对归属和变更，先处理撤权并拒绝过期租约，再恢复工作。 |
+| 63 | Task center / 图形任务中心 | Extend natural-language input beyond the two fixed queries. Trace a proposal through confirmation and receipt across a UI restart. / 让自然语言输入超出两条固定问题，跨界面重启追踪方案、确认与回执。 |
+| 64 | PC readiness / PC 实机准备 | Identify the exact PC, drivers and recovery media. Rehearse rescue before any separately authorized physical activation. / 明确 PC 型号、驱动与救援介质，先演练恢复。写盘与实机启动须另获授权。 |
 | **65** | **Alpha review / Alpha 评审** | Rebuild the image and rerun the full demonstration. Review compatibility, CTS gaps and unresolved blockers before deciding readiness. / 重建镜像并复跑完整演示，审查兼容性、CTS 缺口和遗留阻塞，再判定是否就绪。 |
 
 ## 46–50 · Eight workstreams and reuse / 八条研发线与复用
@@ -95,12 +118,12 @@ Run `python3 -B -m unittest discover -s distribution/fabric -v` from the reposit
 | CTS-024 · REQ-024, REQ-025 | [run.py](../distribution/fabric/run.py) `--disrupt` · Drop and restore one link / 单链路中断恢复 | Two replicas, revocation-first sync and single authority under partition / 双副本、撤权优先同步与分区期间唯一授权方 |
 | CTS-041 · REQ-014, REQ-018, REQ-032, REQ-037 | [test_jobs.py](../distribution/fabric/test_jobs.py) · No retry after a wrong UART receipt / 串口回执不符时不重试 | Provider disconnect after send, retained unknown outcome, cancellation and user alert / 发出后外部服务断链、保留结果未知状态、取消与用户告警 |
 
-## 51–55 · Integration and budget / 集成与预算
+## 56–60 · Integration and budget / 集成与预算
 
-One lead manages five packages through batch 55, with at most eight concurrent specialists including reviewers. Reassign available specialists to independent work during tests and review. Use one writer per file. Recheck changed dependencies, review at intake, integration and merge, then verify the exact main commit and CI. Retain failed runs, assignment intervals, build and test timings, cache statistics and measured CPU and memory use. Pause dependent merges on regression and fix or revert through review.
+One lead manages five packages through batch 60, with at most eight concurrent specialists including reviewers. Work in parallel on image assembly, emulation, display, keyboard, storage, inference, evidence and architecture. Reassign available specialists to independent work during tests and review. Use one writer per file. Recheck changed dependencies, review at intake, integration and merge, then verify the exact main commit and CI. Retain failed runs, assignment intervals, build and test timings, cache statistics and measured CPU and memory use. Pause dependent merges on regression and fix or revert through review.
 
-主进程直管至第 55 批共五个工作包，含评审在内最多八个子 Agent 并行。测试与审核期间把空闲人员调往独立任务。每个文件只设一名写入人。依赖变化须复验，立项、集成及合并时各复核一次，再核对主线精确提交与 CI。保留失败记录、派工区间、构建与测试耗时、缓存统计和处理器、内存实测。回归失败时暂停依赖合并，审核后修复或回退。
+主进程直管至第 60 批共五个工作包，含评审在内最多八个子 Agent，并行推进镜像、仿真、显示、键盘、存储、推理、证据与架构。测试与审核期间把空闲人员调往独立任务。每个文件只设一名写入人。依赖变化须复验，立项、集成及合并时各复核一次，再核对主线精确提交与 CI。保留失败记录、派工区间、构建与测试耗时、缓存统计和处理器、内存实测。回归失败时暂停依赖合并，审核后修复或回退。
 
-No implicit spending, BatchRelay dispatch, continuous mode, public listener, hardware activation, signing or release. Report unavailable token and cost data as unknown. Stop after the batch 55 handover.
+No external provider, real spending, BatchRelay dispatch, continuous mode, public listener, hardware activation, signing or release. Report unavailable token and cost data as unknown. Stop after the batch 60 handover.
 
-不隐含支出授权，不启用 BatchRelay 派发、持续模式、公开监听、实机激活、签名或发行。无法获取的令牌和费用数据标为未知。第 55 批交接后停止。
+不调用外部服务，不产生实际费用，不启用 BatchRelay 派发、持续模式、公开监听、实机激活、签名或发行。无法获取的令牌和费用数据标为未知。第 60 批交接后停止。
