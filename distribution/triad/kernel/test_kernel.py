@@ -20,7 +20,8 @@ class KernelTests(unittest.TestCase):
 
     def reject(self, reason, *cmd, **env):
         settings = dict(os.environ, PAOS_LINUX_SRC=str(self.root),
-                        PAOS_KERNEL_ARCH="all", PAOS_JOBS="1")
+                        PAOS_KERNEL_ARCH="all", PAOS_JOBS="1",
+                        PAOS_KERNEL_WORK=str(self.root / "objects"))
         settings.update(env)
         result = subprocess.run(["bash", *cmd, self.out], cwd=HERE, timeout=10,
                                 env=settings, capture_output=True, text=True)
