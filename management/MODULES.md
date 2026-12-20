@@ -2,11 +2,25 @@
 
 [Image and guest services / 镜像与来宾服务](../distribution/fabric/README.md) · [Scope and evidence / 范围与证据](INTEGRATION-46-65.md) · [Trust boundary / 信任边界](../spec/adr/ADR-034-guest-network.md)
 
+## General Core / 通用 Core
+
+[ADR-037](../spec/adr/ADR-037-general-core.md) · [Twelve checks / 十二项核查](../docs/TRACEABILITY.md) · [Reproduction / 复现](../distribution/README.md#core-lab)
+
+| Batch / 批次 | Entry points / 入口 | Boundary / 范围 |
+|---|---|---|
+| 61 | [System](../crates/paos-core/src/system/mod.rs) · [Headless build](../tools/verify_core_headless.py) | One private store per domain, local commands under a trusted Linux account / 每域一个私有存储，受信 Linux 账户执行本地命令 |
+| 62 | [Registry](../crates/paos-core/src/system/registry.rs) | Register service instances separately from task grants. Recheck user, device, deployment and grant / 分别登记服务实例与任务授权，复核用户、设备、部署和授权 |
+| 63 | [Tasks](../crates/paos-core/src/system/tasks.rs) · [Workers](../crates/paos-core/src/system/scheduler.rs) · [Events](../crates/paos-core/src/system/events.rs) | Ordered steps within a task, bounded parallel callbacks across tasks, one durable cursor per subscriber / 任务内步骤有序，跨任务回调有界并行，每个订阅者单独保存进度 |
+| 64 | [Service host](../docs/CORE-HOST.md) · [Ledger](../crates/paos-core/src/system/ledger.rs) · [Restart](../distribution/corelab/check.py) | Trusted in-process handler lifecycle, single settlement and unresolved charges. Separate process supervision remains open / 受信进程内处理器生命周期、单次结算与未决费用。独立进程监管待实现 |
+| 65 | [Desktop](../distribution/assistant/core.py) · [Server and Edge](../distribution/assistant/peer_core.py) · [Profiles](../distribution/corelab/profiles.py) | Guest-local stores, Fabric peer checks and a separate offline comparison with the Micro C implementation / 来宾各自维护本地存储，Fabric 核验对端，另行离线比对 Micro 的 C 实现 |
+
+## Other entry points / 其他入口
+
 | Area / 方向 | Start here / 入口 | Work / 工作包 | Check / 验证重点 |
 |---|---|---|---|
 | Boot task / 启动任务 | [Guest / 来宾](../distribution/assistant/guest.py) · [Run / 复现](../distribution/assistant/README.md) | WP-011/012/033B/042/060 · [ADR-036](../spec/adr/ADR-036-boot-task.md) | User confirmation, guest classification, offline recovery and replay denial / 用户确认、来宾分类、离线恢复和重放拒绝 |
 | Inference / 推理 | [Runtime](../distribution/inference/runtime.py) · [Checks](../distribution/inference/ACCEPTANCE.md) | WP-033A/B · [ADR-035](../spec/adr/ADR-035-online-inference.md) | Separate ratings, transfer approval and spending / 区分评级、外发授权与费用许可 |
-| Core / 核心 | [Core](../crates/paos-core/) | WP-010 | Replay and quota / 重放与配额 |
+| Pilot Core / 原型核心 | [Core](../crates/paos-core/) | WP-010 | Replay and quota / 重放与配额 |
 | Security / 安全 | [Policy](../crates/paos-policy/) · [Daemon](../crates/paos-local/) · [ADR-030](../spec/adr/ADR-030-application-identity.md) · [Offline sessions / 离线会话](../tools/app_identity/) | WP-002/011 | Linux account, proposed application identity and transfer denial / Linux 账户、应用身份提案与转交拒绝 |
 | Distributed / 分布式 | [Snapshot / 快照](../docs/WP-042-LOCAL-SNAPSHOT.md) | WP-040–042 | Local snapshot only / 仅本地快照 |
 | Storage / 存储 | [Pilot](../docs/PILOT-001.md) · [History / 日志](../crates/paos-core/src/history.rs) · [Integrity / 一致性](../crates/paos-core/tests/journal_integrity.rs) · [Scale / 规模](../crates/paos-core/tests/history_scale.rs) | WP-012 | Receipt origin, rollback and recovery / 回执来源、回滚与恢复 |

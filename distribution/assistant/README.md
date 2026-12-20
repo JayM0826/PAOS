@@ -6,6 +6,10 @@
 
 [![Offline recovery in QEMU / QEMU 离线恢复实测画面](../../assets/paos-assistant-recovery.png)](EVIDENCE.md)
 
+All three guests use the [general Rust Core](CORE.md). Desktop and Server exercise Full roles, Edge authorizes sensor and display actions, and the Micro firmware accepts one display command over UART. The [profile comparison](../corelab/PROFILES.md) checks this specific behavior. The [earlier Python store](STATE.md) runs only in standalone regression tests.
+
+三台来宾均使用[通用 Rust Core](CORE.md)。桌面与服务器承担 Full 角色，Edge 负责采样和显示授权，Micro 固件通过串口接收一次显示指令。[运行规格比对](../corelab/PROFILES.md)只核查这组具体行为。[旧版 Python 存储](STATE.md)仅用于独立回归测试。
+
 ## Run the experiment / 复现实验
 
 Use the trusted x86_64 Linux [builder](../pc/Dockerfile) and matching PAOS source as an ordinary user. The **paos-constellation** artifact of a successful [CI run](https://github.com/JayM0826/PAOS/actions/workflows/ci.yml) contains the lab USB file under `assistant/`, the firmware under `minimal/` and the recordings under `assistant-normal/` and `assistant-cut/`. Check `SHA256SUMS` in the unpacked artifact. Alternatively build the [image](IMAGE.md) and [indicator](../indicator/build.sh) from reviewed inputs. Keep this opt-in profile in the private emulator.
@@ -40,7 +44,7 @@ python3 -B -W error -m unittest discover -s distribution/assistant -t .
 | [Boot and confirm / 启动确认](KEYBOARD.md) | QMP checks the [display](PANEL.md), types one of two supported English questions and enters a separate `y` only on the matching confirmation page. / 仿真驱动核对[画面](PANEL.md)，输入两条受支持的英文问题之一，仅在匹配的确认页单独按下 `y`。 |
 | [Admission / 推理准入](INTELLIGENCE.md) | The desktop persists intent, runs six evaluations and submits the approved text to its own loopback HTTPS fixture. Only a qualified `system` reply advances the task. No device readings enter the prompt. / 桌面先记录意图，在来宾内回环 HTTPS 完成六次评测和一次分类。仅合格的 `system` 应答可进入下一步。设备读数不进入提示词。 |
 | [Peer actions / 跨机操作](guest.py) | Recheck the task and peer permissions at dispatch. Compare available KiB. Prefer Desktop, then Edge, then Server for ties. Only Edge's pressure category and the task number reach Micro. / 派发时复核任务和对端权限，按可用 KiB 比较。同分按桌面、边缘、服务器顺序选取。Micro 只接收边缘节点的压力分级和任务号。 |
-| [Commit / 提交](STATE.md) | Check the Micro receipt and budget, then save a final record with the grant revoked. Seven simulated charges of 50 leave 650 of 1,000 micro-USD. Missing receipts never trigger automatic retries. / 核对 Micro 回执及账本，提交结果并撤销本次授权。七笔模拟费用各 50 微美元，初始 1,000，剩余 650。丢失回执不触发自动重试。 |
+| [Commit / 提交](CORE.md) | Check the Micro receipt and budget, then save the final receipt and revoke the task grants. Seven simulated charges of 50 leave 650 of 1,000 micro-USD. Missing receipts never trigger automatic retries. / 核对 Micro 回执及账本，提交最终回执并撤销各步骤授权。七笔模拟费用各 50 微美元，初始 1,000，剩余 650。丢失回执不触发自动重试。 |
 | [Cold boot / 冷启动](RUN.md) | Restore without a NIC, peer key or new execution grant. Expect [34 events and four frames](EVIDENCE.md) normally, 32 and three on forced stop. The winner depends on the samples. / 无网卡、无对端私钥、无新执行权恢复。正常为 [34 条事件和四帧](EVIDENCE.md)，强停为 32 条和三帧。推荐设备随读数而变。 |
 
 ## Limits / 适用范围

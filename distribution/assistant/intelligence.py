@@ -64,7 +64,7 @@ def _ledger(root):
     return book
 
 
-def route(query: str, root: str, authorized: Callable[[], bool]) -> tuple[int, int]:
+def route(query: str, root: str, authorized: Callable[[], bool], *, ledger=None) -> tuple[int, int]:
     """Return simulated cost and balance. No authority to sample a device.
     仅返回模拟费用和余额，不授予设备采样权。
     """
@@ -72,7 +72,10 @@ def route(query: str, root: str, authorized: Callable[[], bool]) -> tuple[int, i
     op = next((item for item in _OPERATIONS if item.query == query), None)
     _require(op is not None and op.mode == "required" and op.standard == ratings.STANDARD
              and len(ratings.CASES) == 6 and authorized() is True)
-    book = _ledger(root)
+    # The guest always passes the Core ledger. Only historical standalone tests use SQLite here.
+    # 来宾始终传入 Core 账本，旧版独立回归测试沿用本地 SQLite。
+    book = _ledger(root) if ledger is None else ledger
+    _require(book.remaining() == _ACCOUNT)
     with Fixture() as lab:
         _require(re.fullmatch(r"https://127\.0\.0\.1:[1-9][0-9]{0,4}/v1/chat/completions", lab.endpoint))
         target = runtime.Target(lab.endpoint, "sample", "assistant-v1", 1000, 2000)

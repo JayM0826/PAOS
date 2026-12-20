@@ -4,6 +4,10 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+**[通用 Core 第一阶段](docs/GENERAL-CORE.md)** · 从空白计算域开始，登记设备与服务，为一项任务授权，重启后继续订阅事件。Linux Core 可以无屏、无模型、离线运行。选配的 UEFI 镜像让桌面、边缘节点和服务器通过同一套 Rust 接口执行任务。Micro 在独立固件中处理限定指令并回执。
+
+[十二项验收标准](spec/zh/PAOS-Architecture-v0.5-zh.md#s22-core-phase-one) · [本地复验](distribution/corelab/ACCEPTANCE.md) · [运行规格对照](distribution/corelab/PROFILES.md) · [第 61–65 批记录](https://github.com/JayM0826/PAOS/issues/255) · [English](README.md)
+
 **[一项任务，两次启动](distribution/assistant/README.md)** · 哪台设备的可用内存最多？在 QEMU 中，桌面、边缘节点和服务器从同一份 PAOS UEFI 镜像启动。单独确认后，系统比较三台来宾的实时读数，核验 Cortex-M3 回执，再保存推荐。如果桌面在提交记录后、显示结果前突然关机，再次离线启动也能看到这次推荐和原有余额。未完成的任务不会自动重试。
 
 [![PAOS 桌面在 QEMU 离线重启后显示保存的推荐和余额](assets/paos-assistant-recovery.png)](distribution/assistant/EVIDENCE.md)

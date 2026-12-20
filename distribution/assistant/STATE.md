@@ -1,11 +1,19 @@
-# One comparison across two boots / 两次启动，一次比较
+# Standalone Python store regression / Python 存储独立回归
 
-The optional assistant image uses one private directory on the disposable Desktop ext4
+[Batch 65 boot path / 第 65 批启动路径](CORE.md) · [Runtime profiles / 运行规格](../corelab/PROFILES.md)
+
+The current image uses a single Rust Core database. It excludes [state.py](state.py) and does not import its files. This page documents the historical batch 60 design and its standalone regression tests.
+
+当前镜像使用单一 Rust Core 数据库，不包含 [state.py](state.py)，也不导入其文件。本页记录第 60 批的历史设计和现有独立回归测试。
+
+## Batch 60 design / 第 60 批设计
+
+The batch 60 assistant image uses one private directory on the disposable Desktop ext4
 disk. PID 1 selects the disk and creates `/persist/session` (UID 1101, mode 0700).
 [Store](state.py) accepts only its own two mode-0600 files. The default PC Live image
 continues to use RAM.
 
-可选助理镜像只在桌面的临时 ext4 虚拟盘上使用一个私有目录。PID 1 选择磁盘并创建
+第 60 批助理镜像只在桌面的临时 ext4 虚拟盘上使用一个私有目录。PID 1 选择磁盘并创建
 `/persist/session`（UID 1101、权限 0700）。[存储模块](state.py)仅接受自己的两个
 0600 文件。默认 PC Live 镜像继续使用内存。
 

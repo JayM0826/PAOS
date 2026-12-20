@@ -765,6 +765,30 @@ v0.3 adds no new Gate: G0 adds WP-003 language evaluation design; G1 validates R
 
 v0.4 extends G6 with WP-062 board bring-up and G7 with WP-070 platform and power verification. Fault and recovery tests use disposable test devices. See [§39](#s39) for the evidence required at each stage.
 
+<a id="s22-core-phase-one"></a>
+### 22.1 General Core · Phase one acceptance
+
+These twelve checks apply to the general Core reference path under G1. They draw on G2, G3 and G6 for profiles, inference and boot. Use the existing requirements and [cases](../tests/acceptance.json). Each row needs reproducible positive and negative evidence for the stated scope. Report any missing part separately. A run of one service, one UI or one profile cannot establish the other results.
+
+| # | Core must support | Required observation | References |
+|---|---|---|---|
+| 1 | Initialization without demo data | Create an empty domain store, close and reopen it. No example user, sensor, task, service or grant appears. Reject a second initialization attempt and leave the existing store unchanged. | REQ-038, REQ-045 |
+| 2 | Dynamic users, devices, services and capabilities | Enroll distinct users and devices, register deployments with caller-selected capability identifiers and discover them. Reject duplicate identities and deployment on a retired device. Registration grants no right to execute. | REQ-001, REQ-009, REQ-013 |
+| 3 | Concurrent tasks | Observe overlap between two independent handlers within the worker bound. Race two claims for one step and admit only one. Verify queue order and the concurrency limit. | REQ-017, REQ-018 |
+| 4 | Multiple services in one task | Execute ordered calls on at least two distinct deployments under one task. Record separate step results. Reject completion out of order and duplicate dispatch of a completed step. | REQ-014, REQ-018, REQ-019 |
+| 5 | A common authorization decision for every action | Match actor, domain, task and service instance at admission and recheck before each effect. Deny missing, mismatched or revoked authority even after scheduling. The executor also checks local constraints. | REQ-003, REQ-004, REQ-010 |
+| 6 | One budget for all model calls | Charge evaluation and inference against the authorized account. Reserve the ceiling before dispatch, settle once, reject overspend and preserve unresolved holds. A model choice cannot authorize a transfer. | REQ-031, REQ-099, REQ-102 |
+| 7 | Durable event publishing and subscription | Commit business events with their state changes. After restart, a subscriber can resume at its acknowledged sequence and re-read unacknowledged events. A failed transaction publishes no success. | REQ-017, REQ-034, REQ-045 |
+| 8 | Service start, stop, failure recovery and removal | Start and call a registered service. Stop or fail it and deny calls. Recover under fresh authority, then uninstall and deny further dispatch. Preserve user data, pending effects and history. | REQ-047, REQ-049, REQ-050 |
+| 9 | Safe restart | Recover committed state and balances with revocations intact. Reject a mismatched domain and block replay of unfinished or ambiguous work until reconciliation. | REQ-019, REQ-045 |
+| 10 | Standalone operation without a GUI, AI or network | In a headless build with no model service or network access, execute an authorized deterministic task, inspect its receipt and verify denial after revocation. | REQ-038, REQ-046, REQ-066 |
+| 11 | Assistant execution through the Core API | Trace approval, dispatch, model accounting, peer actions and the Micro receipt through Core. After a forced stop between commit and display, read the result offline from Core without a new call or charge. Reject a missing receipt. | REQ-015, REQ-030, REQ-037, REQ-099 |
+| 12 | Profile-specific behavior for Full, Edge and Micro | Identify each build and role. Verify coordination on Full, authorized execution on Edge and bounded firmware behavior on Micro. Exercise refusals independently. Require equivalent applicable behavior across supported implementations, allowing different code and storage. | REQ-005, REQ-068, REQ-089, REQ-092 |
+
+When online inference is the selected normal route, apply the destination, data and budget checks in [§42](#s42) first. Running a model locally requires explicit selection and measured capacity for that model. Losing connectivity changes neither condition. A deterministic task with no model dependency must remain usable offline.
+
+[ADR-037](../adr/ADR-037-general-core.md) specifies the local test boundary and the remaining verification work. Preserve the distinctions between Task, Run, Invocation and Transaction in [§10](#s10). Report trusted local commands, booted guests and named physical hardware separately. These criteria do not change the public wire contract or grant a CTS verdict.
+
 <a id="s23"></a>
 ## 23. Architecture decisions and open questions
 

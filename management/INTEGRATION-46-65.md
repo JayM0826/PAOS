@@ -2,9 +2,9 @@
 
 [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Delivery rules / 交付规则](BATCHES.md) · [Results / 实测记录](../PROGRESS.md) · [Handover / 交接](HANDOVER.md)
 
-**Implement 56–60, plan 61–65.** Combine the [batch 50 guests](https://github.com/JayM0826/PAOS/issues/236) and [batch 55 inference pilot](https://github.com/JayM0826/PAOS/issues/243) from [302eeb1](https://github.com/JayM0826/PAOS/commit/302eeb102bbee3ef1a297147d0b232a2da579023). The tables define acceptance targets. Consult the linked issues for results. Keep G0–G7 and V0–V4 unchanged.
+**Batches 61–65 focus on a general Core.** Build on [the batch 60 main revision](https://github.com/JayM0826/PAOS/commit/fedb7ed1f95933347eb359dcbd6f67f421a04c60). Keep the existing gates G0–G7 and V0–V4. Earlier sections record the scope of each preceding group.
 
-**实施第 56–60 批，第 61–65 批仅规划。** 从主线 `302eeb1` 出发，整合[第 50 批来宾](https://github.com/JayM0826/PAOS/issues/236)和[第 55 批推理试验](https://github.com/JayM0826/PAOS/issues/243)。下表列出验收目标，实测结论见各批任务。沿用 G0–G7 和 V0–V4。
+**第 61–65 批优先建设通用 Core。** 以[第 60 批主线](https://github.com/JayM0826/PAOS/commit/fedb7ed1f95933347eb359dcbd6f67f421a04c60)为起点，沿用 G0–G7 和 V0–V4。前序章节保留各阶段的原始范围。
 
 ## 46–50 · One system across four emulated devices / 四台仿真设备协作
 
@@ -76,19 +76,41 @@ The trusted host pilot compares two ways to classify the same status query. An e
 
 **局部证据。** 确认交互关联 CTS-030，回执恢复关联 CTS-019/038/049，操作准入关联 CTS-111/112/115。正式验收前，须独立核验授权、中断任务、真实存储故障及服务商对账。
 
-## 61–65 · Planning only / 仅规划
+## 61–65 · General Core phase one / 通用 Core 第一阶段
 
-Each stage depends on review of the previous demonstration. Independent components may proceed concurrently within an approved stage. A batch number alone grants no permission to implement, activate devices or publish a release.
+[Architecture §22.1](../spec/en/PAOS-Architecture-v0.5-en.md#s22-core-phase-one) · [架构规范第 22.1 节](../spec/zh/PAOS-Architecture-v0.5-zh.md#s22-core-phase-one) · [ADR-037](../spec/adr/ADR-037-general-core.md) · G1 with G2/G3/G6 evidence / G1 及 G2、G3、G6 相关证据
 
-各阶段依赖上一阶段的演示复核。获准实施的阶段内，独立组件可并行推进。批次编号不授予实施、实机激活或对外发行权限。
+The first ten criteria apply to the local Core. The last two require an actual booted assistant and profile evidence. Preserve the working [batch 60 task](https://github.com/JayM0826/PAOS/issues/249) as the comparison point. The table defines targets. Record actual coverage, missing checks and failed trials in [PROGRESS](../PROGRESS.md).
 
-| Batch / 批次 | Deliverable / 成果 | Acceptance target / 验收目标 |
-| --- | --- | --- |
-| 61 | Long-term enrollment / 长期可信登记 | Enroll and retire devices across restarts. Separate personal identity from device keys and require fresh grants on replacement. / 跨重启登记与移除设备。个人身份与设备密钥分离，更换设备后重新授权。 |
-| 62 | Distributed state / 分布式状态 | Reconcile ownership and changes after a partition. Apply revocations first and reject stale leases before resuming work. / 分区恢复后核对归属和变更，先处理撤权并拒绝过期租约，再恢复工作。 |
-| 63 | Task center / 图形任务中心 | Extend natural-language input beyond the two fixed queries. Trace a proposal through confirmation and receipt across a UI restart. / 让自然语言输入超出两条固定问题，跨界面重启追踪方案、确认与回执。 |
-| 64 | PC readiness / PC 实机准备 | Identify the exact PC, drivers and recovery media. Rehearse rescue before any separately authorized physical activation. / 明确 PC 型号、驱动与救援介质，先演练恢复。写盘与实机启动须另获授权。 |
-| **65** | **Alpha review / Alpha 评审** | Rebuild the image and rerun the full demonstration. Review compatibility, CTS gaps and unresolved blockers before deciding readiness. / 重建镜像并复跑完整演示，审查兼容性、CTS 缺口和遗留阻塞，再判定是否就绪。 |
+前十项标准针对本地 Core，后两项还须提供实际启动的助理及分规格证据。保留[第 60 批任务](https://github.com/JayM0826/PAOS/issues/249)作为对照。下表列出目标，实际覆盖、缺口和失败试验记录在[研发进度](../PROGRESS.md)。
+
+| Batch / 批次 | Deliverable / 成果 | §22.1 | Demonstration and refusal / 演示与拒绝路径 |
+|---|---|---|---|
+| [61](https://github.com/JayM0826/PAOS/issues/251) | General API / 通用接口 | 1, 10 | Create an empty store. Reopen it without demo data. Exercise a deterministic task in a headless build with no network or model. Reject replacement of an existing store. / 创建并重新打开无演示数据的空库。无屏构建在无网络和模型时执行确定性任务。拒绝覆盖已有存储。 |
+| [62](https://github.com/JayM0826/PAOS/issues/252) | Registry and grants / 登记与授权 | 2, 5 | Register users, devices, services and capability identifiers. Admit one task, deny a different actor or deployment, then revoke and check the next dispatch. / 登记用户、设备、服务与能力标识。准入一项任务，拒绝错误主体或部署，撤权后检查下次派发。 |
+| [63](https://github.com/JayM0826/PAOS/issues/253) | Tasks, scheduling and events / 任务、调度与事件 | 3, 4, 7 | Execute independent tasks concurrently and multiple services in order within a task. Race two workers for a step. Reopen a subscription and recover unacknowledged events. / 在任务间并发，在一个任务内按序调用多个服务。两个执行者竞争同一步骤。重开订阅并取回未确认事件。 |
+| [64](https://github.com/JayM0826/PAOS/issues/254) | Lifecycle, budget and recovery / 生命周期、预算与恢复 | 6, 8, 9 | Fail, recover and remove a service without restoring its old grants. Race reservations, reopen a committed receipt and retain an uncertain charge. / 验证服务故障、恢复与卸载，旧授权保持无效。并发预留额度，重启后读取已提交回执，保留未决预留。 |
+| [65](https://github.com/JayM0826/PAOS/issues/255) | Boot integration / 启动集成 | 11, 12 | Send the same approved comparison through Core. Verify normal and interrupted boots, replay denial, Full coordination, Edge calls and bounded Micro acknowledgment. / 通过 Core 提交同一获准比较，验证正常与中断启动、重放拒绝、Full 协调、Edge 调用和 Micro 有界回执。 |
+
+### Evidence and gaps / 证据与缺口
+
+Run the [CLI checks](../distribution/corelab/check.py) on a clean store. Run worker and storage tests separately. Combine the [guest recordings](../distribution/assistant/EVIDENCE.md) with [profile checks](../distribution/corelab/profiles.py). Distinguish a service registry transition from supervision of a running process. The guest uses temporary enrollment and loopback HTTPS with simulated costs. Only use a live online destination after approval. Local inference requires opt-in and measured hardware eligibility.
+
+在空库运行[命令行核查](../distribution/corelab/check.py)，另行执行工作线程及存储测试。结合[来宾记录](../distribution/assistant/EVIDENCE.md)与[分规格核查](../distribution/corelab/profiles.py)验收。区分服务注册状态转换与实际进程监管。来宾使用临时登记、回环 HTTPS 和模拟额度。实际线上目的地须先获批准。本机推理须主动选用且硬件实测合格。
+
+Relate the above evidence to CTS-001/009/014/017/019/034/037/038/045/049/051/054/055/111/115 only where the prerequisites, action and observation match. Full authentication, scheduling across partitions, package rollback, physical recovery, provider reconciliation and cross-kernel Micro verification remain separate. Keep the 118 CTS and 10 language evaluations at `not_run`.
+
+仅在前提、动作与观察结果相符时，将上述证据关联 CTS-001/009/014/017/019/034/037/038/045/049/051/054/055/111/115。完整身份认证、跨分区调度、软件包回滚、实物恢复、供应商对账和跨内核 Micro 验证单列。118 项正式 CTS 和 10 项语言评估保持 `not_run`。
+
+### Parallel work and limits / 并行研发与边界
+
+One lead coordinates five linked packages and at most eight simultaneous specialists, including independent reviewers. Reassign idle specialists to unblocked modules and negative tests. Keep one writer per file. Run the optional UEFI build, firmware, keyboard and display checks alongside headless Core, policy, accounting and adapter work. Recheck changed dependencies before integration. Review scope at intake, midway and before merge. Record assignment overlap, time, cache, CPU, memory and unavailable metrics. Verify the exact main commit, CI and handover.
+
+主进程直管五个关联工作包，同时最多八个子 Agent，含独立评审。空闲人员补入无依赖阻塞的模块与负向测试。每个文件仅一名写入者。选配 UEFI 构建、固件、键盘和显示验证与无屏 Core、策略、记账和适配并行。依赖变化后先复验再集成。立项、中期与合并前复核范围，记录派工重叠、耗时、缓存、处理器、内存及不可取得的指标。复验准确的主线提交、CI 与交接。
+
+Keep the default offline image intact. Long-lived enrollment, distributed synchronization, broader natural-language interaction, named PC recovery and the Alpha decision remain on the roadmap. No live provider use, spending, physical activation, signing, release, BatchRelay or continuous mode. Stop after the batch 65 handover.
+
+保留默认离线镜像。长期登记、分布式同步、更广泛的自然语言交互、具名电脑恢复和 Alpha 评审继续列入路线。本轮不调用真实模型服务，不产生实际费用，不启动实机，不签名、不发行，不启用 BatchRelay 或持续模式。第 65 批交接后停止。
 
 ## 46–50 · Eight workstreams and reuse / 八条研发线与复用
 
@@ -118,12 +140,12 @@ Run `python3 -B -m unittest discover -s distribution/fabric -v` from the reposit
 | CTS-024 · REQ-024, REQ-025 | [run.py](../distribution/fabric/run.py) `--disrupt` · Drop and restore one link / 单链路中断恢复 | Two replicas, revocation-first sync and single authority under partition / 双副本、撤权优先同步与分区期间唯一授权方 |
 | CTS-041 · REQ-014, REQ-018, REQ-032, REQ-037 | [test_jobs.py](../distribution/fabric/test_jobs.py) · No retry after a wrong UART receipt / 串口回执不符时不重试 | Provider disconnect after send, retained unknown outcome, cancellation and user alert / 发出后外部服务断链、保留结果未知状态、取消与用户告警 |
 
-## 56–60 · Integration and budget / 集成与预算
+## 56–60 · Previous integration budget / 上一阶段集成预算
 
 One lead manages five packages through batch 60, with at most eight concurrent specialists including reviewers. Work in parallel on image assembly, emulation, display, keyboard, storage, inference, evidence and architecture. Reassign available specialists to independent work during tests and review. Use one writer per file. Recheck changed dependencies, review at intake, integration and merge, then verify the exact main commit and CI. Retain failed runs, assignment intervals, build and test timings, cache statistics and measured CPU and memory use. Pause dependent merges on regression and fix or revert through review.
 
 主进程直管至第 60 批共五个工作包，含评审在内最多八个子 Agent，并行推进镜像、仿真、显示、键盘、存储、推理、证据与架构。测试与审核期间把空闲人员调往独立任务。每个文件只设一名写入人。依赖变化须复验，立项、集成及合并时各复核一次，再核对主线精确提交与 CI。保留失败记录、派工区间、构建与测试耗时、缓存统计和处理器、内存实测。回归失败时暂停依赖合并，审核后修复或回退。
 
-No external provider, real spending, BatchRelay dispatch, continuous mode, public listener, hardware activation, signing or release. Report unavailable token and cost data as unknown. Stop after the batch 60 handover.
+No external provider, real spending, BatchRelay dispatch, continuous mode, public listener, hardware activation, signing or release. Report unavailable token and cost data as unknown. That authorization ended at the batch 60 handover.
 
-不调用外部服务，不产生实际费用，不启用 BatchRelay 派发、持续模式、公开监听、实机激活、签名或发行。无法获取的令牌和费用数据标为未知。第 60 批交接后停止。
+不调用外部服务，不产生实际费用，不启用 BatchRelay 派发、持续模式、公开监听、实机激活、签名或发行。无法获取的令牌和费用数据标为未知。该阶段授权已于第 60 批交接后结束。

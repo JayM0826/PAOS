@@ -30,15 +30,19 @@ The [packer](../fabric/image_pack.py) installs an explicit list of guest modules
 | Edge | 10.77.0.13/24 | Dedicated Micro port / 专用 Micro 端口 |
 | Resume | No NIC, loopback down / 无网卡且回环关闭 | Framebuffer, previous session / 帧缓冲、原会话目录 |
 
+The [Core adapter](CORE.md) calls the same headless `/bin/paos` in all three guests. Desktop and Server exercise Full roles. Server and Edge each use a private, volatile `/state/core/peer.db`. Edge rechecks authorization before a UART write. Micro runs its own [C firmware](../indicator/session.h). See the [profile check](../corelab/PROFILES.md) for the exact scope.
+
+三台来宾的 [Core 适配器](CORE.md)均调用无界面的 `/bin/paos`。桌面和服务器承担 Full 角色。服务器与 Edge 各使用私有易失库 `/state/core/peer.db`。Edge 在写串口前复核授权。Micro 独立运行 [C 固件](../indicator/session.h)。具体验证范围见[运行规格比对](../corelab/PROFILES.md)。
+
 No default gateway. Inference uses a loopback HTTPS fixture with temporary material in private memory. Desktop alone accepts the optional `cut=1` test marker. Resume receives only the original public CA and its role. It has no peer credentials.
 
 不设置默认网关。推理使用回环 HTTPS 测试服务，临时材料保存在私有内存中。仅桌面可接收可选的 `cut=1` 断电测试标志。恢复启动仅需原有公开 CA 和角色，不接收对端凭据。
 
 ## Session disk / 会话盘
 
-The runner formats a new anonymous 32 MiB RAM file. PID 1 never formats storage. It checks a single virtio disk at `/dev/vda`, serial `paos-assist-60`, size, writable status, ext4 type and label `PAOSSTATE`. A read-only mount with journal replay disabled checks the root and exact `PAOS-ASSIST-60` marker before a writable mount can replay the journal. Desktop requires a fresh root. Only the private directory `/persist/session` (1101:1101, mode 0700) holds the task and budget databases.
+The runner formats a new anonymous 32 MiB RAM file. PID 1 never formats storage. It checks a single virtio disk at `/dev/vda`, serial `paos-assist-60`, size, writable status, ext4 type and label `PAOSSTATE`. A read-only mount with journal replay disabled checks the root and exact `PAOS-ASSIST-60` marker before a writable mount can replay the journal. Desktop requires a fresh root. Desktop stores the task and budget together in `core.db` under `/persist/session` (1101:1101, mode 0700). The [older two-file store](STATE.md) is excluded.
 
-运行器为新建的匿名 32 MiB 内存文件创建文件系统。初始进程不格式化设备，只检查唯一的 virtio 盘 `/dev/vda`、序列号 `paos-assist-60`、容量、可写状态、ext4 类型及卷标 `PAOSSTATE`。先禁用日志回放并只读挂载，核对根目录和 `PAOS-ASSIST-60` 标记，再允许可写挂载与日志恢复。桌面要求全新目录，任务库与预算库放在私有目录 `/persist/session`（1101:1101，权限 0700）。
+运行器为新建的匿名 32 MiB 内存文件创建文件系统。初始进程不格式化设备，只检查唯一的 virtio 盘 `/dev/vda`、序列号 `paos-assist-60`、容量、可写状态、ext4 类型及卷标 `PAOSSTATE`。先禁用日志回放并只读挂载，核对根目录和 `PAOS-ASSIST-60` 标记，再允许可写挂载与日志恢复。桌面要求全新目录，任务和预算共存于私有目录 `/persist/session`（1101:1101，权限 0700）下的 `core.db`。镜像不包含[旧双文件存储](STATE.md)。
 
 On resume, ext4 recovery can write metadata. PID 1 then remounts the session disk read-only and checks the kernel's mount flags before starting the reader. The volume survives a guest power cut within one run. Closing the runner loses the volume. The lab identifiers guard against selecting the wrong test disk. Physical boot, media integrity, rollback protection and long-term identity remain unverified.
 

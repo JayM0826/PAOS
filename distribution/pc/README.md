@@ -11,6 +11,12 @@ This guide covers the default offline PC Live candidate. Its normal boot uses RA
 | [56](https://github.com/JayM0826/PAOS/issues/245) · [57](https://github.com/JayM0826/PAOS/issues/246) | [Two fixed queries](../assistant/KEYBOARD.md), a fresh confirmation and one task record / 两条预设查询，单独确认，一份任务记录 |
 | [58](https://github.com/JayM0826/PAOS/issues/247) · [59](https://github.com/JayM0826/PAOS/issues/248) | [Loopback classification](../assistant/INTELLIGENCE.md), simulated costs, three guest readings and a Micro receipt / 回环分类、模拟费用、三台来宾读数与 Micro 回执 |
 | [60](https://github.com/JayM0826/PAOS/issues/249) | [QEMU runner](../assistant/run.py) · One disposable 32 MiB ext4 volume across two guest boots. The anonymous host memory file disappears after the last descriptor closes. Physical boot and recovery remain untested. / 两次来宾启动共用一个临时 32 MiB ext4 卷。宿主匿名内存文件在最后一个描述符关闭后消失。实机启动与恢复未测。 |
+| [61–64](../../management/INTEGRATION-46-65.md) | [Headless checks](../README.md#core-lab) run on Linux independently. CLI and in-process handler results carry no PC boot verdict. / [无屏核查](../README.md#core-lab)在 Linux 上独立运行。命令行和进程内处理器的结果不能证明 PC 启动成功。 |
+| [65](https://github.com/JayM0826/PAOS/issues/255) | [Rust Core integration](../assistant/CORE.md) · Check the new image under normal shutdown and forced stop after commit. Use fresh evidence for both. / [Rust Core 集成](../assistant/CORE.md)须用新镜像分别验证正常关机与提交后强停，两次均须重新采集证据。 |
+
+For the optional image, use the [assistant builder](../assistant/IMAGE.md) and [runner](../assistant/RUN.md). After confirmation the [Desktop](../assistant/core.py) records six ordered steps in `/persist/session/core.db`. [Server and Edge](../assistant/peer_core.py) each check the authenticated Desktop against their own temporary Core state. The Edge checks permission again before sending to Micro. The recovery boot opens the Desktop store read-only and checks the completed receipt offline. The experiment uses temporary enrollment and a loopback test service. It leaves multi-device recovery and physical USB validation open.
+
+选配镜像请使用[助理构建流程](../assistant/IMAGE.md)和[运行器](../assistant/RUN.md)。确认后，[桌面](../assistant/core.py)在 `/persist/session/core.db` 记录六个有序步骤。[服务器和边缘节点](../assistant/peer_core.py)各自使用临时 Core 状态，复核已认证桌面的请求。边缘节点向 Micro 发送前再次核权。恢复启动只读打开桌面存储，离线核验完成回执。实验使用临时登记与回环测试服务，多设备恢复和实机 U 盘验证仍待开展。
 
 ## Offline candidate / 离线候选镜像
 

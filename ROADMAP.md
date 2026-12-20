@@ -2,16 +2,20 @@
 
 ## v0.6 Alpha · [Batches 46–65](management/INTEGRATION-46-65.md)
 
-**Batches 56–60** bring the [batch 55 inference pilot](https://github.com/JayM0826/PAOS/issues/243) into the [four-node lab](https://github.com/JayM0826/PAOS/issues/236). The goal is to confirm a memory comparison, then recover its receipt after a cold boot. The optional assistant image uses an isolated test provider. The default PC image stays offline. Batches 61–65 remain plans.
+**Batches 61–65** prioritize the first phase of the general Core. Keep the [batch 60 comparison](https://github.com/JayM0826/PAOS/issues/249) as a user-visible regression test. Move service authority, execution records and model accounting into Core. The default PC image stays offline.
 
-[Boot task](spec/adr/ADR-036-boot-task.md) · [Inference decision](spec/adr/ADR-035-online-inference.md) · [Delivery rules](management/BATCHES.md) · [Acceptance records](PROGRESS.md)
+[The twelve acceptance criteria](spec/en/PAOS-Architecture-v0.5-en.md#s22-core-phase-one) · [Core decision](spec/adr/ADR-037-general-core.md) · [Boot task](spec/adr/ADR-036-boot-task.md) · [Inference decision](spec/adr/ADR-035-online-inference.md) · [Delivery rules](management/BATCHES.md) · [Acceptance records](PROGRESS.md)
 
 | Batches | Deliverable | Demonstration target |
 | --- | --- | --- |
 | 46–50 | Unified runtime, image and private network | Boot Desktop, Server and Edge in QEMU. Verify guest identities, recover from a link interruption and display a Micro receipt. |
 | 51–55 | Inference and resource management | Connect an OpenAI-compatible HTTPS adapter, gate the local Rust classifier, measure bilingual accuracy, reserve cost and dispatch. Report isolated HTTPS, local CPU and live provider evidence separately. |
 | 56–60 | One task in the booted system | Type and confirm a supported question. Compare three live readings. Check the Micro acknowledgment and recover the saved result and budget offline without repeating the task. |
-| 61–65 | Personal domain and Alpha review | Extend enrollment, synchronization, revocation and task interaction. Prepare PC recovery and review readiness. Physical testing requires separate authorization. |
+| 61–62 | General Core and registry | Initialize without demo data, register actors, devices and services, then revoke a task grant and verify denial. |
+| 63–64 | Execution and recovery | Run concurrent tasks with ordered steps, persistent events, service lifecycle and shared budgets. Recover committed state without replaying uncertain actions. |
+| 65 | Assistant and profiles | Repeat the approved boot task through Core and verify Full, Edge and Micro behavior within the lab scope. |
+
+Long-term enrollment, distributed synchronization, broader natural-language input, PC recovery and the Alpha decision remain open. Physical testing requires separate authorization.
 
 **[Batches 41–45 / 第 41–45 批](management/MESH-41-45.md)** · Local Linux builds, discovery on dedicated channels, mutual authentication of local gateways and resource-aware selection across two servers. / 本地 Linux 构建、专用通道发现、本地网关双向认证和双服务器资源调度。
 
@@ -107,16 +111,20 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 
 ## v0.6 Alpha · [第 46–65 批](management/INTEGRATION-46-65.md)
 
-**第 56–60 批**把[第 55 批推理试验](https://github.com/JayM0826/PAOS/issues/243)接入[四节点实验](https://github.com/JayM0826/PAOS/issues/236)，目标是确认一次内存比较，冷启动后取回同一回执。可选助理镜像使用隔离测试服务，默认 PC 镜像保持离线。第 61–65 批仅规划。
+**第 61–65 批**优先建设通用 Core 第一阶段。以[第 60 批设备比较](https://github.com/JayM0826/PAOS/issues/249)作为用户可见的回归场景。将服务授权、执行记录与模型记账归入 Core。默认 PC 镜像保持离线。
 
-[镜像内任务](spec/adr/ADR-036-boot-task.md) · [推理架构决策](spec/adr/ADR-035-online-inference.md) · [交付规则](management/BATCHES.md) · [验收记录](PROGRESS.md)
+[十二项验收标准](spec/zh/PAOS-Architecture-v0.5-zh.md#s22-core-phase-one) · [核心架构决策](spec/adr/ADR-037-general-core.md) · [镜像内任务](spec/adr/ADR-036-boot-task.md) · [推理架构决策](spec/adr/ADR-035-online-inference.md) · [交付规则](management/BATCHES.md) · [验收记录](PROGRESS.md)
 
 | 批次 | 交付物 | 演示目标 |
 | --- | --- | --- |
 | 46–50 | 统一运行环境、镜像和隔离网络 | 在 QEMU 启动桌面、服务器和边缘节点，核验来宾身份，在断链后恢复连接并显示 Micro 回执。 |
 | 51–55 | 推理与资源管理 | 接入兼容 OpenAI 的 HTTPS 接口，检查本地 Rust 分类器准入条件，测量双语准确率，预留费用并派发。隔离 HTTPS、本机 CPU 与真实线上服务分别举证。 |
 | 56–60 | 镜像内完整任务 | 输入并确认受支持的问题，比较三台来宾实时读数，核对 Micro 回执，离线恢复结果和预算，避免重复执行。 |
-| 61–65 | 个人计算域与 Alpha 评审 | 扩展设备登记、同步、撤权与任务交互，准备 PC 恢复并评审就绪程度。实机测试须另获授权。 |
+| 61–62 | 通用 Core 与注册表 | 无演示数据初始化，登记主体、设备和服务，撤销任务授权并核验拒绝。 |
+| 63–64 | 执行与恢复 | 并发执行多个有序步骤任务，持久化事件，管理服务生命周期与共享预算。恢复已提交状态，不重放结果未明的动作。 |
+| 65 | 助理与运行规格 | 通过 Core 复跑获准的启动任务，在实验范围内验证 Full、Edge 和 Micro 行为。 |
+
+长期登记、分布式同步、更多自然语言输入、PC 恢复与 Alpha 评审仍待完成。实机测试须另获授权。
 
 每批按[交付规则](management/BATCHES.md)与[当前优先级](management/CURRENT.md)选择一项可演示的成果，记录预算、架构复核和交接。
 

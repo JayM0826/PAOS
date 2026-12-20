@@ -1,5 +1,7 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
+[General Core / 通用核心](docs/GENERAL-CORE.md) · [Host / 服务托管](docs/CORE-HOST.md) · [Scheduler / 调度](docs/CORE-SCHEDULER.md) · [Acceptance / 验收](distribution/corelab/ACCEPTANCE.md) · [Profiles / 运行规格](distribution/corelab/PROFILES.md) · [ADR-037](spec/adr/ADR-037-general-core.md)
+
 [One task across two boots / 一项任务，两次启动](distribution/assistant/README.md) · [Delivery questions / 交付三问](management/BATCHES.md) · [ADR-036](spec/adr/ADR-036-boot-task.md)
 
 [Vision / 愿景](VISION.md) · [Engineering memory / 研发记忆](management/README.md) · [Handover / 交接](management/HANDOVER.md)

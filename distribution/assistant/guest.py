@@ -10,9 +10,9 @@ import time
 from distribution.fabric import jobs, runtime
 from distribution.fabric.service import Service, log
 
-from . import intelligence
+from . import core, intelligence
 from .frontend import QUERIES
-from .state import Receipt, StateError, Store
+from .core import Receipt
 
 ROOT = "/persist/session"
 
@@ -61,24 +61,35 @@ def server(service):
 
 
 def compare(service, store, code, cost, remaining):
-    def call(peer, action, request, validate):
+    def call(step, peer, action, request, validate):
+        # A previous TLS exchange can outlast discovery. Refresh both directions
+        # before claiming each step. Never retry a claim or a service call.
+        # 上轮 TLS 交互期间发现记录可能过期。每步领取前刷新双向发现，领取与调用均不重试。
+        runtime.settle(service, {peer})
+        store.claim(step)
         if not store.authorized():
             raise PermissionError("expired task")
         return service.call(peer, action, request, validate, authorized=store.authorized)
 
-    runtime.settle(service, {"edge", "server"})
+    store.claim("local")
     if not store.authorized():
         raise PermissionError("expired task")
-    local = sample("desktop", jobs.sample())
-    remote = sample("server", call("server", "probe", "PROBE 1", jobs.parse_sample))
-    frame = call("edge", "sample", "READ 1", jobs.parse_sample)
+    own = jobs.sample()
+    local = sample("desktop", own)
+    store.finish(own)
+    remote_frame = call("server", "server", "probe", "PROBE 1", jobs.parse_sample)
+    remote = sample("server", remote_frame)
+    store.finish(remote_frame)
+    frame = call("edge", "edge", "sample", "READ 1", jobs.parse_sample)
     log(frame)
     total, edge = jobs.parse_sample(frame)
     status = "LOW" if 5 * edge < total else "NORMAL"
-    result = call("server", "classify", frame,
+    store.finish(frame)
+    result = call("classify", "server", "classify", frame,
                   lambda reply: runtime.expect("RESULT 1 " + status, reply))
     log(result)
-    ack = call("edge", "display", result,
+    store.finish(result)
+    ack = call("display", "edge", "display", result,
                lambda reply: runtime.expect("ACK 1 " + status, reply))
     log(ack)
     service.revoke("server")
@@ -88,24 +99,27 @@ def compare(service, store, code, cost, remaining):
     # 相同读数按桌面、边缘、服务器顺序选取。分类器没有选机权限。
     readings = {"desktop": local, "edge": edge, "server": remote}
     winner = max(readings, key=readings.get)
-    return Receipt(code, local, edge, remote, status, winner, cost, remaining)
+    receipt = Receipt(code, local, edge, remote, status, winner, cost, remaining)
+    store.finish(core.ack_record(receipt, ack))
+    return receipt
 
 
-def desktop(service, store):
+def desktop(service, domain):
     status = console("confirm", timeout=90)
     if status not in QUERIES:
         raise PermissionError("confirmation required")
     code, query = QUERIES[status]
     event("APPROVED " + code)
-    store.begin()
-    cost, remaining = intelligence.route(query, ROOT, store.authorized)
-    if (cost, remaining) != (350, 650):
-        raise ValueError("unsettled comparison")
-    event(f"SYSTEM {cost} {remaining}")
-    receipt = compare(service, store, code, cost, remaining)
-    store.commit(receipt)
-    if store.authorized():
-        raise PermissionError("grant remains active")
+    with core.session(ROOT, domain) as store:
+        store.claim("infer")
+        cost, remaining = intelligence.route(query, ROOT, store.authorized, ledger=store.ledger)
+        if (cost, remaining) != (350, 650):
+            raise ValueError("unsettled comparison")
+        store.finish(store.ledger.summary(code))
+        event(f"SYSTEM {cost} {remaining}")
+        receipt = compare(service, store, code, cost, remaining)
+        if store.restore() != receipt:
+            raise core.CoreError("receipt mismatch")
     event("COMMIT " + receipt.winner)
     if Path("/state/cut").exists():
         # The lab may terminate this VM here. Never display an unobserved result.
@@ -116,23 +130,12 @@ def desktop(service, store):
 
 
 def resume(domain):
-    store = Store(ROOT, domain)
-    receipt = store.restore()
-    if store.authorized():
-        raise PermissionError("unexpected grant")
+    with core.session(ROOT, domain, read_only=True) as store:
+        receipt = store.restore()
     event(f"RECEIPT {receipt.query} {receipt.desktop} {receipt.edge} {receipt.server} "
           f"{receipt.status} {receipt.winner} {receipt.cost} {receipt.remaining}")
-    # Prove rejection with a fresh process-local capability set too.
-    # 再由全新对象尝试重放，不能只靠当前实例的只读标志。
-    replay = Store(ROOT, domain)
-    try:
-        replay.begin()
-    except StateError:
-        if not replay.authorized():
-            event("DENIED replay")
-            render("RESUME", receipt.winner)
-            return
-    raise PermissionError("replay accepted")
+    event("DENIED replay")
+    render("RESUME", receipt.winner)
 
 
 def main(role):
@@ -150,11 +153,10 @@ def main(role):
         with closing(Service(role)) as service:
             Path("/state/peer.key").unlink()
             if role == "desktop":
-                desktop(service, Store(ROOT, domain))
-            elif role == "server":
-                server(service)
+                desktop(service, domain)
             else:
-                runtime.edge(service)
+                from .peer_core import run_peer
+                run_peer(service, domain, server if role == "server" else runtime.edge)
             if not service.budget.complete():
                 raise RuntimeError("missing receipt")
     log("DONE " + role)

@@ -1,8 +1,8 @@
 # One guest memory query / 来宾中的一次内存查询
 
-The Desktop calls [`route`](intelligence.py) after keyboard confirmation and [`Store.begin()`](state.py). The image declares two required `status-v1` operations. Only the exact public phrases below are accepted. The transient HTTPS service listens on the guest's loopback. Neither a device sample nor a user document enters the request.
+After keyboard confirmation the Desktop claims the [Rust Core](CORE.md) task’s `infer` step and calls [`route`](intelligence.py) with the Core ledger. The image declares two required `status-v1` operations. Only the exact public phrases below are accepted. The transient HTTPS service listens on the guest's loopback. Neither a device sample nor a user document enters the request.
 
-桌面来宾在键盘确认并调用 [`Store.begin()`](state.py) 后进入 [`route`](intelligence.py)。镜像声明两个操作，均要求使用 `status-v1`，只接受下列完整公开短句。临时 HTTPS 服务仅监听来宾回环地址。设备采样与用户文档均不进入请求。
+键盘确认后，桌面来宾领取 [Rust Core](CORE.md) 任务的 `infer` 步骤，向 [`route`](intelligence.py) 传入 Core 账本。镜像声明两个操作，均要求使用 `status-v1`，只接受下列完整公开短句。临时 HTTPS 服务仅监听来宾回环地址。设备采样与用户文档均不进入请求。
 
 | Public phrase / 公开问题 | Invocation / 调用标识 | Rating set / 评分集 |
 | --- | --- | --- |
@@ -16,6 +16,10 @@ The [batch 55 runtime](../inference/runtime.py) evaluates the six public example
 The account starts with 1,000 simulated micro-USD. Each reservation holds 320. The expected usage of 48 input and one output token costs 50. Seven settled calls consume 350 and leave 650. A successful task requires the exact `system` response and a fresh approval check. The caller still checks peer permissions before sampling. Revocation, a changed quote, an unexpected result or an existing invocation stops progress. Keep uncertain holds for reconciliation. Recovery reads the saved receipt without calling this module.
 
 账户初始额度为模拟的 1,000 微美元，每次预留 320。按预期的 48 个输入词元和 1 个输出词元，每次扣减 50。七次结算共消耗 350，余 650。任务必须准确返回 `system` 且通过最新授权复核。调用方在采样前还须核对各设备的操作权限。撤权、报价变化、意外结果或已有调用均使流程停止。结果不明时保留预留额以便对账。恢复过程只读取已保存的回执，不调用本模块。
+
+Only the Desktop holds the inference account. Server and Edge run separate local authorization checks for the [post-inference steps](../corelab/PROFILES.md). Micro receives a display status. The [earlier Python ledger path](STATE.md) remains a standalone regression exercise. Run the [Core integration checks](CORE.md) with `PAOS_CORE_CLI` set to the reviewed executable to test the current adapter.
+
+只有桌面端持有推理账户。服务器和 Edge 在本地独立核验[推理后的操作](../corelab/PROFILES.md)，Micro 接收显示状态。[旧 Python 账本路径](STATE.md)仅用于独立回归。验证当前适配器时，将 `PAOS_CORE_CLI` 设为已审核的可执行文件路径并运行 [Core 集成检查](CORE.md)。
 
 ## Linux checks / Linux 检查
 

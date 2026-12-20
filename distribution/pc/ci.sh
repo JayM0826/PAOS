@@ -351,7 +351,15 @@ done
     python3 -B distribution/fabric/evidence.py /results --disrupt | tee "$lab/fabric.json"
 # One immutable boot image, two fresh enrollments, two recovery boots.
 # 同一份只读启动镜像，两次独立登记及恢复启动。
-"${base[@]}" "$builder" python3 -B -W error -m unittest discover -s distribution/assistant -t . -v 2>&1 |
+# Run both profiles against the exact headless CLI included on the USB.
+# 黑盒与来宾回归均使用即将打包到镜像的同一无界面命令行程序。
+"${run[@]}" --env PAOS_CORE_CLI=/inputs/paos "$builder" \
+    python3 -B -W error -m unittest discover -s distribution/corelab -t . -v 2>&1 |
+    tee "$lab/core-tests.log"
+"${run[@]}" "$builder" python3 -B -m distribution.corelab.check /inputs/paos |
+    tee "$lab/core-check.json"
+"${run[@]}" --env PAOS_CORE_CLI=/inputs/paos "$builder" \
+    python3 -B -W error -m unittest discover -s distribution/assistant -t . -v 2>&1 |
     tee "$lab/assistant-tests.log"
 mkdir -m 0700 -- "$work/assistant"
 "${run[@]}" --mount "type=bind,source=$work/assistant,target=/usb" "$builder" \
@@ -386,6 +394,10 @@ for scenario in normal cut; do
         python3 -B -m distribution.assistant.evidence /results "${mode[@]}" |
         tee "$lab/assistant-$scenario.json"
 done
+"${run[@]}" --mount "type=bind,source=$lab/assistant-normal,target=/normal,readonly" \
+    --mount "type=bind,source=$lab/assistant-cut,target=/cut,readonly" "$builder" \
+    python3 -B -m distribution.corelab.profiles /inputs/paos /normal /cut |
+    tee "$lab/core-profiles.json"
 (cd "$work/assistant" && sha256sum --check --quiet image.sha256)
 # Archive the tested USB separately from default PC Live. Never export the state disk.
 # 单独保存受测仿真镜像，不与默认 Live 混放，永不导出状态盘。

@@ -1,5 +1,28 @@
 # Pilot requirements traceability
 
+## 61–65 · General Core / 通用 Core
+
+[§22.1](../spec/en/PAOS-Architecture-v0.5-en.md#s22-core-phase-one) · [第 22.1 节](../spec/zh/PAOS-Architecture-v0.5-zh.md#s22-core-phase-one) · [ADR-037](../spec/adr/ADR-037-general-core.md) · [Run checks / 复核步骤](../distribution/README.md#core-lab) · [Results / 实测记录](../PROGRESS.md)
+
+Use the row numbers from §22.1. The checks cover specific behaviors of the trusted Linux reference implementation. Record the revision and actual results separately. All 118 formal CTS cases retain `not_run`.
+
+沿用第 22.1 节的序号。下表仅核验受信 Linux 参考实现中的具体行为。另行记录受测提交与实测结果。118 项正式 CTS 用例均保持 `not_run`。
+
+| §22.1 | Batch / 批次 | Requirements / 需求 | Check / 验证 | Outside this evidence / 证据未覆盖 |
+|---|---|---|---|---|
+| 1 | 61 | REQ-038, REQ-045 | [Store](../crates/paos-core/src/system/mod.rs) · [CLI](../distribution/corelab/check.py) · Check empty counts, reopen and reject initialization over live data / 核对空库计数、重开和拒绝覆盖已有数据 | Migration from a pilot database / 旧原型数据库迁移 |
+| 2 | 62 | REQ-001, REQ-009, REQ-013 | [Registry](../crates/paos-core/src/system/registry.rs) · Enroll users and devices, list deployments, reject duplicates and retired devices / 登记用户和设备，列出部署，拒绝重复登记与已退役设备 | Personal identity proof and remote enrollment / 个人身份核验与远程登记 |
+| 3 | 63 | REQ-017, REQ-018 | [Pool](../crates/paos-core/src/system/scheduler.rs) · [Race](../distribution/corelab/check.py) · Overlap two callbacks, limit work, verify priority and FIFO, admit one competing claim / 两个回调重叠执行，限制派发量，核对优先级及同级先入先出，竞争领取时仅一次成功 | Fairness under continuous load / 持续负载下的公平性 |
+| 4 | 63 | REQ-014, REQ-018, REQ-019 | [Steps](../crates/paos-core/src/system/tasks.rs) · Recover sample and analysis receipts in order, reject skipped or completed steps / 依次恢复采样与分析回执，拒绝跳步或重复执行 | Distributed atomic commit / 跨设备原子提交 |
+| 5 | 62 | REQ-003, REQ-004, REQ-010 | [Grants](../crates/paos-core/src/system/registry.rs) · [Peer](../distribution/assistant/test_peer_core.py) · Deny wrong bindings and revoked calls, recheck before UART output / 拒绝绑定错误和已撤权调用，串口输出前复核 | An untrusted handler that bypasses checks / 绕过检查的不受信处理器 |
+| 6 | 64 | REQ-031, REQ-099, REQ-102 | [Ledger](../crates/paos-core/src/system/ledger.rs) · [Adapter](../distribution/assistant/core.py) · Race reservations, settle once and retain outstanding liability across restart / 并发预留，结算一次，重启保留未决费用 | Reconciliation with a live provider / 与真实服务商对账 |
+| 7 | 63 | REQ-017, REQ-034, REQ-045 | [Events](../crates/paos-core/src/system/events.rs) · [CLI](../distribution/corelab/check.py) · Resume polling from an acknowledged sequence, repeat unacknowledged events, roll back failed writes / 从已确认序号恢复轮询，重新读取未确认事件，失败写入回滚 | Replication and exactly-once delivery / 事件复制与恰好一次送达 |
+| 8 | 64 | REQ-047, REQ-049, REQ-050 | [Host](../crates/paos-core/src/system/host.rs) · [Registry](../crates/paos-core/src/system/registry.rs) · Acquire and release a trusted handler, fail, recover with a fresh grant, uninstall and retain receipts / 受信进程内处理器申请与释放资源，故障后凭新授权恢复，卸载后保留回执 | Independent process supervision or third-party code isolation / 独立进程监管或第三方代码隔离 |
+| 9 | 64 | REQ-019, REQ-045 | [Restart](../distribution/corelab/check.py) · Reject a different domain and work replay after client loss. Retain the unresolved hold / 拒绝跨域访问和客户端丢失后的重派，保留未决预留 | Recovery after physical media failure / 物理介质损坏后的恢复 |
+| 10 | 61 | REQ-038, REQ-046, REQ-066 | [Build](../tools/verify_core_headless.py) · [CLI](../distribution/corelab/check.py) · Exercise deterministic steps and revocation on the isolated build without a UI, model or network service / 在无界面、模型或网络服务的隔离构建上验证确定性步骤与撤权 | Booting this build on bare hardware / 该构建直接启动实机 |
+| 11 | 65 | REQ-015, REQ-030, REQ-037, REQ-099 | [Guest](../distribution/assistant/CORE.md) · [Recordings](../distribution/assistant/EVIDENCE.md) · Check approval, simulated model charges, peer steps, Micro acknowledgment and offline restore after commit / 核查确认、模拟模型记账、对端步骤、Micro 回执及提交后的离线恢复 | Paid inference and pre-commit device failure / 付费推理与提交前设备故障 |
+| 12 | 65 | REQ-005, REQ-068, REQ-089, REQ-092 | [Profiles](../distribution/corelab/profiles.py) · Compare two recordings against new local tasks. Reject swapped grants and duplicate Micro output in a native C harness / 用两个新建本地任务比对两组记录，拒绝错配授权，在本机 C 测试程序中拒绝 Micro 重复输出 | Independent profile certification, a second Micro backend and physical devices / 独立运行规格认证、第二种 Micro 后端和实机 |
+
 ## 56–60 · Booted assistant / 启动后的助理任务
 
 [ADR-036](../spec/adr/ADR-036-boot-task.md) · [Acceptance targets / 验收目标](../management/INTEGRATION-46-65.md) · [Results / 实测](../PROGRESS.md). The table maps checks to parts of the [formal cases](../spec/tests/acceptance.json). All 118 system cases remain `not_run`. / 下表列出各项检查与正式用例的局部对应关系。118 项系统用例均保持 `not_run`。

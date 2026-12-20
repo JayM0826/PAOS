@@ -32,3 +32,9 @@ The confirmed question must match `compare device memory` or `show memory usage`
 Success prints JSON with scope `offline-consistency-only`. The three device values are available KiB. Recordings can be rewritten together. Verify VM isolation, live authentication, actual cut timing, storage behavior and inference separately. This check establishes no physical hardware support or formal CTS result.
 
 成功时输出 JSON，范围为 `offline-consistency-only`，三个设备字段均表示可用内存，单位 KiB。记录可能被整体改写。虚拟机隔离、现场认证、实际断电时点、存储行为和推理执行须另验。该核查不能证明实机支持或正式 CTS 通过。
+
+## Core coverage / Core 验证范围
+
+The event and frame formats are unchanged from batch 60. The recordings alone cannot distinguish the former store from [Rust Core](CORE.md). Use the matching image manifest and source, then run the [private pipe tests](test_core.py) against the reviewed CLI to check receipts, authorization and uncertain reservations. The [profile comparison](../corelab/PROFILES.md) creates separate temporary tasks from verified observations. It never opens the original guest store.
+
+事件和画面沿用第 60 批格式。仅凭录制文件无法区分旧存储与 [Rust Core](CORE.md)。请核对配套的镜像清单和源码，再用已审核的 CLI 运行[私有管道测试](test_core.py)，复核回执、权限和结果未决的预留。[运行规格比对](../corelab/PROFILES.md)用已核验的观测值新建临时任务，不访问原来宾状态库。
