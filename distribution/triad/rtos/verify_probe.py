@@ -4,6 +4,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,8 +23,11 @@ CASES = (
 
 def check(stdout, backend, denied):
     before, _, replies = stdout.partition(READY)
+    # Boot logs may precede READY. No PAOS frames may precede it.
+    # 允许就绪前输出启动日志，禁止出现协议消息。
+    protocol = rb"(?<![A-Za-z0-9_])(?:ACK|DENY|PROBE|MICRO|SET|POLL|LUX)(?![A-Za-z0-9_])"
     if (stdout.count(READY) != 1 or (before and not before.endswith(b"\n"))
-            or b"PROBE FAILED" in before or b"MICRO READY" in before
+            or re.search(protocol, before)
             or replies != b"DENY\n" * denied + REPORT[backend]):
         raise ValueError("unexpected UART0 record")
 

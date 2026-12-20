@@ -176,7 +176,10 @@ int main(void)
 {
     uint8_t binding[32];
     struct trust_ctx ctx = {0};
-    int ok = getuid() && geteuid() && sodium_init() >= 0 &&
+    struct stat st;
+    int ok = getuid() && geteuid() && !stat(".", &st) &&
+             st.st_uid == geteuid() && st.st_mode == (S_IFDIR | 0700) &&
+             sodium_init() >= 0 &&
              !trust_load(&ctx, "edge.key", 1) && !trust_binding(&ctx, binding);
     trust_clear(&ctx);
     return !ok || provision(binding);

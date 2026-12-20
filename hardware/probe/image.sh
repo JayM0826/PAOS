@@ -34,7 +34,7 @@ chmod 755 "$root" "$root/dev" "$root/sys" "$root/init"
 ) | gzip -n > "$esp/boot/initrd.gz"
 install -m 0644 "$kernel/bzImage" "$esp/boot/vmlinuz"
 cat > "$efi/grub.cfg" <<'CFG'
-# PAOS_LAB
+set paos_mode=PAOS_LAB
 set gfxpayload=keep
 linux /boot/vmlinuz console=tty0 quiet loglevel=0 efi=noruntime rdinit=/init panic=0
 initrd /boot/initrd.gz

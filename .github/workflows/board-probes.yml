@@ -8,6 +8,12 @@ on:
       - 'hardware/probe/**'
       - 'distribution/triad/kernel/**'
       - 'distribution/triad/edge/**'
+      - 'distribution/triad/run.py'
+      - 'distribution/pc/disk.py'
+      - 'distribution/pc/boot_test.py'
+      - 'distribution/pc/state_pack.py'
+      - 'distribution/constellation/inventory.py'
+      - 'distribution/constellation/machines.py'
       - '!**/*.md'
   pull_request:
     paths:
@@ -16,6 +22,12 @@ on:
       - 'hardware/probe/**'
       - 'distribution/triad/kernel/**'
       - 'distribution/triad/edge/**'
+      - 'distribution/triad/run.py'
+      - 'distribution/pc/disk.py'
+      - 'distribution/pc/boot_test.py'
+      - 'distribution/pc/state_pack.py'
+      - 'distribution/constellation/inventory.py'
+      - 'distribution/constellation/machines.py'
       - '!**/*.md'
 permissions:
   contents: read

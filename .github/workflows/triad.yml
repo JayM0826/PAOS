@@ -78,5 +78,6 @@ jobs:
           bash distribution/autonomy/sodium.sh "$RUNNER_TEMP/sodium"
           export PAOS_SODIUM="$RUNNER_TEMP/sodium/usr"
           export PAOS_CLI="$PWD/target/release/paos"
-          python3 -B -m unittest -v distribution.autonomy.{test_session,test_relay,trust.test_trust,journal.test_journal,full.test_full,edge.test_edge}
-          python3 -B -m distribution.autonomy "$RUNNER_TEMP/out" --sha256 "$TRIAD_DIGEST"
+          python3 -B -m unittest -v distribution.autonomy.{test_session,test_relay,test_view,trust.test_trust,journal.test_journal,full.test_full,edge.test_edge}
+          python3 -B -m distribution.autonomy "$RUNNER_TEMP/out" --sha256 "$TRIAD_DIGEST" | tee "$RUNNER_TEMP/autonomy.json"
+          python3 -B -m distribution.autonomy.view "$RUNNER_TEMP/autonomy.json" --sha256 "$TRIAD_DIGEST" > "$RUNNER_TEMP/autonomy.html"

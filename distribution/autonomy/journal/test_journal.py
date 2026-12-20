@@ -97,6 +97,14 @@ class JournalTests(unittest.TestCase):
             os.truncate(self.disk, size)
             self.invoke(expected=1)
 
+    def test_refuse_shared_directory_before_writing(self):
+        shared = self.out / "shared"
+        shared.mkdir()
+        shutil.copy(self.seed / "edge.key", shared)
+        shared.chmod(0o755)
+        run(["bash", HERE / "build.sh", shared], expected=1)
+        self.assertEqual([p.name for p in shared.iterdir()], ["edge.key"])
+
     def test_private_credentials_and_substitution(self):
         self.invoke(1)
         other = self.out / "other"

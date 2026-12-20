@@ -12,6 +12,13 @@ class ProbeOracle(unittest.TestCase):
             check(b"boot\r\n" + READY + report, backend, 0)
             check(READY + 4 * b"DENY\n" + report, backend, 4)
 
+    def test_reject_early_protocol_frames(self):
+        for backend, report in REPORT.items():
+            for prefix in (b"ACK 1 ON", b"LUX 1 12", b"DENY", b"SET 1 ON",
+                           b"PROBE 1", b"POLL 1", b"MICRO READY", b"log> ACK 1 ON"):
+                with self.assertRaises(ValueError):
+                    check(prefix + b"\n" + READY + report, backend, 0)
+
     def test_reject_invalid_records(self):
         for backend, report in REPORT.items():
             other = next(r for r in REPORT.values() if r != report)
