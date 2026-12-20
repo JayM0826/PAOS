@@ -1,5 +1,17 @@
 # Current priorities / 当前优先级
 
+## 2026-12-20 · 86–90 · Resident system prototype / 常驻系统原型
+
+[86 · Resident boot / 常驻运行](https://github.com/JayM0826/PAOS/issues/282) · [87 · Reopen identity and Core / 身份与核心恢复](https://github.com/JayM0826/PAOS/issues/283) · [88 · Repeated trusted collaboration / 持续可信协同](https://github.com/JayM0826/PAOS/issues/284) · [89 · Bounded model service / 受控推理服务](https://github.com/JayM0826/PAOS/issues/285) · [90 · Interactive joint acceptance / 交互联验](https://github.com/JayM0826/PAOS/issues/286)
+
+[Plan / 计划](INTEGRATION-86-90.md) · [Decision / 架构](../spec/adr/ADR-042-resident.md) · [Reproduce / 复验](../distribution/resident/README.md) · [Measured results / 实测](../PROGRESS.md) · [Review and main CI / 审核与主线](https://github.com/JayM0826/PAOS/issues/286) · [Handover / 交接](HANDOVER.md)
+
+The desktop, headless Edge and Micro share one task from admission to verified feedback. Local state survives guest restarts during the run. Confirming it survives loss of the host and testing real boards remain separate work. Keep ambiguous operations blocked. An approved online model is the normal inference path. This exercise uses only an isolated fixture.
+
+桌面、无屏 Edge 与 Micro 完成同一任务的准入、执行、反馈与核对。本机状态在同一轮内跨来宾重启保留。宿主退出后的持久化与真实板级验证仍待开展。未决操作保持阻断。常规推理使用获准的线上模型，本轮仅用隔离替身。
+
+Stop at batch 90. Review-only handoff for 91. / 止于第 90 批，第 91 批交接仅供复核。
+
 ## 2026-12-20 · 81–85 · Board candidates and native networking / 板级候选与原生网络
 
 [81 · Full](https://github.com/JayM0826/PAOS/issues/276) · [82 · Edge + Micro](https://github.com/JayM0826/PAOS/issues/277) · [83 · Identity / 身份](https://github.com/JayM0826/PAOS/issues/278) · [84 · Network / 网络](https://github.com/JayM0826/PAOS/issues/279) · [85 · Acceptance / 验收](https://github.com/JayM0826/PAOS/issues/280)

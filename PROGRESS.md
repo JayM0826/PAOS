@@ -1,5 +1,62 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-20 · 86–90 · A resident system across three profiles / 三规格常驻系统
+
+[86 · Resident boot / 常驻运行](https://github.com/JayM0826/PAOS/issues/282) · [87 · Reopen identity and Core / 身份与核心恢复](https://github.com/JayM0826/PAOS/issues/283) · [88 · Repeated trusted collaboration / 持续可信协同](https://github.com/JayM0826/PAOS/issues/284) · [89 · Bounded model service / 受控推理服务](https://github.com/JayM0826/PAOS/issues/285) · [90 · Interactive joint acceptance / 交互联验](https://github.com/JayM0826/PAOS/issues/286)
+
+[Plan / 计划](management/INTEGRATION-86-90.md) · [ADR-042](spec/adr/ADR-042-resident.md) · [Reproduce / 复现](distribution/resident/README.md) · [Product / 产品提交](https://github.com/JayM0826/PAOS/commit/2489b65df81a6bd1185fae9f263ceede6d83e069) · [Product CI / 构建核查](https://github.com/JayM0826/PAOS/actions/runs/50638507290) · [Final review and main CI / 审核与主线](https://github.com/JayM0826/PAOS/issues/286)
+
+| Question / 问题 | Evidence / 证据 |
+|---|---|
+| What can I try? / 能试用什么 | Grant a repeated memory comparison, inspect the result, restart the assistant or panel, revoke and try again. / 授权重复内存比较、查看结果、重启助理或界面，撤销后再次尝试。 |
+| What runs inside PAOS? / 系统内部运行什么 | Two UEFI Linux guests own discovery, mutual TLS, operator controls, authorization, separate Rust Core stores and feedback from a Cortex-M3. The host launches machines and drives acceptance. / 两台 UEFI Linux 来宾负责发现、双向认证、操作控制、授权、独立 Rust 核心存储和 Cortex-M3 反馈。宿主负责启动与验收。 |
+| How do we know? / 如何验证 | [Serial replay checks](distribution/resident/EVIDENCE.md) and [19 pixel comparisons](distribution/resident/PANEL.md), separate budget and failure tests. / 离线核对串口序列、19 张逐像素画面，另测预算及故障。 |
+
+| Target / 目标 | Implemented / 实现 | Integrated / 接入 | Observed / 实测 |
+|---|---|---|---|
+| 86 | [Resident controller / 常驻控制](distribution/resident/guest.py) | Full, Edge, Micro | Shared image, separate firmware, worker fault and panel restart, clean stop / 共享镜像、独立固件、工作进程故障、显示重启、有序停机 |
+| 87 | [Identity and Core / 身份与核心](distribution/resident/CORE.md) | Full + Edge volumes / 双卷 | One approval, two distinct identities stable for 11 boots, 11 tasks. Ambiguous dispatch blocks on reopen in host tests. / 一次确认，两份标识在 11 轮启动中保持独立稳定，完成 11 次。宿主测试复核未决阻断。 |
+| 88 | [Discovery and transport / 发现与传输](distribution/resident/NETWORK.md) | Private NIC + UART / 隔离网卡与串口 | Two commits separated by an offline error and a fresh request, 19.100 s apart. / 断网报错后重新发起，两次完成间隔 19.100 秒。 |
+| 89 | [Assistant / 助理](distribution/resident/ASSISTANT.md) | Full worker / 桌面工作进程 | Six rating samples, 320 simulated micro-USD reserved per task, 50 settled. Two worker starts and two tasks left 9,300 of 10,000. / 六个评级样例，每笔预留 320、结算 50 模拟微美元。两次启动与两次任务后余额 9,300。 |
+| 90 | [Joint acceptance / 联验](distribution/resident/RUN.md) | Same two artifacts / 同组产物 | 8 pages and one approval view, 100 consecutive tasks spanning 1800.866 s, 10 cold restarts in a separate run. / 8 个页面与独立授权页，连续 100 次任务跨越 1800.866 秒，另测 10 次冷重启。 |
+
+Scoped implementation 5/5, integration 5/5, agreed virtual checks 5/5. Four trial modes, 14 rounds, 115 completed tasks. Two expected denials and one offline error are excluded from successes. Physical qualification 0/3. Formal CTS 0/118 and language evaluations 0/10 remain not_run.
+
+限定范围内实现、接入及约定仿真验证各 5/5。四项联验共 14 轮，115 次完成。两次预期拒绝和一次离线错误未计入成功。实机 0/3，正式 CTS 0/118，语言评估 0/10，均未执行。
+
+**Local evidence / 本地证据** · Debian 13.5, Linux guest 6.12.122, QEMU 10.0.13. Verified image inputs against committed guest source. These SHA-256 digests identify the local pair. CI rebuilds with its own pinned dependencies. / 本地镜像输入已与提交的来宾源码比对。以下摘要标识本次本地产物，CI 按独立锁定环境重建。
+
+```text
+ae2a10470642287db8566e4ab8613d2cf6469f242cb400a3d81fe6a0c5ffc9da  paos-live-x86_64.img
+9dbb976a088672623a8fcfa28f4c4a86ed9ffbe759c6ea64b7cb4b92a6b9e996  indicator.elf
+```
+
+**Efficiency / 效能** · One coordinator, eight parallel specialists and agent cross-review. Continuous mode off. 8 logical CPUs, 12 GiB. Existing kernel and Cargo target reused. Cache hit ratio, tokens and cost unmeasured. Runner wall seconds and sampled process-group peak RSS in MiB follow. These overlap and must not be added for total elapsed time.
+
+主进程直接管理，八个并行专项交叉复核，关闭持续模式。八个逻辑处理器、12 GiB。复用内核与 Cargo 缓存。命中率、令牌和费用未测。下表为运行器实测时间和进程组采样峰值。部分任务并行，耗时不可直接累加。
+
+| Run / 任务 | Wall s / 秒 | Peak RSS MiB / 内存峰值 | WSL busy / 全环境繁忙 |
+|---|---:|---:|---:|
+| Image / 镜像 | 35.837 | 78.61 | 26.82% |
+| Resident 98/98 / 新增测试 | 53.288 | 122.68 | 56.86% |
+| Rust format, build, tests and Clippy / Rust 检查 | 77.800 | 808.87 | 66.51% |
+| Smoke / 交互 | 108.144 | 1131.45 | 57.23% |
+| Reconnect / 断线 | 121.374 | 1121.60 | 47.07% |
+| Reboot / 重启 | 602.944 | 1122.82 | 43.66% |
+| Soak / 长测 | 1955.940 | 1189.34 | 31.07% |
+
+Rust 221 passed, 6 ignored. Prior suites 381 passed across inference, Assistant, Fabric, Continuity and Core lab. Link 5/5, 13 emulator starts with the original two architectures. CI repeats smoke and pixel checks. The local prebuilt kit repeated smoke in 79.804 s.
+
+Rust 221 项通过、6 项忽略。推理、助理、Fabric、连续性和核心实验历史回归 381 项通过。原双架构 Link 五场景通过，共 13 台次仿真启动。CI 复跑交互与像素验证。本地预构建包独立重跑交互耗时 79.804 秒。
+
+**Corrections / 修复** · Review found possible volume reinitialization, an expiring discovery lease interrupting a valid TLS session, repeated approval swallowing a revoke key and a truncated final serial line. Retested after correcting all four. During an earlier concurrent cold launch, two desktops failed before readiness and one missed its display. Two monitored attempts measured 92.31% and 89.72% WSL busy. Error details were incomplete. We added bounded diagnostics and staggered cold starts, keeping the entire timed run. The CPU correlation does not establish a unique cause.
+
+复核修复状态卷误初始化、发现过期中断已认证连接、重复确认吞掉撤销键、忽略末尾不完整串口事件，并逐项复验。先前三组同时冷启动时，两台桌面在就绪前报错，另一次显示失败。两组采样的全环境繁忙率为 92.31% 与 89.72%。原始异常信息不完整。补充限定诊断并错峰启动后重新执行全时长测试，不能据负载相关性确定唯一根因。
+
+**Limits / 边界** · Both large profiles are x86-64. The launcher owns disposable volumes. TLS enrollment is separate from local label rotation. The Micro UART has no independent authentication. The isolated HTTPS substitute accepts one declared intent. No external calls, physical installation, host power-loss evidence or release.
+
+两种较大规格均使用 x86-64。启动器管理临时卷。本机标识轮换与 TLS 配发分离。Micro 串口没有独立认证。隔离 HTTPS 替身仅验证一种声明意图。没有外发、实机安装、宿主掉电证据或发版。
+
 ## 2026-12-20 · 81–85 · Physical candidates and native guest networking / 实机候选和来宾原生网络
 
 [81 · Full](https://github.com/JayM0826/PAOS/issues/276) · [82 · Edge + Micro](https://github.com/JayM0826/PAOS/issues/277) · [83 · Identity / 身份](https://github.com/JayM0826/PAOS/issues/278) · [84 · Network / 网络](https://github.com/JayM0826/PAOS/issues/279) · [85 · Acceptance / 验收](https://github.com/JayM0826/PAOS/issues/280)
