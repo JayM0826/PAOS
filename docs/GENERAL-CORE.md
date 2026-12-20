@@ -11,13 +11,20 @@ seeded pilot.
 
 [进程内服务 / Service host](CORE-HOST.md) · [并行调度 / Worker pool](CORE-SCHEDULER.md) · [独立验收 / Acceptance checks](../distribution/corelab/ACCEPTANCE.md)
 
+[身份与可信授权 / Identity and grants](IDENTITY.md) · [升级已有库 / Upgrade](CORE-UPGRADE.md) · [重启 / Restart](RESTART.md) · [受限进程 / Worker](../distribution/continuity/WORKER.md)
+
 ## 入口 / Entry points
 
 | Linux CLI | Rust `paos_core::system` | 行为 / Behavior |
 | --- | --- | --- |
 | `paos system-init PATH OWNER` | `System::create_bound(path, owner)` | 新建空库并接受命令，拒绝覆盖 / Create an empty store and accept commands, refusing overwrite |
-| `paos system-open PATH OWNER` | `System::open_bound(path, false, owner)` | 重开已有库并读写 / Reopen for reading and writing |
-| `paos system-read PATH OWNER` | `System::open_bound(path, true, owner)` | 只读检查 / Inspect read-only |
+| `paos system-open PATH OWNER` | `System::open_bound(path, false, owner)` | 读写活动 v2 库 / Reopen a live v2 store for writing |
+| `paos system-read PATH OWNER` | `System::open_bound(path, true, owner)` | 只读检查 v1 或 v2 库 / Inspect v1 or v2 read-only |
+| `paos system-upgrade PATH OWNER` | `System::upgrade_bound(path, owner)` | 先停旧客户端，显式将 v1 升为 v2 / Explicitly upgrade v1 after stopping all old clients |
+
+`{"op":"store_info"}` returns the integer `version` and boolean `archived`. The latter is a historical-copy marker. Only active v2 stores support writes and checks of current authority. New stores use v2. The local format is separate from protocol versions. Database filenames ending in `-journal`, `-shm` and `-wal` are reserved.
+
+`{"op":"store_info"}` 返回整数 `version` 与布尔值 `archived`，后者标记历史归档。只有活动 v2 库支持写入和当前授权核验。新建库使用 v2。本地格式与通信协议分别版本化。库文件禁用 `-journal`、`-shm` 和 `-wal` 后缀。
 
 CLI 在标准输入读取每行一个 UTF-8 JSON 对象。每条请求最多 16 KiB，末尾另加 LF。
 每条命令独立提交，连续多行不构成一个事务。标准输出逐行返回

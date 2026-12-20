@@ -200,3 +200,153 @@ fn ignored_writes_cannot_acknowledge_publication() {
         0
     );
 }
+
+fn legacy(path: &Path) {
+    let (db, _lease) = connect(path, true, false).unwrap();
+    store::create(&db, "home", 1).unwrap();
+    db.execute_batch(
+        "INSERT INTO principals VALUES('u','user',1),('d','device',1);
+        INSERT INTO services VALUES('s','d','stats.median','RUNNING');
+        INSERT INTO grants VALUES('g','u','s','t',1);
+        INSERT INTO tasks(id,actor,priority,state,total) VALUES('t','u',2,'RUNNING',1);
+        INSERT INTO steps VALUES('t',0,'s','g',NULL);
+        INSERT INTO accounts VALUES('cash','u',100);",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO holds VALUES('inv','cash','t',0,?,40,'STARTED',NULL)",
+        ["a".repeat(64)],
+    )
+    .unwrap();
+}
+
+#[test]
+fn explicit_upgrade_quiesces_v1_without_releasing_holds() {
+    let dir = Folder::new();
+    let path = dir.0.join("legacy.db");
+    legacy(&path);
+    let original = fs::read(&path).unwrap();
+    assert!(System::open_bound(&path, false, "home").is_err());
+    assert!(System::upgrade_bound(&path, "other").is_err());
+    let info = r#"{"op":"store_info"}"#;
+    let task = r#"{"op":"inspect","id":"t"}"#;
+    {
+        let mut reader = System::open_bound(&path, true, "home").unwrap();
+        assert_eq!(
+            reader.execute_json(info).unwrap(),
+            json!({"version":1,"archived":false})
+        );
+        assert_eq!(reader.execute_json(task).unwrap()["state"], "RUNNING");
+        assert_eq!(
+            reader.execute_json(r#"{"op":"identity","id":"u"}"#),
+            Err(Error::Denied)
+        );
+        assert_eq!(
+            reader.execute_json(r#"{"op":"check","id":"t","index":0}"#),
+            Err(Error::Denied)
+        );
+    }
+    assert_eq!(fs::read(&path).unwrap(), original);
+    {
+        let mut live = System::upgrade_bound(&path, "home").unwrap();
+        assert_eq!(
+            live.execute_json(info).unwrap(),
+            json!({"version":2,"archived":false})
+        );
+        assert_eq!(live.execute_json(task).unwrap()["state"], "UNKNOWN");
+        assert_eq!(
+            live.execute_json(r#"{"op":"balance","account":"cash"}"#)
+                .unwrap()["remaining"],
+            60
+        );
+        assert_eq!(
+            live.execute_json(r#"{"op":"list_services"}"#).unwrap()["services"][0]["state"],
+            "STOPPED"
+        );
+        assert_eq!(
+            live.execute_json(r#"{"op":"recover_interrupted"}"#)
+                .unwrap(),
+            json!({"revoked":0,"stopped":0,"interrupted":0})
+        );
+    }
+    assert!(System::upgrade_bound(&path, "home").is_err());
+    let mut reopened = System::open_bound(&path, false, "home").unwrap();
+    assert_eq!(reopened.execute_json(task).unwrap()["state"], "UNKNOWN");
+    reopened
+        .execute_json(
+            &json!({"op":"bind_identity","id":"u","fingerprint":"b".repeat(64)}).to_string(),
+        )
+        .unwrap();
+}
+
+#[test]
+fn migration_failure_rolls_back_recovery_and_schema() {
+    let dir = Folder::new();
+    let path = dir.0.join("legacy.db");
+    legacy(&path);
+    let (mut db, _lease) = connect(&path, false, false).unwrap();
+    // Deny the DDL after the recovery updates. Earlier writes must roll back.
+    // 故障注入发生在恢复更新后，禁止删旧表以验证整个事务回滚。
+    db.authorizer(Some(|context: rusqlite::hooks::AuthContext<'_>| {
+        use rusqlite::hooks::{AuthAction, Authorization};
+        match context.action {
+            AuthAction::DropTable {
+                table_name: "core_meta",
+            } => Authorization::Deny,
+            _ => Authorization::Allow,
+        }
+    }))
+    .unwrap();
+    db.execute_batch("BEGIN IMMEDIATE").unwrap();
+    assert!(store::migrate(&db, "home").is_err());
+    assert_eq!(
+        db.query_row("SELECT state FROM tasks", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "UNKNOWN"
+    );
+    db.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(store::validate(&db, "home").unwrap().version, 1);
+    assert_eq!(
+        db.query_row("SELECT state FROM tasks", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "RUNNING"
+    );
+    assert_eq!(
+        db.query_row("SELECT active FROM grants", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn sidecar_names_and_legacy_collisions_are_preserved() {
+    let dir = Folder::new();
+    let live = dir.0.join("store");
+    drop(System::create(&live).unwrap());
+    for suffix in ["-journal", "-wal", "-shm"] {
+        let name = dir.0.join(format!("store{suffix}"));
+        assert!(System::create(&name).is_err());
+        assert!(!name.exists());
+    }
+    let collision = dir.0.join("store-journal");
+    fs::copy(&live, &collision).unwrap();
+    let bytes = fs::read(&collision).unwrap();
+    assert!(System::open(&live, false).is_err());
+    assert_eq!(fs::read(&collision).unwrap(), bytes);
+}
+
+#[test]
+fn unexpected_schema_and_broken_relations_block_reopen() {
+    for bad in [
+        "CREATE TRIGGER bypass AFTER INSERT ON events BEGIN SELECT 1;END;",
+        "DROP INDEX grants_task;",
+        "PRAGMA foreign_keys=OFF; INSERT INTO services VALUES('fake','absent','stats','STOPPED');",
+    ] {
+        let dir = Folder::new();
+        let path = dir.0.join("damaged");
+        drop(System::create(&path).unwrap());
+        Connection::open(&path).unwrap().execute_batch(bad).unwrap();
+        assert!(System::open(&path, true).is_err());
+        assert!(System::open(&path, false).is_err());
+    }
+}

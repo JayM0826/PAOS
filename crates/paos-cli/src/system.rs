@@ -12,6 +12,7 @@ fn serve(args: &[String], mut input: impl BufRead, mut out: impl Write) -> Resul
     };
     let path = Path::new(path);
     let mut core = match mode.as_str() {
+        "system-upgrade" => System::upgrade_bound(path, owner)?,
         "system-init" => System::create_bound(path, owner)?,
         "system-open" => System::open_bound(path, false, owner)?,
         "system-read" => System::open_bound(path, true, owner)?,
