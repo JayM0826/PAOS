@@ -1,5 +1,37 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-20 · Batches 46–50 · Isolated UEFI network / 同一镜像与隔离网络联验
+
+[46 · Runtime / 运行时](https://github.com/JayM0826/PAOS/issues/232) · [47 · Image / 镜像](https://github.com/JayM0826/PAOS/issues/233) · [48 · Discovery / 发现](https://github.com/JayM0826/PAOS/issues/234) · [49 · Admission / 准入](https://github.com/JayM0826/PAOS/issues/235) · [50 · Results and main CI / 联验及主线 CI](https://github.com/JayM0826/PAOS/issues/236)
+
+[Plan / 路线](https://github.com/JayM0826/PAOS/blob/main/management/INTEGRATION-46-65.md) · [Reproduce / 复现](https://github.com/JayM0826/PAOS/blob/main/distribution/fabric/RUN.md) · ADR-034 · G1/G2/G3/G5/G6 · WP-011/013/021/033B/053/060/061 · implementation / 实现 `252a25cf85`.
+
+Three x86_64 guests boot the same read-only USB disk. The operator approves one temporary group. Guest Ethernet carries discovery and authenticated service calls. Desktop requests one memory check, the CLI verifies the local route and Edge returns the indicator receipt. A new viewer renders the result. The normal and link-loss runs agreed across 23 and 25 application events respectively. The test also checks three UEFI starts, role addresses, clean exits and the pixels of both frames.
+
+三台 x86_64 来宾从同一只读 U 盘镜像启动。操作者批准本轮临时设备组，来宾经以太网发现并认证调用。桌面发起一次内存检查，CLI 核验本地路由，Edge 返回指示器回执，新面板显示结果。正常和断网重连场景分别核对 23、25 条应用事件，另验三次 UEFI 启动、角色地址、正常退出及两帧面板像素。
+
+No physical activation, persistent trust, real inference or interrupted-task recovery. All 118 system CTS cases and 10 language evaluations remain `not_run`. Planning ends at 65. Implementation stops at 50.
+
+未激活实机，未验收持久信任、真实推理或执行中断恢复。118 项正式 CTS 及 10 项语言评估仍为 `not_run`。路线至第 65 批，实施止于第 50 批。
+
+### Integrated verification follow-up / 集成复验补充
+
+[Branch CI](https://github.com/JayM0826/PAOS/actions/runs/50570287110) passed. [PR attempt](https://github.com/JayM0826/PAOS/actions/runs/50570321514) on the same tree ended with an unclassified ValueError. This run did not retain the guest evidence needed to attribute the failure. Distinguish capture, event and final display checks, keep bounded failure evidence and resample the display only. The panel, USB, ordering and receipt criteria remain exact. The revised suite adds two tests for display refresh and a permanently wrong frame. The image and firmware inputs did not change. [Final verification](https://github.com/JayM0826/PAOS/issues/236).
+
+分支 CI 通过，同一文件树的首次 PR 验证在末尾报 ValueError，缺少联验记录，无法确认根因。现已区分画面捕获、事件核对与最终像素检查，保留有限失败证据，仅允许重新取帧。面板、USB、事件次序与回执验收标准不变。增加延迟刷新与错误画面持续不变两项测试，镜像和固件输入均未修改。最终复验见任务 #236。
+
+### Verification and handoff / 验证与交接
+
+The lead integrated five dependent packages in one reviewed change so the disk never reaches main without its runtime, enrollment and tests. Separate tracking records link the baseline `e1d5f55` to 46 `c92300a`, 47 `b4bc2b2`, 48 `19a6ac4`, 49 `3da54e6`, 50 `1ccfb1b` and the port correction `252a25c`. Test the assembled tree. Intermediate commits are not standalone deliverables.
+
+主进程将五个相互依赖的工作包放在同一变更中评审合并，避免只把镜像入口合入主线却缺少运行时、登记或测试。各批独立跟踪，基线与分项提交见上。验收针对组合后的文件树，中间提交不单独交付。
+
+- **People and time / 分工与时间** · Five packages, peak eight specialists and one lead. Concurrent assignments covered image, discovery, trust, runner, task execution, panel, planning and independent evidence. Cross-review covered the boot and key boundary, private Ethernet, command budget, negative tests and CI. Roughly 02:03–02:24 UTC from first assignments through the first passing pair, with all eight assigned together around 02:05–02:07. These are assignment windows, not CPU time. No continuous mode or BatchRelay. Cost and token use unknown. / 五个工作包，主协调外峰值八个专项 Agent，负责镜像、发现、信任、联验、任务、面板、路线和独立取证。启动与密钥、隔离网络、调用额度、拒绝路径和 CI 均有交叉审核。上述 UTC 时间为首轮双场景通过前的近似派工区间，不能换算计算耗时。未用持续模式或 BatchRelay，费用与令牌数未知。
+- **Build / 构建** · Non-root WSL Linux x86_64, 8 vCPUs, 12 GiB RAM, Debian guest kernel 6.12.122, Python 3.13.5, QEMU 10.0.13. Same local CLI as the reviewed headless baseline, default build epoch. Two builds in 7.55 s and 15.99 s under different loads, byte-identical 192 MiB disk and manifests, nine hashes rechecked. Disk SHA-256 `8cc2581aae5a34afe28df1ab812ab04c8732d44ba7f9a354f98d3f99e957233e`. Minimal Micro ELF `fe100247e052cadce57c7ca328798aaf15a5e006f9b789ad9510d9924b32a532`. Shared ccache counters moved from 32/34 to 43/45 cacheable hits/calls. No speedup inference. / WSL 普通用户使用既有无屏基线程序与默认构建纪元。不同并发负载下两次构建，镜像和清单逐字节一致，复核九项摘要。缓存为共享计数器，不能据此推算提速。
+- **Normal / 正常** · 60.777 s, 563340/726560 KiB available, `ACK 1 NORMAL`. **Link interruption / 断网** · 48.685 s, 559272/726560 KiB, `ACK 1 NORMAL`. WSL CPU busy 35.96% and 35.66% during the two runs. Sampled peak sum of QEMU RSS 1338 and 1322 MiB at 0.5 s intervals. The disrupted scenario resumes on rediscovery, the control waits out its observation window. / 两轮依次实测可用内存和回执。CPU 为 WSL 整体忙碌率，内存为每半秒采样的 QEMU 常驻集总和峰值。断网场景在重新发现后即推进，正常场景等完整观察窗口。
+- **Checks / 检查** · `python3 -B -m unittest discover -s distribution/fabric` 87 passed before the capture follow-up. `python3 -B distribution/local/verify.py -j 4 --fail-on-skip --json` 403 passed, 98.417 s on the development snapshot. 15 local runner tests passed. Rust workspace 169 passed, six ignored locally. Formatting, build and Clippy passed. See #236 for the integrated CI. / 补充画面测试前新增模块 87 项通过，开发阶段五组回归 403 项及本地测试器 15 项通过。Rust 工作区通过 169 项，本地忽略 6 项，格式、构建和 Clippy 通过。集成 CI 以 #236 为准。
+- **Corrections / 修复** · Fixed fw_cfg role and length checks. A missing private key halted boot before services. An earlier firmware stall led to USB-only boot and disabled PXE. Firmware wrote 278 bytes to the second console. A later intermittent ACK mismatch remained unexplained after draining. Replaced that path with a named virtio port, verified by name across controller numbering. Stale PTY tests were replaced with private character-device checks. Unknown outcomes never triggered a second SHOW. / 修正固件配置角色与长度读取，缺私钥时服务启动前关机。一次固件停滞后指定仅 USB 启动并关闭 PXE。第二串口出现 278 字节启动数据，清空后仍有一次回执异常，未证实具体根因。改用按名称绑定的专用 virtio 端口，按真实控制器编号查找。更新旧伪终端测试，验证字符设备和私有权限，结果未知不重复显示。
+
 ## 2026-12-19 · Batch 45 · Schedule across four emulated peers / 四机发现、信任与调度联验
 
 [Tracking / 任务](https://github.com/JayM0826/PAOS/issues/226) · G0/G1/G2/G3/G4/G6 · WP-021/022/033B/053A/060 · REQ-004/006/009/017/024/097–098/102 · ADR-033 · [Plan / 计划](https://github.com/JayM0826/PAOS/blob/main/management/MESH-41-45.md)

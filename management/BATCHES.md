@@ -1,6 +1,6 @@
 # Batch delivery and sessions / 批次交付与会话管理
 
-The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limit and ordered integration. Each line owns a capability, not a permanent process. / [八条研发线](PC-26-30.md)共享唯一主协调、同一并发上限和顺序集成。每线持续负责一类能力，按任务启停。
+The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limit and ordered integration. See [the assignments for 46–65](INTEGRATION-46-65.md). Each line owns a capability and can draw on available specialists. / [八条研发线](PC-26-30.md)共享唯一主协调、同一并发上限和顺序集成。参见[第 46–65 批分工](INTEGRATION-46-65.md)。各线负责一类能力，可按需调配专项人员。
 
 [Engineering memory / 研发记忆](README.md) · [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Task record / 任务记录](TEMPLATE.md)
 
@@ -15,6 +15,25 @@ The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limi
 Use the fewest agents that can work independently. Keep all simultaneous subagents, including reviewers and nested work, within the smaller of the approved limit and eight. Assign disjoint writes or sequence overlapping work. Do not duplicate the integrator or use parallel chats to exceed the limit. Continuous mode stays off.
 
 按可独立并行的任务数量安排子 Agent。将审核与嵌套任务计入总并发，取批准上限与八者中的较小值。写入范围分离，重叠工作串行。禁止多会话重复集成或绕过并发上限。默认关闭持续模式。
+
+## Four delivery principles from batch 46 / 第 46 批起执行的四条交付原则
+
+1. **Name the integration path.** Each feature issue names the owning core service, optional component, image or firmware, its interface, target and acceptance test. For an experiment, specify how to integrate or retire it. Keep the gap visible until the target runs it.
+
+   **明确系统集成路径。** 每个功能任务写明归属的核心服务、可选组件、镜像或固件，以及接口、目标环境和验收测试。实验须说明如何接入或退出。目标环境实际运行前，保留集成缺口。
+2. **Review existing implementations first.** Inventory reusable code, competing paths and temporary fixtures. Document the choice, migration and rollback. Keep old behavior under regression tests until the replacement meets its acceptance criteria.
+
+   **优先复用和整合历史代码。** 先盘点可复用代码、重复路径和临时实现，记录取舍、迁移与回退方案。替代方案通过验收前，持续回归原有行为。
+3. **Deliver a runnable result every five batches.** Link the exact build, artifact digest, automated demonstration, reproduction steps, observed and expected results, performance and known failures. Supply an image or firmware for boot work. Label missing evidence as partial or blocked.
+
+   **每五批交付可运行成果。** 关联构建版本、产物摘要、自动演示、复现步骤、预期与实测结果、性能和已知故障。启动工作须附镜像或固件。缺少证据时标明部分完成或阻塞。
+4. **Make system acceptance executable.** Map the change to [requirements and CTS cases](../spec/tests/acceptance.json). Record which prerequisites, actions and expected outcomes a test exercises, plus uncovered conditions. Use [partial reports](../cts/README.md) until the complete case runs on the required target and receives independent review. Only a separately authorized acceptance decision can change formal status.
+
+   **推进系统级 CTS 可执行验收。** 变更关联[需求与 CTS 用例](../spec/tests/acceptance.json)，列明测试覆盖的前提、操作、预期结果和缺口。在规定目标上执行完整用例并经独立复核前，采用[局部证据报告](../cts/README.md)。正式状态变更须另行授权验收。
+
+At each checkpoint report implemented and integrated outcomes against the scoped targets, CTS verdicts against the catalog, and physical passes against named devices. Show counts and denominators. Record test scope, defects found and retested, elapsed build time, cache hits and attempts, and concurrent assignments. Report unavailable measurements as unknown.
+
+每个检查点以约定目标为分母分别报告实现数和集成数，以验收目录和指定设备清单为基准分别报告 CTS 结论和实机通过数。列出分子和分母，记录测试覆盖范围、缺陷及复验、构建耗时、缓存命中与请求次数和并行派工情况。无测量数据时标为未知。
 
 ## 1. Product milestone / 产品里程碑
 

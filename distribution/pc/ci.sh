@@ -220,6 +220,8 @@ printf '%s\n' "$commit" > "$lab/source.txt"
     tee "$lab/local-tests.log"
 "${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/mesh -v 2>&1 |
     tee "$lab/mesh-tests.log"
+"${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/fabric -v 2>&1 |
+    tee "$lab/fabric-tests.log"
 "${base[@]}" "$builder" python3 -B -m unittest discover -s distribution/forge -v 2>&1 |
     tee "$lab/forge-tests.log"
 # The policy example uses synthetic data. Its output stays separate from guest receipts.
@@ -323,6 +325,30 @@ mesh=("${base[@]}" --mount "type=bind,source=$lab/images,target=/images,readonly
     python3 -B -m distribution.mesh /images /micro/indicator.elf /results
 "${mesh[@]}" --mount "type=bind,source=$lab/mesh,target=/results,readonly" "$builder" \
     python3 -B -m distribution.mesh --check /images /micro/indicator.elf /results
+# Disposable lab only. Keep secrets in private tmpfs and the disk in build scratch.
+# 临时身份只进入私有内存目录。CI 只留日志、面板画面和镜像摘要。
+mkdir -m 0700 -- "$work/fabric" "$lab/fabric"
+"${run[@]}" --mount "type=bind,source=$work/fabric,target=/usb" "$builder" \
+    bash distribution/fabric/image.sh /usb /inputs/paos
+for record in image.sha256 inputs.sha256 manifest.txt drivers.txt; do
+    cp "$work/fabric/$record" "$lab/fabric-$record"
+done
+"${base[@]}" --mount "type=bind,source=$work/fabric,target=/usb,readonly" \
+    --mount "type=bind,source=$lab/minimal,target=/micro,readonly" \
+    --mount "type=bind,source=$lab/fabric,target=/results" "$builder" \
+    python3 -B distribution/fabric/run.py "/usb/$image" /micro/indicator.elf /results --approve --disrupt || {
+        # Keep only bounded captures and role logs, never enrollment or QMP scratch.
+        # 仅留受限画面和角色日志，登记材料与控制目录不进入归档。
+        mkdir -m 0700 "$work/boot/fabric"
+        for item in desktop.log server.log edge.log ready.ppm result.ppm rejected-ready.ppm rejected-result.ppm; do
+            f="$lab/fabric/$item"
+            [[ -f $f && ! -L $f && $(stat -c %s "$f") -le 8388608 ]] || continue
+            cp -- "$f" "$work/boot/fabric/$item"
+        done
+        fail 'guest integration failed'
+    }
+"${base[@]}" --mount "type=bind,source=$lab/fabric,target=/results,readonly" "$builder" \
+    python3 -B distribution/fabric/evidence.py /results --disrupt | tee "$lab/fabric.json"
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
 sha256sum --check --quiet "$artifact/inputs.sha256"

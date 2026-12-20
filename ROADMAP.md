@@ -1,5 +1,16 @@
 # PAOS engineering roadmap
 
+## v0.6 Alpha · [Batches 46–65](management/INTEGRATION-46-65.md)
+
+The next milestone connects PAOS services across independent boots of one virtual USB image. The default PC build remains offline. Only batches **46–50** are authorized for implementation. The next three stages are proposals. See [delivery rules](management/BATCHES.md) and [acceptance records](PROGRESS.md) for evidence.
+
+| Batches | Deliverable | Demonstration target |
+| --- | --- | --- |
+| 46–50 | Unified runtime, image and private network | Boot Desktop, Server and Edge in QEMU. Verify guest identities, recover from a link interruption and display a Micro receipt. |
+| 51–55 | AI runtime and resource management | Run a real model and route a task by measured capability, authorization and resource limits. |
+| 56–60 | Personal computing domain | Restore authorized state after a partition or restart without duplicating tasks. |
+| 61–65 | Integrated prototype | Replace the UI, inspect tasks and devices, exercise recovery and review the Alpha evidence. |
+
 **[Batches 41–45 / 第 41–45 批](management/MESH-41-45.md)** · Local Linux builds, discovery on dedicated channels, mutual authentication of local gateways and resource-aware selection across two servers. / 本地 Linux 构建、专用通道发现、本地网关双向认证和双服务器资源调度。
 
 **[Four-guest checkpoint / 四机检查点](distribution/constellation/FOUR.md)** · [Evidence / 证据](https://github.com/JayM0826/PAOS/issues/216) covers isolated QEMU guests and reproducible builds. Physical ports, authenticated remote cooperation, durable recovery and full profile acceptance remain open. / 验证范围为隔离的 QEMU 来宾与可复核构建。实机移植、远端身份认证协同、持久化恢复和完整运行规格验收仍待完成。
@@ -18,7 +29,7 @@ The canonical Gate numbering is **G0-G7** (v0.5 section 22), product Gates V0-V4
 
 ## v0.6–v1.0 · PC Live and subsequent releases
 
-The [Live roadmap](docs/PAOS-LIVE-ROADMAP.md#en) sets acceptance criteria for the OS, hardware and boot, graphics and intelligence tracks. Batch 20 delivered local intent routing. Keep the UEFI USB candidate separate from the direct-kernel QEMU lab. The lab uses a fixed serial relay with guest networking disabled. Physical tests remain `blocked / not_run`. Emulation cannot authorize hardware activation.
+The [Live roadmap](docs/PAOS-LIVE-ROADMAP.md#en) sets acceptance criteria for the OS, hardware and boot, graphics and intelligence tracks. Batch 20 delivered local intent routing. Keep the offline UEFI USB candidate and the direct-kernel QEMU serial lab as separate regression tests. Only the opt-in integration image targets isolated virtual Ethernet. Physical tests remain `blocked / not_run`. Emulation cannot authorize hardware activation.
 
 | Batch | Acceptance target | Required evidence |
 | --- | --- | --- |
@@ -92,11 +103,22 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 
 # PAOS 研发路线图（中文）
 
+## v0.6 Alpha · [第 46–65 批](management/INTEGRATION-46-65.md)
+
+下一个里程碑要求多个 PAOS 节点从同一份虚拟 U 盘镜像独立启动并协作。默认 PC 构建保持离线。仅**第 46–50 批**获准实施，后续三个阶段仅作规划。验收依据见[交付规则](management/BATCHES.md)与[实测记录](PROGRESS.md)。
+
+| 批次 | 交付物 | 演示目标 |
+| --- | --- | --- |
+| 46–50 | 统一运行环境、镜像和隔离网络 | 在 QEMU 启动桌面、服务器和边缘节点，核验来宾身份，在断链后恢复连接并显示 Micro 回执。 |
+| 51–55 | AI 运行时与资源管理 | 运行真实模型，依据能力实测、授权和资源上限派发任务。 |
+| 56–60 | 个人计算域 | 网络分区或重启后恢复获授权的状态，避免重复执行任务。 |
+| 61–65 | 集成原型 | 替换界面，查看任务与设备，演练恢复并评审 Alpha 证据。 |
+
 每批按[交付规则](management/BATCHES.md)与[当前优先级](management/CURRENT.md)选择一项可演示的成果，记录预算、架构复核和交接。
 
 ## v0.6–v1.0 · PC Live 与后续版本
 
-[Live 研发路线](docs/PAOS-LIVE-ROADMAP.md#zh)给出系统本体、硬件与启动、图形与交互、智能核心四线的验收条件。第 20 批已交付本地意图路由。UEFI 启动盘候选与直接加载内核的 QEMU 多机实验分开验收。后者禁用来宾网络，只使用固定串口中继。实机测试保持 `blocked / not_run`，仿真不能授权实机激活。
+[Live 研发路线](docs/PAOS-LIVE-ROADMAP.md#zh)给出系统本体、硬件与启动、图形与交互、智能核心四线的验收条件。第 20 批已交付本地意图路由。离线 UEFI 启动盘候选和直接加载内核的 QEMU 串口实验分别保留为回归测试。仅显式选择的集成镜像面向隔离虚拟以太网。实机测试保持 `blocked / not_run`，仿真不能授权实机激活。
 
 | 批次 | 验收目标 | 必需证据 |
 | --- | --- | --- |

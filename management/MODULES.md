@@ -1,5 +1,7 @@
 # Module map / 模块导航
 
+[Image and guest services / 镜像与来宾服务](../distribution/fabric/README.md) · [Scope and evidence / 范围与证据](INTEGRATION-46-65.md) · [Trust boundary / 信任边界](../spec/adr/ADR-034-guest-network.md)
+
 | Area / 方向 | Start here / 入口 | Work / 工作包 | Check / 验证重点 |
 |---|---|---|---|
 | Core / 核心 | [Core](../crates/paos-core/) | WP-010 | Replay and quota / 重放与配额 |

@@ -4,6 +4,12 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+**[One USB image, three roles](distribution/fabric/README.md)** · Desktop, Server and Edge boot independently in QEMU. They discover each other over private Ethernet. The desktop authenticates its peers, keeps working while its panel is closed and waits for an acknowledgment from a Cortex-M3 through Edge. [Run the link-loss scenario](distribution/fabric/RUN.md) · [Batches 46–65](management/INTEGRATION-46-65.md) · [Evidence](https://github.com/JayM0826/PAOS/issues/236).
+
+The guest network uses temporary operator-approved identities. The demo checks memory against a fixed threshold. Physical PC boot, persistent pairing and model inference remain separate milestones.
+
+[![PAOS guest desktop after the Micro acknowledgment in QEMU](assets/paos-guest-task.png)](distribution/fabric/PANEL.md)
+
 **[Which server gets the task?](distribution/mesh/README.md)** Two headless Full servers report their available memory. The controller checks service requirements and sends the Edge sample to one server. A Cortex-M3 indicator acknowledges the decision. [Rebuild locally](distribution/local/README.md) or [verify the 26 events](distribution/mesh/EVIDENCE.md). Mutual TLS protects the local gateway exchange. The serial links remain inside the trusted lab.
 
 [简体中文](README.zh-CN.md) · [Architecture v0.5](spec/en/PAOS-Architecture-v0.5-en.md) · [Hardware ports](hardware/README.md) · [Roadmap](ROADMAP.md) · [Evidence](PROGRESS.md) · [Developer guide](docs/CODEX-START.md)
