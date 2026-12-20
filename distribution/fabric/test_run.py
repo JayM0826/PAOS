@@ -1,0 +1,194 @@
+"""Isolated runner checks. / 验证隔离仿真和失败路径。"""
+from contextlib import ExitStack
+import os
+from pathlib import Path
+import socket
+import tempfile
+import unittest
+from unittest.mock import Mock, call, patch
+
+if __package__:
+    from . import run
+else:
+    import run
+
+
+class RunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        self.temp = Path(self.stack.enter_context(tempfile.TemporaryDirectory())).resolve()
+
+    def test_isolated_ethernet_and_read_only_usb(self):
+        macs = set()
+        for role in run.ROLES:
+            wires = [4, 5] if role == "desktop" else [4]
+            args = run.command(role, 3, wires, 6, 7 if role == "edge" else None)
+            nic, = [arg for arg in args if arg.startswith("virtio-net-pci,id=lan,")]
+            macs.add(nic.split("mac=")[1])
+            self.assertEqual(args.count("-serial"), 2 if role == "edge" else 1)
+            self.assertEqual(args.count("-fw_cfg"), 5)
+            self.assertIn("name=opt/paos/role,string=" + role, args)
+            self.assertIn("if=none,id=usb,format=raw,readonly=on,file=/proc/self/fd/3", args)
+            self.assertNotIn("-kernel", args)
+            self.assertIn("romfile=,", nic)
+            self.assertEqual(args[args.index("-boot")+1], "strict=on")
+            boot, = [arg for arg in args if "bootindex=" in arg]
+            self.assertEqual(boot, "usb-storage,bus=xhci.0,drive=usb,removable=on,bootindex=1")
+            backends = [args[i+1] for i, arg in enumerate(args) if arg == "-netdev"]
+            self.assertEqual(len(backends), 5 if role == "desktop" else 1)
+            for backend in backends:
+                self.assertRegex(backend, r"^(hubport,id=\w+,hubid=0(,netdev=wire[01])?|"
+                                          r"socket,id=\w+,fd=[45])$")
+        self.assertEqual(len(macs), 3)
+
+    def test_wrong_wiring(self):
+        for role, wires, micro in (("x", [4], None), ("desktop", [4], None),
+                                   ("edge", [4], None), ("server", [4], 5)):
+            with self.assertRaises(RuntimeError):
+                run.command(role, 3, wires, 6, micro)
+
+    def test_approval_precedes_enrollment(self):
+        with patch.object(run.enroll, "provision") as provision:
+            for flag in (False, 1, "yes"):
+                with self.assertRaisesRegex(RuntimeError, "approve"):
+                    run.run(None, None, None, approve=flag)
+            provision.assert_not_called()
+
+    def test_output_never_overwritten(self):
+        item = self.temp / "desktop.log"
+        item.write_bytes(b"old")
+        with patch.object(run.sys, "platform", "linux"), \
+                patch.object(run.os, "geteuid", return_value=1001, create=True):
+            with self.assertRaises(RuntimeError):
+                run.run(None, None, self.temp, approve=True)
+        self.assertEqual(item.read_bytes(), b"old")
+
+    @unittest.skipUnless(os.name == "posix", "Linux file descriptors")
+    def test_pin_usb_file(self):
+        image = self.temp / "disk"
+        image.write_bytes(b"small")
+        with self.assertRaises(RuntimeError):
+            run.checked_usb(self.stack, image)
+        with image.open("r+b") as out:
+            out.truncate(192 * run.MIB)
+        alias = self.temp / "alias"
+        alias.symlink_to(image)
+        with self.assertRaises(RuntimeError):
+            run.checked_usb(self.stack, alias)
+        fd = run.checked_usb(self.stack, image)
+        self.assertEqual(os.read(fd, 5), b"small")
+        with self.assertRaises(OSError):
+            os.write(fd, b"changed")
+
+    def test_link_control_requires_expected_guest_and_order(self):
+        lab = run.Lab(self.stack, self.temp, self.temp, True)
+        lab.control["server"] = control = Mock()
+        lab.react("edge", "FABRIC READY desktop")
+        lab.react("desktop", "FABRIC LOST server")
+        lab.react("desktop", "FABRIC READY desktop!")
+        control.execute.assert_not_called()
+        for line in ("FABRIC READY desktop", "FABRIC READY desktop", "FABRIC LOST server"):
+            lab.react("desktop", line)
+        self.assertEqual(control.execute.call_args_list, [
+            call("set_link", name="lan", up=False), call("set_link", name="lan", up=True)])
+        self.assertFalse(lab.links)
+
+    @unittest.skipUnless(os.name == "posix", "Unix socket pairs")
+    def test_qmp_checks_id_and_refuses_error(self):
+        for reply in (b'{"id":"wrong","return":{}}', b'{"id":"qmp_capabilities","error":{}}'):
+            host, guest = run.pair(self.stack)
+            self.assertEqual(host.family, socket.AF_UNIX)
+            guest.sendall(b'{"QMP":{}}\n{"event":"RESUME"}\n' + reply + b"\n")
+            with self.assertRaisesRegex(RuntimeError, "QMP request failed"):
+                run.Control(self.stack, host)
+
+    @unittest.skipUnless(os.name == "posix", "Unix socket pairs")
+    def test_ovmf_uart_bytes_cannot_reach_micro(self):
+        uart, arm = run.pair(self.stack)
+        boot = b"\x1b[2J\x1b[01;01H" + b"x" * 264 + b"\r\n"
+        self.assertEqual(len(boot), 278)
+        uart.sendall(boot)
+        self.assertEqual(run.clear_firmware_output(arm), 278)
+        self.assertEqual(run.clear_firmware_output(arm), 0)
+        arm.sendall(b"READY MICRO\n")
+        self.assertEqual(uart.recv(64), b"READY MICRO\n")
+        uart.sendall(b"SHOW 1 LOW\n")
+        self.assertEqual(arm.recv(64), b"SHOW 1 LOW\n")
+
+    @patch.object(socket, "MSG_DONTWAIT", getattr(socket, "MSG_DONTWAIT", 64), create=True)
+    def test_preboot_rejects_disconnect_and_excess(self):
+        for content in (b"", b"x" * 4096):
+            wire = Mock()
+            wire.recv.return_value = content
+            with self.assertRaisesRegex(RuntimeError, "preboot"):
+                run.clear_firmware_output(wire)
+            self.assertLessEqual(wire.recv.call_count, 17)
+
+    @unittest.skipUnless(os.name == "posix", "Unix socket pairs")
+    def test_one_micro_only_after_uart_setup(self):
+        lab = run.Lab(self.stack, self.temp, self.temp, False)
+        lab.micro_wire, _ = run.pair(self.stack)
+        lab.elf = 61
+        with patch.object(run, "launch") as start:
+            lab.react("desktop", "FABRIC UART ready")
+            start.assert_not_called()
+            lab.react("edge", "FABRIC UART ready")
+            cmd = start.call_args.args[1]
+            self.assertIn("mps2-an385", cmd)
+            self.assertEqual(cmd[cmd.index("-nic")+1], "none")
+            self.assertIn("chardev:uart", cmd)
+            with self.assertRaises(RuntimeError):
+                lab.react("edge", "FABRIC UART ready")
+            start.assert_called_once()
+
+    @unittest.skipUnless(os.name == "posix", "Unix socket pairs")
+    def test_retire_each_host_key_after_qmp_handshake(self):
+        (self.temp / "OVMF_VARS_4M.fd").write_bytes(b"vars")
+        lab = run.Lab(self.stack, self.temp, self.temp, False)
+        for role in run.ROLES:
+            (self.temp / role).mkdir()
+            (self.temp / role / "peer.key").write_bytes(b"fixture")
+        handshakes = []
+
+        def control(*_):
+            role = run.ROLES[len(handshakes)]
+            self.assertTrue((self.temp / role / "peer.key").exists())
+            for previous in handshakes:
+                self.assertFalse((self.temp / previous / "peer.key").exists())
+            handshakes.append(role)
+
+        with patch.object(run, "OVMF", self.temp), patch.object(run, "launch"), \
+                patch.object(run, "Control", side_effect=control):
+            lab.boot(100, 101)
+        self.assertEqual(handshakes, list(run.ROLES))
+        self.assertFalse(list(self.temp.glob("*/peer.key")))
+
+    @unittest.skipUnless(os.name == "posix", "Unix pipe polling")
+    def test_log_limit_preserves_prior_records(self):
+        lab = run.Lab(self.stack, self.temp, self.temp, False)
+        reader = Mock()
+        reader.read.side_effect = [b"kept\n", b"excess"]
+        lab.guests["desktop"] = Mock(stdout=reader)
+        with patch.object(run, "MIB", 6), \
+                patch.object(run.select, "select", return_value=([reader], [], [])):
+            with self.assertRaisesRegex(RuntimeError, "desktop log limit"):
+                lab.observe()
+        self.assertEqual((self.temp / "desktop.log").read_bytes(), b"kept\n")
+
+    @unittest.skipUnless(os.name == "posix", "Unix pipe polling")
+    def test_no_confirmation_from_early_exit_or_partial_marker(self):
+        lab = run.Lab(self.stack, self.temp, self.temp, False)
+        read_fd, write_fd = os.pipe()
+        stream = self.stack.enter_context(os.fdopen(read_fd, "rb", buffering=0))
+        with os.fdopen(write_fd, "wb") as writer:
+            writer.write(b"FABRIC DONE edge")
+        lab.guests["edge"] = Mock(stdout=stream)
+        lab.guests["edge"].wait.return_value = 0
+        with self.assertRaisesRegex(RuntimeError, "edge stopped"):
+            lab.observe()
+        self.assertEqual((self.temp / "edge.log").read_bytes(), b"FABRIC DONE edge")
+
+
+if __name__ == "__main__":
+    unittest.main()
