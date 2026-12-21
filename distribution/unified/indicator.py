@@ -16,14 +16,23 @@ class Indicator:
         self._fd = None
         self._started = False
         self._usable = False
-        self._last = 0
+        self._active = False
+        self._labels = set()
+        self._last = self._base = 0
+        self._last_uncertain = None
 
     @property
     def usable(self):
         return self._usable
 
+    @property
+    def last_uncertain(self):
+        """Most recent uncertain Edge ordinal. / 最近一次结果未明的 Edge 请求序号。"""
+        return self._last_uncertain
+
     def _close(self):
         self._usable = False
+        self._id = None
         if self._fd is not None:
             fd, self._fd = self._fd, None
             os.close(fd)
@@ -32,27 +41,61 @@ class Indicator:
         _send(self._fd, f"PING {token}\n".encode("ascii"), end)
         _expect(self._fd, f"HEALTH {token} {expected} OK\n".encode("ascii"), end)
 
+    def _handshake(self, *, announce):
+        # Retire even partially negotiated labels. Never resume an old session.
+        # 握手中断的标签也作废，不续用旧会话。
+        label = os.urandom(16).hex()
+        if label in self._labels:
+            raise ValueError("Micro session label reused")
+        self._labels.add(label)
+        self._fd = _open_uart()
+        try:
+            if announce:
+                print("FABRIC UART ready", flush=True)
+            end = time.monotonic() + 10
+            _expect(self._fd, b"READY MICRO 3\n", end)
+            _send(self._fd, f"OPEN {label}\n".encode("ascii"), end)
+            _expect(self._fd, f"BOUND {label}\n".encode("ascii"), end)
+            _send(self._fd, f"CAPS {label} 3\n".encode("ascii"), end)
+            _expect(self._fd, f"CAPS {label} INDICATOR LOW NORMAL HEALTH\n".encode("ascii"), end)
+            self._health(f"{label} 00000000", "BLANK", end)
+            self._id = label
+            self._base = self._last
+            self._usable = True
+        except BaseException:
+            self._close()
+            raise
+
     def __enter__(self):
         with self._lock:
             if self._started:
                 raise ValueError("Micro session already used")
             self._started = True
-            self._id = os.urandom(16).hex()
-            self._fd = _open_uart()
-            try:
-                print("FABRIC UART ready", flush=True)
-                end = time.monotonic() + 10
-                _expect(self._fd, b"READY MICRO 3\n", end)
-                _send(self._fd, f"OPEN {self._id}\n".encode("ascii"), end)
-                _expect(self._fd, f"BOUND {self._id}\n".encode("ascii"), end)
-                _send(self._fd, f"CAPS {self._id} 3\n".encode("ascii"), end)
-                _expect(self._fd, f"CAPS {self._id} INDICATOR LOW NORMAL HEALTH\n".encode("ascii"), end)
-                self._health(f"{self._id} 00000000", "BLANK", end)
-                self._usable = True
-                return self
-            except BaseException:
-                self._close()
-                raise
+            self._handshake(announce=True)
+            self._active = True
+            return self
+
+    def disconnect(self):
+        """Invalidate a lost port without sending STOP. / 失联时作废端口，不发送 STOP。"""
+        if not self._lock.acquire(blocking=False):
+            raise ValueError("Micro session busy")
+        try:
+            if not self._active:
+                raise ValueError("Micro owner inactive")
+            self._close()
+        finally:
+            self._lock.release()
+
+    def recover(self):
+        """Explicitly bind a fresh boot, without sending SHOW. / 仅显式绑定新启动，不发显示指令。"""
+        if not self._lock.acquire(blocking=False):
+            raise ValueError("Micro session busy")
+        try:
+            if not self._active or self.usable:
+                raise ValueError("expected disconnected Micro")
+            self._handshake(announce=False)
+        finally:
+            self._lock.release()
 
     def show(self, seq: int, status: str, *, before_write) -> str:
         if not self._lock.acquire(blocking=False):
@@ -71,7 +114,9 @@ class Indicator:
                     raise PermissionError("Micro access denied")
                 denied = False
 
-            token = f"{self._id} {seq:08x}"
+            # The Edge ordinal survives reconnection. Only the firmware counter restarts.
+            # 重连后 Edge 请求序号继续递增，只有固件计数从零开始。
+            token = f"{self._id} {seq - self._base:08x}"
             end = time.monotonic() + 4
             try:
                 _send(self._fd, f"SHOW {token} {status}\n".encode("ascii"), end, check)
@@ -83,6 +128,7 @@ class Indicator:
                 # An ambiguous write cannot be retried. A denied grant sent nothing.
                 # 结果未明时禁止重试。仅授权复核拒绝时能确定未发送。
                 if not denied:
+                    self._last = self._last_uncertain = seq
                     self._close()
                 raise
             self._last = seq
@@ -92,9 +138,10 @@ class Indicator:
 
     def __exit__(self, kind, value, traceback):
         with self._lock:
+            self._active = False
             try:
                 if self.usable and kind is None:
-                    token = f"{self._id} {self._last:08x}"
+                    token = f"{self._id} {self._last - self._base:08x}"
                     end = time.monotonic() + 4
                     _send(self._fd, f"STOP {token}\n".encode("ascii"), end)
                     _expect(self._fd, f"BYE {token}\n".encode("ascii"), end)

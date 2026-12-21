@@ -25,6 +25,79 @@ _SAMPLES = 6
 _ROOT = Path(__file__).resolve().parents[2]
 
 
+class AssistantError(RuntimeError):
+    """Safe for classification by type only. / 仅按类型分类。"""
+
+
+class LaunchFailure(AssistantError):
+    """Cannot create the child process. / 无法创建子进程。"""
+
+
+class ReadyTimeout(AssistantError):
+    """No readiness byte before the deadline. / 就绪等待超时。"""
+
+
+class DecisionTimeout(AssistantError):
+    """Decision not confirmed in time. / 决策未及时确认。"""
+
+
+class ReceiptMismatch(AssistantError):
+    """Unexpected reply or balance. / 回执或余额不符。"""
+
+
+class WorkerIOFailure(AssistantError):
+    """Supervisor I/O or ledger read failed. / 监管端读写或查账失败。"""
+
+
+class BalanceFailure(WorkerIOFailure, ValueError):
+    """Preserve ValueError for unreadable ledgers. / 保留账本不可读时的 ValueError 兼容性。"""
+
+
+class WorkerExited(AssistantError):
+    """Missing child or closed reply pipe. / 进程不可用或回执管道关闭。"""
+
+
+class BookExit(WorkerExited):
+    """Child preflight or ledger. / 子进程预检或账本。"""
+
+
+class FixtureExit(WorkerExited):
+    """Loopback service setup. / 回环服务初始化。"""
+
+
+class RatingExit(WorkerExited):
+    """Initial rating or renewal. / 首次评级或复评。"""
+
+
+class DecisionExit(WorkerExited):
+    """Classification. / 意图判定。"""
+
+
+_BOOK, _FIXTURE, _RATING, _DECISION = 20, 21, 22, 23
+_EXITS = {_BOOK: BookExit, _FIXTURE: FixtureExit, _RATING: RatingExit, _DECISION: DecisionExit}
+_CODES = {
+    LaunchFailure: "ASSISTANT_LAUNCH",
+    ReadyTimeout: "ASSISTANT_READY_TIMEOUT",
+    DecisionTimeout: "ASSISTANT_DECISION_TIMEOUT",
+    ReceiptMismatch: "ASSISTANT_RECEIPT",
+    WorkerIOFailure: "ASSISTANT_IO",
+    BalanceFailure: "ASSISTANT_IO",
+    WorkerExited: "ASSISTANT_EXIT",
+    BookExit: "ASSISTANT_EXIT_BOOK",
+    FixtureExit: "ASSISTANT_EXIT_FIXTURE",
+    RatingExit: "ASSISTANT_EXIT_RATING",
+    DecisionExit: "ASSISTANT_EXIT_DECISION",
+}
+
+
+def failure_code(exc):
+    """Return only fixed codes. Never format the exception. / 仅返回固定码，不格式化异常。"""
+    for kind, code in _CODES.items():
+        if type(exc) is kind:
+            return code
+    return "ASSISTANT_UNKNOWN"
+
+
 def _require(ok):
     if not ok:
         raise ValueError("resident inference denied")
@@ -76,7 +149,7 @@ class _Classifier:
                  and self.book.remaining() == self.initial - count * _CHARGE)
 
 
-def _serve():
+def _open_book():
     # Stdin and stdout are private pipes. The only request is one byte, never
     # user text, model output or a device sample. / 私有管道仅传单字节请求，
     # 不传用户原文、模型输出或设备采样。
@@ -91,14 +164,30 @@ def _serve():
     _require(folder.st_uid == info.st_uid == os.geteuid()
              and folder.st_mode == (stat.S_IFDIR | 0o700)
              and info.st_mode == (stat.S_IFREG | 0o600) and info.st_nlink == 1)
-    book = Ledger(str(path), _CAP)
-    with Fixture() as lab:
-        classifier = _Classifier(book, int(sys.argv[2]), lab)
-        os.write(1, b"R")
-        while request := os.read(0, 1):
-            _require(request == b"C")
-            classifier.compare()
-            os.write(1, b"C")
+    return Ledger(str(path), _CAP)
+
+
+def _serve():
+    # Exit status identifies a phase, never a request or a traceback.
+    # 退出码仅表示阶段，不携带请求或堆栈。
+    stage = _BOOK
+    try:
+        book = _open_book()
+        stage = _FIXTURE
+        with Fixture() as lab:
+            stage = _RATING
+            classifier = _Classifier(book, int(sys.argv[2]), lab)
+            stage = 1
+            os.write(1, b"R")
+            while request := os.read(0, 1):
+                _require(request == b"C")
+                stage = _DECISION
+                classifier.compare()
+                stage = 1
+                os.write(1, b"C")
+    except Exception:
+        return stage
+    return 0
 
 
 class Worker:
@@ -108,6 +197,7 @@ class Worker:
     def __init__(self):
         self._proc = self._folder = self._book = None
         self._generation = 0
+        self._ready = False
 
     def __enter__(self):
         _require(sys.platform == "linux" and os.geteuid() != 0 and self._folder is None)
@@ -122,21 +212,44 @@ class Worker:
 
     @property
     def pid(self):
-        if self._proc is not None and self._proc.poll() is None:
+        if self._ready and self._proc is not None and self._proc.poll() is None:
             return self._proc.pid
         return None
 
     @property
     def remaining(self):
         if self._book is None:
-            raise RuntimeError("assistant closed")
-        return self._book.remaining()
+            raise BalanceFailure
+        try:
+            balance = self._book.remaining()
+        except Exception:
+            # Raise outside the handler so no ledger path survives in the exception chain.
+            # 在异常处理块外抛出固定异常，避免异常链携带账本路径。
+            pass
+        else:
+            if type(balance) is int and 0 <= balance <= _CAP:
+                return balance
+        raise BalanceFailure
 
     def _expect(self, token, timeout, balance):
         proc = self._proc
-        if (not select.select([proc.stdout], [], [], timeout)[0]
-                or proc.stdout.read(1) != token or self.remaining != balance):
-            raise RuntimeError("assistant unavailable")
+        if not select.select([proc.stdout], [], [], timeout)[0]:
+            if proc.poll() is not None:
+                raise WorkerExited
+            raise ReadyTimeout if token == b"R" else DecisionTimeout
+        reply = proc.stdout.read(1)
+        if reply == b"":
+            raise WorkerExited
+        if reply != token or self.remaining != balance:
+            raise ReceiptMismatch
+
+    def _abort(self, fault):
+        # Reap before interpreting EOF. A timeout-induced kill is not a child fault.
+        # 管道关闭后先收集退出状态。超时后主动终止仍归类为超时。
+        status = self._stop()
+        if fault is WorkerExited:
+            fault = _EXITS.get(status, WorkerExited)
+        raise fault()
 
     def restart(self):
         """Start a fresh rating generation. Never replay an interrupted decision.
@@ -145,42 +258,61 @@ class Worker:
         self._stop()
         balance = self.remaining
         self._generation += 1
+        fault = LaunchFailure
         try:
             self._proc = subprocess.Popen(
                 [sys.executable, "-EsBu", "-m", "distribution.resident.assistant",
                  self._book.path, str(self._generation)],
                 cwd=_ROOT, env={}, bufsize=0, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, umask=0o077)
+            fault = WorkerIOFailure
             self._expect(b"R", 90, balance - _SAMPLES * _CHARGE)
+            self._ready = True
+            return
+        except AssistantError as exc:
+            fault = type(exc)
         except Exception:
-            self._stop()
-            raise RuntimeError("assistant unavailable") from None
+            pass
+        self._abort(fault)
 
     def decide(self, query):
         _require(type(query) is str and query == _COMPARE.query)
         try:
             if self.pid is None:
-                raise RuntimeError("assistant unavailable")
+                raise WorkerExited
             expected = self.remaining - _CHARGE
             if self._proc.stdin.write(b"C") != 1:
-                raise RuntimeError("assistant unavailable")
+                raise WorkerIOFailure
             self._expect(b"C", 35, expected)
+            return "compare"
+        except AssistantError as exc:
+            fault = type(exc)
+        except BrokenPipeError:
+            fault = WorkerExited
         except Exception:
-            self._stop()
-            raise RuntimeError("assistant unavailable") from None
-        return "compare"
+            fault = WorkerIOFailure
+        self._abort(fault)
 
     def _stop(self):
-        if self._proc is not None:
-            proc = self._proc
+        self._ready = False
+        proc = self._proc
+        if proc is None:
+            return None
+        try:
             proc.stdin.close()
             try:
-                proc.wait(timeout=2)
+                status = proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 proc.kill()
-                proc.wait(timeout=5)
+                status = proc.wait(timeout=5)
             proc.stdout.close()
             self._proc = None
+            return status
+        except (OSError, subprocess.SubprocessError):
+            # Keep the handle until reaped. No more requests may use it.
+            # 保留进程句柄以供回收，禁止继续派发。
+            pass
+        raise WorkerIOFailure
 
     def close(self):
         self._stop()
@@ -193,7 +325,4 @@ class Worker:
 
 
 if __name__ == "__main__":
-    try:
-        _serve()
-    except Exception:
-        sys.exit(1)
+    sys.exit(_serve())

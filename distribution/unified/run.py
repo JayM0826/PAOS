@@ -51,8 +51,28 @@ def native_args(args, role):
     return result
 
 
+# Only these worker failures can occur before Desktop readiness.
+# 仅接收桌面就绪前可能发生的工作进程故障。
+_STARTUP_CODES = {
+    "RuntimeError": None,  # Original guest had no detailed code. / 旧来宾无细分码。
+    "LaunchFailure": "ASSISTANT_LAUNCH",
+    "ReadyTimeout": "ASSISTANT_READY_TIMEOUT",
+    "WorkerExited": "ASSISTANT_EXIT",
+    "BookExit": "ASSISTANT_EXIT_BOOK",
+    "FixtureExit": "ASSISTANT_EXIT_FIXTURE",
+    "RatingExit": "ASSISTANT_EXIT_RATING",
+    "ReceiptMismatch": "ASSISTANT_RECEIPT",
+    "WorkerIOFailure": "ASSISTANT_IO",
+    "BalanceFailure": "ASSISTANT_IO",
+}
+
+
 class AssistantStartupError(RuntimeError):
     """Startup failed before the first claim. / 首次领取前助理启动失败。"""
+
+    def __init__(self, kind="RuntimeError"):
+        super().__init__()
+        self.code = _STARTUP_CODES[kind]
 
 
 class Trial(lab.Trial):
@@ -89,9 +109,10 @@ class Trial(lab.Trial):
     def react(self, role, line):
         # Classify only known pre-ready failures. Do not print guest text.
         # 只区分就绪前的已知故障，禁止输出原始来宾内容。
-        if (role == "desktop" and self.stage[role] == "init"
-                and re.fullmatch(r"RESIDENT FAIL assistant-[0-9]{1,6} RuntimeError", line)):
-            raise AssistantStartupError()
+        if role == "desktop" and self.stage[role] == "init":
+            match = re.fullmatch(r"RESIDENT FAIL assistant-[0-9]{1,6} ([A-Za-z]{1,32})", line)
+            if match and match[1] in _STARTUP_CODES:
+                raise AssistantStartupError(match[1])
         if line.startswith("UNIFIED "):
             require(role == "edge" and self.stage[role] == "ready", "health stage")
             if line == "UNIFIED PEER FOUND":
@@ -315,8 +336,9 @@ def main():
         fault = exc.__traceback__
         while fault.tb_next:
             fault = fault.tb_next
+        detail = (exc.code,) if type(exc) is AssistantStartupError and exc.code else ()
         print("UNIFIED STOP", type(exc).__name__, Path(fault.tb_frame.f_code.co_filename).name,
-              fault.tb_lineno, "inspect before retry / 先核验再操作", file=sys.stderr)
+              fault.tb_lineno, *detail, "inspect before retry / 先核验再操作", file=sys.stderr)
         return 1
     print(json.dumps(result, sort_keys=True))
     return 0

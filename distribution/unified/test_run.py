@@ -1,5 +1,6 @@
 """Runner regression and deadline tests, no live model. / 启动器和计时回归，不调用真实模型。"""
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stderr
+from io import StringIO
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -72,12 +73,77 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(run.AssistantStartupError) as caught:
             trial.react("desktop", failure)
         self.assertEqual(str(caught.exception), "")
+        self.assertIsNone(caught.exception.code)
+        with self.assertRaises(run.AssistantStartupError):
+            trial.react("desktop", "RESIDENT FAIL assistant-000157 RuntimeError")
         for role, stage, data in (("desktop", "ready", failure), ("edge", "init", failure),
                                   ("desktop", "init", failure + " extra")):
             trial.stage[role] = stage
             with self.assertRaises(RuntimeError) as generic:
                 trial.react(role, data)
             self.assertNotIsInstance(generic.exception, run.AssistantStartupError)
+
+    def test_pre_ready_codes_match_worker_and_only_before_ready(self):
+        from ..resident import assistant
+
+        trial = self.trial()
+        kinds = ("LaunchFailure", "ReadyTimeout", "WorkerExited", "BookExit", "FixtureExit",
+                 "RatingExit", "ReceiptMismatch", "WorkerIOFailure", "BalanceFailure")
+        self.assertEqual(set(run._STARTUP_CODES), {"RuntimeError", *kinds})
+        for kind in kinds:
+            failure = f"RESIDENT FAIL assistant-843217 {kind}"
+            trial.stage["desktop"] = "init"
+            with self.assertRaises(run.AssistantStartupError) as caught:
+                trial.react("desktop", failure)
+            exc = caught.exception
+            self.assertEqual(exc.args, ())
+            self.assertEqual(exc.code, assistant.failure_code(getattr(assistant, kind)()))
+            self.assertNotIn("843217", repr(exc))
+            for role, stage in (("edge", "init"), ("desktop", "usb"), ("desktop", "ready"),
+                                ("desktop", "stop"), ("desktop", "exit")):
+                trial.stage[role] = stage
+                with self.assertRaises(RuntimeError) as generic:
+                    trial.react(role, failure)
+                self.assertNotIsInstance(generic.exception, run.AssistantStartupError)
+                self.assertNotIn("843217", str(generic.exception))
+
+    def test_only_exact_startup_diagnostics(self):
+        trial = self.trial()
+        trial.stage["desktop"] = "init"
+        for detail in ("assistant-10 DecisionTimeout", "assistant-11 DecisionExit",
+                       "assistant-99 OSError", "assistant-5 AssistantError",
+                       "assistant-2 ReadyTimeout private", "assistant-1 ReadyTimeout\n",
+                       "assistant-1234567 BookExit", "assistant- RatingExit",
+                       "assistant-４ FixtureExit", "guest-15 WorkerExited"):
+            with self.assertRaises(RuntimeError) as caught:
+                trial.react("desktop", "RESIDENT FAIL " + detail)
+            self.assertNotIsInstance(caught.exception, run.AssistantStartupError)
+            self.assertNotIn(detail, str(caught.exception))
+
+    def test_host_diagnostic_never_echoes_serial(self):
+        trial = self.trial()
+        trial.stage["desktop"] = "init"
+        for kind, code in (("ReadyTimeout", "ASSISTANT_READY_TIMEOUT"), ("RuntimeError", None),
+                           ("Unknown private", None)):
+            def fail(**kwargs):
+                trial.react("desktop", f"RESIDENT FAIL assistant-843217 {kind}")
+
+            output = StringIO()
+            args = ["test", "bundle", "pin", "cli", "root", "--approve"]
+            with (patch.object(run, "run", side_effect=fail) as invoke,
+                  patch.object(run.sys, "argv", args), patch.object(run.os, "umask"),
+                  redirect_stderr(output)):
+                self.assertEqual(run.main(), 1)
+                invoke.assert_called_once()
+            diagnostic = output.getvalue()
+            self.assertNotIn("843217", diagnostic)
+            self.assertNotIn("private", diagnostic)
+            self.assertNotIn("RESIDENT", diagnostic)
+            if code:
+                self.assertIn(code, diagnostic)
+                self.assertNotIn(kind, diagnostic)
+            else:
+                self.assertNotIn("ASSISTANT_", diagnostic)
 
     def test_wait_is_not_evidence(self):
         trial = self.trial()

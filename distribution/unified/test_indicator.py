@@ -17,8 +17,9 @@ from . import indicator
 class Client(unittest.TestCase):
     def setUp(self):
         self.sid = b"ab" * 16
-        self.enterContext(patch.object(indicator, "_open_uart", return_value=50))
-        self.enterContext(patch.object(indicator.os, "urandom", return_value=bytes.fromhex("ab" * 16)))
+        self.open = self.enterContext(patch.object(indicator, "_open_uart", return_value=50))
+        self.random = self.enterContext(patch.object(indicator.os, "urandom",
+                                                      return_value=bytes.fromhex("ab" * 16)))
         self.close = self.enterContext(patch.object(indicator.os, "close"))
         self.read = self.enterContext(patch.object(indicator.os, "read"))
         self.write = self.enterContext(patch.object(indicator.os, "write",
@@ -56,6 +57,160 @@ class Client(unittest.TestCase):
                 self.close.assert_called_once_with(50)
                 with self.assertRaises(ValueError):
                     node.__enter__()
+
+    def test_fragmented_legacy_stops_before_lf(self):
+        # The client rejects the first mismatch. Only the test tap consumes LF.
+        # 客户端在首个不匹配字节处退出，只有测试端读取剩余换行。
+        parts = iter(bytes([c]) for c in b"READY MICRO 2\n")
+        self.read.side_effect = parts
+        node = indicator.Indicator()
+        with self.assertRaisesRegex(ValueError, "unexpected Micro reply"):
+            node.__enter__()
+        self.assertEqual(list(parts), [b"\n"])
+        self.assertFalse(node.usable)
+        self.write.assert_not_called()
+        self.close.assert_called_once_with(50)
+        for tail in (b"\nX", b"\r\n", b""):
+            self.read.side_effect = [tail]
+            with self.assertRaises(ValueError):
+                indicator._expect(51, b"\n", time.monotonic() + 1)
+
+    def test_explicit_recovery_restarts_only_wire_counter(self):
+        new = b"cd" * 16
+        self.random.side_effect = [bytes.fromhex(s.decode()) for s in (self.sid, new)]
+        new_frames = [f.replace(self.sid, new) for f in
+                      (*self.start, self.ack, self.state, self.health, self.bye)]
+        self.read.side_effect = [*self.start, self.ack, self.state, self.health,
+                                 *(bytes([c]) for c in b"".join(new_frames))]
+        guard = Mock(return_value=None)
+        node = indicator.Indicator()
+        with self.assertRaises(ValueError):
+            node.recover()
+        with node:
+            with self.assertRaises(ValueError):
+                node.recover()
+            self.assertEqual(node.show(1, "LOW", before_write=guard), "ACK 1 LOW")
+            node.disconnect()
+            node.disconnect()
+            self.assertFalse(node.usable)
+            self.assertIsNone(node.last_uncertain)
+            self.close.assert_called_once_with(50)
+            with self.assertRaises(ValueError):
+                node.show(2, "LOW", before_write=guard)
+            node.recover()
+            self.assertTrue(node.usable)
+            self.assertEqual(self.open.call_count, 2)
+            self.assertEqual(self.write.call_count, 9)
+            with self.assertRaises(ValueError):
+                node.show(1, "LOW", before_write=guard)
+            self.assertEqual(node.show(2, "LOW", before_write=guard), "ACK 2 LOW")
+        self.assertEqual(guard.call_count, 2)
+        self.assertEqual(self.close.call_count, 2)
+        self.output.assert_called_once_with("FABRIC UART ready", flush=True)
+        sent = [call.args[1] for call in self.write.call_args_list]
+        self.assertEqual(sent[6:], [b"OPEN " + new + b"\n", b"CAPS " + new + b" 3\n",
+                                    b"PING " + new + b" 00000000\n", b"SHOW " + new + b" 00000001 LOW\n",
+                                    b"READ " + new + b" 00000001\n", b"PING " + new + b" 00000001\n",
+                                    b"STOP " + new + b" 00000001\n"])
+        with self.assertRaises(ValueError):
+            node.recover()
+        self.assertEqual(self.open.call_count, 2)
+
+    def test_uncertain_never_replayed_after_rebind(self):
+        new = b"cd" * 16
+        ack, state = (frame.replace(b"LOW", b"NORMAL") for frame in (self.ack, self.state))
+        for replies in ([b""], [ack, b""], [ack, state, b"FAULT\n"],
+                        [b"READY MICRO 3\n"], [TimeoutError()]):
+            with self.subTest(phase=len(replies)):
+                self.write.reset_mock()
+                self.random.side_effect = [bytes.fromhex(s.decode()) for s in (self.sid, new)]
+                fresh = [f.replace(self.sid, new) for f in
+                         (*self.start, self.ack, self.state, self.health, self.bye)]
+                self.read.side_effect = [*self.start, *replies, *fresh]
+                with indicator.Indicator() as node:
+                    with self.assertRaises((ValueError, TimeoutError)):
+                        node.show(1, "NORMAL", before_write=lambda: None)
+                    self.assertFalse(node.usable)
+                    self.assertEqual(node.last_uncertain, 1)
+                    node.recover()
+                    self.assertEqual(node.last_uncertain, 1)
+                    guard = Mock(return_value=None)
+                    with self.assertRaises(ValueError):
+                        node.show(1, "NORMAL", before_write=guard)
+                    guard.assert_not_called()
+                    with self.assertRaises(PermissionError):
+                        node.show(2, "LOW", before_write=Mock(side_effect=PermissionError()))
+                    self.assertEqual(node.show(2, "LOW", before_write=guard), "ACK 2 LOW")
+                    guard.assert_called_once_with()
+                sent = [c.args[1] for c in self.write.call_args_list if c.args[1].startswith(b"SHOW ")]
+                self.assertEqual(sent, [b"SHOW " + self.sid + b" 00000001 NORMAL\n",
+                                        b"SHOW " + new + b" 00000001 LOW\n"])
+
+    def test_partial_write_and_old_ack(self):
+        new = b"cd" * 16
+        self.random.side_effect = [bytes.fromhex(s.decode()) for s in (self.sid, new)]
+        self.read.side_effect = [*self.start, *(f.replace(self.sid, new) for f in self.start), self.ack]
+        with indicator.Indicator() as node:
+            self.write.side_effect = lambda fd, line: 1
+            with self.assertRaises(OSError):
+                node.show(1, "LOW", before_write=lambda: None)
+            self.write.side_effect = lambda fd, line: len(line)
+            node.recover()
+            with self.assertRaises(ValueError):
+                node.show(2, "LOW", before_write=lambda: None)
+            self.assertFalse(node.usable)
+            self.assertEqual(node.last_uncertain, 2)
+
+    def test_recovery_rejects_old_or_partial_handshakes(self):
+        new, other = b"cd" * 16, b"ef" * 16
+        for index, bad in [(0, b"READY MICRO 2\n"), (1, self.start[1]), (2, self.start[2]),
+                           (3, self.start[3]), (3, b"HEALTH " + new + b" 00000000 LOW OK\n"),
+                           (3, b"HEALTH " + new + b" 00000000 BLANK OK\nX")]:
+            with self.subTest(index=index):
+                self.random.side_effect = [bytes.fromhex(s.decode()) for s in
+                                           (self.sid, self.sid, new, new, other)]
+                self.read.side_effect = [*self.start, *(f.replace(self.sid, new) for f in self.start[:index]),
+                                         bad, *(f.replace(self.sid, other) for f in self.start),
+                                         b"BYE " + other + b" 00000000\n"]
+                self.write.reset_mock()
+                with indicator.Indicator() as node:
+                    node.disconnect()
+                    for _ in range(3):
+                        with self.assertRaises(ValueError):
+                            node.recover()
+                        self.assertFalse(node.usable)
+                    node.recover()
+                    self.assertTrue(node.usable)
+                self.assertFalse(any(c.args[1].startswith(b"SHOW ") for c in self.write.call_args_list))
+
+    def test_unavailable_port_needs_new_explicit_attempt(self):
+        new = b"cd" * 16
+        self.random.side_effect = [bytes.fromhex(s.decode()) for s in (self.sid, b"01"*16, new)]
+        self.open.side_effect = [50, PermissionError("port unavailable"), 51]
+        self.read.side_effect = [*self.start, *(f.replace(self.sid, new) for f in self.start),
+                                 b"BYE " + new + b" 00000000\n"]
+        with indicator.Indicator() as node:
+            node.disconnect()
+            with self.assertRaises(PermissionError):
+                node.recover()
+            for _ in range(10):
+                self.assertFalse(node.usable)
+            self.assertEqual(self.open.call_count, 2)
+            self.assertEqual(self.write.call_count, 3)
+            node.recover()
+            self.assertTrue(node.usable)
+        self.close.assert_called_with(51)
+        self.assertEqual(self.write.call_count, 7)
+        self.assertFalse(any(c.args[1].startswith(b"SHOW ") for c in self.write.call_args_list))
+
+    def test_no_recovery_during_authorization(self):
+        self.read.side_effect = [*self.start, self.ack, self.state, self.health, self.bye]
+        with indicator.Indicator() as node:
+            def check():
+                for fn in (node.disconnect, node.recover):
+                    with self.assertRaisesRegex(ValueError, "busy"):
+                        fn()
+            self.assertEqual(node.show(1, "LOW", before_write=check), "ACK 1 LOW")
 
     def test_guard_and_ordinal(self):
         self.read.side_effect = [*self.start, self.ack, self.state, self.health, self.bye]
@@ -161,6 +316,8 @@ class Firmware(unittest.TestCase):
             # A stream may split before LF. The client stops at the first
             # mismatch. Verify exactly the outstanding byte on the test tap.
             # 版本不符时客户端立即退出。若换行符分段到达，测试端仅核验该字节。
+            if chunk == 1:
+                self.assertEqual(received, b"READY MICRO 2")
             if received == b"READY MICRO 2":
                 indicator._expect(wire.fileno(), b"\n", time.monotonic() + 5)
             else:
