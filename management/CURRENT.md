@@ -1,5 +1,17 @@
 # Current priorities / 当前优先级
 
+## 2026-12-21 · v0.7 Alpha · 96–100 · Unified operation / 统一系统与持久运行
+
+[96 · Unified builds / 统一构建](https://github.com/JayM0826/PAOS/issues/294) · [97 · Independent services / 系统服务](https://github.com/JayM0826/PAOS/issues/295) · [98 · Persistent identity and reports / 持久身份与报告](https://github.com/JayM0826/PAOS/issues/296) · [99 · Personal domain / 个人计算域](https://github.com/JayM0826/PAOS/issues/297) · [100 · Unified acceptance / 整机联验](https://github.com/JayM0826/PAOS/issues/298)
+
+[Plan / 计划](INTEGRATION-96-100.md) · [Decision / 架构](../spec/adr/ADR-044-unified.md) · [Progress / 进度](../PROGRESS.md) · [Handover / 交接](HANDOVER.md)
+
+21 cold launches on one pair, then a separate 49-task run spanning 28801.393 s on the same build. / 同一对卷完成 21 次启动，另用同组制品连续完成 49 项任务，首末间隔 28801.393 秒。
+
+Full, Edge and Micro run in isolation from production networks. The pair requires short-lived pre-enrollment. Inspect slow-host startup failures, certificate renewal and interrupted storage before a longer trial. [#291](https://github.com/JayM0826/PAOS/issues/291) stays unscored. Separate authorization starts isolated 101–110 development. Revalidate against merged main before integration. No physical activation or real model retry.
+
+三规格在隔离环境联验。设备对需要预先配发短期凭据。长测扩展前应复核慢主机助理启动失败、证书续期与持久写入中断。#291 保留未计分状态。另获授权，已独立启动第 101–110 批，集成前须基于已合并主线复核。不激活实机、不重试真实模型。
+
 ## 2026-12-20 · 91–95 · PC boot and recovery / 电脑启动与恢复
 
 [91 · Independent PC boot / 电脑独立启动](https://github.com/JayM0826/PAOS/issues/288) · [92 · Persistent pair / 跨进程持久卷](https://github.com/JayM0826/PAOS/issues/289) · [93 · Storage health / 存储核验与故障阻断](https://github.com/JayM0826/PAOS/issues/290) · [94 · Codex development adapter / Codex 研发联验](https://github.com/JayM0826/PAOS/issues/291) · [95 · Hardware and systems acceptance / 硬件适配与整机验收](https://github.com/JayM0826/PAOS/issues/292)

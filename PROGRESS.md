@@ -1,5 +1,68 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-21 · v0.7 Alpha · 96–100 · Unified operation / 统一系统与持久运行
+
+[96 · Unified builds / 统一构建](https://github.com/JayM0826/PAOS/issues/294) · [97 · Independent services / 系统服务](https://github.com/JayM0826/PAOS/issues/295) · [98 · Persistent identity and reports / 持久身份与报告](https://github.com/JayM0826/PAOS/issues/296) · [99 · Personal domain / 个人计算域](https://github.com/JayM0826/PAOS/issues/297) · [100 · Unified acceptance / 整机联验](https://github.com/JayM0826/PAOS/issues/298)
+
+[Plan / 计划](management/INTEGRATION-96-100.md) · [Decision / 架构](spec/adr/ADR-044-unified.md) · [Run / 运行](distribution/unified/README.md) · [Review and CI / 审核与流水线](https://github.com/JayM0826/PAOS/issues/298)
+
+**Local manifest / 本机清单** `286190592d8fb8858dad3c3528d3338f47779e35f2ea62bf1aaf9fa8b7e6ee2f`. The first and second builds were byte-identical with the same Core input. The host launcher gained stricter preflight and diagnostics after staging the images. The eight-hour process kept its original launcher throughout.
+
+在相同核心输入下两次构建逐字节一致。制品冻结后宿主启动器加强了前置检查与诊断，八小时试验自始至终使用启动时的版本。
+
+| Batch / 批次 | Observations in QEMU / 仿真实测 |
+|---|---|
+| 96 | Full and Edge use separate UEFI x86-64 images, 192 MiB each. Micro runs a 2,416 byte ARM ELF. / 两份独立 UEFI 镜像各 192 MiB，Micro 使用 2,416 字节的 ARM 固件。 |
+| 97 | Two RAM boots with and without keyboard, 2 and 0 tasks, 6 frames checked and zero USB writes. Persistent mode restarted the panel and assistant independently. / 内存模式有键盘及无键盘启动分别执行 2 次与 0 次，核对 6 帧，虚拟 U 盘零写入。持久模式独立重启面板和助理。 |
+| 98 | Initial boot plus 20 cold restarts on the same volumes. Every launch completed one task. Identity pins, checkpoint, 21 reports and both ledgers agreed. Four frames verified across the first restart. / 同一卷对首次启动加 20 次冷重启，每次完成一项任务。身份绑定、检查点、21 份报告与双端账本一致，跨首次重启核对 4 帧。 |
+| 99 | Two comparisons and two denials around consent and revocation. After reboot the operator had to approve again. Another pair rejected a disconnected request and completed two comparisons around reconnection. / 授权与撤销前后共两次成功、两次拒绝，重启后重新确认。另一组在断联时拒绝请求，重连前后分别完成一次。 |
+| 100 | 49 comparisons and reports in one uninterrupted session, first to last 28801.393 s, adjacent gaps 555.551–648.391 s. Both volumes audited after shutdown. / 未重启会话内完成 49 次比较并保存报告，首末相隔 28801.393 秒，相邻间隔 555.551–648.391 秒，关机后复核双卷。 |
+
+**Failures and review / 故障及审核**
+
+The first cold campaign stopped on boot 12, the second on boot 1. Both stopped before the assistant became ready after 285.31 and 353.861 s of total launcher time. The underlying exception was not retained. Preserve both pending pairs. A separate paced campaign with new volumes passed 21 launches on unchanged images. It waited at least four minutes between successful runs, avoiding scheduled endurance tasks and periods of low host throughput. Neither guest nor acceptance deadlines changed. Startup under contention remains a risk. The host now classifies these failures separately.
+
+前两组在第 12 次和第 1 次启动时助理未就绪，整轮耗时分别为 285.31 和 353.861 秒。底层异常未保留，无法断定具体超时点。保留两组未决卷。新卷组沿用相同镜像，在成功后至少等待四分钟，错开长测任务与低吞吐时段，21 次启动全部通过。来宾与验收时限保持不变，资源争用下的启动可靠性仍需改进。宿主现可单独识别此类错误。
+
+Review caught a stale dispatch when the display disappeared during re-evaluation. The corrected guard blocks the claim. Other fixes cover the private-directory boundary, locking and usage limits. Tests include interruptions at three write boundaries, concurrent access, missing state and single-bit corruption. No public raw logs or volumes. No physical activation or actual power cut. Credentials last one day, the harness accepts at most 32 boots per pair and the firmware trusts its private serial connection. No external model calls or quota usage were requested by this lab. Normal inference still prefers authorized online services within budget. Local needs hardware eligibility and opt-in.
+
+独立审核发现复评中界面退出仍可能派发，已在领取前复查并回归。另修复私有目录边界、锁与额度检查。故障测试覆盖三个写入边界的进程中断、并发、卷丢失及单比特篡改。不公开原始日志或卷。未激活实机或真实断电。证书有效期一天，每对卷最多启动 32 次，固件信任专用串口。该实验未发起真实模型调用。常规推理仍优先使用外发获准且满足预算的线上服务，本地须硬件达标并显式选择。
+
+An extended CI run exposed a fragmented Micro v2 greeting in the negative test. One-byte reads reproduced the old failure. The client rejects at the version byte. The test now accounts for the exact pending newline and still checks for any extra output. Forty firmware trials passed locally. Independent Micro review finished at 07:20:43 UTC. No firmware change.
+
+扩展 CI 发现 Micro 旧版拒绝用例中的分段问题，单字节读取复现了原断言失败。客户端在版本号处拒绝，测试端现精确核对尚未读取的换行符，继续拒绝额外输出。40 次固件回归通过，07:20:43 UTC 完成独立复核。未更改固件。
+
+**Measurements / 度量**
+
+Rust 221 passed, 6 ignored, fmt and Clippy passed. Linux 547 passed on the final implementation. CTS tooling 25 passed on Windows. The [13 targeted checks](cts/UNIFIED.md) overlap the Linux suite, give partial evidence on four cases and do not change formal status. System 0/118, language 0/10 and physical 0/3 remain unqualified.
+
+Rust 通过 221 项，按原配置忽略 6 项，格式及 Clippy 通过。最终实现的 Linux 回归通过 547 项，Windows CTS 工具测试通过 25 项。13 项定向检查与 Linux 回归有重叠，仅为四项用例提供局部证据。正式系统、语言、实机通过数仍为 0/118、0/10、0/3。
+
+WSL, 8 logical CPUs, 12 GiB. Assembly 38.045 and 24.706 s. Cargo reported 56 fresh artifacts out of 61 in the measured build. During the repeat build ccache reported one hit from one cacheable invocation and two uncacheable calls. The 21 successful launches took 1,615.737 s excluding pauses, median 64.084 s, peak summed RSS 1,099.97 MiB. Time-weighted system CPU busy during these launches was 22.63%. In separate 15 s idle samples, QEMU Micro CPU time dropped from 15.01 to 0.00 s at 10 ms resolution with interrupt-driven sleep. No board power measurement.
+
+WSL 分配 8 个逻辑处理器、12 GiB 内存。两次组装耗时 38.045 与 24.706 秒。Cargo 本次构建复用 56/61 个制品。复建期间 ccache 可缓存调用命中 1/1，另有 2 次不可缓存。21 次成功启动不含等待共 1,615.737 秒，中位 64.084 秒，会话合计 RSS 峰值 1,099.97 MiB，运行窗口内 WSL 整体 CPU 时间加权忙碌率 22.63%。独立的 15 秒空闲测试中，固件改用中断唤醒后，QEMU Micro 进程 CPU 时间从 15.01 秒降至 0.00 秒，分辨率 10 毫秒。未测量板级功耗。
+
+### Engineering record · 2026-12-21 UTC / 研发记录
+
+| Assignment / 分工 | Recorded windows / 已记录工作区间 | Review or follow-up / 复核与补派 |
+|---|---|---|
+| pc80 · image.sh, init.sh | 02:28:02–02:40:17 | RAM desktop, readonly boot / 内存与只读启动 |
+| full80 · services.py | 02:28:19–02:34:48, 02:35:18–02:39:22 | Controller review / 控制器复核 |
+| journal80 · storage, test_faults.py | 02:28:20–02:37:33, 02:40:07–02:44:01 | Crash boundaries / 中断测试 |
+| trust80 · trust and guest review / 信任与来宾审核 | 02:28:26–02:36:54, 02:38:39–02:42:40 | Authorization after re-rating / 复评后授权 |
+| guest80 · panel.py | 02:28:55–02:36:53 | Report page, consent / 报告与授权 |
+| relay80 · network and audit review / 组网及审计复核 | 02:29:08–02:38:42, 02:40:13–02:43:26 | Transport, publication boundary / 传输及发布边界 |
+| arm80 · build.py, cts/unified.py | 02:33:57–02:34:43, 02:36:26–02:37:34, 02:39:13–19, 02:39:41–42 | Build and test samples / 构建测试采样 |
+| micro80 · micro/, indicator.py | 02:31:11–02:32:19, 02:34:12–02:36:50 | UART and idle sampling / 串口与空闲采样 |
+
+In the 959 seconds from 02:28:02 through 02:44:01, recorded intervals totaled 4,496 assignment seconds. Two or more assignments overlapped for 907 seconds (94.6%). Peak 8 for 55 seconds, mean 4.69. This counts assignment windows including waits and handoffs, excludes the coordinator and omits unsampled intervals. Some specialist times are partial. Exact model computing time and the breakdown of waits are unknown. A separate read-only diagnosis by full80 ran at 03:17:12–03:18:19.
+
+02:28:02 至 02:44:01 共 959 秒，已知派工时长合计 4,496 秒，至少两项重叠 907 秒（94.6%），峰值 8 项持续 55 秒，平均 4.69 项。区间包含等待和交接，不含主进程。部分专项只有采样区间，未采样时段、等待细分及模型实际计算时长未知。另于 03:17:12–03:18:19 补派 full80 独立只读诊断启动问题。
+
+[Extended Linux run](https://github.com/JayM0826/PAOS/actions/runs/50750443302/job/156605908311) at `d4d4dd1` verified 21 independent launches, report continuity and a separate reconnect run. Six jobs passed in a 1,405 s span. The build used the CI toolchain. Do not attribute its run to the local manifest.
+
+[独立 Linux 复验](https://github.com/JayM0826/PAOS/actions/runs/50750443302/job/156605908311) 在 `d4d4dd1` 完成 21 次独立启动、报告连续性核对及另一组断线重连。6 项作业全部通过，首项开始至末项结束共 1,405 秒。该环境使用 CI 工具链构建，单独计证。
+
 ## 2026-12-20 · 91–95 · Independent PC and persistent pair / 独立电脑与持久协作
 
 [91 · Independent PC boot / 电脑独立启动](https://github.com/JayM0826/PAOS/issues/288) · [92 · Persistent pair / 跨进程持久卷](https://github.com/JayM0826/PAOS/issues/289) · [93 · Storage health / 存储核验与故障阻断](https://github.com/JayM0826/PAOS/issues/290) · [94 · Codex development adapter / Codex 研发联验](https://github.com/JayM0826/PAOS/issues/291) · [95 · Hardware and systems acceptance / 硬件适配与整机验收](https://github.com/JayM0826/PAOS/issues/292)
