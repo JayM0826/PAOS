@@ -38,3 +38,17 @@ Use a distinct private path for each independent trial. After a successful initi
 The paired task compares memory on two pre-enrolled machines and records a local warning below 20% available. The persistent Core allowance is 512 tasks per role. The HTTPS loopback classifier has a separate simulated balance of 10,000 per boot, consumes 300 on startup, restart or periodic re-evaluation, and 50 per successful classification. A grant may persist through reboot. Exhausting temporary credit blocks classification for that session without revoking the saved grant. This workload does not measure real model performance or cost.
 
 协作任务比较两台预登记设备的内存，可用比例低于 20% 时记录本地提示。核心为每端持久记录 512 次任务额度。回环 HTTPS 分类器每次启动另有 10,000 模拟余额，启动、重启或定期复评消耗 300，成功分类每次 50。授权可以跨启动保留。临时余额耗尽将阻止本次会话继续分类，不撤销已保存授权。本实验不评价真实模型能力或费用。
+
+## Cold restart campaign / 连续冷重启
+
+```bash
+bash distribution/unified/restarts.sh "$D/images" "$pin" "$D/paos" "$D/sequence" --approve
+```
+
+Use the same setup as above and a new private path. The script launches 21 separate processes on one new pair, checks the first two boots pixel by pixel and verifies cumulative counts after each boot. A different fresh pair exercises link loss. Stop on the first failure and retain local state for inspection. There is no automatic retry. Plan for at least 1 GiB of private temporary space.
+
+沿用上面的准备步骤并指定新的私有路径。脚本在同一对新卷上独立启动 21 次，按像素核对前两次启动的画面，核对每次关机后的累积计数。另一对新卷专门验证断线。首次失败即停止，本地保留现场，不自动重试。请至少预留 1 GiB 私有临时空间。
+
+The PC CI step runs the short smoke by default. To add the campaign, manually dispatch the developer CI workflow, include `[unified-21]` in a push commit subject, or set `PAOS_UNIFIED_EXTENDED=1` for a prepared local PC CI job. CI discards the private tmpfs when the container exits. Its public output is limited to sanitized counts and timings. Different build environments can produce different manifests. Report their evidence separately.
+
+PC 持续集成默认执行短测。手动触发开发原型工作流、在推送提交标题中添加 `[unified-21]` 或在准备好的本地 PC 验证作业设置 `PAOS_UNIFIED_EXTENDED=1`，可额外执行本序列。CI 在容器退出时丢弃私有内存盘，只公开脱敏统计与时间。不同构建环境可能生成不同清单，验收证据须分列。

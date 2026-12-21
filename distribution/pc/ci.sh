@@ -472,6 +472,15 @@ cp "$work/unified/images/manifest.json" "$lab/unified-manifest.json"
 "${unified[@]}" --mount "type=bind,source=$work/unified,target=/candidate,readonly" "$builder" \
     python3 -B -m distribution.unified.run /candidate/images "$pin" /inputs/paos /tmp/private \
     --fresh --approve --mode smoke | tee "$lab/unified-smoke.json"
+# Opt in on one push, or use a manual CI run. Never collect private volumes.
+# 在指定推送或手动 CI 验证长序列，禁止收集私有状态卷。
+if [[ ${GITHUB_EVENT_NAME:-} == workflow_dispatch || ${PAOS_UNIFIED_EXTENDED:-} == 1 ||
+      ( ${GITHUB_EVENT_NAME:-} == push && $(git log -1 --format=%s) == *'[unified-21]'* ) ]]; then
+    "${run[@]}" --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
+        --mount "type=bind,source=$work/unified,target=/candidate,readonly" "$builder" \
+        bash distribution/unified/restarts.sh /candidate/images "$pin" /inputs/paos \
+        /tmp/sequence --approve | tee "$lab/unified-restarts.log"
+fi
 
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
