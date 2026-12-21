@@ -51,6 +51,10 @@ def native_args(args, role):
     return result
 
 
+class AssistantStartupError(RuntimeError):
+    """Startup failed before the first claim. / 首次领取前助理启动失败。"""
+
+
 class Trial(lab.Trial):
     def __init__(self, stack, folder, dest, volumes, mode, before):
         self.prior = before["completed"]
@@ -83,6 +87,11 @@ class Trial(lab.Trial):
             self.stage[role] = "identified"
 
     def react(self, role, line):
+        # Classify only known pre-ready failures. Do not print guest text.
+        # 只区分就绪前的已知故障，禁止输出原始来宾内容。
+        if (role == "desktop" and self.stage[role] == "init"
+                and re.fullmatch(r"RESIDENT FAIL assistant-[0-9]{1,6} RuntimeError", line)):
+            raise AssistantStartupError()
         if line.startswith("UNIFIED "):
             require(role == "edge" and self.stage[role] == "ready", "health stage")
             if line == "UNIFIED PEER FOUND":

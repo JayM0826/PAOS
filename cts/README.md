@@ -1,5 +1,7 @@
 # PAOS compatibility checks / PAOS 兼容性检查
 
+[v0.7 Alpha · Executable subset / 可执行子集](UNIFIED.md) · Run `python3 -B -m cts.unified` in the Linux lab. This collects partial evidence for four cases. Formal catalog status is unchanged. / 在 Linux 实验环境中执行，收集四项用例的部分证据。正式目录判定不变。
+
 [Batch 5](https://github.com/JayM0826/PAOS/issues/142) adds boot payload checks and re-evaluates placement after selection. The runner still collects **partial evidence for 12 of 118 definitions** in the [v0.5 catalog](../spec/tests/acceptance.json). All system cases remain `not_run`.
 
 [第五批](https://github.com/JayM0826/PAOS/issues/142)补充了启动文件校验与选型后的重新评估。[v0.5 验收目录](../spec/tests/acceptance.json)中仍有 **12 项具备局部证据**，全部 118 项系统验收保持 `not_run`。

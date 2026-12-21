@@ -1,5 +1,11 @@
 # PAOS engineering roadmap
 
+## v0.7 Alpha · [96–100 · Unified operation / 统一系统与持久运行](management/INTEGRATION-96-100.md)
+
+Bring desktop, persistent Core and device coordination into one build. Use the same candidate across RAM fallback, persistent reports, revocation, reconnect, 20 cold restarts and eight hours of real elapsed operation. Review credential renewal, recovery after interrupted writes and physical bench evidence before extending the trial.
+
+将桌面、持久核心和跨设备协作纳入同一构建。用同组制品验证内存启动、报告保留、撤权、重连、20 次冷重启与 8 小时连续运行。扩大试验前复核凭据续期、中断恢复及实机台架证据。
+
 ## v0.6 Alpha · [91–95 · Independent boot and persistent identities / 独立启动与持久身份](management/INTEGRATION-91-95.md)
 
 Separate local boot from paired recovery and development model evaluation. Verify each boundary before combining them. Keep physical activation, power failure and credential provisioning as separate acceptance steps.

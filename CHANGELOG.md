@@ -1,5 +1,11 @@
 # PAOS v0.5 draft / 架构草案
 
+## v0.7 Alpha · 96–100 · 2026-12-21
+
+Added [three coordinated builds](distribution/unified/BUILD.md), service recovery, external state, a saved report page, link recovery, firmware idle sleep and scoped [compatibility checks](cts/UNIFIED.md). Older profiles and volumes stay separate. Development milestone only.
+
+新增[三规格联合构建](distribution/unified/BUILD.md)、服务恢复、外置状态盘、报告页、断线恢复、固件空闲休眠及[兼容性检查](cts/UNIFIED.md)。旧规格和旧卷独立保留。本次为研发里程碑，未发布正式版本。
+
 ## v0.6 Alpha · 91–95 · 2026-12-20
 
 Added a [standalone RAM desktop](distribution/standalone/README.md), [durable paired lab](distribution/resident/DURABLE.md), offline receipt audit, Pi and ESP diagnostics and a [development-only Codex adapter](tools/codex_lab/README.md). Preserved the default PC build and Core format. No release or device activation.

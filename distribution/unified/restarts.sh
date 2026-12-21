@@ -6,6 +6,11 @@ if [[ $# != 5 || $5 != --approve || $4 != /* || $4 == *'/../'* ]]; then
     echo 'Usage: bash distribution/unified/restarts.sh BUNDLE PIN CLI NEW_ABSOLUTE_DIR --approve' >&2
     exit 2
 fi
+pause=${PAOS_RESTART_PAUSE_SECONDS:-0}
+if [[ ! $pause =~ ^(0|[1-9][0-9]{0,2})$ ]] || ((pause > 600)); then
+    echo 'Invalid pause / 等待时间应为 0–600 秒' >&2
+    exit 2
+fi
 images=$1
 pin=$2
 cli=$3
@@ -15,6 +20,7 @@ root=$4
 mkdir -m 0700 -- "$root"
 base=(python3 -B -m distribution.unified.run "$images" "$pin" "$cli")
 for ((i=1; i<=21; i++)); do
+    if ((i > 1 && pause > 0)); then sleep "$pause"; fi
     fresh=()
     if ((i == 1)); then fresh=(--fresh); fi
     # Each launch is a separate process. Never rerun on a nonzero exit.

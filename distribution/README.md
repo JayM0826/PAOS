@@ -1,5 +1,7 @@
 # PAOS independent boot lab
 
+**[v0.7 Alpha · Unified system / 统一系统](unified/README.md)** · Full with or without persistent state, headless Edge and Micro indicator in one reproducible lab. / 同一实验构建覆盖 Full 内存及持久模式、无屏 Edge 和 Micro 指示器。
+
 **[PC standalone / 电脑独立启动](standalone/README.md)** · RAM-only desktop without injected configuration. [Persistent lab / 持久协作](resident/DURABLE.md) keeps two private state volumes across launcher exits. / 内存桌面不依赖外部注入配置。另有双端实验，启动器退出后保留两份私有状态卷。
 
 **[Resident / 常驻系统](resident/README.md)** · One UEFI image for Full and Edge, independent Core volumes, a separate Micro firmware and a restartable desktop. / Full 与 Edge 共用 UEFI 镜像，分别持有独立核心状态卷，配合独立 Micro 固件与可重启桌面。

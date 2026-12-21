@@ -52,3 +52,7 @@ Use the same setup as above and a new private path. The script launches 21 separ
 The PC CI step runs the short smoke by default. To add the campaign, manually dispatch the developer CI workflow, include `[unified-21]` in a push commit subject, or set `PAOS_UNIFIED_EXTENDED=1` for a prepared local PC CI job. CI discards the private tmpfs when the container exits. Its public output is limited to sanitized counts and timings. Different build environments can produce different manifests. Report their evidence separately.
 
 PC 持续集成默认执行短测。手动触发开发原型工作流、在推送提交标题中添加 `[unified-21]` 或在准备好的本地 PC 验证作业设置 `PAOS_UNIFIED_EXTENDED=1`，可额外执行本序列。CI 在容器退出时丢弃私有内存盘，只公开脱敏统计与时间。不同构建环境可能生成不同清单，验收证据须分列。
+
+The launcher accepts up to 32 boots per pair. The credentials last one day and each launch needs eight hours of remaining validity. On slow hosts use a separate time slot for the restart campaign. Set `PAOS_RESTART_PAUSE_SECONDS=240` to leave four minutes between successful launches (default 0, maximum 600). This changes no guest deadline. `AssistantStartupError` identifies a pre-ready worker failure. The underlying cause may be process startup, evaluation or a deadline. Preserve pending state and investigate before a fresh trial. No automatic retry is permitted.
+
+每对卷最多启动 32 次。证书有效期为一天，启动时剩余有效期至少八小时。在资源紧张的主机上单独安排冷启动测试，可设置 `PAOS_RESTART_PAUSE_SECONDS=240`，每次启动成功后间隔四分钟（默认 0，最多 600 秒）。来宾超时值不变。`AssistantStartupError` 表示助理就绪前失败，可能涉及进程启动、评级或时间限制。保留未决状态并排查后再安排新试验，禁止自动重试。

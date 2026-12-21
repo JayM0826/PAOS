@@ -65,6 +65,20 @@ class RunnerTests(unittest.TestCase):
         obj.control["desktop"] = Mock()
         return obj
 
+    def test_pre_ready_assistant_failure(self):
+        trial = self.trial()
+        trial.stage["desktop"] = "init"
+        failure = "RESIDENT FAIL assistant-157 RuntimeError"
+        with self.assertRaises(run.AssistantStartupError) as caught:
+            trial.react("desktop", failure)
+        self.assertEqual(str(caught.exception), "")
+        for role, stage, data in (("desktop", "ready", failure), ("edge", "init", failure),
+                                  ("desktop", "init", failure + " extra")):
+            trial.stage[role] = stage
+            with self.assertRaises(RuntimeError) as generic:
+                trial.react(role, data)
+            self.assertNotIsInstance(generic.exception, run.AssistantStartupError)
+
     def test_wait_is_not_evidence(self):
         trial = self.trial()
         trial.first, trial.completed, trial.index = 0, 1, 3

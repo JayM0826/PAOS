@@ -1,5 +1,13 @@
 # Pilot requirements traceability
 
+## 96–100 · [Unified operation / 统一运行](../management/INTEGRATION-96-100.md)
+
+| Scope / 范围 | Evidence / 证据 | Open / 待验 |
+|---|---|---|
+| 96–97 | [Boot and recovery / 启动与恢复](../distribution/unified/README.md) | Physical targets / 物理目标 |
+| 98 | [Volumes / 卷](../distribution/unified/PROVISION.md) · [Faults / 故障](../distribution/unified/FAULTS.md) | Power loss and rollback / 掉电与回滚 |
+| 99–100 | [Network / 组网](../distribution/unified/NETWORK.md) · [Report / 报告](../distribution/unified/REPORTS.md) · [Partial CTS mapping / 部分用例映射](../cts/UNIFIED.md) | Enrollment and renewal / 入网与续期 |
+
 ## 91–95 · [Independent boot and persistence / 独立启动与持久化](../management/INTEGRATION-91-95.md)
 
 | Scope / 范围 | Evidence / 证据 | Open / 待验 |
