@@ -24,11 +24,14 @@ USB = re.compile(rb'BdsDxe: starting Boot[0-9A-Fa-f]{4} "[ -!#-~]{1,256}" from '
                  rb'/USB\([0-9a-fA-Fx,]{1,25}\)\r?\n')
 
 
-def check_mode(data):
-    marker = b"set paos_mode=PAOS_STANDALONE\n"
+def check_mode(data, *, unified=False):
+    marker = (b"set paos_mode=PAOS_UNIFIED\n" if unified
+              else b"set paos_mode=PAOS_STANDALONE\n")
+    other = b"PAOS_STANDALONE" if unified else b"PAOS_UNIFIED"
     first = data.find(marker)
     second = data.find(marker, first + 1)
-    require(first >= 0 and second >= 0 and data.find(marker, second + 1) < 0
+    require(data.find(other) < 0 and data.find(b"PAOS_UNIFIED_EDGE") < 0
+            and first >= 0 and second >= 0 and data.find(marker, second + 1) < 0
             and data.find(b"PAOS_LAB") < 0 and data.find(b"PAOS_BENCH_CANDIDATE") < 0,
             "wrong standalone image mode")
 
@@ -154,7 +157,7 @@ def exercise(fd, evidence, keyboard):
                     usb_read_bytes=stats["rd_bytes"], usb_write_bytes=stats["wr_bytes"])
 
 
-def verify(image, pin, evidence):
+def verify(image, pin, evidence, *, unified=False):
     require(os.geteuid() != 0, "use an ordinary account")
     local(evidence, directory=True)
     require(not any(evidence.iterdir()), "expected empty results directory")
@@ -162,7 +165,7 @@ def verify(image, pin, evidence):
     with ExitStack() as stack:
         fd = snapshot(stack, image, 192 * boot.LIMIT, pin)
         with mmap.mmap(fd, 0, access=mmap.ACCESS_READ) as data:
-            check_mode(data)
+            check_mode(data, unified=unified)
         with os.fdopen(os.dup(fd), "rb") as stream:
             disk.verify_gpt(stream)
         os.lseek(fd, 0, os.SEEK_SET)
@@ -170,6 +173,8 @@ def verify(image, pin, evidence):
                  (("desktop", True), ("readonly", False))]
         result = dict(schema="paos.standalone.v1", environment="qemu", boots=boots,
                       sha256=pin, physical_evidence="not_run", activation_allowed=False)
+        if unified:
+            result["image_mode"] = "unified_full_ram"
         report = json.dumps(result, sort_keys=True)
         with (evidence / "report.json").open("x", encoding="ascii") as output:
             output.write(report + "\n")
@@ -181,9 +186,10 @@ def main():
     ap.add_argument("image", type=Path)
     ap.add_argument("evidence", type=Path)
     ap.add_argument("--sha256", required=True)
+    ap.add_argument("--unified", action="store_true", help="test the Unified Full RAM boot path")
     args = ap.parse_args()
     try:
-        print(verify(args.image.absolute(), args.sha256, args.evidence.absolute()))
+        print(verify(args.image.absolute(), args.sha256, args.evidence.absolute(), unified=args.unified))
     except (Failure, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         raise SystemExit(str(exc) if isinstance(exc, Failure) else "standalone test failed") from None
 

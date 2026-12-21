@@ -60,11 +60,11 @@ class Desktop:
     单个来宾事件循环，每次请求均重新核验对端并建连。
     """
 
-    def __init__(self, identity, ledger):
+    def __init__(self, identity, ledger, *, discovery=None):
         self.identity = identity
         self.ledger = ledger
         self.trust = Trust("desktop")
-        self.directory = Discovery("desktop")
+        self.directory = (discovery or Discovery)("desktop")
 
     def __enter__(self):
         return self
@@ -91,7 +91,13 @@ class Desktop:
                 yield channel
 
     def run(self, decide):
+        winner, _ = self._exchange(decide)
+        return winner
+
+    def _exchange(self, decide):
+        """Release the original samples only after both commits. / 双端提交后才交出原始采样。"""
         n = _prepare(self.identity, self.ledger)
+        readings = None
         with self._connect(5) as channel:
             # No task claim on a missing peer, grant or mismatched ledger.
             # 对端未上线、未授权或账本序号不符时，不领取任务。
@@ -100,6 +106,7 @@ class Desktop:
                 raise PermissionError("peer not ready")
 
             def operation():
+                nonlocal readings
                 _authorize(self.ledger, self.trust, "edge")
                 _expect(decide(), "compare")
                 _authorize(self.ledger, self.trust, "edge")
@@ -116,9 +123,11 @@ class Desktop:
                 _authorize(self.ledger, self.trust, "edge")
                 _send(channel, f"ACCEPT {n}")
                 _expect(receive(channel, 10), f"COMMITTED {n} {winner}")
+                readings = (total, available), (size, free)
                 return winner
 
-            return self.ledger.execute(operation)
+            winner = self.ledger.execute(operation)
+        return winner, readings
 
     def shutdown(self):
         # Pinned lab lifecycle only. Allowed even after revoking the memory grant.
@@ -165,10 +174,10 @@ def _request(channel, identity, ledger, indicator, wire, trust):
     return True
 
 
-def serve(identity, ledger, indicator):
+def serve(identity, ledger, indicator, *, discovery=None, on_commit=None):
     """Own the Edge listener until an authenticated STOP. / Edge 常驻到收到认证停机指令。"""
     trust = Trust("edge")
-    directory = Discovery("edge")
+    directory = (discovery or Discovery)("edge")
     start = ledger.completed
     try:
         with endpoint("edge") as listener:
@@ -188,6 +197,8 @@ def serve(identity, ledger, indicator):
                             if not _request(channel, identity, ledger, indicator,
                                             ledger.completed - start + 1, trust):
                                 break
+                            if on_commit is not None:
+                                on_commit()
                 except (EOFError, OSError, ValueError):
                     # Drop the channel. Only a fresh OPEN may request work and the
                     # ledger retains uncertain operations. / 断开会话，不重发未决操作。

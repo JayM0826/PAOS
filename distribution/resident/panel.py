@@ -76,6 +76,8 @@ def _check(s):
 
 class Keyboard:
     """Controller only. Arm after the new frame is visible. / 绘制后再接收新输入。"""
+    keys = KEYS
+
     def __init__(self):
         self.fd = kb._open_keyboard()
         self.armed = None
@@ -100,7 +102,7 @@ class Keyboard:
         limit = kb._now() + 5_000_000
         code = kb._stroke(self.fd, armed, min(deadline, limit) if deadline else limit)
         kb._neutral(self.fd)
-        key = KEYS.get(code, "invalid")
+        key = self.keys.get(code, "invalid")
         if approval:
             if key == "y" and not select.select([self.fd], [], [], 0)[0]:
                 return "y"
@@ -117,6 +119,8 @@ class Panel:
     """One in-flight display request. No controller handles in the child.
     单帧请求，子进程不继承控制端句柄。
     """
+    module = "distribution.resident.panel"
+
     def __init__(self):
         self.process = None
         self.restart()
@@ -135,12 +139,16 @@ class Panel:
         # 冷启动的解释器和帧缓冲初始化仅占用首帧等待时间。
         self.first_frame = True
         self.process = subprocess.Popen(
-            ["/usr/bin/python3", "-EsBu", "-m", "distribution.resident.panel"],
+            ["/usr/bin/python3", "-EsBu", "-m", self.module],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
             cwd="/", close_fds=True, bufsize=0)
 
-    def render(self, state):
+    def snapshot(self, state):
         _check(state)
+        return state
+
+    def render(self, state):
+        state = self.snapshot(state)
         data = json.dumps(state, separators=(",", ":")).encode("ascii") + b"\n"
         p = self.process
         try:
@@ -164,7 +172,9 @@ class Panel:
                 p.wait()
 
 
-def _serve():
+def _serve(paint=None):
+    if paint is None:
+        paint = pixels
     if ROOT != Path("/distribution/resident") or os.geteuid() != 1101:
         raise PermissionError("guest only")
     with open("/dev/fb0", "r+b", buffering=0, opener=fb._open_fb) as device:
@@ -176,14 +186,14 @@ def _serve():
             while line := sys.stdin.buffer.readline(513):
                 if len(line) > 512 or not line.endswith(b"\n"):
                     raise ValueError("bad frame")
-                fb.draw(screen, layout, pixels(json.loads(line), side), side)
+                fb.draw(screen, layout, paint(json.loads(line), side), side)
                 sys.stdout.buffer.write(b"+")
                 sys.stdout.buffer.flush()
 
 
 @lru_cache(maxsize=3)
-def _read(name, side, size):
-    with (ROOT / f"{name}-{side}.bgra.z").open("rb") as source:
+def _read(name, side, size, root=None):
+    with ((ROOT if root is None else root) / f"{name}-{side}.bgra.z").open("rb") as source:
         compressed = source.read(size + 1)
     decoder = zlib.decompressobj()
     data = decoder.decompress(compressed, size + 1)
