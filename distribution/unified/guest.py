@@ -57,6 +57,9 @@ def desktop(group, device, book):
                 return
             try:
                 rated.ensure()
+                if not self.screen.alive or not self.visible or not self.device.allowed or self.book.blocked:
+                    self.show("denied", "DENIED")
+                    return
                 result = self.peer.run(lambda: self.worker.decide(guest.QUERY))
                 self.failed_save = True
                 user.publish(self.book.completed, result, *self.peer.samples, low=self.peer.low)

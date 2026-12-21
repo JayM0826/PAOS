@@ -117,6 +117,14 @@ class Controller(unittest.TestCase):
         self.peer.run.assert_not_called()
         self.user.publish.assert_not_called()
 
+    def test_display_lost_during_renewal(self):
+        with patch.object(services.RatedWorker, "ensure",
+                          side_effect=lambda: setattr(self.screen, "alive", False)):
+            self.console.dispatch("enter")
+        self.peer.run.assert_not_called()
+        self.worker.decide.assert_not_called()
+        self.user.publish.assert_not_called()
+
     def test_renewal_failure_never_claims_task(self):
         with patch.object(services.RatedWorker, "ensure", side_effect=RuntimeError):
             self.console.dispatch("enter")
