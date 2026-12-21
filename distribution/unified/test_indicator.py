@@ -112,7 +112,7 @@ class Client(unittest.TestCase):
 def device(path):
     with private_uart(path) as wire, patch.object(
             indicator, "_open_uart", side_effect=lambda: os.dup(wire.fileno())), patch("builtins.print"):
-        yield
+        yield wire
 
 
 @unittest.skipUnless(sys.platform == "linux" and all(shutil.which(name)
@@ -142,11 +142,35 @@ class Firmware(unittest.TestCase):
                     self.assertEqual(node.show(n, level, before_write=lambda: None), f"ACK {n} {level}")
             self.assertFalse(node.usable)
 
-    def test_no_legacy_fallback(self):
-        with device(self.legacy), patch.object(indicator, "_send") as write:
-            with self.assertRaises(ValueError):
-                indicator.Indicator().__enter__()
+    def reject_legacy(self, chunk):
+        with device(self.legacy) as wire, patch.object(indicator, "_send") as write:
+            read = os.read
+            received = bytearray()
+
+            def capture(fd, size):
+                part = read(fd, min(size, chunk))
+                received.extend(part)
+                return part
+
+            node = indicator.Indicator()
+            with patch.object(os, "read", capture), self.assertRaisesRegex(
+                    ValueError, "unexpected Micro reply"):
+                node.__enter__()
             write.assert_not_called()
+            self.assertFalse(node.usable)
+            # A stream may split before LF. The client stops at the first
+            # mismatch. Verify exactly the outstanding byte on the test tap.
+            # 版本不符时客户端立即退出。若换行符分段到达，测试端仅核验该字节。
+            if received == b"READY MICRO 2":
+                indicator._expect(wire.fileno(), b"\n", time.monotonic() + 5)
+            else:
+                self.assertEqual(received, b"READY MICRO 2\n")
+
+    def test_no_legacy_fallback(self):
+        self.reject_legacy(1024)
+
+    def test_fragmented_legacy_banner(self):
+        self.reject_legacy(1)
 
     def test_mismatched_core_fails_health(self):
         # Use the same ELF on an emulated M4. The UART still works, CPUID differs.
