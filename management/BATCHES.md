@@ -4,6 +4,23 @@ The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limi
 
 [Engineering memory / 研发记忆](README.md) · [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Task record / 任务记录](TEMPLATE.md)
 
+## From batch 96 · Integrated delivery / 第 96 批起的集成交付规则
+
+Apply the following five rules to every new capability. [Initial plan / 首轮计划](INTEGRATION-96-100.md).
+
+以下五项适用于后续功能开发，沿用已有架构、评审与验收门槛。
+
+1. **Integrate into the system.** Name the target artifact and owner. Show that a user can reach the service in that build. An isolated experiment must have an integration milestone and a regression or retirement plan.
+   **接入系统。** 写明目标制品和负责人，演示用户如何在该构建中使用服务。独立实验须指定集成节点与回归或退出方案。
+2. **Check all three profiles.** In each batch record what Full, Edge and Micro actually run, what is deliberately omitted, the interfaces they share and what still lacks evidence. A virtual run cannot qualify physical hardware.
+   **三规格同步验收。** 每批分别记录 Full、Edge、Micro 实际运行的能力、主动裁剪、共用接口与证据缺口。仿真不能替代实机认证。
+3. **Make compatibility checks executable.** Start with identity, authorization, services, persistence, recovery and communication. Map prerequisites, actions and observable outcomes to the canonical CTS IDs. Publish scoped results, negative cases and missing evidence. Keep the formal verdict separate until the complete case receives independent review and the required decision.
+   **推进 CTS 实测。** 优先身份、权限、服务、持久化、恢复及通信。前置条件、步骤与可观察结果须对应规范用例，记录局部证据、反例与缺口。完整用例通过独立评审和规定决策后才能改变正式状态。
+4. **Measure actual work.** Record UTC assignment starts, handoffs, waits and reassignment, name the files and reviewer. Calculate time with two or more active assignments, peak and average concurrency from recorded intervals. Separate assignment time from model compute, CI jobs and host CPU. Record memory, build cache hits and attempts, failed tests, rework and the longest CI jobs. Mark missing data unknown and state the denominator and time window.
+   **记录实际效能。** 记录 UTC 派工、交接、等待和补派时间、文件及审核人。按已记录区间计算至少两项同时工作的时长、峰值及平均并发。派工时长、模型计算、CI 作业和宿主 CPU 分开统计。报告内存、缓存命中与尝试、失败、返工及最长 CI 作业。缺失值记为未知，说明分母和时间窗口。
+5. **Separate live model use.** Offline CI is the default. Each real call needs a named provider, reviewed outbound fields, approval and quota limits. Record only sanitized usage and validated outcomes. Unknown outcomes stay unscored and cannot trigger retries. The product prefers authorized online inference. Local requires adequate hardware and explicit opt-in.
+   **隔离真实模型联验。** CI 默认离线。每次真实调用都须明确服务、外发字段、授权和额度。仅记录脱敏用量与核验结果，未知结果不计分、不触发重试。产品常规推理使用获准的线上服务，本地推理须硬件满足并显式选择。
+
 ## Resident system delivery from batch 86 / 第 86 批起的常驻系统交付原则
 
 Apply these four rules alongside the existing CTS and review gates. The [first five-batch plan](INTEGRATION-86-90.md) records the target and scope. / 以下四条原则与已有 CTS 和审核要求同时执行。[首轮五批计划](INTEGRATION-86-90.md)记录目标与边界。

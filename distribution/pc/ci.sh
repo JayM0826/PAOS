@@ -455,6 +455,33 @@ pin=$(sha256sum "$work/standalone/$image" | cut -d' ' -f1)
 (cd "$work/standalone" && sha256sum --check --quiet image.sha256)
 cp "$work/standalone/image.sha256" "$lab/standalone.sha256"
 
+# Unified Alpha. Private enrollment and writable volumes stay in disposable temp storage.
+# 统一系统。私有登记材料和可写卷仅进入一次性临时目录。
+unified=("${run[@]}" --env PAOS_CORE_CLI=/inputs/paos
+    --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m,mode=1777)
+"${unified[@]}" "$builder" python3 -B -W error -m unittest discover -s distribution/unified -t . -v 2>&1 |
+    tee "$lab/unified-tests.log"
+"${unified[@]}" "$builder" python3 -B -W error -m unittest cts.test_unified
+"${unified[@]}" "$builder" python3 -B -W error -m cts.unified > "$lab/unified-cts.json"
+mkdir -m 0700 -- "$work/unified"
+"${run[@]}" --mount "type=bind,source=$work/unified,target=/candidate" "$builder" \
+    python3 -B -m distribution.unified.build --profile all --target all \
+    --out /candidate/images --cli /inputs/paos
+pin=$(sha256sum "$work/unified/images/manifest.json" | cut -d' ' -f1)
+cp "$work/unified/images/manifest.json" "$lab/unified-manifest.json"
+"${unified[@]}" --mount "type=bind,source=$work/unified,target=/candidate,readonly" "$builder" \
+    python3 -B -m distribution.unified.run /candidate/images "$pin" /inputs/paos /tmp/private \
+    --fresh --approve --mode smoke | tee "$lab/unified-smoke.json"
+# Opt in on one push, or use a manual CI run. Never collect private volumes.
+# 在指定推送或手动 CI 验证长序列，禁止收集私有状态卷。
+if [[ ${GITHUB_EVENT_NAME:-} == workflow_dispatch || ${PAOS_UNIFIED_EXTENDED:-} == 1 ||
+      ( ${GITHUB_EVENT_NAME:-} == push && $(git log -1 --format=%s) == *'[unified-21]'* ) ]]; then
+    "${run[@]}" --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777 \
+        --mount "type=bind,source=$work/unified,target=/candidate,readonly" "$builder" \
+        bash distribution/unified/restarts.sh /candidate/images "$pin" /inputs/paos \
+        /tmp/sequence --approve | tee "$lab/unified-restarts.log"
+fi
+
 (cd "$lab" && find . -type f ! -path ./SHA256SUMS -print0 |
     LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS && sha256sum --check --quiet SHA256SUMS)
 sha256sum --check --quiet "$artifact/inputs.sha256"

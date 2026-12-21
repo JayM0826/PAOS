@@ -21,7 +21,7 @@ driver_plan() {
                 # Debian adds an optional SSE4.2 accelerator for ext4. The
                 # baseline QEMU CPU uses the mandatory generic driver instead.
                 # 仿真 CPU 不保证支持 SSE4.2，助理镜像固定使用通用 CRC32C。
-                if [[ ( $mode == --assistant || $mode == --resident ) && $path == */crc32c-intel.ko* ]]; then
+                if [[ ( $mode == --assistant || $mode == --resident || $mode == --unified || $mode == --unified-edge ) && $path == */crc32c-intel.ko* ]]; then
                     continue
                 fi
                 ;;
@@ -64,9 +64,11 @@ if [[ $# == 1 && $1 == --self-test ]]; then
     exit
 fi
 
-[[ ( $# == 2 || ( $# == 3 && ( $3 == --probe-crash || $3 == --fabric || $3 == --assistant || $3 == --resident || $3 == --standalone ) ) ) &&
+[[ ( $# == 2 || ( $# == 3 && ( $3 == --probe-crash || $3 == --fabric || $3 == --assistant || $3 == --resident || $3 == --standalone || $3 == --unified || $3 == --unified-edge ) ) ) &&
    $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] ||
-    fail 'expected nonroot Linux build with optional --probe-crash, --fabric, --assistant, --resident or --standalone'
+    fail 'expected nonroot Linux build with optional --probe-crash, --fabric, --assistant, --resident, --standalone, --unified or --unified-edge'
+unified=no
+if [[ ${3:-} == --unified || ${3:-} == --unified-edge ]]; then unified=yes; fi
 out=$1
 cli=$2
 [[ $out == /* && -d $out && ! -L $out && -z $(find "$out" -mindepth 1 -print -quit) ]] || fail 'need empty output directory'
@@ -99,7 +101,56 @@ while read -r lib; do
     install -D -m 0755 "$lib" "$root$lib"
 done < "$work/libs"
 
-if [[ ${3:-} == --standalone ]]; then
+if [[ $unified == yes ]]; then
+    target=distribution/unified
+    role=desktop
+    if [[ $3 == --unified-edge ]]; then role=edge; fi
+    mkdir "$root/persist"
+    printf '%s\n' "$role" > "$root/role"
+    install -m 0755 "$target/init.sh" "$root/init"
+    /usr/bin/python3 -IB - "$root" "$role" <<'PY'
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path("distribution/fabric").resolve()))
+import image_pack
+
+root = Path(sys.argv[1])
+# Only live guest modules, no provisioning tools or enrolled credentials.
+# 仅打包来宾所需模块，不装入预置工具或登记凭据。
+packages = {
+    "fabric": ("jobs", "trust", "service", "discovery"),
+    "assistant": ("__init__", "core"),
+    "inference": ("__init__", "budget"),
+    "resident": ("__init__", "core", "identity", "network"),
+    "unified": ("__init__", "guest", "network", "indicator", "services"),
+}
+if sys.argv[2] == "desktop":
+    packages["fabric"] += ("panel",)
+    packages["assistant"] += ("intelligence", "keyboard", "panel")
+    packages["inference"] = image_pack.ASSISTANT["inference"]
+    packages["resident"] += ("assistant", "panel", "guest", "indicator")
+    packages["unified"] += ("reports", "panel")
+    packages["standalone"] = ("__init__", "guest", "panel")
+image_pack.ASSISTANT.clear()
+image_pack.ASSISTANT.update(packages)
+image_pack.EXTENSIONS += ("_multiprocessing", "_posixshmem")
+image_pack.package(root, assistant=True)
+PY
+    gcc -std=gnu11 -static -O2 -Wall -Wextra -Werror distribution/fabric/route.c -o "$root/bin/fabric-route"
+    inputs=("$pc"/{build.sh,disk.py,Dockerfile,live.h,query.c} "$target"/{init.sh,image.sh}
+            distribution/fabric/{image_pack.py,route.c} distribution/constellation/{meminfo.h,node.h})
+    if [[ $role == desktop ]]; then
+        install -m 0755 distribution/standalone/init.sh "$root/standalone-init"
+        for package in standalone resident unified; do
+            /usr/bin/python3 -B -m "distribution.$package.panel" "$root/distribution/$package"
+        done
+        inputs+=(distribution/standalone/init.sh distribution/fabric/panel_assets.py
+                 distribution/assistant/assets.py /usr/share/fonts/truetype/wqy/wqy-microhei.ttc)
+    fi
+    sources=()
+    for module in "$root"/distribution/*/*.py; do sources+=("${module#"$root/"}"); done
+elif [[ ${3:-} == --standalone ]]; then
     # The portable desktop has no enrollment, discovery or model client.
     # 独立桌面不打包登记材料、发现服务或模型客户端。
     target=distribution/standalone
@@ -216,7 +267,21 @@ record_input "$cli" paos
 record_input /bin/busybox busybox
 drivers=(xhci_pci hid_generic usbhid sd_mod usb_storage bochs ahci)
 lock=/usr/local/share/paos/container-build-lock.txt
-if [[ ${3:-} == --standalone ]]; then
+if [[ $unified == yes ]]; then
+    for flag in VIRTIO_PCI VIRTIO_CONSOLE; do
+        grep -qx "CONFIG_$flag=y" "$config" || fail "missing $flag"
+    done
+    if grep -Eq '^CONFIG_(BLK_DEV_NVME|BLK_DEV_SD|ATA|MMC|USB_STORAGE|VIRTIO_BLK|VIRTIO_NET|QEMU_FW_CFG)=y$' "$config"; then
+        fail 'unexpected built-in storage, network or configuration driver'
+    fi
+    drivers=(virtio_blk crc32c_generic ext4 virtio_net virtio_rng)
+    if [[ $role == desktop ]]; then
+        grep -qx CONFIG_FB_EFI=y "$config" || fail 'missing EFI framebuffer'
+        drivers+=(evdev xhci_pci hid_generic usbhid)
+    fi
+    record_input /usr/bin/openssl openssl
+    record_input /usr/sbin/blkid blkid
+elif [[ ${3:-} == --standalone ]]; then
     # GRUB has already loaded both kernel and initramfs from the removable ESP.
     # GRUB 已从可移动介质装入内核与初始内存文件系统。
     drivers=(evdev xhci_pci hid_generic usbhid)
@@ -233,7 +298,7 @@ elif [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident ]]; 
         record_input /usr/sbin/blkid blkid
     fi
 fi
-if [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident || ${3:-} == --standalone ]]; then
+if [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident || ${3:-} == --standalone || $unified == yes ]]; then
     if [[ ! -f $lock ]]; then
         # Do not imply that a local Linux build used the pinned CI snapshot.
         # 本地构建记录实际工具链，不能冒充 CI 快照。
@@ -243,7 +308,9 @@ if [[ ${3:-} == --fabric || ${3:-} == --assistant || ${3:-} == --resident || ${3
     fi
 fi
 record_input "$lock" "${lock##*/}"
-if grep -qx CONFIG_FRAMEBUFFER_CONSOLE=m "$config"; then
+if [[ ${3:-} == --unified-edge ]]; then
+    : # No framebuffer module on Edge. / Edge 不装入帧缓冲模块。
+elif grep -qx CONFIG_FRAMEBUFFER_CONSOLE=m "$config"; then
     drivers+=(fbcon)
 else
     grep -qx CONFIG_FRAMEBUFFER_CONSOLE=y "$config" || fail 'missing framebuffer console'
@@ -263,6 +330,7 @@ if [[ ${3:-} == --standalone ]]; then
     done < "$work/plan"
 fi
 : > "$root/load"
+if [[ $unified == yes ]]; then : > "$root/durable-load"; fi
 while read -r action path; do
     if [[ $action == builtin ]]; then
         printf 'builtin %s\n' "$path"
@@ -279,7 +347,18 @@ while read -r action path; do
         *.ko) cat "$path" ;;
     esac > "$dest"
     [[ -s $dest ]] || fail 'empty driver'
-    printf '%s\n' "${dest#"$root"}" >> "$root/load"
+    list=load
+    if [[ $unified == yes ]]; then
+        case "$path" in
+            */kernel/drivers/input/*|*/kernel/drivers/usb/*|*/kernel/drivers/hid/*|*/kernel/drivers/video/*)
+                [[ $role == desktop ]] || fail 'unexpected Edge input or display driver' ;;
+            */drivers/block/virtio_blk.ko*|*/drivers/net/virtio_net.ko*|*/drivers/net/net_failover.ko*|\
+            */drivers/char/hw_random/virtio-rng.ko*|*/net/core/failover.ko*|*/crypto/crc32c_generic.ko*|\
+            */fs/ext4/ext4.ko*|*/fs/jbd2/jbd2.ko*|*/fs/mbcache.ko*|*/lib/crc16.ko*) list=durable-load ;;
+            *) fail 'unexpected unified driver' ;;
+        esac
+    fi
+    printf '%s\n' "${dest#"$root"}" >> "$root/$list"
     printf '%s\n' "${path#*/kernel/}"
 done < "$work/plan" > "$out/drivers.txt"
 
@@ -299,8 +378,11 @@ initrd /boot/initrd.gz
 boot
 halt
 CFG
-if [[ ${3:-} == --standalone ]]; then
-    sed -i -e '1i set paos_mode=PAOS_STANDALONE' \
+if [[ ${3:-} == --standalone || $unified == yes ]]; then
+    mode='set paos_mode=PAOS_STANDALONE'
+    if [[ $3 == --unified ]]; then mode='set paos_mode=PAOS_UNIFIED'; fi
+    if [[ $3 == --unified-edge ]]; then mode='set paos_mode=PAOS_UNIFIED_EDGE'; fi
+    sed -i -e "1i $mode" \
            -e '/^linux /s/console=ttyS0,115200n8 quiet loglevel=3/quiet loglevel=0/' \
            -e '/^linux /s/panic=-1/panic=0 efi=noruntime consoleblank=0 vt.global_cursor_default=0/' "$efi/grub.cfg"
 elif [[ ${3:-} == --assistant || ${3:-} == --resident ]]; then

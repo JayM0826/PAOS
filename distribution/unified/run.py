@@ -1,0 +1,326 @@
+"""Unprivileged, isolated system acceptance. No credential injection on boot.
+无特权的隔离整机验收。开机不再注入身份材料。
+"""
+import argparse
+from contextlib import ExitStack, contextmanager
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+import time
+
+from ..resident import run as lab
+from ..constellation.machines import require, local, MIB
+from . import audit, provision
+
+MODES = ("once", "smoke", "reconnect", "endurance")
+SPAN, TASKS = 8 * 3600, 49
+IMAGE = "paos-live-x86_64.img"
+
+
+def schedule(mode, allowed):
+    prefix = () if allowed else ("a", "y")
+    if mode == "smoke":
+        return (() if allowed else ("ret",)) + prefix + ("ret", "9", "p", "w", "ret", "9", "r", "ret", "q")
+    if mode == "endurance":
+        return prefix + ("ret",) * TASKS + ("9", "q")
+    if mode == "reconnect":
+        return prefix + ("ret", "ret", "ret", "9", "q")
+    require(mode == "once", "mode")
+    return ("9",) + prefix + ("ret", "9", "q")
+
+
+def native_args(args, role):
+    result = []
+    items = iter(args)
+    for item in items:
+        if item == "-fw_cfg":
+            next(items)
+        elif item == "-device":
+            device = next(items)
+            if role != "edge" or not device.startswith("usb-kbd,"):
+                result.extend([item, device])
+        else:
+            result.append(item)
+    require(not any("opt/paos/" in x or "fw_cfg" in x for x in result), "injected role")
+    return result
+
+
+class AssistantStartupError(RuntimeError):
+    """Startup failed before the first claim. / 首次领取前助理启动失败。"""
+
+
+class Trial(lab.Trial):
+    def __init__(self, stack, folder, dest, volumes, mode, before):
+        self.prior = before["completed"]
+        super().__init__(stack, folder, dest, volumes, "smoke", before["boots"], before["devices"])
+        self.completed, self.allowed = self.prior, before["allowed"]
+        self.mode, self.keys = mode, schedule(mode, self.allowed)
+        self.COLLECT_SECONDS = 900 + (SPAN if mode == "endurance" else 0)
+        self.health = self.found = self.paired = 0
+        self.disconnect_health = None
+
+    def launch_guest(self, role, args, root, fds):
+        if role == "edge":
+            source = "/proc/self/fd/" + str(fds[0])
+            args = [s.removesuffix(source) + f"/proc/self/fd/{self.edge}" if s.endswith("=" + source)
+                    else s for s in args]
+            fds[0] = self.edge
+        return super().launch_guest(role, native_args(args, role), root, fds)
+
+    def ready(self, role, event):
+        tag = "READY" if role == "desktop" else "EDGE"
+        match = re.fullmatch(fr"{tag} {self.epoch+1} ([0-9a-f]{{16}}) 1 {self.prior}", event)
+        require(match is not None, "boot counters")
+        if not self.epoch:
+            require(match[1] not in self.devices.values(), "device collision")
+            self.devices[role] = match[1]
+        require(self.devices.get(role) == match[1], "device changed")
+        if role == "desktop":
+            self.start(role)
+        else:
+            self.stage[role] = "identified"
+
+    def react(self, role, line):
+        # Classify only known pre-ready failures. Do not print guest text.
+        # 只区分就绪前的已知故障，禁止输出原始来宾内容。
+        if (role == "desktop" and self.stage[role] == "init"
+                and re.fullmatch(r"RESIDENT FAIL assistant-[0-9]{1,6} RuntimeError", line)):
+            raise AssistantStartupError()
+        if line.startswith("UNIFIED "):
+            require(role == "edge" and self.stage[role] == "ready", "health stage")
+            if line == "UNIFIED PEER FOUND":
+                self.found += 1
+            elif line == "UNIFIED PEER PAIRED":
+                self.paired += 1
+            else:
+                require(self.health < 32 and re.fullmatch(
+                    fr"UNIFIED EDGE HEALTH {self.health+1} (NORMAL|LOW)", line), "health")
+                self.health += 1
+            return
+        if line.startswith("RESIDENT PEER DONE "):
+            require(line == f"RESIDENT PEER DONE {self.completed-self.prior}", "peer tasks")
+            # Base parser expects exactly one comparison per previous boot.
+            # 旧验证器假设历史每次启动仅有一项任务。
+            line = f"RESIDENT PEER DONE {self.completed-self.epoch}"
+        super().react(role, line)
+
+    def advance(self, event):
+        if event in ("READY", "CONFIRM", "PAGE-9", "REVOKED", "DENIED", "WORKER", "PANEL"):
+            self.screen(event)
+        require(self.index < len(self.keys), "unexpected action")
+        key = self.keys[self.index]
+        self.pending = {"a": "CONFIRM", "y": "ALLOWED", "r": "REVOKED", "9": "PAGE 9",
+                        "w": "WORKER", "p": "PANEL", "q": "STOP",
+                        "ret": "DONE" if self.allowed else "DENIED"}[key]
+        count = self.completed - self.prior
+        if self.mode == "endurance" and event == "DONE":
+            print(json.dumps({"task": count, "offset_ms": self.span_ms}), flush=True)
+            if key == "ret":
+                due = self.first + SPAN * count / (TASKS - 1)
+                while (delay := due - time.monotonic()) > 0:
+                    require(self.micro.poll() is None and all(p.poll() is None
+                            for p in self.guests.values()), "guest stopped while idle")
+                    time.sleep(min(delay, 5))
+        if self.mode == "reconnect" and count == 1:
+            require(event in ("DONE", "ERROR") and key == "ret", "unexpected reconnect")
+            restore = event == "ERROR"
+            if not restore:
+                self.disconnect_health = self.health
+                self.pending = "ERROR"
+            self.control["edge"].execute("set_link", name="lan", up=restore)
+            time.sleep(5 if restore else 10)
+        self.index += 1
+        lab.press(self.control["desktop"], key)
+
+    def observe(self):
+        self.collect(self.guests)
+        require(self.micro is not None and self.micro.poll() is None, "Micro stopped")
+        require(self.index == len(self.keys) and all(stage in ("exit", "poweroff")
+                for stage in self.stage.values()), "incomplete shutdown")
+        expected = {"once": 1, "smoke": 2, "reconnect": 2, "endurance": TASKS}[self.mode]
+        require(len(self.stamps) == expected and 0 < self.paired <= self.found, "missing joint receipt")
+        if self.mode == "reconnect":
+            require(self.offline_errors == 1 and self.health > self.disconnect_health
+                    and self.paired >= 2, "missing reconnection")
+        if self.mode == "endurance":
+            require(self.span_ms >= SPAN * 1000 and all(0 < b-a <= 720000
+                    for a, b in zip(self.stamps, self.stamps[1:])), "insufficient endurance")
+        return dict(mode=self.mode, tasks=expected, denials=self.denied, health=self.health,
+                    pairings=self.paired, offsets_ms=self.stamps, span_ms=self.span_ms)
+
+
+def digest(fd):
+    info = os.fstat(fd)
+    require(info.st_size == 32 * MIB and stat.S_ISREG(info.st_mode), "state size")
+    h = hashlib.sha256()
+    for at in range(0, info.st_size, MIB):
+        buf = os.pread(fd, MIB, at)
+        require(len(buf) == MIB, "short state")
+        h.update(buf)
+    return h.hexdigest()
+
+
+def write(path, value):
+    with open(path, "x", encoding="ascii", opener=lambda p, f: os.open(p, f, 0o600)) as stream:
+        json.dump(value, stream, sort_keys=True)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+@contextmanager
+def locked(root, fresh):
+    if fresh:
+        require(root.is_absolute() and root.resolve() == root, "new absolute private directory")
+        root.mkdir(mode=0o700)
+    local(root, directory=True)
+    info = root.stat()
+    require(info.st_mode == stat.S_IFDIR | 0o700 and info.st_uid == os.geteuid(), "private root")
+    with open(root / "lock", "xb" if fresh else "rb", opener=lambda p, f: os.open(
+            p, f | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)) as lock:
+        saved = os.fstat(lock.fileno())
+        require(saved.st_mode == stat.S_IFREG | 0o600 and saved.st_uid == os.geteuid()
+                and saved.st_nlink == 1 and os.path.samestat(saved, (root / "lock").lstat()), "lock file")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            require(os.path.samestat(info, os.fstat(fd)), "directory changed")
+            require(not os.path.lexists(root / "pending"), "pending launch, inspect without replay")
+            require(not os.path.lexists(root / "next"), "incomplete checkpoint")
+            yield fd
+        finally:
+            os.close(fd)
+
+
+def prior(root, pin):
+    path = root / "checkpoint.json"
+    require(0 < local(path) <= 2048, "checkpoint")
+    info = path.lstat()
+    require(info.st_mode == stat.S_IFREG | 0o600 and info.st_uid == os.geteuid(), "checkpoint owner")
+    raw = path.read_bytes()
+    record = json.loads(raw)
+    require(type(record) is dict and record.keys() == {"build", "boots", "completed", "allowed",
+            "devices", "pins"} and raw == (json.dumps(record, sort_keys=True) + "\n").encode("ascii"),
+            "checkpoint shape")
+    for name, length in (("devices", 16), ("pins", 64)):
+        items = record[name]
+        require(type(items) is dict and items.keys() == lab.ROLES.keys()
+                and all(type(v) is str and re.fullmatch("[a-f0-9]{%d}" % length, v)
+                        for v in items.values()) and len(set(items.values())) == 2,
+                "checkpoint binding")
+    require(type(pin) is str and re.fullmatch("[a-f0-9]{64}", pin)
+            and record["build"] == pin and type(record["boots"]) is int and 1 <= record["boots"] < 32
+            and type(record["completed"]) is int and record["boots"] <= record["completed"] <= 512
+            and type(record["allowed"]) is bool and record["devices"].keys() == lab.ROLES.keys(),
+            "invalid checkpoint")
+    return record
+
+
+def check_reader(cli, bundle, artifacts):
+    require(cli.is_absolute() and cli.resolve(strict=True) == cli and cli.is_file()
+            and os.access(cli, os.X_OK) and 0 < cli.stat().st_size <= 128 * MIB,
+            "expected trusted local Core reader")
+    with cli.open("rb") as stream:
+        expected = hashlib.file_digest(stream, "sha256").hexdigest() + "  ./bin/paos"
+    for role in ("full", "edge"):
+        path = role + "/components.sha256"
+        data = (bundle / path).read_bytes()
+        require(hashlib.sha256(data).hexdigest() == artifacts[path]["sha256"]
+                and data.decode("utf-8").splitlines().count(expected) == 1, "wrong Core reader")
+
+
+def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
+    from . import build
+
+    require(approve is True and mode in MODES and type(fresh) is bool and os.geteuid() != 0,
+            "explicit approval, non-root Linux")
+    require(root.is_absolute() and bundle.is_absolute() and root.resolve() == root
+            and bundle.resolve() == bundle and not root.is_relative_to(bundle)
+            and not bundle.is_relative_to(root) and not any(
+                (p / ".git").exists() or (p / IMAGE).exists() or (p / "manifest.json").exists()
+                for p in root.parents), "private state outside artifact and source trees")
+    require(build.verify(bundle, pin) == pin, "build verification")
+    require(mode != "endurance" or fresh, "endurance needs fresh enrollment")
+    manifest = (bundle / "manifest.json").read_bytes()
+    require(hashlib.sha256(manifest).hexdigest() == pin, "manifest changed")
+    artifacts = json.loads(manifest)["artifacts"]
+    check_reader(cli, bundle, artifacts)
+    disks = root / "volumes"
+    with locked(root, fresh) as directory:
+        state = (dict(build=pin, completed=0, allowed=False, devices={}, boots=0, pins=provision.create(disks))
+                 if fresh else prior(root, pin))
+        count = {"once": 1, "endurance": TASKS, "smoke": 2, "reconnect": 2}[mode]
+        require(state["completed"] + count <= 512, "insufficient task balance")
+        dest = root / f"launch-{state['boots']+1:02d}"
+        dest.mkdir(mode=0o700)
+        with provision.open_pair(disks, state["pins"], fresh=fresh) as volumes:
+            with ExitStack() as stack:
+                usb = lab.snapshot(stack, bundle / "full" / IMAGE, 192 * MIB,
+                                   artifacts["full/" + IMAGE]["sha256"])
+                edge = lab.snapshot(stack, bundle / "edge" / IMAGE, 192 * MIB,
+                                    artifacts["edge/" + IMAGE]["sha256"])
+                micro = stack.enter_context(os.fdopen(os.memfd_create("indicator"), "w+b"))
+                elf = lab.firmware(bundle / "micro/indicator.elf")
+                require(hashlib.sha256(elf).hexdigest() == artifacts["micro/indicator.elf"]["sha256"],
+                        "Micro image changed")
+                micro.write(elf)
+                micro.seek(0)
+                folder = Path(stack.enter_context(tempfile.TemporaryDirectory(dir="/dev/shm"))).resolve()
+                for role in lab.ROLES:
+                    (folder / role).mkdir(mode=0o700)
+                trial = Trial(stack, folder, dest, volumes, mode, state)
+                trial.edge = edge
+                write(root / "pending", {"boot": state["boots"]+1})
+                os.fsync(directory)
+                trial.boot(usb, micro.fileno())
+                result = trial.observe()
+            for fd in volumes.values():
+                os.fsync(fd)
+            state["pins"] = {name: digest(fd) for name, fd in volumes.items()}
+        check_reader(cli, bundle, artifacts)
+        observed = audit.inspect_pair(disks, cli, pins=state["pins"])
+        state.update(boots=state["boots"] + 1, completed=trial.completed, allowed=trial.allowed)
+        require(observed == dict(boots=state["boots"], completed=trial.completed,
+                                 reports=trial.completed, allowed=trial.allowed), "inconsistent volumes")
+        result.update(observed)
+        write(dest / "evidence.json", result)
+        write(root / "next", state)
+        os.replace(root / "next", root / "checkpoint.json")
+        os.fsync(directory)
+        (root / "pending").unlink()
+        os.fsync(directory)
+        return result
+
+
+def main():
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("bundle", type=Path)
+    parser.add_argument("pin")
+    parser.add_argument("cli", type=Path)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--approve", action="store_true", required=True)
+    parser.add_argument("--fresh", action="store_true")
+    parser.add_argument("--mode", choices=MODES, default="once")
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        result = run(**vars(args))
+    except Exception as exc:
+        fault = exc.__traceback__
+        while fault.tb_next:
+            fault = fault.tb_next
+        print("UNIFIED STOP", type(exc).__name__, Path(fault.tb_frame.f_code.co_filename).name,
+              fault.tb_lineno, "inspect before retry / 先核验再操作", file=sys.stderr)
+        return 1
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

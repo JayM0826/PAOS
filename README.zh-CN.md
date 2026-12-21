@@ -4,6 +4,18 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+## [PAOS v0.7 Alpha · 三种运行规格，一套系统](distribution/unified/README.md)
+
+不接状态盘，Full 可以离线查看本机信息。为 Full 和 Edge 接上预先配发的虚拟盘，同一份桌面镜像就能比较两台设备的可用内存。确认授权后按 **Enter** 采样，重启后按 **9** 查看上次报告，按 **R** 撤销授权。
+
+![PAOS 冷重启后读取已保存的报告，Full 可用内存为 523 MiB，Edge 为 555 MiB。](assets/paos-unified.png)
+
+一次构建生成两份 x86-64 UEFI 镜像和一份 Cortex-M3 固件。Edge 无屏运行，Micro 经专用串口协商指示能力并回读确认。当前候选制品未签名，在隔离的 QEMU 环境中使用预登记设备。内存读数来自两端来宾内核，意图分类使用 HTTPS 测试替身。实机与线上模型另行验证。
+
+[构建与运行](distribution/unified/README.md) · [架构决策](spec/adr/ADR-044-unified.md) · [第 96–100 批](management/INTEGRATION-96-100.md) · [证据与边界](PROGRESS.md) · [English](README.md)
+
+### 前期独立启动原型
+
 **[PAOS v0.6 Alpha · 从一份 U 盘镜像独立启动电脑](distribution/standalone/README.md)**
 
 启动后，桌面直接显示可用内存和逻辑处理器数量。即使没有网络、其他设备或模型，按下回车也能发起一次新的采样，由 Rust Core 校验授权并记录回执。这份未签名的候选镜像仅在内存中运行，已通过 QEMU 仿真。

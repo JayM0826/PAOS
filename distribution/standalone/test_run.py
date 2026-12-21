@@ -22,6 +22,17 @@ class Boot(unittest.TestCase):
             with self.subTest(data=data), self.assertRaises(run.Failure):
                 run.check_mode(data)
 
+    def test_unified_full_only(self):
+        full = b"set paos_mode=PAOS_UNIFIED\n"
+        edge = b"set paos_mode=PAOS_UNIFIED_EDGE\n"
+        standalone = b"set paos_mode=PAOS_STANDALONE\n"
+        run.check_mode(full * 2, unified=True)
+        for bad in (edge * 2, standalone * 2, full * 2 + standalone, full * 2 + edge):
+            with self.assertRaises(run.Failure):
+                run.check_mode(bad, unified=True)
+        with self.assertRaises(run.Failure):
+            run.check_mode(full * 2)
+
     def test_command(self):
         for keyboard in (True, False):
             args = run.command(5, Path("/tmp/scratch"), keyboard)

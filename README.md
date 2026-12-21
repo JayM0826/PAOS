@@ -4,6 +4,18 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+## [PAOS v0.7 Alpha · One system across three profiles](distribution/unified/README.md)
+
+Start Full with no state disk to inspect the PC offline. Attach the prepared virtual disks to Full and Edge and the same desktop can compare available memory across the pair. Confirm access, press **Enter** to sample, then reboot and press **9** to read the saved report. Press **R** to revoke access.
+
+![PAOS after a cold restart. The saved report compares 523 MiB on Full with 555 MiB on Edge.](assets/paos-unified.png)
+
+One build produces two x86-64 UEFI images and a Cortex-M3 firmware image. Edge runs without a display. Micro negotiates its indicator capability and confirms the output over a dedicated serial link. These unsigned candidates run in isolated QEMU with pre-enrolled virtual devices. The readings come from both guest kernels. Intent classification uses an HTTPS test double. Real hardware and online inference require separate validation.
+
+[Build and run](distribution/unified/README.md) · [Design](spec/adr/ADR-044-unified.md) · [Batches 96–100](management/INTEGRATION-96-100.md) · [Evidence and limits](PROGRESS.md) · [简体中文](README.zh-CN.md)
+
+### Previous standalone prototype
+
 **[PAOS v0.6 Alpha · Boot a standalone PC](distribution/standalone/README.md)**
 
 Start a PC from one USB image. The desktop shows memory and logical CPUs before it has a network, a peer or a model. Press Enter to request a fresh reading. The Rust Core checks the grant and records the receipt. This unsigned candidate runs in RAM and has been tested in QEMU.

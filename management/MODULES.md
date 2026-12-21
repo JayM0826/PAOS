@@ -1,5 +1,9 @@
 # Module map / 模块导航
 
+## [96–100 · Unified system / 统一系统](INTEGRATION-96-100.md)
+
+[Build / 构建](../distribution/unified/BUILD.md) · [Boot / 启动](../distribution/unified/IMAGE.md) · [Desktop / 桌面](../distribution/unified/PANEL.md) · [Volumes / 卷](../distribution/unified/PROVISION.md) · [Network / 组网](../distribution/unified/NETWORK.md) · [Reports / 报告](../distribution/unified/REPORTS.md) · [Micro](../distribution/unified/micro/README.md) · [Audit / 核验](../distribution/unified/AUDIT.md)
+
 ## [91–95 · Independent boot / 独立启动](INTEGRATION-91-95.md)
 
 [Desktop / 桌面](../distribution/standalone/README.md) · [Storage / 存储](../distribution/resident/VAULT.md) · [Inspection / 核验](../distribution/resident/INSPECT.md) · [Evaluation / 模型联验](../tools/codex_lab/README.md) · [Pi](../hardware/bench/pi/README.md) · [ESP](../hardware/bench/micro/README.md)
