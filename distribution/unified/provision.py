@@ -55,7 +55,8 @@ def _parent(root):
              and root.name and ".." not in root.parts)
     _directory(root.parent)
     _require(not root.is_relative_to(Path(__file__).resolve().parents[2]))
-    _require(not any(os.path.lexists(path / ".git") for path in root.parents))
+    _require(not any(os.path.lexists(path / name) for path in root.parents
+                     for name in (".git", "manifest.json", "paos-live-x86_64.img")))
     _require(not any(os.path.lexists(root.parent / name) for name in
                      ("vault.json", "identity.json", "peer.key", "desktop.img", "edge.img")))
 

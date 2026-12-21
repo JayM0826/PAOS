@@ -1,0 +1,100 @@
+"""Runner regression and deadline tests, no live model. / 启动器和计时回归，不调用真实模型。"""
+from contextlib import ExitStack
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from . import run
+
+
+class RunnerTests(unittest.TestCase):
+    def test_no_boot_injection(self):
+        for role, args in (("desktop", run.lab.desktop_command(10, 11, 12)),
+                           ("edge", run.lab.fabric.command("edge", 10, [11], 12, 13))):
+            cmd = " ".join(run.native_args(args, role))
+            for forbidden in ("-fw_cfg", "peer.key", "opt/paos/", "user,id=", "hostfwd"):
+                self.assertNotIn(forbidden, cmd)
+            self.assertEqual("usb-kbd" in cmd, role == "desktop")
+            self.assertIn("socket,id=port,fd=11", cmd)
+            self.assertIn("readonly=on,file=/proc/self/fd/10", cmd)
+
+    def test_explicit_permissions(self):
+        self.assertEqual(run.schedule("once", True), ("9", "ret", "9", "q"))
+        self.assertEqual(run.schedule("once", False), ("9", "a", "y", "ret", "9", "q"))
+        self.assertEqual(run.schedule("smoke", False)[-3:], ("r", "ret", "q"))
+        self.assertEqual(run.schedule("endurance", False).count("ret"), 49)
+        self.assertEqual(run.SPAN, 28800)
+        with self.assertRaises((ValueError, RuntimeError)):
+            run.schedule("unknown", True)
+
+    def test_no_secrets_in_build(self):
+        with TemporaryDirectory() as tmp:
+            bundle = Path(tmp).resolve()
+            state = bundle / "private"
+            with self.assertRaises((ValueError, RuntimeError)):
+                run.run(bundle, "0"*64, Path("/bin/false"), state, approve=True, fresh=True)
+            self.assertFalse(state.exists())
+
+    def test_reader(self):
+        with TemporaryDirectory() as tmp:
+            bundle = Path(tmp).resolve()
+            cli = bundle / "cli"
+            cli.write_bytes(b"reviewed")
+            cli.chmod(0o700)
+            entry = (sha256(cli.read_bytes()).hexdigest() + "  ./bin/paos\n").encode()
+            artifacts = {}
+            for name in ("full", "edge"):
+                (bundle / name).mkdir()
+                key = name + "/components.sha256"
+                (bundle / key).write_bytes(entry)
+                artifacts[key] = dict(sha256=sha256(entry).hexdigest())
+            run.check_reader(cli, bundle, artifacts)
+            cli.write_bytes(b"replacement")
+            with self.assertRaises((ValueError, RuntimeError)):
+                run.check_reader(cli, bundle, artifacts)
+
+    def trial(self, mode="endurance"):
+        obj = run.Trial(self.enterContext(ExitStack()), None, None, {}, mode,
+                        dict(boots=0, completed=0, allowed=False, devices={}))
+        obj.stage.update(edge="ready", desktop="ready")
+        obj.micro = Mock()
+        obj.micro.poll.return_value = None
+        obj.guests = {"desktop": obj.micro}
+        obj.control["desktop"] = Mock()
+        return obj
+
+    def test_wait_is_not_evidence(self):
+        trial = self.trial()
+        trial.first, trial.completed, trial.index = 0, 1, 3
+        trial.micro.poll.return_value = 1
+        with patch.object(run.time, "monotonic", return_value=0), patch.object(run.lab, "press") as press:
+            with self.assertRaises((ValueError, RuntimeError)):
+                trial.advance("DONE")
+            press.assert_not_called()
+
+    def test_incomplete_endurance(self):
+        trial = self.trial()
+        trial.index = len(trial.keys)
+        trial.stage.update(edge="exit", desktop="exit")
+        trial.paired = trial.found = 1
+        trial.collect = Mock()
+        trial.stamps = list(range(49))
+        trial.span_ms = 48
+        with self.assertRaises((ValueError, RuntimeError)):
+            trial.observe()
+        trial.stamps = [i * 600000 for i in range(49)]
+        trial.span_ms = trial.stamps[-1]
+        self.assertEqual(trial.observe()["span_ms"], 28800000)
+        trial.stamps[5] += 130000
+        with self.assertRaises((ValueError, RuntimeError)):
+            trial.observe()
+
+    def test_wrong_peer_count_and_health(self):
+        trial = self.trial("once")
+        for role, line in (("edge", "RESIDENT PEER DONE 42"),
+                           ("edge", "UNIFIED EDGE HEALTH 1 UNAVAILABLE"),
+                           ("desktop", "UNIFIED PEER FOUND")):
+            with self.assertRaises((ValueError, RuntimeError)):
+                trial.react(role, line)

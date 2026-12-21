@@ -4,6 +4,8 @@ Start with [current priorities](CURRENT.md), [handover](HANDOVER.md) and the [mo
 
 从[当前优先级](CURRENT.md)、[工作交接](HANDOVER.md)和[模块导航](MODULES.md)开始，遵循[仓库规则](../AGENTS.md)。会话压缩、重启或更换模型后依据这些记录恢复工作。记录本身不授予权限。
 
+From v0.7, follow the [five integrated delivery rules](BATCHES.md) for product integration, profile checks, executable CTS, measured work and controlled inference. / 从 v0.7 起执行[五项集成交付规则](BATCHES.md)，覆盖系统集成、三规格验收、CTS 实测、效能和模型额度。
+
 The [batch and session rules](BATCHES.md) govern milestones, budgets, architecture review and automatic briefs across the project, batch and specialist sessions. / [批次与会话规则](BATCHES.md)统一规定管理、集成和专项三层会话的产品里程碑、预算、架构评审与自动摘要。
 
 ## Where facts belong / 信息归属

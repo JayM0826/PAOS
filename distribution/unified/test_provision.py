@@ -82,6 +82,18 @@ class Provision(unittest.TestCase):
         with patch.object(p.os, "geteuid", return_value=os.geteuid() + 1):
             self.assertRaises(p.ProvisionError, p.validate, self.root, self.pins)
 
+    def test_no_private_state_inside_release_artifacts(self):
+        with TemporaryDirectory(dir=self.base) as work:
+            bundle = Path(work)
+            full = bundle / "full"
+            full.mkdir(mode=0o700)
+            for marker in (bundle / "manifest.json", full / "paos-live-x86_64.img"):
+                marker.touch(mode=0o600)
+                target = full / "volumes"
+                self.assertRaises(p.ProvisionError, p.create, target)
+                self.assertFalse(target.exists())
+                marker.unlink()
+
     def test_role_mismatch_despite_new_correct_digest(self):
         write = p._write
 

@@ -213,6 +213,19 @@ def prior(root, pin):
     return record
 
 
+def check_reader(cli, bundle, artifacts):
+    require(cli.is_absolute() and cli.resolve(strict=True) == cli and cli.is_file()
+            and os.access(cli, os.X_OK) and 0 < cli.stat().st_size <= 128 * MIB,
+            "expected trusted local Core reader")
+    with cli.open("rb") as stream:
+        expected = hashlib.file_digest(stream, "sha256").hexdigest() + "  ./bin/paos"
+    for role in ("full", "edge"):
+        path = role + "/components.sha256"
+        data = (bundle / path).read_bytes()
+        require(hashlib.sha256(data).hexdigest() == artifacts[path]["sha256"]
+                and data.decode("utf-8").splitlines().count(expected) == 1, "wrong Core reader")
+
+
 def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
     from . import build
 
@@ -224,6 +237,11 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
                 (p / ".git").exists() or (p / IMAGE).exists() or (p / "manifest.json").exists()
                 for p in root.parents), "private state outside artifact and source trees")
     require(build.verify(bundle, pin) == pin, "build verification")
+    require(mode != "endurance" or fresh, "endurance needs fresh enrollment")
+    manifest = (bundle / "manifest.json").read_bytes()
+    require(hashlib.sha256(manifest).hexdigest() == pin, "manifest changed")
+    artifacts = json.loads(manifest)["artifacts"]
+    check_reader(cli, bundle, artifacts)
     disks = root / "volumes"
     with locked(root, fresh) as directory:
         state = (dict(build=pin, completed=0, allowed=False, devices={}, boots=0, pins=provision.create(disks))
@@ -234,9 +252,6 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
         dest.mkdir(mode=0o700)
         with provision.open_pair(disks, state["pins"], fresh=fresh) as volumes:
             with ExitStack() as stack:
-                manifest = (bundle / "manifest.json").read_bytes()
-                require(hashlib.sha256(manifest).hexdigest() == pin, "manifest changed")
-                artifacts = json.loads(manifest)["artifacts"]
                 usb = lab.snapshot(stack, bundle / "full" / IMAGE, 192 * MIB,
                                    artifacts["full/" + IMAGE]["sha256"])
                 edge = lab.snapshot(stack, bundle / "edge" / IMAGE, 192 * MIB,
@@ -259,6 +274,7 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
             for fd in volumes.values():
                 os.fsync(fd)
             state["pins"] = {name: digest(fd) for name, fd in volumes.items()}
+        check_reader(cli, bundle, artifacts)
         observed = audit.inspect_pair(disks, cli, pins=state["pins"])
         state.update(boots=state["boots"] + 1, completed=trial.completed, allowed=trial.allowed)
         require(observed == dict(boots=state["boots"], completed=trial.completed,
