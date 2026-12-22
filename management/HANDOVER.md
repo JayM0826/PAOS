@@ -1,41 +1,37 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-22
-Branch / 分支 · `native/qa-environments`
-Baseline / 基线 · `51a11cce92533a610d37ca4426bf4434848c2d3b`
+Branch / 分支 · `native/integration-101-110`
+Baseline / 基线 · `2e37bc275919718ecc1f456e424a3b6c5c362db6`
 
 ## Scope / 范围
 
-[QA / 研发验证](QA.md) · [#300](https://github.com/JayM0826/PAOS/issues/300) · Main coordinator, independent Dot review, Codex Cloud and Linux lab. Previous batch evidence follows. / 主进程管理、Dot 独立评审、Codex Cloud 和 Linux 台架。下列为上一批证据。
-
-[96–100 / 计划](INTEGRATION-96-100.md) · #294–298 · [ADR-044](../spec/adr/ADR-044-unified.md). v0.7 Alpha lab, one coordinator and eight parallel specialists. Continuous mode off. / 统一系统实验，主进程直接协调八项并行专项，持续模式关闭。
+[101–110](INTEGRATION-101-110.md) · [#302](https://github.com/JayM0826/PAOS/issues/302) · [ADR-046](../spec/adr/ADR-046-continuity.md) · Eight specialists, local coordination, Dot review, Cloud checks and Linux trials. Continuous mode and BatchRelay off. / 本地主进程管理八项专项，Dot 复核、云端短测、Linux 联验。关闭持续模式和 BatchRelay。
 
 ## Evidence / 证据
 
-[Progress / 实测](../PROGRESS.md) · [CLI / 操作](../distribution/unified/README.md) · [Audit / 审计](../distribution/unified/AUDIT.md) · [Review / 审核](https://github.com/JayM0826/PAOS/issues/298). 21 cold launches on one pair, then a separate 49-task run spanning 28801.393 s on the same build. / 同一对卷完成 21 次启动，另用同组制品连续完成 49 项任务，首末间隔 28801.393 秒。
+[Progress / 实测](../PROGRESS.md) · [CLI / 操作](../distribution/unified/README.md) · [Audit / 审计](../distribution/unified/AUDIT.md) · [Review and CI / 审核与验证](https://github.com/JayM0826/PAOS/pull/303). 21 cold launches and 21 reports, then 49/49 on a separate pair, 28801.720 s with a maximum gap of 612.741 s. Same manifest, matching offline checks. / 同一清单完成 21 次冷启动并保存 21 份报告，独立长测卷对完成 49 项任务，首末相隔 28801.720 秒，最大间隔 612.741 秒，离线核对一致。
 
 ## Pending and blockers / 遗留与阻塞
 
-Check #300 for Cloud publication and fresh-instance evidence. Retain Cloud daemon failures. Linux full-suite coverage remains mandatory. / 按 #300 核查云环境发布和新实例证据。保留云端守护进程失败，必须补齐 Linux 全量验证。
+Cloud extended 43/51, Linux 51/51. Preserve the repository exclusion. The interrupted 8/49 pair remains pending. No automatic renewal, installed filesystem, physical trial or formal CTS result. Keep [#291](https://github.com/JayM0826/PAOS/issues/291) unscored. No retry without fresh approval.
 
-Pre-enrolled private volumes use short-lived keys. No automatic enrollment, renewal, installed user filesystem, physical boot or real power-cut recovery. Keep [#291](https://github.com/JayM0826/PAOS/issues/291) unscored. The earlier Codex outcome is unknown. No retry without fresh approval.
-
-预登记的私有卷使用短期密钥。自动入网、续期、安装态用户文件系统、实机启动和真实掉电恢复待验。第 94 批 Codex 结果未知，保留 #291，不计分，未经新授权不重试。
+云端扩展测试 43/51，Linux 同组 51/51，保留仓库目录排除策略。中断的 8/49 卷对保持未决。自动续期、安装态文件系统、实机及正式 CTS 待验。第 94 批结果未知，不计分，未经新授权不重试。
 
 ## Resume / 恢复
 
-Verify clean main and CI. For an authorized rerun use the [unified instructions](../distribution/unified/README.md) and new virtual volumes. Check both sides after shutdown. Preserve pending markers and inspect offline, never replay. Do not publish state or traces. Normal inference uses approved online services within budget. Local requires hardware eligibility and explicit choice.
+Verify clean main, CI and the three-record delta against the baseline. Use fresh disposable pairs for authorized trials. Inspect stopped pairs offline. Never replay a pending action or publish private volumes and traces. Online inference requires consent and budget. Local needs eligibility and opt-in.
 
-核对干净主线及 CI。获准复验时按统一系统说明配发新的虚拟卷，关机后核对双端。保留未决标记并离线复核，禁止重放或公开卷及原始日志。常规推理须获准在线上预算内执行，本地须硬件达标且显式选择。
+核对干净主线、CI 及与基线间的三份记录差异。获准复验时使用新卷，停机后离线检查。禁止重放未决动作、公开私有卷或原始日志。常规线上推理须获准且满足预算，本地须硬件达标并显式选择。
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 101
+- Batch / 批次 · 111
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · 101–110 isolated preparation / 第 101–110 批隔离预研
-- Acceptance / 验收 · Recheck startup diagnostics and baseline before integration / 集成前核验启动诊断及主线基线
-- Budget / 预算 · Isolated development through 110, no physical or paid runs / 至 110 批独立开发，禁止实机与付费调用
-- Architecture / 架构 · Preserve consent, identity and no replay / 保留授权、身份和未决阻断
-- Evidence / 证据 · Issue 298 and exact main CI / 任务 298 与主线精确提交核验
-- Blockers / 阻塞 · Revalidate on merged main before integration / 集成前须在已合并主线复验
-- First step / 第一步 · Check main CI and existing 101–110 work before allocating / 先核对主线 CI 和已有 101–110 任务再分配
+- Milestone / 里程碑 · Proposed paired credential transition / 建议验证双端凭据切换
+- Acceptance / 验收 · Verify expiry, interruption and recovery before longer trials / 先验证过期、中断和恢复，再延长测试
+- Budget / 预算 · Await authorization beyond 110, no physical or paid runs / 第 110 批以后待授权，禁止实机与付费调用
+- Architecture / 架构 · Preserve consent, identity and no replay / 保持授权、身份和未决阻断
+- Evidence / 证据 · Issue 302 and exact main CI / 任务 302 与主线精确提交核验
+- Blockers / 阻塞 · No verified renewal for 24 h / 24 小时试验缺少已验证的续期机制
+- First step / 第一步 · Recheck main and specify failure cases on disposable pairs / 复核主线并定义一次性卷对的失败场景

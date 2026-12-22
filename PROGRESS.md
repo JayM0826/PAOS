@@ -1,5 +1,43 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-22 UTC · 101–110 · Continuity and recovery / 连续运行与恢复
+
+[Integration and issues / 集成及任务](management/INTEGRATION-101-110.md) · [ADR-046](spec/adr/ADR-046-continuity.md) · [Reproduce / 复验](distribution/unified/README.md) · [Review and CI / 审核与验证](https://github.com/JayM0826/PAOS/pull/303)
+
+Tested revision / 受测版本 `2e37bc275919718ecc1f456e424a3b6c5c362db6` · [Developer](https://github.com/JayM0826/PAOS/actions/runs/50991104479) 6/6 · [QEMU](https://github.com/JayM0826/PAOS/actions/runs/50991104489) 2/2.
+Shared virtual build manifest / 共用仿真制品清单 SHA-256 `26bfbb757926392ac66583956217b24883107241518e3a865f08563803c0b836`.
+Offline evidence / 离线证据 SHA-256 `cb42ae7f9fc9bc7221bd7d838eaa33ea4ae6b7179b16c7c7dbd50358492b2937`.
+
+### 101–105 · 5/5 scoped targets integrated / 五项范围内目标均已集成
+
+Full reports a fixed startup failure. On a separate injected build, a rating exception produced `ASSISTANT_EXIT_RATING` before READY, without a checkpoint. Host inspection preserved `pending_initial`. Host checks cover both stopped volumes, paired certificate lifetimes including the CA and PC bundle admission before enrollment. Edge requires fresh authority before display. Reconnect exercised two tasks and two pairings in 22.093 s, including offline rejection without replay.
+
+Full 启动故障使用固定码。单独注入评级异常的镜像在就绪前返回 `ASSISTANT_EXIT_RATING`，未生成检查点。宿主保留首次未决状态，只读诊断停机双卷，核验双端和签发机构有效期及电脑制品准入。Edge 恢复连接须重新认证，显示前再校验。重连试验用时 22.093 秒，完成两项任务、两次配对，离线拒绝且无重放。
+
+### 106–110 · 5/5 scoped targets integrated / 五项范围内目标均已集成
+
+A Cortex-M3 QEMU restart probe used the pinned Micro firmware and a retained Edge indicator over simulated channels (0.310 s). A new handshake did not repeat SHOW. Full history navigation and worker/panel recovery used automated input, five frame checks, two tasks, two denials and two reports. Host checks bind every launch to the build and check both stopped pairs under locks. The continuity and agreement tools independently returned the same evidence digest.
+
+Micro 使用固定固件在 Cortex-M3 仿真中冷重启，模拟通道保留 Edge 指示器状态，0.310 秒内验证重新握手未重复显示。Full 用自动输入和五帧核对验证历史翻阅及工作进程、面板恢复，完成两项任务、两次拒绝和两份报告。宿主逐次绑定启动制品，在锁内联验两组停机卷。连续性和联合核验返回相同证据摘要。
+
+| Linux virtual trial / Linux 仿真 | Observed / 结果 |
+| --- | --- |
+| Smoke / 冒烟 | 87.285 s including build, release CLI 10.98 s / 含构建，发布模式命令行工具构建 10.98 秒 |
+| Cold / 冷启动 | 1 initial + 20 restarts, 21 reports on one pair, four frame checks. Restart and reconnect sequence 1026.841 s / 同一对卷首次启动加 20 次重启，21 份报告，四帧检查。重启及重连序列共 1026.841 秒 |
+| Interrupted / 中断 | Windows shutdown after 8/49 over 4201.631 s. Preserved pending pair, excluded from the result / Windows 关机中断，未决卷保留，未合并计时或重放 |
+| Independent endurance / 独立长测 | Fresh pair, one boot, 49/49 tasks and 49 reports. First to last 28801.720 s ≥ 28800 s, maximum gap 612.741 s ≤ 720 s. Exit 0, PASS, both checkpoints matched / 全新卷对，一次启动，49 项全部完成并保存报告，时长和最大间隔达标，正常退出，双端检查点一致 |
+
+Same launch and task counts as 96–100. Maximum gap fell from 648.391 to 612.741 s in these two runs. Workloads were uncontrolled. Authenticity unverified. Both checkpoints have partial system coverage, formal CTS 0/118 executed, physical tests 0 devices attempted. No credential renewal, 24 h trial, installation, power loss or live model claim. Inference used isolated doubles.
+
+与第 96–100 批启动和任务数相同，两次观测的最大间隔缩短 35.650 秒，负载未受控，不能据此推断提速。证据来源真实性未独立验证。两组里程碑均为部分系统覆盖，正式 CTS 执行 0/118，实测设备 0 台。凭据续期、24 小时、安装、真实掉电及真实推理均待验，模型使用隔离替身。
+
+### Verification and effort / 复核与效能
+
+- Dot identified one P1 and two P2 findings. Dispatch after deadline, final lock coverage and outdated status were corrected. Light tests passed 7/7 twice (0.402 and 0.317 s). Cross-review also tightened pre-write UART checks and ambiguous action handling. / Dot 首轮发现一项 P1 和两项 P2，已修复超时派发、末次锁覆盖和过期说明。两轮轻测各通过 7/7。交叉复核补强串口写前检查及未决动作处理。
+- Linux WSL2 Debian 13, Python 3.13.5, Rust 1.100.1, QEMU 10.0.13. Host 223/223, no skips. Rust 221 passed, 6 ignored, 0 failed. Formatting, locked build, Clippy and three TCG probes passed. / Linux 宿主 223 项全过，Rust 通过 221 项、忽略 6 项、失败 0 项，格式、锁定构建、静态检查及三项仿真预检通过。
+- Private Cloud portable run 35.285 s, Python 7/7, Rust 183 passed, 6 ignored, paos-local excluded. After resolving Pillow, expanded checks passed 43/51 with 3 failures and 5 errors. Both temporary roots had a repository ancestor. Kept the volume exclusion. Same revision on Linux passed 51/51. Counts overlap. / 私有云短测部分覆盖。解决 Pillow 导入后，扩展测试仍有 3 失败、5 错误，临时目录祖先存在仓库标记，保留卷保护。Linux 同版同组 51 项全过，重合项不累加。
+- Eight initial specialist assignments, self-reported UTC 06:07:40–06:16:39, 3341 assignment-seconds / 539 s = 6.20 average, peak eight for 293 s. Excludes review and follow-up. Cargo target reused. Exact CPU, memory, cache ratio and token costs unknown. / 首轮八项专项自报区间合计 3341 工作秒，539 秒内平均并发 6.20，八项重叠 293 秒。未计后续复核与补派。复用 Cargo 构建目录，CPU、内存、缓存命中率与额度消耗无精确数据。
+
 ## 2026-12-22 · [Engineering verification / 研发验证](management/QA.md)
 
 [Review and final candidate / 审核与最终候选](https://github.com/JayM0826/PAOS/issues/300) · [ADR-045](spec/adr/ADR-045-verification.md)
