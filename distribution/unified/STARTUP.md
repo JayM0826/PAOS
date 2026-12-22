@@ -14,17 +14,30 @@ balance. Only then may the Desktop use the result.
 
 ## Diagnostics / 故障分类
 
-Use `distribution.resident.assistant.failure_code(exc)` when recording an
-assistant failure. It returns one fixed code for each exact exception type.
-The worker exceptions inherit from `AssistantError` and `RuntimeError`.
-Do not store arguments, exception text, tracebacks, paths or request data.
-The existing startup reporter can distinguish the types by name. Callers
-that catch errors internally must opt in to recording these codes.
+If starting the assistant fails, the Full guest emits exactly one
+`RESIDENT FAIL <code>` line and exits with status 1. It releases the session
+without opening the keyboard or claiming a task. The [host](run.py)
+recognizes this diagnostic only from Desktop during initialization.
+It stops the trial and keeps the pending state for [inspection](FAULTS.md).
+Do not replay a pending run or clear its marker.
 
-记录助理故障时调用 `distribution.resident.assistant.failure_code(exc)`。
-函数按异常的精确类型返回固定码。工作进程异常继承 `AssistantError` 和
-`RuntimeError`。禁止记录参数、异常文本、堆栈、路径或请求内容。现有启动
-报告已可按类型名称区分故障，内部捕获异常的调用方需另行接入固定码。
+Full 来宾启动助理失败时，仅发出一条 `RESIDENT FAIL <code>` 故障记录，
+释放会话并以状态 1 退出，不打开键盘、不领取任务。[宿主](run.py)仅在
+Desktop 初始化阶段接收这一诊断，随即停止联验，保留未决状态供
+[核验](FAULTS.md)。禁止重放未决运行或清除标记。
+
+The guest uses `assistant.startup_code(exc)` to match exact types. Unknown
+types, subclasses and decision-only errors map to `ASSISTANT_UNKNOWN`.
+`assistant.failure_code(exc)` also classifies decisions for internal callers.
+Never include arguments, exception names or text, tracebacks, paths or
+request data in a new assistant startup diagnostic. Older images with
+line numbers and type names still require the host's legacy parser.
+
+来宾调用 `assistant.startup_code(exc)` 按精确类型分类，未知类型、表外
+子类和仅在决策时出现的故障一律返回 `ASSISTANT_UNKNOWN`。内部调用方可用
+`assistant.failure_code(exc)` 进一步区分决策故障。新版助理启动诊断禁止
+包含参数、异常类名或原文、堆栈、路径及请求数据。旧镜像的行号与类型名
+仍由宿主兼容解析。
 
 | Code / 故障码 | Type / 异常类型 | Observation / 观测结果 |
 | --- | --- | --- |
@@ -37,7 +50,7 @@ that catch errors internally must opt in to recording these codes.
 | `ASSISTANT_EXIT_RATING` | `RatingExit` | Rating or renewal, exit 22 / 首评或复评时退出，状态 22 |
 | `ASSISTANT_EXIT_DECISION` | `DecisionExit` | Classification, exit 23 / 判定意图时退出，状态 23 |
 | `ASSISTANT_RECEIPT` | `ReceiptMismatch` | Wrong byte or balance / 回执字节或余额不符 |
-| `ASSISTANT_IO` | `WorkerIOFailure`, `BalanceFailure` | Supervisor communication, balance read or cleanup failed / 监管端通信、查账或清理失败 |
+| `ASSISTANT_IO` | `WorkerIOFailure`, `BalanceFailure` | Supervisor setup, communication, balance read or cleanup failed / 监管端准备、通信、查账或清理失败 |
 | `ASSISTANT_UNKNOWN` | Other / 其他 | Unrecognized, including subclasses outside the list / 未识别，含表外子类 |
 
 All supervisor balance reads, including the one before launch, reject
@@ -80,11 +93,52 @@ loopback fixture here. No external inference or automatic local fallback.
 上限。未授权输入仍在派发前抛出 `ValueError`。本次[线上优先路由](../resident/ASSISTANT.md)
 只使用隔离回环服务，不调用外部模型，不自动切换本地推理。
 
-Run the synthetic suite without launching workers or services. Linux
-integration and guest boots require separate verification.
+The first suite simulates worker faults. The [Linux tests](test_startup.py)
+also start one real child with an invalid generation. Its preflight must
+stop before the HTTPS fixture starts. A pipe carries the Full controller's
+diagnostic to the host serial collector. Tests verify the exact log bytes
+and absence of dispatch. Other faults use simulated children. No VM boots.
 
-以下模拟测试不启动工作进程或服务。Linux 集成和来宾启动需另行验证。
+第一组模拟工作进程故障。[Linux 测试](test_startup.py)还会用非法代次启动
+一个真实子进程，它必须在启动 HTTPS 回环服务之前因预检失败而退出。管道
+将 Full 控制器的诊断传给宿主串口采集器，测试逐字节核对日志并确认未派发
+任务。其余故障使用模拟子进程。两组测试都不启动虚拟机。
 
 ```sh
 python -B -W error -m unittest distribution.resident.test_assistant.Supervision
+python3 -B -W error -m unittest distribution.unified.test_startup distribution.unified.test_run
 ```
+
+## Virtual fault trial / 虚拟故障联验
+
+For a separately approved negative test, use an isolated source copy.
+In `_serve()` of [assistant.py](../resident/assistant.py), insert
+`raise ValueError("synthetic rating fault")` immediately after
+`stage = _RATING` at the same indentation. Keep both deadlines unchanged.
+[Build and verify](BUILD.md) that copy with its own manifest. Use a new
+private run directory outside all source and artifact trees.
+
+仅在获准的独立反向联验中使用隔离源码副本。在
+[assistant.py](../resident/assistant.py) 的 `_serve()` 内，紧接
+`stage = _RATING` 按相同缩进插入
+`raise ValueError("synthetic rating fault")`。保持两个时限不变。
+为该副本独立[构建并核验](BUILD.md)清单，使用源码与制品目录之外的
+全新私有运行目录。
+
+```sh
+python3 -B -m distribution.unified.run "$FAULT_BUNDLE" "$FAULT_PIN" "$CLI" \
+    "$UNUSED_PRIVATE_ROOT" --approve --fresh --mode once
+```
+
+Expect exit 1, `RESIDENT FAIL ASSISTANT_EXIT_RATING` in
+`launch-01/desktop.log` and `ASSISTANT_EXIT_RATING` in the host diagnostic.
+There must be no exception text, Desktop readiness or completed task.
+Preserve `pending` and both volumes. No checkpoint or success evidence may
+be published. This fault build checks the diagnostic path only. Use a
+separately verified unmodified build for acceptance.
+
+预期退出码 1，`launch-01/desktop.log` 出现
+`RESIDENT FAIL ASSISTANT_EXIT_RATING`，宿主诊断含
+`ASSISTANT_EXIT_RATING`。不得出现异常原文、桌面就绪或已完成任务。
+保留 `pending` 和两卷，不得生成检查点或成功证据。该故障构建仅验证
+诊断路径，正式验收须使用另行核验且未注入故障的构建。

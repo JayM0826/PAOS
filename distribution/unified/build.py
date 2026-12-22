@@ -42,7 +42,7 @@ REGISTRY = {
         "usr/sbin/blkid", *modules("resident", "__init__ core identity"))),
     "pair": (("persistent",), (
         "bin/fabric-route", "usr/bin/openssl", *modules("fabric", "jobs trust service discovery"),
-        *modules("resident", "network"), *modules("unified", "network indicator"))),
+        *modules("resident", "network"), *modules("unified", "network indicator link_state"))),
     "services": (("pair",), modules("unified", "__init__ guest services")),
     "edge": (("services",), ()),
     "console": (("core",), (
@@ -52,7 +52,7 @@ REGISTRY = {
         *modules("inference", "fixture hardware provider ratings runtime schedule"),
         *modules("assistant", "intelligence"), *modules("resident", "assistant guest indicator"))),
     "full": (("planner", "console"), (
-        *modules("resident", "panel"), *modules("unified", "panel reports"))),
+        *modules("resident", "panel"), *modules("unified", "panel reports history"))),
     "mps2-an385": ((), (ELF,)),
     "micro": (("mps2-an385",), ()),
 }

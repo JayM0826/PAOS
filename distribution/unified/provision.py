@@ -10,9 +10,12 @@ import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from time import time_ns
+from typing import NamedTuple
 
 from ..fabric import enroll, trust
 from ..resident import inspect_store as disk
+from . import lifetime
 
 
 ROLES = ("desktop", "edge")
@@ -41,6 +44,43 @@ def _guard():
     except (OSError, ValueError, TypeError, KeyError, RecursionError,
             subprocess.SubprocessError, disk.InspectionError):
         raise ProvisionError("unified provision unavailable") from None
+
+
+class LaunchWindow:
+    """One trusted clock floor from provisioning through boot. / 配发至启动共用时钟下限。"""
+
+    def __init__(self, mode):
+        with _guard():
+            lifetime.required_seconds(mode)
+            self._mode = mode
+            self._previous = 0
+            self._validity = None
+            self._sample()
+
+    def _sample(self):
+        now = time_ns()
+        _require(type(now) is int and now >= self._previous)
+        seconds = lifetime.utc_second(now // 1_000_000_000)
+        self._previous = now
+        return seconds
+
+    def _check(self, validity):
+        previous = self._previous // 1_000_000_000
+        return lifetime.preflight(self._mode, validity, now=self._sample(), previous=previous)
+
+    def recheck(self):
+        """Only while open_pair holds both locks. / 仅在双卷持锁时复核。"""
+        with _guard():
+            _require(self._validity is not None)
+            return self._check(self._validity)
+
+
+def _begin(window):
+    if window is None:
+        return LaunchWindow("once")
+    _require(type(window) is LaunchWindow and window._validity is None)
+    window._sample()
+    return window
 
 
 def _directory(path):
@@ -108,6 +148,13 @@ def _cat(fd, folder, sizes, name):
     return value
 
 
+class _Credentials(NamedTuple):
+    domain: str
+    binding: str
+    pins: dict
+    dates: dict
+
+
 def _credentials(fd, role, launch):
     import fcntl
     required = fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
@@ -125,22 +172,30 @@ def _credentials(fd, role, launch):
         trust.Trust(role, work)
         opts = dict(cwd=work, env={"OPENSSL_CONF": "/dev/null"}, check=True, timeout=10,
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        dates = {}
         for name in ("ca.crt", "peer.crt"):
             der = ssl.PEM_cert_to_DER_cert(data[name].decode("ascii"))
             _require(ssl.DER_cert_to_PEM_cert(der).encode("ascii") == data[name])
             if launch:
                 subprocess.run(["/usr/bin/openssl", "x509", "-in", name,
-                                "-checkend", "28800", "-noout"], **opts)
+                                "-checkend", str(lifetime.FLOOR_SECONDS), "-noout"], **opts)
         for purpose in ("sslclient", "sslserver"):
             subprocess.run(["/usr/bin/openssl", "verify", "-no-CApath", "-no-CAstore",
                             "-CAfile", "ca.crt", "-x509_strict", "-check_ss_sig", "-purpose",
                             purpose, "-verify_hostname", role + ".paos.invalid", "peer.crt"], **opts)
+        if launch:
+            for name in ("ca.crt", "peer.crt"):
+                result = subprocess.run(["/usr/bin/openssl", "x509", "-in", name,
+                                         "-noout", "-dates", "-dateopt", "iso_8601"],
+                                        **dict(opts, stdout=subprocess.PIPE))
+                dates[name] = lifetime.certificate_dates(result.stdout)
     # Match the guest's stable enrollment without rebinding its module globals.
     # 保持与来宾相同的登记编码，不更改来宾模块全局变量。
     domain = sha256(data["ca.crt"]).hexdigest()
     binding = "|".join(("resident-v1", role, domain, sha256(data["peer.crt"]).hexdigest(),
                         sha256(data["pins.json"]).hexdigest()))
-    return domain, sha256(binding.encode("ascii")).hexdigest(), json.loads(data["pins.json"])
+    return _Credentials(domain, sha256(binding.encode("ascii")).hexdigest(),
+                        json.loads(data["pins.json"]), dates)
 
 
 def enrollment(fd, role):
@@ -188,7 +243,7 @@ def _lock(stack, path, info, flags):
     return fd
 
 
-def _pair(stack, root, pins, fresh, writable):
+def _pair(stack, root, pins, fresh, writable, window):
     _parent(root)
     _require(type(fresh) is bool and type(pins) is dict and pins.keys() == set(ROLES)
              and all(type(v) is str and re.fullmatch("[0-9a-f]{64}", v) for v in pins.values())
@@ -211,38 +266,51 @@ def _pair(stack, root, pins, fresh, writable):
             _require(os.path.samestat(info, os.fstat(source.fileno())))
             disk._image(source.fileno(), snapshot.fileno(), pins[role])
             records[role] = _check_disk(snapshot.fileno(), role, fresh)
-    _require(records["desktop"][0] == records["edge"][0])
+    ca = records["desktop"].dates["ca.crt"]
+    _require(records["desktop"].domain == records["edge"].domain and ca == records["edge"].dates["ca.crt"])
+    validity = {"ca": ca}
     for role, peer in (("desktop", "edge"), ("edge", "desktop")):
-        _require(records[role][2]["peers"][peer] == records[peer][2]["local"][1])
+        _require(records[role].pins["peers"][peer] == records[peer].pins["local"][1])
+        validity[role] = records[role].dates["peer.crt"]
         fd = files[role]
-        _require(os.path.samestat(_disk(root / (role + ".img")), os.fstat(fd))
+        info = os.fstat(fd)
+        _require(os.path.samestat(_disk(root / (role + ".img")), info)
                  and sha256(os.pread(fd, SIZE, 0)).hexdigest() == pins[role])
+        # A previous volume write also sets a lower bound across invocations.
+        # 跨次启动时，上次写卷的时间也构成下限。
+        window._previous = max(window._previous, info.st_mtime_ns)
     _require(os.path.samestat(_directory(root), os.fstat(directory)))
-    return files
+    window._check(validity)
+    return files, validity
 
 
 @contextmanager
-def open_pair(root: Path, pins, *, fresh=False):
+def open_pair(root: Path, pins, *, fresh=False, window=None):
     """Hold both verified writable file descriptors until the two guests have exited.
     双端退出前持续独占两个经过核验的可写文件描述符。
     """
     with ExitStack() as stack:
         with _guard():
-            volumes = _pair(stack, root, pins, fresh, True)
-        yield volumes
+            window = _begin(window)
+            volumes, window._validity = _pair(stack, root, pins, fresh, True, window)
+        try:
+            yield volumes
+        finally:
+            window._validity = None
 
 
-def validate(root: Path, pins):
+def validate(root: Path, pins, *, window=None):
     """Verify an unused seed pair read-only. / 只读核验尚未启动的初始卷对。"""
     with _guard(), ExitStack() as stack:
-        _pair(stack, root, pins, True, False)
+        _pair(stack, root, pins, True, False, _begin(window))
 
 
-def create(root: Path):
+def create(root: Path, *, window=None):
     """Create a private pair exactly once and return the verified seed digests.
     仅在全新私有目录中创建一对镜像，返回核验过的初始摘要。
     """
     with _guard(), ExitStack() as stack:
+        window = _begin(window)
         _parent(root)
         parent = _lock(stack, root.parent, _directory(root.parent), os.O_DIRECTORY)
         root.mkdir(mode=0o700)
@@ -262,5 +330,5 @@ def create(root: Path):
             os.fsync(directory)
         finally:
             os.close(directory)
-        validate(root, pins)
+        validate(root, pins, window=window)
         return pins

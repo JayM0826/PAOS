@@ -1,9 +1,11 @@
 """Require v3 capabilities and live status on the private UART. / 专用串口须通过 v3 能力和状态核验。"""
 import os
+import select
 import time
 from threading import Lock
 
 from ..fabric.jobs import _expect, _open_uart, _send
+from .link_state import State
 
 
 class Indicator:
@@ -44,12 +46,15 @@ class Indicator:
     def _handshake(self, *, announce):
         # Retire even partially negotiated labels. Never resume an old session.
         # 握手中断的标签也作废，不续用旧会话。
-        label = os.urandom(16).hex()
-        if label in self._labels:
-            raise ValueError("Micro session label reused")
-        self._labels.add(label)
-        self._fd = _open_uart()
         try:
+            label = os.urandom(16).hex()
+            if label in self._labels:
+                raise ValueError("Micro session label reused")
+            self._labels.add(label)
+            # Keep a queued boot greeting on the already verified private port.
+            # 复用已核验的专用端口，避免关闭时丢失待收的启动帧。
+            if self._fd is None:
+                self._fd = _open_uart()
             if announce:
                 print("FABRIC UART ready", flush=True)
             end = time.monotonic() + 10
@@ -86,13 +91,39 @@ class Indicator:
         finally:
             self._lock.release()
 
-    def recover(self):
-        """Explicitly bind a fresh boot, without sending SHOW. / 仅显式绑定新启动，不发显示指令。"""
+    def needs_recovery(self):
+        """Idle UART should be silent. Latch unexpected input until rebind.
+        空闲串口不应有数据。一旦发现异常，需重新握手才可用。
+        """
+        if not self._lock.acquire(blocking=False):
+            raise ValueError("Micro session busy")
+        try:
+            if self.usable:
+                try:
+                    ready, _, error = select.select([self._fd], [], [self._fd], 0)
+                except (OSError, ValueError):
+                    self._close()
+                    return True
+                if error:
+                    self._close()
+                elif ready:
+                    self._usable = False
+                    self._id = None
+            return not self.usable
+        finally:
+            self._lock.release()
+
+    def rebind(self, link):
+        """After retiring the desktop channel, bind a new boot without SHOW.
+        桌面连接作废后，仅绑定新启动，不发送显示指令。
+        """
         if not self._lock.acquire(blocking=False):
             raise ValueError("Micro session busy")
         try:
             if not self._active or self.usable:
                 raise ValueError("expected disconnected Micro")
+            if self.last_uncertain is not None or link.state is not State.OFFLINE:
+                raise PermissionError("Micro recovery blocked")
             self._handshake(announce=False)
         finally:
             self._lock.release()
@@ -101,7 +132,8 @@ class Indicator:
         if not self._lock.acquire(blocking=False):
             raise ValueError("Micro session busy")
         try:
-            if (not self.usable or type(seq) is not int or not 1 <= seq <= 0xffffffff
+            if (not self.usable or self.last_uncertain is not None
+                    or type(seq) is not int or not 1 <= seq <= 0xffffffff
                     or seq != self._last + 1 or type(status) is not str
                     or status not in ("LOW", "NORMAL") or not callable(before_write)):
                 raise ValueError("invalid Micro request")

@@ -1,7 +1,7 @@
 """Synthetic files only. No boot, build, device or external tool.
 仅用合成文件，不启动、不构建、不接触设备或外部工具。
 """
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -33,33 +33,137 @@ def fixture(profile):
     return bytes(pe) + config, config
 
 
+def _synthetic_pc(root, enter):
+    if root.is_symlink() or any(root.iterdir()):
+        raise ValueError("expected an empty test directory")
+    # Scale down GPT data for a 64 KiB in-memory fixture. Keep both actual CRC checks.
+    # 缩小到 64 KiB 合成布局，保留两份 GPT 及真实校验。
+    for field, value in (("SECTORS", 128), ("START", 34), ("END", 90)):
+        enter(patch.object(pc.disk, field, value))
+    enter(patch.object(pc, "IMAGE_BYTES", 65536))
+    artifacts = {}
+    for role in pc.PC:
+        folder = root / role
+        folder.mkdir(mode=0o700)
+        for name in (*pc.build.PC_FILES, "image.sha256"):
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fixture")
+        efi, config = fixture(role)
+        (folder / "esp/EFI/BOOT/BOOTX64.EFI").write_bytes(efi)
+        (folder / "esp/EFI/BOOT/grub.cfg").write_bytes(config)
+        data = bytearray(pc.IMAGE_BYTES)
+        for lba, block in pc.disk.metadata():
+            pos = lba * pc.disk.SECTOR
+            data[pos:pos+len(block)] = block
+        for pos, item in ((20000, efi), (24000, config)):
+            data[pos:pos+len(item)] = item
+        (folder / pc.build.IMAGE).write_bytes(data)
+        artifacts[f"{role}/{pc.build.IMAGE}"] = dict(bytes=len(data), sha256=pc.build.sha(data))
+    return artifacts
+
+
+@contextmanager
+def complete_fixture(root):
+    """Build a synthetic three-profile inventory in an empty private test folder.
+    在空的私有测试目录中构造三规格合成制品清单。
+    """
+    with ExitStack() as stack:
+        _synthetic_pc(root, stack.enter_context)
+        (root / "micro").mkdir(mode=0o700)
+        (root / "micro" / pc.build.ELF).write_bytes(b"fixture")
+        (root / "edge/local-packages.txt").write_bytes(b"fixture")
+        # Keep the builder's exact manifest and hash checks. No mcopy or executable firmware.
+        # 使用构建器原有清单及摘要检查，不调用 mcopy 或生成可执行固件。
+        stack.enter_context(patch.object(pc.build, "readback"))
+        stack.enter_context(patch.object(pc.build, "firmware"))
+        raw = pc.build.record(root, pc.build.select("all", "all"), checking=False)
+        (root / pc.build.MANIFEST).write_bytes(raw)
+        if os.name == "posix":
+            for path in root.rglob("*"):
+                path.chmod(0o700 if path.is_dir() else 0o600)
+        if pc.sys.platform != "linux":
+            stack.enter_context(patch.object(pc, "_root", return_value=root))
+        stack.enter_context(patch.object(pc, "_verify", pc.build.verify))
+        yield pc.build.sha(raw)
+
+
+class CompleteBundle(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve() / "bundle"
+        self.root.mkdir(mode=0o700)
+        self.pin = self.enterContext(complete_fixture(self.root))
+
+    def test_builder_inventory_and_hashes(self):
+        self.assertEqual(pc.verify_complete(self.root, self.pin), self.pin)
+        for name in ("full/esp/boot/vmlinuz", "edge/local-packages.txt", "micro/" + pc.build.ELF):
+            path = self.root / name
+            original = path.read_bytes()
+            path.write_bytes(b"changed")
+            with self.subTest(name=name), self.assertRaises(pc.Denied):
+                pc.verify_complete(self.root, self.pin)
+            path.write_bytes(original)
+
+    @unittest.skipUnless(pc.sys.platform == "linux", "Linux launcher")
+    def test_launcher_stops_before_provisioning(self):
+        from . import run
+
+        state = self.root.parent / "pair"
+        (self.root / "micro" / pc.build.ELF).write_bytes(b"changed")
+        with patch.object(run, "locked", side_effect=AssertionError) as locked, \
+                patch.object(run, "check_reader", side_effect=AssertionError) as reader, \
+                patch.object(pc, "verify_complete", wraps=pc.verify_complete) as verify:
+            with self.assertRaises(pc.Denied):
+                run.run(self.root, self.pin, self.root.parent / "cli", state, approve=True, fresh=True)
+            verify.assert_called_once_with(self.root, self.pin)
+            locked.assert_not_called()
+            reader.assert_not_called()
+        self.assertFalse(state.exists())
+
+    @unittest.skipUnless(pc.sys.platform == "linux", "Linux ownership and permissions")
+    def test_writable_directory_and_root_denied(self):
+        with patch.object(pc, "_verify") as verify:
+            with patch.object(os, "geteuid", return_value=0), self.assertRaises(pc.Denied):
+                pc.verify_complete(self.root, self.pin)
+            (self.root / "edge/esp/EFI").chmod(0o770)
+            with self.assertRaises(pc.Denied):
+                pc.verify_complete(self.root, self.pin)
+            verify.assert_not_called()
+
+    def test_repinned_role_conflict(self):
+        # A fresh digest cannot make a Full loader correct for Edge.
+        # 更新摘要也不能把 Full 引导器当作 Edge 引导器。
+        for name in ("esp/EFI/BOOT/BOOTX64.EFI", "esp/EFI/BOOT/grub.cfg", pc.build.IMAGE):
+            (self.root / "edge" / name).write_bytes((self.root / "full" / name).read_bytes())
+        raw = pc.build.record(self.root, pc.build.select("all", "all"), checking=True)
+        (self.root / pc.build.MANIFEST).write_bytes(raw)
+        with patch.object(pc, "_verify") as verify, self.assertRaises(pc.Denied):
+            pc.preflight(self.root, pc.build.sha(raw), "full")
+        verify.assert_not_called()
+
+    def test_incomplete_or_overclaimed_evidence(self):
+        report = pc.preflight(self.root, self.pin)
+        first, second = report["images"]
+        invalid = [None, {}, dict(report, schema="unknown"), dict(report, result="denied"),
+                   dict(report, manifest_sha256="0" * 64), dict(report, profiles=["edge", "full"]),
+                   dict(report, activation_allowed=0), dict(report, activation_allowed=True),
+                   dict(report, physical_evidence="passed"), dict(report, boot_test="passed"),
+                   dict(report, permission_to_start=True), dict(report, images=[first]),
+                   dict(report, images=[first, first])]
+        for changed in (None, {}, dict(first, role=second["role"]), dict(first, gpt="unchecked"),
+                        dict(first, bytes=float(pc.IMAGE_BYTES)), dict(first, efi="arm"),
+                        dict(first, sha256="bad"), dict(first, sha256=second["sha256"])):
+            invalid.append(dict(report, images=[changed, second]))
+        for i, value in enumerate(invalid):
+            with self.subTest(case=i), patch.object(pc, "preflight", return_value=value), \
+                    self.assertRaises(pc.Denied):
+                pc.verify_complete(self.root, self.pin)
+
+
 class Preflight(unittest.TestCase):
     def setUp(self):
-        # Scale down GPT data for a 64 KiB in-memory fixture. Keep both actual CRC checks.
-        # 缩小到 64 KiB 合成布局，保留两份 GPT 及真实校验。
-        for field, value in (("SECTORS", 128), ("START", 34), ("END", 90)):
-            self.enterContext(patch.object(pc.disk, field, value))
-        self.enterContext(patch.object(pc, "IMAGE_BYTES", 65536))
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        artifacts = {}
-        for role in pc.PC:
-            folder = self.root / role
-            folder.mkdir(mode=0o700)
-            for name in (*pc.build.PC_FILES, "image.sha256"):
-                path = folder / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(b"fixture")
-            efi, config = fixture(role)
-            (folder / "esp/EFI/BOOT/BOOTX64.EFI").write_bytes(efi)
-            (folder / "esp/EFI/BOOT/grub.cfg").write_bytes(config)
-            data = bytearray(pc.IMAGE_BYTES)
-            for lba, block in pc.disk.metadata():
-                pos = lba * pc.disk.SECTOR
-                data[pos:pos+len(block)] = block
-            for pos, item in ((20000, efi), (24000, config)):
-                data[pos:pos+len(item)] = item
-            (folder / pc.build.IMAGE).write_bytes(data)
-            artifacts[f"{role}/{pc.build.IMAGE}"] = dict(bytes=len(data), sha256=pc.build.sha(data))
+        artifacts = _synthetic_pc(self.root, self.enterContext)
         self.manifest = dict(schema="paos.unified.local.v1", profiles=dict.fromkeys(pc.PC),
                              artifacts=artifacts)
         raw = json.dumps(self.manifest).encode()
@@ -97,6 +201,8 @@ class Preflight(unittest.TestCase):
             self.assertEqual(result["physical_evidence"], "not_run")
             self.assertEqual(result["boot_test"], "not_run")
             self.assertEqual(self.image.read_bytes(), before)
+            with self.assertRaises(pc.Denied):
+                pc.verify_complete(self.root, self.pin)
             verify.side_effect = subprocess.TimeoutExpired("sensitive", 1)
             with self.assertRaisesRegex(pc.Denied, "^PC preflight denied$"):
                 pc.preflight(self.root, self.pin, "edge")
@@ -152,9 +258,10 @@ class Preflight(unittest.TestCase):
             self.assertIn("distribution.unified.build", args)
             self.assertNotIn("--cli", args)
             self.assertEqual(run.call_args.kwargs["stderr"], subprocess.DEVNULL)
-            run.return_value = subprocess.CompletedProcess([], 0, b"unexpected")
-            with self.assertRaises(pc.Denied):
-                pc._verify(self.root, self.pin, "all", "x86_64")
+            for code, output in ((0, b"unexpected"), (1, (self.pin + "\n").encode())):
+                run.return_value = subprocess.CompletedProcess([], code, output)
+                with self.assertRaises(pc.Denied):
+                    pc._verify(self.root, self.pin, "all", "x86_64")
 
     def test_reject_before_external_tool(self):
         source = self.image.read_bytes()
@@ -226,9 +333,11 @@ class Preflight(unittest.TestCase):
             opened.assert_not_called()
 
     def test_no_error_echo(self):
-        for args in (["private-path", "secret"], ["private-path", self.pin, "--bad-flag"]):
+        for args in (["private-path", "secret"], ["private-path", self.pin, "--bad-flag"],
+                     ["private-path", self.pin, "--profile", "full", "--profile", "edge"]):
             out, err = io.StringIO(), io.StringIO()
-            with redirect_stdout(out), redirect_stderr(err):
+            with redirect_stdout(out), redirect_stderr(err), patch.object(pc, "_root") as root:
                 self.assertEqual(pc.main(args), 1)
+            root.assert_not_called()
             self.assertEqual(err.getvalue(), "")
             self.assertEqual(json.loads(out.getvalue()), dict(schema=pc.SCHEMA, result="denied", **pc.FLAGS))

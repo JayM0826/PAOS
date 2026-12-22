@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from cts import continuity as check
 
@@ -19,25 +20,25 @@ def encode(data):
     return (json.dumps(data, sort_keys=True) + "\n").encode("ascii")
 
 
-def record(mode, n):
+def record(mode, n, build=BUILD):
     count = 1 if mode == "once" else 49
     offsets = [600_000 * i for i in range(count)]
-    return dict(allowed=True, boots=n, completed=n * count, reports=n * count, tasks=count, mode=mode,
+    return dict(allowed=True, boots=n, build=build, completed=n * count, reports=n * count, tasks=count, mode=mode,
                 denials=0, health=0, pairings=1, offsets_ms=offsets, span_ms=offsets[-1])
 
 
-def fixture(root, mode):
-    root.mkdir()
+def fixture(root, mode, build=BUILD):
+    root.mkdir(mode=0o700)
     cold = mode == "once"
     bindings = "1234" if cold else "5678"
-    state = dict(build=BUILD, boots=21 if cold else 1, allowed=True, completed=21 if cold else 49,
+    state = dict(build=build, boots=21 if cold else 1, allowed=True, completed=21 if cold else 49,
                  devices=dict(desktop=bindings[0] * 16, edge=bindings[1] * 16),
                  pins=dict(desktop=bindings[2] * 64, edge=bindings[3] * 64))
     (root / "checkpoint.json").write_bytes(encode(state))
     for n in range(1, state["boots"] + 1):
         folder = root / f"launch-{n:02d}"
-        folder.mkdir()
-        (folder / "evidence.json").write_bytes(encode(record(mode, n)))
+        folder.mkdir(mode=0o700)
+        (folder / "evidence.json").write_bytes(encode(record(mode, n, build)))
 
 
 class Structure(unittest.TestCase):
@@ -130,6 +131,40 @@ class Snapshot(unittest.TestCase):
                       {"pins": data["pins"] | {"edge": "7" * 64}}, {"devices": {"desktop": None}}):
             path.write_bytes(encode(data | delta))
             self.rejected()
+
+    def test_each_launch_requires_the_predeclared_build(self):
+        # Keep both checkpoints intact, substituting only one launch at a time.
+        # 两组检查点均保持原样，每次仅替换一条启动记录。
+        for root in (self.cold, self.long):
+            for path in root.glob("launch-*/evidence.json"):
+                original = path.read_bytes()
+                row = json.loads(original)
+                del row["build"]
+                for delta in ({}, {"build": "f" * 64}):
+                    path.write_bytes(encode(row | delta))
+                    self.rejected()
+                path.write_bytes(original)
+
+    def test_record_replaced_while_checking_other_trial(self):
+        read = check.read
+
+        def replace(path, *args):
+            if path == self.long / "checkpoint.json":
+                replacement = self.cold / "copy"
+                replacement.write_bytes(self.row.read_bytes())
+                replacement.replace(self.row)
+            return read(path, *args)
+
+        with patch.object(check, "read", replace):
+            self.rejected()
+
+    def test_overlapping_or_ambiguous_roots(self):
+        nested = self.cold / "inner"
+        fixture(nested, "endurance")
+        for cold, long_run in ((self.cold, nested), (self.cold, self.cold),
+                               (str(self.cold) + os.sep, self.long)):
+            with self.assertRaises(check.Invalid):
+                check.verify(cold, long_run, BUILD)
 
     def test_bad_record_and_redaction(self):
         valid = self.row.read_bytes()

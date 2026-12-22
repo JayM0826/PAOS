@@ -26,7 +26,8 @@ IMAGE = "paos-live-x86_64.img"
 def schedule(mode, allowed):
     prefix = () if allowed else ("a", "y")
     if mode == "smoke":
-        return (() if allowed else ("ret",)) + prefix + ("ret", "9", "p", "w", "ret", "9", "r", "ret", "q")
+        return (() if allowed else ("ret",)) + prefix + (
+            "ret", "9", "p", "w", "ret", "9", "o", "n", "n", "r", "ret", "q")
     if mode == "endurance":
         return prefix + ("ret",) * TASKS + ("9", "q")
     if mode == "reconnect":
@@ -70,9 +71,9 @@ _STARTUP_CODES = {
 class AssistantStartupError(RuntimeError):
     """Startup failed before the first claim. / 首次领取前助理启动失败。"""
 
-    def __init__(self, kind="RuntimeError"):
+    def __init__(self, code=None):
         super().__init__()
-        self.code = _STARTUP_CODES[kind]
+        self.code = code if code == "ASSISTANT_UNKNOWN" or code in _STARTUP_CODES.values() else None
 
 
 class Trial(lab.Trial):
@@ -112,7 +113,11 @@ class Trial(lab.Trial):
         if role == "desktop" and self.stage[role] == "init":
             match = re.fullmatch(r"RESIDENT FAIL assistant-[0-9]{1,6} ([A-Za-z]{1,32})", line)
             if match and match[1] in _STARTUP_CODES:
-                raise AssistantStartupError(match[1])
+                raise AssistantStartupError(_STARTUP_CODES[match[1]])
+            if line.startswith("RESIDENT FAIL "):
+                code = line.removeprefix("RESIDENT FAIL ")
+                if code == "ASSISTANT_UNKNOWN" or code in _STARTUP_CODES.values():
+                    raise AssistantStartupError(code)
         if line.startswith("UNIFIED "):
             require(role == "edge" and self.stage[role] == "ready", "health stage")
             if line == "UNIFIED PEER FOUND":
@@ -131,13 +136,22 @@ class Trial(lab.Trial):
             line = f"RESIDENT PEER DONE {self.completed-self.epoch}"
         super().react(role, line)
 
+    def result(self, event):
+        if event.startswith("HISTORY "):
+            require(self.pending == event, "unexpected history position")
+            self.advance("HISTORY")
+            return
+        super().result(event)
+
     def advance(self, event):
-        if event in ("READY", "CONFIRM", "PAGE-9", "REVOKED", "DENIED", "WORKER", "PANEL"):
+        if event in ("READY", "CONFIRM", "PAGE-9", "REVOKED", "DENIED", "WORKER", "PANEL", "HISTORY"):
             self.screen(event)
         require(self.index < len(self.keys), "unexpected action")
         key = self.keys[self.index]
         self.pending = {"a": "CONFIRM", "y": "ALLOWED", "r": "REVOKED", "9": "PAGE 9",
                         "w": "WORKER", "p": "PANEL", "q": "STOP",
+                        "o": f"HISTORY {self.completed-1} {self.completed}",
+                        "n": f"HISTORY {self.completed} {self.completed}",
                         "ret": "DONE" if self.allowed else "DENIED"}[key]
         count = self.completed - self.prior
         if self.mode == "endurance" and event == "DONE":
@@ -257,7 +271,7 @@ def check_reader(cli, bundle, artifacts):
 
 
 def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
-    from . import build
+    from . import pc_preflight
 
     require(approve is True and mode in MODES and type(fresh) is bool and os.geteuid() != 0,
             "explicit approval, non-root Linux")
@@ -266,7 +280,7 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
             and not bundle.is_relative_to(root) and not any(
                 (p / ".git").exists() or (p / IMAGE).exists() or (p / "manifest.json").exists()
                 for p in root.parents), "private state outside artifact and source trees")
-    require(build.verify(bundle, pin) == pin, "build verification")
+    require(pc_preflight.verify_complete(bundle, pin) == pin, "build verification")
     require(mode != "endurance" or fresh, "endurance needs fresh enrollment")
     manifest = (bundle / "manifest.json").read_bytes()
     require(hashlib.sha256(manifest).hexdigest() == pin, "manifest changed")
@@ -274,13 +288,14 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
     check_reader(cli, bundle, artifacts)
     disks = root / "volumes"
     with locked(root, fresh) as directory:
-        state = (dict(build=pin, completed=0, allowed=False, devices={}, boots=0, pins=provision.create(disks))
+        window = provision.LaunchWindow(mode)
+        state = (dict(build=pin, completed=0, allowed=False, devices={}, boots=0,
+                      pins=provision.create(disks, window=window))
                  if fresh else prior(root, pin))
         count = {"once": 1, "endurance": TASKS, "smoke": 2, "reconnect": 2}[mode]
         require(state["completed"] + count <= 512, "insufficient task balance")
         dest = root / f"launch-{state['boots']+1:02d}"
-        dest.mkdir(mode=0o700)
-        with provision.open_pair(disks, state["pins"], fresh=fresh) as volumes:
+        with provision.open_pair(disks, state["pins"], fresh=fresh, window=window) as volumes:
             with ExitStack() as stack:
                 usb = lab.snapshot(stack, bundle / "full" / IMAGE, 192 * MIB,
                                    artifacts["full/" + IMAGE]["sha256"])
@@ -297,8 +312,11 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
                     (folder / role).mkdir(mode=0o700)
                 trial = Trial(stack, folder, dest, volumes, mode, state)
                 trial.edge = edge
+                window.recheck()
+                dest.mkdir(mode=0o700)
                 write(root / "pending", {"boot": state["boots"]+1})
                 os.fsync(directory)
+                window.recheck()
                 trial.boot(usb, micro.fileno())
                 result = trial.observe()
             for fd in volumes.values():
@@ -309,7 +327,7 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
         state.update(boots=state["boots"] + 1, completed=trial.completed, allowed=trial.allowed)
         require(observed == dict(boots=state["boots"], completed=trial.completed,
                                  reports=trial.completed, allowed=trial.allowed), "inconsistent volumes")
-        result.update(observed)
+        result.update(observed, build=pin)
         write(dest / "evidence.json", result)
         write(root / "next", state)
         os.replace(root / "next", root / "checkpoint.json")

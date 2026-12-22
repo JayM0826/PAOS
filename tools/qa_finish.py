@@ -23,7 +23,7 @@ def finish(job, commit, pin, mode):
     rows = read("results.jsonl").splitlines()
     last = json.loads(rows[-1])
     require(last == json.loads(read("pair/launch-01/evidence.json")))
-    require(state["build"] == pin and last["mode"] == mode)
+    require(state["build"] == last.get("build") == pin and last["mode"] == mode)
     for record in (state, last):
         for key, n in (("boots", 1), ("completed", count)):
             require(type(record[key]) is int and record[key] == n)

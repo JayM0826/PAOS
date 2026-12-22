@@ -33,6 +33,10 @@ def _require(ok):
         raise Denied("PC preflight denied")
 
 
+def _digest(value):
+    return type(value) is str and re.fullmatch("[0-9a-f]{64}", value)
+
+
 def _root(raw):
     value = os.fspath(raw)
     _require(sys.platform == "linux" and os.geteuid() != 0 and type(value) is str
@@ -149,7 +153,8 @@ def _guard(folder, name):
         if os.name == "posix":
             _require(info.st_uid in (0, os.geteuid()) and not info.st_mode & 0o022)
     for item in names:
-        info = _regular(folder / item, IMAGE_BYTES if item in (*build.ESP, build.IMAGE) else 2 << 20)
+        limit = IMAGE_BYTES if item in (*build.ESP, build.IMAGE) else 2 << 20
+        info = _regular(folder / item, build.link.MAX_ELF if item == build.ELF else limit)
         stamps[folder / item] = _stamp(info)
     return stamps
 
@@ -175,6 +180,10 @@ def _inspect(folder, profile, artifacts):
         _require(expected == {"sha256": digest, "bytes": IMAGE_BYTES})
         with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
             _mode(data, profile, config)
+    return _image(profile, digest)
+
+
+def _image(profile, digest):
     return dict(profile=profile, bytes=IMAGE_BYTES, sha256=digest, gpt="checked",
                 efi="x86_64", role="desktop" if profile == "full" else "edge")
 
@@ -195,7 +204,7 @@ def preflight(bundle, pin, profile="all"):
     用独立保存的摘要核验已停止写入的可信本地制品目录。
     """
     try:
-        _require(type(pin) is str and re.fullmatch("[0-9a-f]{64}", pin))
+        _require(_digest(pin))
         root = _root(bundle)
         raw = _read(root / build.MANIFEST, 65536)
         _require(build.sha(raw) == pin)
@@ -215,6 +224,30 @@ def preflight(bundle, pin, profile="all"):
         raise Denied("PC preflight denied") from None
 
 
+def verify_complete(bundle, pin):
+    """Return the pin only for a complete lab bundle. Grants no launch authority.
+    仅对完整实验制品返回原摘要，不授予启动权限。
+    """
+    _require(_digest(pin))
+    report = preflight(bundle, pin)
+    _require(type(report) is dict
+             and report.keys() == {"schema", "result", "manifest_sha256", "profiles", "images", *FLAGS}
+             and report["schema"] == SCHEMA and report["result"] == "verified"
+             and report["manifest_sha256"] == pin and report["profiles"] == ["edge", "full", "micro"]
+             and report["boot_test"] == report["physical_evidence"] == "not_run"
+             and report["activation_allowed"] is False)
+    images = report["images"]
+    _require(type(images) is list and len(images) == len(PC))
+    remaining = set(PC)
+    for item in images:
+        _require(type(item) is dict and type(item.get("profile")) is str
+                 and item["profile"] in remaining and type(item.get("bytes")) is int
+                 and _digest(item.get("sha256")) and item == _image(item["profile"], item["sha256"]))
+        remaining.remove(item["profile"])
+    _require(images[0]["sha256"] != images[1]["sha256"])
+    return pin
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
         raise Denied("invalid request")
@@ -224,9 +257,12 @@ def main(argv=None):
     parser = _Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument("bundle")
     parser.add_argument("pin")
-    parser.add_argument("--profile", choices=(*PC, "all"), default="all")
+    parser.add_argument("--profile", choices=(*PC, "all"), action="append")
     try:
-        result = preflight(**vars(parser.parse_args(argv)))
+        args = parser.parse_args(argv)
+        profiles = args.profile or ["all"]
+        _require(len(profiles) == 1)
+        result = preflight(args.bundle, args.pin, profiles[0])
     except Denied:
         print(json.dumps(dict(schema=SCHEMA, result="denied", **FLAGS), sort_keys=True))
         return 1

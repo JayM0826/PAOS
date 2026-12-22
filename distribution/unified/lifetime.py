@@ -1,5 +1,7 @@
 """Pure validity policy for the verified lab pair. / 已验证实验卷对的有效期策略。"""
 from dataclasses import dataclass
+from datetime import datetime
+import re
 
 
 # Keep the existing provision floor even for short runs. The collector's
@@ -37,10 +39,27 @@ class RenewalRequired(LifetimeError):
         self.budget = budget
 
 
-def _utc(value):
+def utc_second(value):
     if type(value) is not int or not 0 < value <= _LAST_UTC:
         raise LifetimeError("invalid UTC second")
     return value
+
+
+def certificate_dates(raw):
+    """Parse only OpenSSL 3's UTC ISO output. / 仅接受 OpenSSL 3 的 ISO 格式 UTC 输出。"""
+    stamp = rb"([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}Z)"
+    pattern = rb"notBefore=" + stamp + rb"\nnotAfter=" + stamp + rb"\n"
+    match = re.fullmatch(pattern, raw) if type(raw) is bytes else None
+    if match:
+        try:
+            start, end = (int(datetime.fromisoformat(item.decode("ascii")).timestamp())
+                          for item in match.groups())
+        except ValueError:
+            pass
+        else:
+            if utc_second(start) < utc_second(end):
+                return start, end
+    raise LifetimeError("invalid credential dates")
 
 
 def required_seconds(mode, *, task_seconds=0):
@@ -63,7 +82,7 @@ def preflight(mode, validity, *, now, previous, task_seconds=0):
     共同 CA 和双方叶证书都必须覆盖完整启动周期，截止点不包含在有效期内。
     """
     required = required_seconds(mode, task_seconds=task_seconds)
-    if _utc(now) < _utc(previous) or now + required >= _LAST_UTC:
+    if utc_second(now) < utc_second(previous) or now + required >= _LAST_UTC:
         raise LifetimeError("clock rollback or invalid deadline")
     if (type(validity) is not dict or len(validity) != len(_ROLES)
             or any(type(role) is not str or role not in _ROLES for role in validity)):
@@ -74,7 +93,7 @@ def preflight(mode, validity, *, now, previous, task_seconds=0):
         if type(window) is not tuple or len(window) != 2:
             raise LifetimeError("invalid validity interval")
         start, end = window
-        if not _utc(start) <= now < _utc(end):
+        if not utc_second(start) <= now < utc_second(end):
             raise LifetimeError("credential not currently valid")
         expires_at = min(expires_at, end)
 

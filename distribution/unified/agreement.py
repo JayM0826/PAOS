@@ -1,6 +1,6 @@
 """Pair agreement on a stopped lab snapshot. / 仅核对停机实验副本的一致性。"""
+from contextlib import ExitStack
 import json
-from pathlib import Path
 import re
 import sys
 
@@ -22,25 +22,26 @@ def inspect(bundle, cold, endurance, pin):
     调用方提供静止可信的离线输入与单独保管的构建摘要。
     """
     _check(type(pin) is str and re.fullmatch("[0-9a-f]{64}", pin))
-    roots = (Path(bundle), Path(cold), Path(endurance))
+    roots = tuple(continuity.local_path(path) for path in (bundle, cold, endurance))
     for i, root in enumerate(roots):
-        _check(root.is_absolute() and ".." not in root.parts and not root.drive.startswith("\\\\"))
         for other in roots[:i]:
             _check(not root.is_relative_to(other) and not other.is_relative_to(root))
-    builds = pc_preflight.preflight(roots[0], pin)
-    _check(builds["result"] == "verified" and builds["manifest_sha256"] == pin
-           and builds["profiles"] == ["edge", "full", "micro"]
-           and builds["activation_allowed"] is False and builds["physical_evidence"] == "not_run"
-           and len(builds["images"]) == 2
-           and {item["profile"] for item in builds["images"]} == {"full", "edge"})
-    for root in roots[1:]:
-        state = reconcile.diagnose(root, pin)
-        _check(state["state"] == "checkpoint_match" and state["automatic_retry"] is False)
-    evidence = continuity.verify(roots[1], roots[2], pin)
-    _check(evidence["declared_build"] == pin and evidence["consistency"] == "matched"
-           and evidence["authenticity"] == "unverified" and evidence["system_cases_run"] == 0)
+    # Both diagnoses must remain valid through the final read and context exits.
+    # 两组卷须持锁直到读完证据，退出时的复检也必须通过。
+    with ExitStack() as locks:
+        for root in roots[1:]:
+            state = locks.enter_context(reconcile.locked_diagnosis(root, pin))
+            _check(state["state"] == "checkpoint_match" and state["automatic_retry"] is False)
+        _check(pc_preflight.verify_complete(roots[0], pin) == pin)
+        evidence = continuity.verify(roots[1], roots[2], pin)
+        digest = evidence["evidence_sha256"]
+        _check(evidence["schema"] == "paos.continuity.local.v1"
+               and evidence["declared_build"] == pin and evidence["consistency"] == "matched"
+               and evidence["authenticity"] == "unverified"
+               and type(evidence["system_cases_run"]) is int and evidence["system_cases_run"] == 0
+               and type(digest) is str and re.fullmatch("[0-9a-f]{64}", digest))
     return dict(schema="paos.offline.agreement.v1", manifest=pin, agreement="matched",
-                authenticity="unverified", system_cases_run=0, physical_evidence="not_run",
+                evidence_sha256=digest, authenticity="unverified", system_cases_run=0, physical_evidence="not_run",
                 permission_to_start=False, automatic_retry=False, activation_allowed=False)
 
 

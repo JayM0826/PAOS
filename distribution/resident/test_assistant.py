@@ -43,6 +43,51 @@ class Supervision(unittest.TestCase):
         self.assertIsNone(self.worker.pid)
         self.spawn.assert_called_once()
 
+    def test_startup_code_whitelist_uses_exact_types_without_formatting(self):
+        class Foreign(assistant.RatingExit):
+            def __str__(self):
+                raise AssertionError("do not stringify")
+
+        for error in (Foreign("private"), assistant.DecisionTimeout(), assistant.DecisionExit(),
+                      RuntimeError("private"), type("RatingExit", (Exception,), {})("private")):
+            self.assertEqual(assistant.startup_code(error), "ASSISTANT_UNKNOWN")
+        self.assertEqual(assistant.startup_code(assistant.RatingExit("private")),
+                         "ASSISTANT_EXIT_RATING")
+
+    def test_session_creation_failures_do_not_escape_or_launch(self):
+        with (patch.object(assistant.sys, "platform", "linux"),
+              patch.object(os, "geteuid", return_value=1101, create=True),
+              patch.object(assistant.Path, "resolve", return_value=Path("private")),
+              patch.object(assistant.tempfile, "TemporaryDirectory") as folder,
+              patch.object(assistant, "Ledger") as ledger):
+            folder.return_value.name = "private"
+            folder.side_effect = [OSError("private"), folder.return_value]
+            ledger.side_effect = ValueError("private")
+            for _ in range(2):
+                with self.assertRaises(assistant.WorkerIOFailure) as raised:
+                    with assistant.Worker():
+                        self.fail("failed setup admitted a session")
+                self.assertIsNone(raised.exception.__context__)
+                self.assertEqual(raised.exception.args, ())
+                self.assertEqual(assistant.startup_code(raised.exception), "ASSISTANT_IO")
+            folder.return_value.cleanup.assert_called_once_with()
+            ledger.assert_called_once()
+            self.spawn.assert_not_called()
+
+    def test_cleanup_error_retains_folder_but_denies_restart(self):
+        folder = self.worker._folder = Mock()
+        folder.cleanup.side_effect = [OSError("private"), None]
+        with self.assertRaises(assistant.WorkerIOFailure) as raised:
+            self.worker.close()
+        self.assertIsNone(raised.exception.__context__)
+        self.assertEqual(raised.exception.args, ())
+        self.assertIs(self.worker._folder, folder)
+        with self.assertRaises(assistant.BalanceFailure):
+            self.worker.restart()
+        self.spawn.assert_not_called()
+        self.worker.close()
+        self.assertIsNone(self.worker._folder)
+
     def test_balance_read_failure_blocks_restart_before_spawn(self):
         for error in (ValueError("private"), OSError("private")):
             with self.subTest(error=type(error)):

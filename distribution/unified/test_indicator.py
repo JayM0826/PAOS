@@ -12,10 +12,12 @@ from unittest.mock import Mock, patch
 
 from ..resident.test_indicator import private_uart
 from . import indicator
+from .link_state import EdgeLink
 
 
 class Client(unittest.TestCase):
     def setUp(self):
+        self.link = EdgeLink(completed=0, blocked=False)
         self.sid = b"ab" * 16
         self.open = self.enterContext(patch.object(indicator, "_open_uart", return_value=50))
         self.random = self.enterContext(patch.object(indicator.os, "urandom",
@@ -85,10 +87,10 @@ class Client(unittest.TestCase):
         guard = Mock(return_value=None)
         node = indicator.Indicator()
         with self.assertRaises(ValueError):
-            node.recover()
+            node.rebind(self.link)
         with node:
             with self.assertRaises(ValueError):
-                node.recover()
+                node.rebind(self.link)
             self.assertEqual(node.show(1, "LOW", before_write=guard), "ACK 1 LOW")
             node.disconnect()
             node.disconnect()
@@ -97,7 +99,7 @@ class Client(unittest.TestCase):
             self.close.assert_called_once_with(50)
             with self.assertRaises(ValueError):
                 node.show(2, "LOW", before_write=guard)
-            node.recover()
+            node.rebind(self.link)
             self.assertTrue(node.usable)
             self.assertEqual(self.open.call_count, 2)
             self.assertEqual(self.write.call_count, 9)
@@ -113,53 +115,113 @@ class Client(unittest.TestCase):
                                     b"READ " + new + b" 00000001\n", b"PING " + new + b" 00000001\n",
                                     b"STOP " + new + b" 00000001\n"])
         with self.assertRaises(ValueError):
-            node.recover()
+            node.rebind(self.link)
         self.assertEqual(self.open.call_count, 2)
 
-    def test_uncertain_never_replayed_after_rebind(self):
-        new = b"cd" * 16
+    def test_uncertain_blocks_rebind_and_new_ordinal(self):
         ack, state = (frame.replace(b"LOW", b"NORMAL") for frame in (self.ack, self.state))
         for replies in ([b""], [ack, b""], [ack, state, b"FAULT\n"],
                         [b"READY MICRO 3\n"], [TimeoutError()]):
             with self.subTest(phase=len(replies)):
                 self.write.reset_mock()
-                self.random.side_effect = [bytes.fromhex(s.decode()) for s in (self.sid, new)]
-                fresh = [f.replace(self.sid, new) for f in
-                         (*self.start, self.ack, self.state, self.health, self.bye)]
-                self.read.side_effect = [*self.start, *replies, *fresh]
+                self.open.reset_mock()
+                self.read.side_effect = [*self.start, *replies]
                 with indicator.Indicator() as node:
                     with self.assertRaises((ValueError, TimeoutError)):
                         node.show(1, "NORMAL", before_write=lambda: None)
                     self.assertFalse(node.usable)
                     self.assertEqual(node.last_uncertain, 1)
-                    node.recover()
+                    with self.assertRaises(PermissionError):
+                        node.rebind(self.link)
+                    self.open.assert_called_once_with()
                     self.assertEqual(node.last_uncertain, 1)
                     guard = Mock(return_value=None)
                     with self.assertRaises(ValueError):
                         node.show(1, "NORMAL", before_write=guard)
+                    with self.assertRaises(ValueError):
+                        node.show(2, "LOW", before_write=guard)
                     guard.assert_not_called()
-                    with self.assertRaises(PermissionError):
-                        node.show(2, "LOW", before_write=Mock(side_effect=PermissionError()))
-                    self.assertEqual(node.show(2, "LOW", before_write=guard), "ACK 2 LOW")
-                    guard.assert_called_once_with()
                 sent = [c.args[1] for c in self.write.call_args_list if c.args[1].startswith(b"SHOW ")]
-                self.assertEqual(sent, [b"SHOW " + self.sid + b" 00000001 NORMAL\n",
-                                        b"SHOW " + new + b" 00000001 LOW\n"])
+                self.assertEqual(sent, [b"SHOW " + self.sid + b" 00000001 NORMAL\n"])
 
-    def test_partial_write_and_old_ack(self):
-        new = b"cd" * 16
-        self.random.side_effect = [bytes.fromhex(s.decode()) for s in (self.sid, new)]
-        self.read.side_effect = [*self.start, *(f.replace(self.sid, new) for f in self.start), self.ack]
+    def test_partial_write_blocks_rebind(self):
+        self.read.side_effect = self.start
         with indicator.Indicator() as node:
             self.write.side_effect = lambda fd, line: 1
             with self.assertRaises(OSError):
                 node.show(1, "LOW", before_write=lambda: None)
-            self.write.side_effect = lambda fd, line: len(line)
-            node.recover()
+            with self.assertRaises(PermissionError):
+                node.rebind(self.link)
+            self.assertEqual(node.last_uncertain, 1)
+
+    def test_queued_restart_reuses_port_and_rejects_old_ack(self):
+        new = b"cd" * 16
+        self.random.side_effect = [bytes.fromhex(s.decode()) for s in (self.sid, new)]
+        self.read.side_effect = [*self.start, self.ack, self.state, self.health,
+                                 *(f.replace(self.sid, new) for f in self.start), self.ack]
+        with indicator.Indicator() as node:
+            node.show(1, "LOW", before_write=lambda: None)
+            with patch.object(indicator.select, "select", side_effect=[
+                    ([], [], []), ([50], [], [])]) as poll:
+                self.assertFalse(node.needs_recovery())
+                self.assertTrue(node.needs_recovery())
+                self.assertTrue(node.needs_recovery())
+                self.assertEqual(poll.call_count, 2)
+                poll.assert_called_with([50], [], [50], 0)
+            self.assertFalse(node.usable)
+            self.close.assert_not_called()
+            self.assertEqual(self.read.call_count, 7)
+            node.rebind(self.link)
+            self.open.assert_called_once_with()
             with self.assertRaises(ValueError):
                 node.show(2, "LOW", before_write=lambda: None)
             self.assertFalse(node.usable)
             self.assertEqual(node.last_uncertain, 2)
+
+    def test_recovery_on_stale_partial_or_eof_closes_retained_port(self):
+        for greeting in ([self.ack], [b"READY MICRO ", TimeoutError()], [b""]):
+            with self.subTest(greeting=greeting):
+                self.random.side_effect = [bytes.fromhex(self.sid.decode()), b"b" * 16]
+                self.read.side_effect = [*self.start, *greeting]
+                self.close.reset_mock()
+                self.write.reset_mock()
+                with indicator.Indicator() as node:
+                    with patch.object(indicator.select, "select", return_value=([50], [], [])):
+                        self.assertTrue(node.needs_recovery())
+                    with self.assertRaises((ValueError, TimeoutError)):
+                        node.rebind(self.link)
+                    self.assertFalse(node.usable)
+                    self.assertIsNone(node.last_uncertain)
+                self.close.assert_called_once_with(50)
+                self.assertEqual(self.write.call_count, 3)
+
+    def test_poll_failure_needs_explicit_reopen(self):
+        for response in (OSError(), ([], [], [50])):
+            with self.subTest(response=response):
+                self.close.reset_mock()
+                self.open.reset_mock()
+                self.read.side_effect = self.start
+                with indicator.Indicator() as node:
+                    with patch.object(indicator.select, "select", side_effect=[response]):
+                        self.assertTrue(node.needs_recovery())
+                    self.assertFalse(node.usable)
+                    self.close.assert_called_once_with(50)
+                    self.open.assert_called_once_with()
+
+    def test_input_between_probe_and_show_stops_dispatch(self):
+        self.read.side_effect = self.start
+        check = Mock(return_value=None)
+        with indicator.Indicator() as node:
+            with patch.object(indicator.select, "select", side_effect=[
+                    ([], [], []), ([50], [50], [])]):
+                self.assertFalse(node.needs_recovery())
+                with self.assertRaisesRegex(ValueError, "Micro unavailable"):
+                    node.show(1, "LOW", before_write=check)
+            check.assert_not_called()
+            self.assertEqual(self.write.call_count, 3)
+            self.assertFalse(node.usable)
+            with self.assertRaises(PermissionError):
+                node.rebind(self.link)
 
     def test_recovery_rejects_old_or_partial_handshakes(self):
         new, other = b"cd" * 16, b"ef" * 16
@@ -177,9 +239,9 @@ class Client(unittest.TestCase):
                     node.disconnect()
                     for _ in range(3):
                         with self.assertRaises(ValueError):
-                            node.recover()
+                            node.rebind(self.link)
                         self.assertFalse(node.usable)
-                    node.recover()
+                    node.rebind(self.link)
                     self.assertTrue(node.usable)
                 self.assertFalse(any(c.args[1].startswith(b"SHOW ") for c in self.write.call_args_list))
 
@@ -192,12 +254,12 @@ class Client(unittest.TestCase):
         with indicator.Indicator() as node:
             node.disconnect()
             with self.assertRaises(PermissionError):
-                node.recover()
+                node.rebind(self.link)
             for _ in range(10):
                 self.assertFalse(node.usable)
             self.assertEqual(self.open.call_count, 2)
             self.assertEqual(self.write.call_count, 3)
-            node.recover()
+            node.rebind(self.link)
             self.assertTrue(node.usable)
         self.close.assert_called_with(51)
         self.assertEqual(self.write.call_count, 7)
@@ -207,7 +269,7 @@ class Client(unittest.TestCase):
         self.read.side_effect = [*self.start, self.ack, self.state, self.health, self.bye]
         with indicator.Indicator() as node:
             def check():
-                for fn in (node.disconnect, node.recover):
+                for fn in (node.disconnect, node.needs_recovery, lambda: node.rebind(self.link)):
                     with self.assertRaisesRegex(ValueError, "busy"):
                         fn()
             self.assertEqual(node.show(1, "LOW", before_write=check), "ACK 1 LOW")

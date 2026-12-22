@@ -18,6 +18,17 @@ def check(validity, *, mode="endurance", now=NOW, previous=NOW, task_seconds=0):
 
 
 class Lifetime(unittest.TestCase):
+    def test_strict_openssl_utc_dates(self):
+        raw = b"notBefore=1970-01-01 00:00:01Z\nnotAfter=9999-12-31 23:59:59Z\n"
+        self.assertEqual(life.certificate_dates(raw), (1, 253402300799))
+        for bad in (None, raw.decode(), raw[:-1], raw + b"\n", raw + raw,
+                    raw.replace(b"notAfter", b"notBefore"), raw.replace(b"Z", b"+00:00"),
+                    raw.replace(b"01Z", b"00Z"), raw.replace(b"01Z", b"60Z"),
+                    raw.replace(b"1970-01-01", b"2025-02-29"),
+                    raw.replace(b"9999-12-31 23:59:59", b"1970-01-01 00:00:01")):
+            with self.subTest(raw=bad), self.assertRaises(life.LifetimeError):
+                life.certificate_dates(bad)
+
     def denied(self, validity, **kwargs):
         with self.assertRaises(life.LifetimeError) as error:
             check(validity, **kwargs)

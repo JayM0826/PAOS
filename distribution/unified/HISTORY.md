@@ -1,10 +1,16 @@
 # Full · 内存比较历史 / Memory comparison history
 
-## 第 107 批接口 / Batch 107 API
+## 第 107 批桌面操作 / Batch 107 desktop controls
 
-[history.py](history.py) 为 Full 的第 9 页提供只读分页数据。控制器在[用户报告](REPORTS.md)成功打开或发布后创建视图。翻页只更改内存中的页码。重新启动后用重新核验的用户数据创建视图，默认回到最新一页。切换用户、关闭会话或保存失败时丢弃旧视图。本模块不绑定按键，也不修改镜像、存储格式或权限。后续由 Full 控制器接入。Edge 和 Micro 无需安装此模块。
+在持久化 Full 桌面按 **9** 查看最新的[用户报告](REPORTS.md)。在报告页按 **O** 查上一份，按 **N** 看下一份，到两端时停留在当前记录。再次按 **9** 回到最新一份。下方的 `1 / 2` 表示正在查看两份报告中的第一份，`0 / 0` 表示没有报告。报告只读，按 **Enter** 才会请求新的比较，仍须通过[授权和预算检查](PANEL.md)。授权提示中只有单独按 **Y** 才能确认，**N** 仍为取消。撤销后仍可查看历史。
 
-[history.py](history.py) supplies read-only pages for Full's report view on screen 9. The controller takes a snapshot after opening or publishing [user reports](REPORTS.md) successfully. Navigation changes only the in-memory page number. Rebuild from the revalidated user after reboot to start at the newest page. Discard the old view on user change, session close or publication failure. This module does not assign keys or change images, storage formats or permissions. The Full controller owns the remaining UI integration. Edge and Micro need no history module.
+On the persistent Full desktop, press **9** to view the latest [saved report](REPORTS.md). On this page **O** moves to an older report and **N** to a newer one. Both stop at the boundaries. Press **9** again to return to the latest report. The footer reads `1 / 2` for the first of two reports and `0 / 0` for an empty history. **Enter** requests a new comparison under the existing [consent and budget checks](PANEL.md). In a consent prompt only **Y** alone can approve and **N** still cancels. Saved reports remain readable after revocation.
+
+## 只读视图 / Read-only view
+
+[Full 控制器](guest.py)在打开报告和发布成功后用 [history.py](history.py) 建立最新视图，每页一份，最多 512 份。重启界面保留选择。系统重启后复验并回到最新一份。页码不写入存储。保存或保存后复验失败时，控制器清除旧视图，提示报告不可用，阻止新的比较，保留 **R** 撤销和 **Q** 退出。启动时报告无效则拒绝打开会话。Edge 和 Micro 不加载此界面。
+
+The [Full controller](guest.py) uses [history.py](history.py) after opening or successfully publishing reports. It selects the newest record, with one report per page and at most 512 reports. Restarting the panel preserves the selection. Rebooting revalidates and opens the latest record. The page number is never persisted. If publication or subsequent verification fails, the controller drops the old view, displays an unavailable message and blocks further comparisons. **R** to revoke and **Q** to quit remain available. Invalid reports at boot prevent the session from opening. Edge and Micro do not load the viewer.
 
 ```python
 from distribution.unified import history
@@ -37,12 +43,18 @@ Send only the selected `current` to the display. The six fields are `number`, `w
 
 At snapshot creation, `browse` uses only the data already loaded in `reports.User`. [reports.verify](reports.py) checks the domain, enrollment, canonical encoding and Core history. Uncertain publication, identity mismatch or inconsistent data raises `reports.ReportError`. Keep revoke and quit available if history cannot be displayed. The view retains no user, summaries, domain, enrollment or Core handle. Paging never calls storage, a model, a device or a scheduler and consumes no inference budget. The report service's trust boundary still applies.
 
-## 轻量测试 / Lightweight checks
+## 验证 / Verification
 
 ```sh
 python -B -W error -m unittest -v distribution.unified.test_history distribution.unified.test_reports.Format
+python3 -B -W error -m unittest distribution.unified.test_guest distribution.resident.test_guest distribution.unified.test_panel distribution.resident.test_panel
+python3 -B -m distribution.unified.test_panel "$root" --history
 ```
 
-只用合成内存数据测试翻页、空记录、边界、最大容量、敏感字段过滤、异常拒绝，以及从同一份编码数据重建视图。重启场景为内存复验。整机启动和按键操作留给系统联验。
+前两条命令使用合成数据，第二条需要 Linux、Pillow 和文泉驿微米黑。测试覆盖翻页、空记录、边界、最大容量、敏感字段过滤、重开、保存失败和两种分辨率。翻页复用已显示的状态，不会复评、扣款或触发采样。独立的发现维护仍按时进行。执行新操作前照常读取实际权限和余额。
 
-Synthetic in-memory fixtures cover navigation, empty pages, boundaries, capacity, private fields, rejection and reconstruction from the same encoded data. The restart case models reopening a snapshot. Guest boot and keyboard operation require integration tests.
+The first two commands use synthetic inputs. The second needs Linux, Pillow and WenQuanYi Micro Hei. Tests cover navigation, empty pages, boundaries, capacity, private fields, reopening, failure to save and both resolutions. Navigation reuses display metadata without triggering rating, charges or sampling. Independent discovery maintenance remains scheduled. New actions still check current grants and funds.
+
+最后一条命令只核验全新卷对首次 `smoke` 启动的本地截图。界面完成绘制后，控制器按 **O N N** 顺序输出 `RESIDENT HISTORY 1 2`、`RESIDENT HISTORY 2 2`、`RESIDENT HISTORY 2 2`。核验器逐像素重建两张报告页和三张翻页图，核对序号、总数、授权和原始保存内容是否一致。还须结合启动日志与[卷审计](AUDIT.md)核对总共只完成两项任务。截图不证明整机启动、持久化或正式 CTS 通过。
+
+The last command reads local screenshots from a fresh pair's first `smoke` launch. After frame acknowledgement, **O N N** should yield `RESIDENT HISTORY 1 2`, `RESIDENT HISTORY 2 2` and `RESIDENT HISTORY 2 2`. The checker reconstructs the two report frames and three navigation frames pixel for pixel. It compares report numbers, totals, grant status and displayed data against the first two frames. Correlate boot logs and the [volume audit](AUDIT.md) to check that only two tasks completed. Screenshots alone cannot establish boot, persistence or a formal CTS verdict.

@@ -19,9 +19,9 @@ python3 -B -m distribution.unified.pc_preflight "$bundle" "$pin" --profile edge
 python3 -B -W error -m unittest distribution.unified.test_pc_preflight
 ~~~
 
-The default `--profile all` requires both PC profiles. Select `full` or `edge` to report one profile. The checker verifies the entire pinned bundle even when only one report is requested. It accepts a complete bundle, a PC pair or a single PC profile when explicitly selected. A Micro-only bundle cannot provide PC evidence.
+The default `--profile all` requires both PC profiles. Select `full` or `edge` to report one profile. Repeating the option is an error. The checker verifies the entire pinned bundle even when only one report is requested. It accepts a complete bundle, a PC pair or a single PC profile when explicitly selected. A Micro-only bundle cannot provide PC evidence.
 
-默认的 `--profile all` 要求同时包含两种 PC 规格。可指定 `full` 或 `edge` 仅输出对应证据。无论输出哪种规格，都会复验整个制品。支持完整组合、PC 双规格组合，或显式指定的单一 PC 规格。仅包含 Micro 的制品无法生成 PC 证据。
+默认的 `--profile all` 要求同时包含两种 PC 规格。可指定 `full` 或 `edge` 仅输出对应证据，重复指定会被拒绝。无论输出哪种规格，都会复验整个制品。支持完整组合、PC 双规格组合，或显式指定的单一 PC 规格。仅包含 Micro 的制品无法生成 PC 证据。
 
 ## Verification and limits / 验证与边界
 
@@ -34,10 +34,12 @@ Exit 0 emits one JSON record with schema `paos.unified.pc_preflight.v1`, the man
 
 退出码 0 输出一条 JSON 记录，包含格式标识、清单及镜像摘要、字节数、GPT 检查、EFI 架构及角色。退出码 1 输出固定拒绝记录，省略路径、文件内容和异常文本。两种结果均保留实机未验、启动未测、不可激活三个字段。结果不证明签名、安全启动兼容性、系统已启动或实机合格，也不授予写盘权限。验证期间须独占制品目录。检查器无法抵御恶意并发写入，也无法自行证明输入摘要的来源。
 
-The lightweight suite uses small synthetic files with a reduced GPT layout. It substitutes the Linux path gate and external verifier for the orchestration test. Real bundle readback and boot acceptance remain separate checks.
+## Integration / 集成
 
-轻量测试仅使用缩小 GPT 布局的合成文件。编排测试替代 Linux 路径入口和外部校验器。真实制品回读与启动验收需单独执行。
+The [launcher](run.py) calls `verify_complete(bundle, pin)` before provisioning or opening the state volumes. The [offline joint check](AGREEMENT.md) uses the same function. It runs a fresh preflight and returns the supplied digest only for a verified Full, Edge and Micro bundle. The sorted `profiles` list must include all three. Each PC must have one image with the expected role, size, GPT and EFI checks. The two image digests must differ. An incomplete report, unexpected fields or a claim of boot success, physical qualification or activation stops the caller. The launcher still requires explicit consent.
 
-`profiles` lists all profiles in the verified manifest in sorted order. The offline [joint check](AGREEMENT.md) requires Edge, Full and Micro even when only PC images are individually inspected.
+[启动器](run.py)在配发或打开状态卷前调用 `verify_complete(bundle, pin)`，[离线联合检查](AGREEMENT.md)也使用同一入口。它重新执行预检，只有通过核验的 Full、Edge、Micro 完整组合才返回输入摘要。排序后的 `profiles` 列表须包含全部三种规格。两种 PC 各须有一份镜像，角色、大小、GPT 和 EFI 检查须符合要求，两份摘要须不同。报告缺项、出现额外字段、声称已启动、实机合格或允许激活时，调用方均停止。启动仍须明确授权。
 
-`profiles` 按排序列出已核验清单的全部规格。即使单项预检只解析两份 PC 镜像，[离线联合检查](AGREEMENT.md)也须验证 Edge、Full、Micro 三者齐备。
+The lightweight suite uses 64 KiB synthetic images. The three-profile fixture runs the builder's manifest and hash verification in-process with substitutes for ESP readback and firmware inspection. On Linux it exercises real directory checks as a non-root user. Separate tests isolate path admission and verifier invocation. Real bundle readback and boot acceptance require separate trials.
+
+轻量测试使用 64 KiB 合成镜像。三规格测试在同一进程中执行构建器的清单与摘要核验，替代 ESP 回读和固件解析。在 Linux 上使用非 root 账号执行真实目录检查。路径准入和校验器调用另有隔离测试。真实制品回读与启动验收需单独执行。

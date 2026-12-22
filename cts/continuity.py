@@ -17,7 +17,7 @@ SPAN_MS, MAX_GAP_MS = 28_800_000, 720_000
 MAX_BYTES = 2048
 CHECKPOINT = {"allowed", "boots", "build", "completed", "devices", "pins"}
 COUNTERS = {"boots", "completed", "reports", "tasks", "denials", "health", "pairings", "span_ms"}
-EVIDENCE = COUNTERS | {"mode", "allowed", "offsets_ms"}
+EVIDENCE = COUNTERS | {"mode", "allowed", "offsets_ms", "build"}
 
 
 class Invalid(ValueError):
@@ -29,19 +29,37 @@ def require(condition, message):
         raise Invalid(message)
 
 
-def ordinary(path, directory=False):
+def local_path(value):
+    raw = os.fspath(value)
+    path = Path(raw)
+    require(path.is_absolute() and ".." not in path.parts and raw == str(path)
+            and not raw.startswith(("//", "\\\\")) and len(path.parts) > 1
+            and (os.name != "posix" or path.parts[1] not in {"dev", "proc", "sys", "run"}),
+            "expected an absolute local path")
+    return path
+
+
+def stamp(info):
+    # Reads may update atime. / 读取可能改变访问时间。
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def ordinary(path, directory=False, *, tracked=None):
     info = path.lstat()
     kind = stat.S_ISDIR if directory else stat.S_ISREG
     require(kind(info.st_mode) and not getattr(info, "st_reparse_tag", 0), "unsafe path")
+    if tracked is not None:
+        tracked[path] = stamp(info)
     return info
 
 
-def read(path, fields):
-    info = ordinary(path)
+def read(path, fields, tracked):
+    info = ordinary(path, tracked=tracked)
     require(info.st_nlink == 1 and 0 < info.st_size <= MAX_BYTES, "invalid record file")
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     with os.fdopen(os.open(path, flags), "rb") as stream:
-        require(os.path.samestat(info, os.fstat(stream.fileno())), "record replaced")
+        require(stamp(info) == stamp(os.fstat(stream.fileno())), "record replaced")
         raw = stream.read(MAX_BYTES + 1)
     require(len(raw) == info.st_size, "record changed")
     # Match run.write byte for byte, including order and LF. Duplicate keys cannot round trip.
@@ -52,8 +70,8 @@ def read(path, fields):
     return data, raw
 
 
-def checkpoint(root, build, count):
-    state, _ = read(root / "checkpoint.json", CHECKPOINT)
+def checkpoint(root, build, count, tracked):
+    state, _ = read(root / "checkpoint.json", CHECKPOINT, tracked)
     require(state["build"] == build, "different build declaration")
     require(state["allowed"] is True and type(state["boots"]) is int and state["boots"] == count
             and type(state["completed"]) is int
@@ -92,31 +110,31 @@ def launch(data, mode, boot):
 def layout(root, count):
     names = {f"launch-{index:02d}" for index in range(1, count + 1)}
     with os.scandir(root) as items:
-        for item in items:
+        for index, item in enumerate(items):
+            require(index < 128, "unexpected directory entries")
             key = item.name.casefold()
             require(key not in {"pending", "next"}, "unfinished trial")
+            require(key != "checkpoint.json" or item.name == key, "ambiguous checkpoint")
             if key.startswith("launch-"):
                 require(item.name in names, "unexpected launch")
                 names.remove(item.name)
     require(not names, "incomplete trial")
 
 
-def trial(root, build, mode, digest):
+def trial(root, build, mode, digest, tracked):
     count = BOOTS if mode == "once" else 1
-    require(root.is_absolute() and ".." not in root.parts and not root.drive.startswith("\\\\"),
-            "expected an absolute local path")
-    for directory in (*reversed(root.parents), root):
+    for directory in reversed(root.parents):
         ordinary(directory, directory=True)
+    ordinary(root, directory=True, tracked=tracked)
     layout(root, count)
-    state = checkpoint(root, build, count)
+    state = checkpoint(root, build, count, tracked)
     for boot in range(1, count + 1):
         folder = root / f"launch-{boot:02d}"
-        ordinary(folder, directory=True)
-        data, raw = read(folder / "evidence.json", EVIDENCE)
+        ordinary(folder, directory=True, tracked=tracked)
+        data, raw = read(folder / "evidence.json", EVIDENCE, tracked)
+        require(data["build"] == build, "different launch build")
         stamps = launch(data, mode, boot)
         digest.update(raw)
-    layout(root, count)
-    require(state == checkpoint(root, build, count), "checkpoint changed")
     return state, stamps
 
 
@@ -125,9 +143,16 @@ def verify(restarts, endurance, build):
     require(type(build) is str and re.fullmatch("[a-f0-9]{64}", build), "invalid build digest")
     digest = hashlib.sha256()
     try:
-        cold, long_run = Path(restarts), Path(endurance)
-        first, _ = trial(cold, build, "once", digest)
-        second, stamps = trial(long_run, build, "endurance", digest)
+        cold, long_run = local_path(restarts), local_path(endurance)
+        require(not cold.is_relative_to(long_run) and not long_run.is_relative_to(cold),
+                "overlapping trials")
+        tracked = {}
+        first, _ = trial(cold, build, "once", digest, tracked)
+        second, stamps = trial(long_run, build, "endurance", digest, tracked)
+        # A change to an early boot during the second read invalidates both results.
+        # 读取第二组时，首组中任何启动记录发生变化都会使整个结果失效。
+        require(all(stamp(path.lstat()) == original for path, original in tracked.items()),
+                "trial changed")
     except Invalid:
         raise
     except (OSError, ValueError, TypeError, RecursionError, OverflowError):
@@ -149,8 +174,8 @@ class _Parser(argparse.ArgumentParser):
 
 def main(argv=None):
     parser = _Parser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("restart_pair", type=Path)
-    parser.add_argument("endurance_root", type=Path)
+    parser.add_argument("restart_pair")
+    parser.add_argument("endurance_root")
     parser.add_argument("--build", required=True, action="append", metavar="MANIFEST_SHA256")
     try:
         args = parser.parse_args(argv)

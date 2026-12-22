@@ -6,13 +6,15 @@ import unittest
 
 
 MODULES = {
-    "101": ("distribution.resident.test_assistant", "distribution.unified.test_run"),
+    "101": ("distribution.resident.test_assistant", "distribution.unified.test_run",
+            "distribution.unified.test_startup"),
     "102": ("distribution.unified.test_reconcile",),
-    "103": ("distribution.unified.test_lifetime",),
+    "103": ("distribution.unified.test_lifetime", "distribution.unified.test_provision"),
     "104": ("distribution.unified.test_pc_preflight",),
-    "105": ("distribution.unified.test_link_state", "distribution.unified.test_link_indicator"),
+    "105": ("distribution.unified.test_link_state", "distribution.unified.test_link_indicator",
+            "distribution.unified.test_network"),
     "106": ("distribution.unified.test_indicator.Client",),
-    "107": ("distribution.unified.test_history",),
+    "107": ("distribution.unified.test_history", "distribution.unified.test_guest"),
     "108": ("cts.test_continuity",),
     "109": ("distribution.unified.test_agreement",),
 }

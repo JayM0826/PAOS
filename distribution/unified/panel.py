@@ -14,7 +14,7 @@ WINNERS = {"desktop": "桌面端   Desktop", "edge": "边缘端   Edge", "equal"
 CELLS = {
     "consent": (736, 216, (0,)),
     "link": (166, 36, (0,)), "nav": (166, 426, (0,)),
-    "title": (262, 66, (0,)), "body": (578, 380, (False, True)),
+    "title": (262, 66, (0,)), "body": (578, 380, ("empty", "saved", "unavailable")),
     "winner": (242, 44, tuple(WINNERS)), "memory": (28, 62, "0123456789"),
     "number": (16, 34, "0123456789"), "alert": (226, 38, (False, True)),
     "access": (216, 34, (False, True)),
@@ -29,9 +29,11 @@ def _validate(state):
     if type(state["page"]) is int and state["page"] == 9:
         original["page"] = 1
     base._check(original)
+    if state["page"] == 9 and state["completed"] > 512:
+        raise ValueError("invalid report count")
     if report is not None:
         if (type(report) is not dict or report.keys() not in (PUBLIC, PUBLIC | PRIVATE)
-                or type(report["number"]) is not int or not 1 <= report["number"] <= 512
+                or type(report["number"]) is not int or not 1 <= report["number"] <= state["completed"] <= 512
                 or type(report["winner"]) is not str or report["winner"] not in WINNERS
                 or any(type(report[k]) is not bool for k in ("desktop_low", "edge_low"))
                 or any(type(report[k]) is not int or not 0 <= report[k] <= 768
@@ -46,7 +48,7 @@ def _validate(state):
 
 
 class Keyboard(base.Keyboard):
-    keys = {**base.KEYS, 10: "9"}
+    keys = {**base.KEYS, 10: "9", 24: "o"}
 
 
 class Panel(base.Panel):
@@ -92,13 +94,16 @@ def pixels(state, side):
     paste("nav", 10, 84)
     paste("title", 204, 14)
     report = state["report"]
-    paste("body", 202, 82, report is not None)
+    mode = "saved" if report else "unavailable" if state["completed"] else "empty"
+    paste("body", 202, 82, mode)
     if report is not None:
         paste("winner", 230, 136, report["winner"])
         for x, role in ((230, "desktop"), (522, "edge")):
             digits("memory", x, 270, report[role + "_mib"])
             paste("alert", x, 344, report[role + "_low"])
-    digits("number", 410, 408, report["number"] if report else 0)
+    if mode != "unavailable":
+        digits("number", 344, 408, report["number"] if report else 0)
+        digits("number", 424, 408, state["completed"])
     paste("access", 542, 408, state["allowed"])
     return image
 
@@ -148,9 +153,10 @@ def build(directory):
                 text(4, 31, 29, "报告")
                 text(78, 34, 22, "Report", MUTED)
             elif name == "body":
-                if token:
+                if token == "saved":
                     box(6, 6, 566, 110, TILE, 17)
-                    text(28, 36, 16, "上次可用内存比较   Last saved comparison", BLUE)
+                    text(28, 32, 16, "可用内存较多   More available memory", BLUE, limit=296)
+                    text(548, 32, 15, "O  较旧 Older     N  较新 Newer", TEAL, align="r", limit=222)
                     text(548, 68, 14, "按 KiB 比较", MUTED, align="r")
                     text(548, 89, 14, "Compared in KiB", MUTED, align="r")
                     for x, label in ((6, "桌面端   Desktop"), (298, "边缘端   Edge")):
@@ -158,14 +164,23 @@ def build(directory):
                         text(x+22, 164, 18, label, BLUE)
                         text(x+248, 227, 18, "MiB", MUTED, align="r")
                         box(x+22, 253, 228, 1, LINE)
-                else:
+                elif token == "empty":
                     box(6, 6, 566, 306, TILE, 17)
                     text(289, 114, 26, "暂无已保存报告", align="m")
                     text(289, 156, 20, "No saved reports yet", BLUE, align="m")
                     text(289, 229, 16, "授权后按 Enter 比较内存   Allow, then press Enter",
                          MUTED, align="m", limit=530)
+                else:
+                    box(6, 6, 566, 306, TILE, 17)
+                    text(289, 114, 26, "报告不可用", AMBER, align="m")
+                    text(289, 156, 20, "Report history unavailable", AMBER, align="m")
+                    text(289, 229, 16, "请退出后检查存储   Quit and inspect storage", MUTED, align="m")
                 box(6, 320, 566, 46, TILE, 10)
-                text(28, 343, 16, "已保存   Reports", MUTED)
+                if token != "unavailable":
+                    text(28, 343, 16, "报告   Report", MUTED, limit=110)
+                    text(206, 343, 19, "/", MUTED, align="m")
+                else:
+                    text(28, 343, 16, "新比较已停用   New runs blocked", AMBER)
             elif name == "winner":
                 text(0, 22, 24, WINNERS[token], TEAL, limit=w)
             elif name in ("number", "memory"):

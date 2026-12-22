@@ -65,7 +65,7 @@ class Finalization(unittest.TestCase):
             (job / key).write_text(value+"\n")
         common = dict(boots=1, completed=2, allowed=False)
         state = dict(**common, build=self.args[2])
-        row = dict(**common, mode="smoke", tasks=2, reports=2, offsets_ms=[0, 10], span_ms=10)
+        row = dict(**state, mode="smoke", tasks=2, reports=2, offsets_ms=[0, 10], span_ms=10)
         (job / "pair/checkpoint.json").write_text(json.dumps(state))
         (job / "pair/launch-01/evidence.json").write_text(json.dumps(row))
         (job / "results.jsonl").write_text(json.dumps(row)+"\n")
@@ -74,6 +74,13 @@ class Finalization(unittest.TestCase):
         finish(*self.args)
         self.assertEqual((self.job / "PASS").read_text(), " ".join(self.args[1:])+"\n")
         self.assertRaises(ValueError, finish, *self.args)
+
+    def test_consistent_output_from_wrong_build(self):
+        for path in ("results.jsonl", "pair/launch-01/evidence.json"):
+            row = json.loads((self.job / path).read_bytes())
+            (self.job / path).write_text(json.dumps(dict(row, build="c"*64)))
+        self.assertRaises(ValueError, finish, *self.args)
+        self.assertFalse((self.job / "PASS").exists())
 
     def test_broken_output_and_interrupted_publish(self):
         for target in ("builtins.print", "os.replace", "os.open"):

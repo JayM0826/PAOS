@@ -83,6 +83,35 @@ class RunnerTests(unittest.TestCase):
                 trial.react(role, data)
             self.assertNotIsInstance(generic.exception, run.AssistantStartupError)
 
+    def test_direct_boot_code_never_accepts_extra_payload(self):
+        trial = self.trial()
+        trial.stage["desktop"] = "init"
+        for code in (set(run._STARTUP_CODES.values()) - {None}) | {"ASSISTANT_UNKNOWN"}:
+            with self.assertRaises(run.AssistantStartupError) as caught:
+                trial.react("desktop", "RESIDENT FAIL " + code)
+            self.assertEqual(caught.exception.code, code)
+            with self.assertRaises(RuntimeError) as malformed:
+                trial.react("desktop", "RESIDENT FAIL " + code + " private")
+            self.assertNotIsInstance(malformed.exception, run.AssistantStartupError)
+            self.assertNotIn("private", str(malformed.exception))
+
+    def test_history_requires_exact_ack_and_does_not_advance_task(self):
+        trial = self.trial("smoke")
+        trial.index = trial.keys.index("o")
+        trial.completed = 2
+        trial.allowed = True
+        with patch.object(run.lab, "press"), patch.object(trial, "screen"):
+            trial.advance("PAGE-9")
+            for bad in ("2 2", "0 2", "1 3", "1 2 extra"):
+                with self.assertRaises((ValueError, RuntimeError)):
+                    trial.react("desktop", "RESIDENT HISTORY " + bad)
+            for number in (1, 2, 2):
+                trial.react("desktop", f"RESIDENT HISTORY {number} 2")
+            self.assertEqual(trial.pending, "REVOKED")
+            self.assertEqual(trial.completed, 2)
+            self.assertTrue(trial.allowed)
+            self.assertFalse(trial.stamps)
+
     def test_pre_ready_codes_match_worker_and_only_before_ready(self):
         from ..resident import assistant
 

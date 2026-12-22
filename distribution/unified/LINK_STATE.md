@@ -1,8 +1,8 @@
 # Edge 断线与重新授权 / Edge disconnection and renewed authorization
 
-第 105 批的[状态机](link_state.py)仅保护 Edge 的 `memory.indicate` 派发。这里交付独立模块和离线测试。主进程后续须把模块加入 Edge 构建清单，并接入[统一监听器](network.py)和[常驻请求处理](../resident/network.py)。Full 沿用每项任务单独建连的方式。Micro 沿用[写入前复核](indicator.py)和独立串口序号。没有新增网络报文。
+[统一监听器](network.py)为每次 Edge 启动创建一个[状态机](link_state.py)，保护 `memory.indicate` 派发。Full 每次比较单独建连，沿用[常驻协议](../resident/NETWORK.md)。[离线健康检查](NETWORK.md)只在本机采样，不申请比较额度、不调用推理，也不操作 Micro。
 
-The batch 105 [state machine](link_state.py) gates Edge dispatch of `memory.indicate`. This isolated delivery covers the module and offline tests. Integration still requires the Edge build manifest, the [unified listener](network.py) and the [resident request handler](../resident/network.py). Full keeps a separate connection for each task. Micro retains its [pre-write check](indicator.py) and boot-local UART sequence. The wire format stays unchanged.
+The [unified listener](network.py) creates one [gate](link_state.py) per Edge boot for `memory.indicate`. Full opens a separate connection for each comparison using the [resident protocol](../resident/NETWORK.md). [Offline health checks](NETWORK.md) sample locally without spending comparison credit, requesting inference or operating Micro.
 
 ## 状态 / States
 
@@ -18,45 +18,36 @@ The batch 105 [state machine](link_state.py) gates Edge dispatch of `memory.indi
 | `BLOCKED` | 账本阻断、余额用尽、复核拒绝或任务结果未明。禁止重试。 | Ledger blocked, credit exhausted, check failed or outcome uncertain. No retry. |
 | `REVOKED` | 本实例永久拒绝派发。 | Dispatch is permanently disabled for this instance. |
 
-## 接入步骤 / Integration
+## 连接与输出 / Connection and output
 
-1. 每个 Edge 监听事件循环持有一个 `EdgeLink(completed=ledger.completed, blocked=ledger.blocked)`，数据取自已恢复的[账本](../resident/core.py)。监听器串行报告断线和撤销，禁止并发派发。不要为重试重建对象。
-2. 核验在线候选后调用 `attempt = link.discover()`。只在 `Trust.server(raw, "desktop")` 验证双向 TLS、证书固定和角色成功后调用 `link.authenticate(attempt, channel)`。使用实际套接字对象，禁用客户端提供的标识。通告到期后需重新发现候选，已认证任务仍按原协议检查连接和权限。
-3. 保留 `OPEN`、`COMPARE`、预算和授权检查。在 `ledger.execute` 内调用下方写前接口。传入全局比较序号 `n`，串口仍用本次启动内的 `wire`。可信适配器在两次检查中都必须核验当前连接、有效授权和撤销状态，严格返回 `True`。拒绝或异常时终止，禁止缓存肯定结论。
-4. 仅在指示器确认、对端接受、账本持久提交且 `ledger.execute` 正常返回后调用 `link.commit(channel, ledger.completed)`，然后按原协议发送提交确认。无论成功或失败，在清理路径调用 `link.disconnect(blocked=ledger.blocked)` 并关闭连接。即使领取失败发生在回调前，账本阻断也会传递。只有领取前的断线或正常完成才可用新握手、新授权继续。
-5. 本机收到终止性撤销时调用 `link.revoke()`，由可信层同步撤销、断开会话。单项比较权限变动仍由身份与账本处理。独立的认证 `STOP` 生命周期路径不得因比较阻断而绕过身份验证或被误当作比较。
+1. Edge 从[持久账本](../resident/core.py)恢复已完成序号和阻断状态。每条新连接都重新核对来源、有效通告与准入。只有 [Trust.server](../fabric/trust.py) 验证双向 TLS、角色及固定证书后，状态机才接收该套接字对象。通告过期后须重新发现，已认证任务仍按原协议复核会话和权限。
+2. Edge 核对 `OPEN`、`COMPARE`、权限、预算与序号。领取后先检查授权并采样，再由 `link.authorize` 针对本连接与账本下一序号签发一次性写前回调。`Indicator.show` 在写入前调用它。签发、执行回调及返回结果前都检查当前对端准入、Core 授权与连接状态。确认消费过回调且回执正确才发送 `RESULT`。
+3. 收到 `ACCEPT` 且账本持久提交后，才推进状态机并发送 `COMMITTED`。每次尝试结束都关闭连接并清除权限，保留账本阻断。已领取任务中断或结果未明时拒绝重试。最后确认丢失可能使 Edge 领先一条记录，Full 仍阻断。单独的 `STOP` 即使在比较阻断时也必须重新认证。
 
-1. Keep one `EdgeLink(completed=ledger.completed, blocked=ledger.blocked)` per Edge listener using the restored [ledger](../resident/core.py). Serialize loss and revocation events on that loop. Never recreate the object to retry.
-2. After admitting a live candidate call `attempt = link.discover()`. Only after `Trust.server(raw, "desktop")` verifies mutual TLS, the peer pin and role, call `link.authenticate(attempt, channel)` with the actual socket object. Reject client-supplied identifiers. Expired candidates require rediscovery. An authenticated task retains the protocol's session and grant checks.
-3. Keep the `OPEN`, `COMPARE`, budget and authorization checks. Use the pre-write interface below inside `ledger.execute`. Pass the global comparison number `n` and retain the boot-local UART sequence `wire`. The trusted adapter must check current session, authority and revocation twice, returning exactly `True` each time. Abort on denial or exception. Never cache a positive decision.
-4. Call `link.commit(channel, ledger.completed)` only after the indicator acknowledgment, peer acceptance, durable commit and successful return of `ledger.execute`. Then send the existing commit acknowledgment. In cleanup always call `link.disconnect(blocked=ledger.blocked)` and close the connection. This propagates a failed claim even before the callback starts. Only a pre-claim loss or normal completion allows a new handshake and authorization.
-5. For terminal local revocation call `link.revoke()` and have the trust layer revoke and close the session. Identity and ledger still govern individual comparisons. Keep authenticated lifecycle `STOP` separate from the comparison gate, including during a block.
+1. Edge restores the completed count and block from the [durable ledger](../resident/core.py). Every new connection requires a source check, live discovery candidate and peer admission. The gate binds the actual socket only after [Trust.server](../fabric/trust.py) verifies mutual TLS, role and pin. Expired candidates require rediscovery. Active authenticated tasks keep the protocol's session and permission checks.
+2. Edge checks `OPEN`, `COMPARE`, access, budget and sequence. Inside a claim it checks authority and samples. Then `link.authorize` issues a single-use hook for the current channel and next ledger number. `Indicator.show` invokes it before writing. Issuance, hook execution and result delivery all check peer admission, Core authorization and channel state. Sending `RESULT` requires a consumed hook and a matching acknowledgment.
+3. Only after `ACCEPT` and durable ledger completion does Edge advance the gate and send `COMMITTED`. Each attempt closes the channel and clears authority, retaining any ledger block. Interrupted claims and uncertain outcomes cannot be retried. Losing the last acknowledgment may leave Edge one receipt ahead with Full still blocked. A separate `STOP` requires fresh authentication even when comparisons are blocked.
 
-```python
-# Inside an active Edge Core claim / Edge 已领取任务
-def live_check():
-    return trust.allowed("desktop") and ledger.authorized()
+在 `COMPARE` 与 `RESULT` 之间，对端须保持静默。监听器检查套接字可读或异常事件及 TLS 缓冲数据，拒绝可观察到的断线或提前到达的消息。轮询无法即时发现远端失联、离线撤权或最后检查与写入间的变化。跨重启依赖配对卷和账本核验，不能保证分布式恰好一次。
 
-check = link.authorize(channel, n, live_check)
-ack = indicator.show(wire, status, before_write=check)
-```
-
-此回调使用现有双端授权检查。若另有策略或会话时限，适配器须同步复核。状态机只识别本机已知事件和关闭的描述符，无法即时知道远端掉线或离线撤权。它不存储凭据、排队任务或重发报文。跨重启安全依赖持久账本及配对卷核验。没有分布式恰好一次保证。
-
-This callback uses the existing peer and ledger checks. The adapter must also enforce any additional policy or session deadlines. The state machine observes local events and closed descriptors. It cannot instantly detect a remote disconnect or offline revocation. It stores no credentials, queues no tasks and never retransmits. Restart safety depends on durable ledger and paired-volume verification. Distributed exactly-once delivery remains outside scope.
+The peer must wait between `COMPARE` and `RESULT`. Socket readability, exceptional conditions and buffered TLS input detect observable loss or premature messages. Polling cannot instantly detect remote loss, offline revocation or changes between the final check and write. Restart safety depends on paired volumes and ledger verification. Distributed exactly-once delivery remains outside scope.
 
 ## Micro 重连 / Micro reconnection
 
-第 106 批接口接入时，Micro 失联也须先调用 `link.disconnect(blocked=ledger.blocked)`，丢弃当前回调并关闭桌面连接，再在写操作之外执行 `indicator.disconnect()` 和显式 `indicator.recover()`。仅重绑串口无法通知连接状态机。重绑成功后仍需新的桌面连接与授权，且仅在账本和状态机均未阻断时才允许下一次领取。保留 Edge 本次启动累计的 `wire` 序号，固件会话的局部序号由指示器重置。若 `last_uncertain` 有值，保留现场核验，不因指示器重新可用而重发或跳号。
+[指示器](indicator.py)在发送 `READY` 前和收到有效 `COMPARE` 后、Edge 领取前各执行一次 `needs_recovery()`。检测到失联就终止本次请求。桌面连接关闭且授权清除后，监听器才调用一次 `rebind(link)`。它要求状态为 `OFFLINE` 且无未决序号，保留已核验的私有端口以接收排队的启动帧，仅在端口已关闭时重新打开。重绑重置固件会话计数，保留 Edge 本次启动累计序号和全局账本序号，不发送显示命令。
 
-When integrating batch 106, report a lost Micro connection through `link.disconnect(blocked=ledger.blocked)` first. Discard the hook and close the desktop connection before calling `indicator.disconnect()` and explicitly invoking `indicator.recover()` outside any write. A UART rebind alone cannot notify the link state machine. A new claim still needs a fresh desktop connection and grant, with both ledger and link unblocked. Keep the Edge boot-local `wire` sequence. The indicator resets the firmware session counter. Preserve any `last_uncertain` for inspection. Never resend or skip an ordinal just because the indicator is usable again.
+The [indicator](indicator.py) checks `needs_recovery()` before `READY` and again after a valid `COMPARE`, before the Edge claim. A detected loss ends that request. Only after closing the desktop channel and retiring its authority does the listener call `rebind(link)` once. It requires `OFFLINE` and no uncertain ordinal. It retains the verified private port for a queued boot greeting, reopening only a closed port. Rebinding resets the firmware session counter, preserves the Edge boot ordinal and global ledger number, and sends no display command.
+
+若在 `READY` 前发现异常，双方均未领取，下一次操作仍须用户发起新请求并重新认证授权。若已收到 `COMPARE`，Full 已领取并在失败后保持阻断，即使 Edge 尚未领取。重绑不恢复旧请求，也不自动发起新请求。
+
+Before `READY`, neither peer has claimed. Any subsequent operation requires a new user request, authentication and grant. By `COMPARE`, Full has claimed and stays blocked on failure even if Edge has yet to claim. Rebinding neither resumes the old request nor starts a new one.
 
 ## 验证 / Verification
 
 ```sh
-python -B -W error -m unittest -v distribution.unified.test_link_state distribution.unified.test_link_indicator
+python3 -B -W error -m unittest -v distribution.unified.test_network distribution.unified.test_link_state distribution.unified.test_link_indicator
 ```
 
-[测试](test_link_state.py)使用内存对象覆盖中断、迟到握手、旧回调、撤销、序号回退和预算耗尽。[联测](test_link_indicator.py)使用真实 Python 指示器逻辑和模拟串口检查重绑、旧回调、写前撤销及确认丢失。整机接入时需重复验证。对应 [CTS-012、CTS-022、CTS-023](../../spec/tests/acceptance.json) 的部分负例。未验证真实 TLS、整机、实物设备或正式 CTS。
+[传输测试](test_network.py)在 Linux 私有套接字对上使用真实双向 TLS，模拟发现、账本、采样和串口。[状态测试](test_link_state.py)覆盖迟到握手、重入、撤销和耗尽。[联测](test_link_indicator.py)使用模拟端口检查重绑、旧回调和确认丢失。仅覆盖 [CTS-012、CTS-022、CTS-023](../../spec/tests/acceptance.json) 相关部分负例。整机、实物设备和正式 CTS 需独立取证。
 
-[Tests](test_link_state.py) use in-memory objects for interruptions, late handshakes, stale callbacks, revocation, sequence rollback and budget exhaustion. [Joint tests](test_link_indicator.py) exercise the Python indicator with a simulated port for rebinds, old hooks, pre-write revocation and lost acknowledgments. Repeat these checks after system integration. These cases cover selected negative paths relevant to [CTS-012, CTS-022 and CTS-023](../../spec/tests/acceptance.json). Live TLS, guest boots, physical devices and formal CTS remain unverified here.
+[Transport tests](test_network.py) use real mutual TLS on private Linux socket pairs with simulated discovery, ledger, samples and UART. [State tests](test_link_state.py) cover late handshakes, reentry, revocation and exhaustion. [Joint tests](test_link_indicator.py) exercise rebind, stale hooks and lost acknowledgments over simulated ports. These cover selected negative paths related to [CTS-012, CTS-022 and CTS-023](../../spec/tests/acceptance.json). Guest boots, physical devices and formal CTS require separate evidence.

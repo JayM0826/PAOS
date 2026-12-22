@@ -1,5 +1,5 @@
 """Read-only host diagnosis. No replay authority. / 宿主只读诊断，不授权重放。"""
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from hashlib import sha256
 import json
 import os
@@ -11,6 +11,7 @@ import sys
 
 _SIZE = 32 << 20
 _ROLES = ("desktop", "edge")
+_ENDURANCE = 49
 
 
 def _require(ok):
@@ -28,7 +29,7 @@ def _record(raw, marker):
     if raw is None:
         return None
     _require(type(raw) is bytes and 0 < len(raw) <= (64 if marker else 2048))
-    obj = json.loads(raw)
+    obj = json.loads(raw.decode("ascii"))
     _require(type(obj) is dict and (json.dumps(obj, sort_keys=True) + "\n").encode("ascii") == raw)
     if marker:
         _require(obj.keys() == {"boot"} and type(obj["boot"]) is int and 1 <= obj["boot"] <= 32)
@@ -44,6 +45,18 @@ def _record(raw, marker):
     return obj
 
 
+def _possible(record):
+    # One or two completions per ordinary launch. Only a fresh pair can run
+    # endurance. Only smoke ends revoked after two tasks.
+    # 常规启动完成一或两项，长测仅限首次，只有两项的冒烟测试以撤权结束。
+    boots, completed = record["boots"], record["completed"]
+    # Revocation needs at least one two-task launch in the ordinary suffix.
+    # 撤权时，常规启动序列中至少有一次完成了两项。
+    minimum = boots if record["allowed"] else boots + 1
+    return (minimum <= completed <= 2 * boots
+            or _ENDURANCE + minimum - 1 <= completed <= _ENDURANCE + 2 * (boots - 1))
+
+
 def _classify(pin, pending, checkpoint, staged, digests):
     """Only fixed labels escape. / 对外仅返回预定义状态。"""
     if not _pair(digests, 64):
@@ -57,6 +70,8 @@ def _classify(pin, pending, checkpoint, staged, digests):
     marker, current, candidate = records
     if any(obj and obj["build"] != pin for obj in (current, candidate)):
         return "build_mismatch"
+    if any(obj and not _possible(obj) for obj in (current, candidate)):
+        return "inconsistent"
     if not marker:
         if candidate:
             return "orphan_next"
@@ -76,10 +91,12 @@ def _classify(pin, pending, checkpoint, staged, digests):
         return "pending_unchanged" if current["pins"] == digests else "pending_changed"
     if candidate["boots"] != boot:
         return "inconsistent"
-    if current and (current["devices"] != candidate["devices"]
-                    or current["completed"] >= candidate["completed"]
-                    or set(current["pins"].values()) & set(candidate["pins"].values())):
-        return "inconsistent"
+    if current:
+        step = candidate["completed"] - current["completed"]
+        if (current["devices"] != candidate["devices"]
+                or step not in ((1, 2) if candidate["allowed"] else (2,))
+                or set(current["pins"].values()) & set(candidate["pins"].values())):
+            return "inconsistent"
     return "pending_staged" if candidate["pins"] == digests else "pending_mismatch"
 
 
@@ -140,21 +157,53 @@ def _exists(name, parent=None):
     return True
 
 
-def _scope(root):
-    # Mirror provision._parent(root / "volumes") without importing its external
-    # dependencies. / 与配发路径边界一致，诊断仅需标准库。
-    _require(not root.is_relative_to(Path(__file__).resolve().parents[2]))
-    _require(not any(_exists(folder / name) for folder in (root, *root.parents)
-                     for name in (".git", "manifest.json", "paos-live-x86_64.img")))
-    _require(not any(_exists(root / name) for name in
-                     ("vault.json", "identity.json", "peer.key", "desktop.img", "edge.img")))
+def _parent(stack, root, checks):
+    # Pin each path component without following even intermediate symlinks.
+    # 逐层固定路径，连中间目录的符号链接也不跟随。
+    _require(root.anchor == "/" and root.name and ".." not in root.parts
+             and not root.is_relative_to(Path(__file__).resolve().parents[2]))
+    parent = None
+    for name in root.parts[:-1]:
+        fd = os.open(name, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        stack.callback(os.close, fd)
+
+        def unchanged(parent=parent, name=name, fd=fd):
+            return os.path.samestat(os.fstat(fd), os.stat(name, dir_fd=parent, follow_symlinks=False))
+
+        checks.append(unchanged)
+        checks.append(lambda fd=fd: _outside_bundle(fd))
+        parent = fd
+    return parent
 
 
-def _inspect(root, pin):
+def _outside_bundle(folder):
+    return not any(_exists(name, folder) for name in (".git", "manifest.json", "paos-live-x86_64.img"))
+
+
+def _orphan_launch(folder, boots):
+    # Missing past evidence is handled by continuity. Detect any future launch,
+    # even across a gap. / 历史缺失由连续性核验处理，跳号的后续启动也算遗留。
+    past = {f"launch-{n:02d}" for n in range(1, boots + 1)}
+    with os.scandir(folder) as entries:
+        for index, entry in enumerate(entries):
+            _require(index < 128)
+            name = entry.name
+            if name.casefold().startswith("launch-"):
+                if name not in past:
+                    return True
+                _require(entry.is_dir(follow_symlinks=False))
+            elif name.casefold() in ("pending", "next", "checkpoint.json", "lock", "volumes"):
+                _require(name == name.casefold())
+    return False
+
+
+@contextmanager
+def locked_diagnosis(root: Path, pin: str):
+    """Keep locks through a joint check. Discard results on any failed exit.
+    联验时持锁，退出复检失败则丢弃全部结果。
+    """
     _require(sys.platform == "linux" and os.geteuid() != 0 and isinstance(root, Path)
-             and root.is_absolute() and root.resolve(strict=True) == root
              and type(pin) is str and re.fullmatch("[a-f0-9]{64}", pin))
-    _scope(root)
     with ExitStack() as stack:
         checks = []
 
@@ -163,7 +212,11 @@ def _inspect(root, pin):
             checks.append(check)
             return fd
 
-        folder = acquire(None, root, directory=True)
+        folder = acquire(_parent(stack, root, checks), root.name, directory=True)
+        checks.append(lambda: _outside_bundle(folder) and not any(
+            _exists(name, folder) for name in ("vault.json", "identity.json", "peer.key",
+                                              "desktop.img", "edge.img")))
+        _require(all(check() for check in checks))
         lock = acquire(folder, "lock")
         _require(os.fstat(lock).st_size == 0)
         metadata = []
@@ -173,9 +226,10 @@ def _inspect(root, pin):
                 metadata.append(None)
             else:
                 size = os.fstat(fd).st_size
-                _require(size <= 2048)
-                raw = os.pread(fd, size + 1, 0)
-                _require(len(raw) == size)
+                # Oversize records get the corresponding invalid_* state.
+                # 超长记录按文件分类，读取量仍受限。
+                raw = os.pread(fd, min(size + 1, 2049), 0)
+                _require(len(raw) == min(size, 2049))
                 metadata.append(raw)
 
         volumes = acquire(folder, "volumes", directory=True)
@@ -194,18 +248,18 @@ def _inspect(root, pin):
         state = _classify(pin, *metadata, digests)
         if state in ("checkpoint_match", "no_checkpoint"):
             current = _record(metadata[1], False)
-            next_boot = current["boots"] + 1 if current else 1
-            if _exists(f"launch-{next_boot:02d}", folder):
+            if _orphan_launch(folder, current["boots"] if current else 0):
                 state = "orphan_launch"
-        _scope(root)
-        _require(all(check() for check in checks) and root.resolve(strict=True) == root)
-        return state
+        _require(all(check() for check in checks))
+        yield {"state": state, "automatic_retry": False}
+        _require(all(check() for check in checks))
 
 
 def diagnose(root: Path, pin: str) -> dict:
     """Read an idle pair without initiating a launch. / 只读检查空闲卷对，不启动系统。"""
     try:
-        state = _inspect(root, pin)
+        with locked_diagnosis(root, pin) as report:
+            return report
     except BlockingIOError:
         state = "busy"
     except (OSError, ValueError, TypeError, RuntimeError, OverflowError):

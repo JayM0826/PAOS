@@ -35,6 +35,10 @@ class BuildTests(unittest.TestCase):
         edge = build.components("edge")
         self.assertLessEqual({"core", "services", "persistent", "pair"}, edge.keys())
         self.assertFalse({"planner", "console", "full"} & edge.keys())
+        self.assertIn("distribution/unified/link_state.py", edge["pair"]["files"])
+        history = "distribution/unified/history.py"
+        self.assertIn(history, build.components("full")["full"]["files"])
+        self.assertFalse(any(history in spec["files"] for spec in edge.values()))
         self.assertLessEqual({"planner", "console", "services"}, build.components("full").keys())
         self.assertEqual(set(build.components("micro")), {"mps2-an385", "micro"})
 
