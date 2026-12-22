@@ -11,12 +11,12 @@ env -i PATH="$PATH" LC_ALL=C.UTF-8 TZ=UTC \
     PAOS_CACHE="${CARGO_HOME:-$HOME/.cargo}/registry" \
     CARGO_NET_OFFLINE=true \
     PAOS_OVMF_CODE="${PAOS_OVMF_CODE:-}" PAOS_QEMU_DATA="${PAOS_QEMU_DATA:-}" \
-    python3 -I -B -S tools/qa_supervise.py 290 bash -euo pipefail -s -- "$1" "$2" <<'QA' || rc=$?
+    python3 -I -B -S tools/qa_supervise.py 275 bash -euo pipefail -s -- "$1" "$2" <<'QA' || rc=$?
 clean=$(git status --porcelain)
 [[ -z $clean && $(git rev-parse HEAD) == "$1" ]]
 mkdir "$HOME/src" "$CARGO_HOME"
 ln -s "$PAOS_CACHE" "$CARGO_HOME/registry"
-timeout -k 5s 30s git archive "$1" | tar -x -C "$HOME/src"
+timeout --foreground -k 5s 30s git archive "$1" | tar -x -C "$HOME/src"
 cmp tools/qa_cloud.sh "$HOME/src/tools/qa_cloud.sh"
 cd "$HOME/src"
 # Only execute files in the fresh tree. / 只运行新导出目录内的源码。
@@ -31,8 +31,8 @@ for tool in python3 git gcc clang ld.lld rustc cargo rustfmt cargo-clippy qemu-i
     command -v "$tool" >/dev/null || { echo "Missing / 缺少 $tool" >&2; exit 1; }
 done
 python3 -B -c 'import sys, jsonschema; sys.exit(sys.version_info < (3, 11))'
-timeout -k 5s 30s python3 -I -B spec/validate.py
-timeout -k 5s 30s python3 -I -B - <<'LIGHT'
+timeout --foreground -k 5s 30s python3 -I -B spec/validate.py
+timeout --foreground -k 5s 30s python3 -I -B - <<'LIGHT'
 import sys
 sys.path.insert(0, "tools")
 import qa_review
@@ -41,10 +41,10 @@ LIGHT
 rustc -V
 cargo -V
 rc=0
-timeout -k 5s 210s cargo test --workspace --locked --offline --no-fail-fast -j 2 "${flags[@]}" > "$HOME/rust.log" 2>&1 || rc=$?
+timeout --foreground -k 5s 210s cargo test --workspace --locked --offline --no-fail-fast -j 2 "${flags[@]}" > "$HOME/rust.log" 2>&1 || rc=$?
 if [[ $rc != 0 ]]; then tail -15 "$HOME/rust.log" >&2; fi
 python3 -I -B tools/qa_counts.py "$HOME/rust.log" "$2" "$rc"
-timeout -k 5s 45s python3 -I -B - <<'PY'
+timeout --foreground -k 5s 45s python3 -I -B - <<'PY'
 from pathlib import Path
 import os
 import json

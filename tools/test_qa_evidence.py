@@ -33,10 +33,18 @@ class ProcessLimits(unittest.TestCase):
             marker = Path(tmp).resolve() / "child"
             result = subprocess.run(
                 [sys.executable, "-I", "-B", "tools/qa_supervise.py", "1", "bash", "-c",
-                 'timeout 20s bash -c \'echo $$ > "$1"; exec sleep 15\' child "$1" & wait',
+                 'timeout --foreground 20s bash -c \'echo $$ > "$1"; exec sleep 15\' child "$1" & wait',
                  "parent", str(marker)], timeout=8)
             self.assertEqual(result.returncode, 124)
             self.assertFalse(Path("/proc", marker.read_text().strip()).exists())
+
+    def test_stage_timeouts_share_the_group(self):
+        wrapper = Path("tools/qa_cloud.sh").read_text(encoding="utf-8")
+        stages = [line for line in wrapper.split("<<'QA'", 1)[1].splitlines()
+                  if line.startswith("timeout ")]
+        self.assertGreaterEqual(len(stages), 5)
+        for stage in stages:
+            self.assertTrue(stage.startswith("timeout --foreground "), stage)
 
     def test_ip_sockets_blocked_in_child(self):
         subprocess.run([sys.executable, "-I", "-B", "tools/qa_offline.py", sys.executable,
