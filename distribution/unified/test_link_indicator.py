@@ -20,6 +20,7 @@ class LinkIndicator(unittest.TestCase):
         self.enterContext(patch.object(indicator, "_open_uart", return_value=77))
         self.enterContext(patch.object(indicator, "print", create=True))
         self.replies = self.enterContext(patch.object(indicator, "_expect"))
+        self.enterContext(patch.object(indicator.select, "select", return_value=([], [], [])))
         self.enterContext(patch.object(indicator, "_send", side_effect=self.send))
         self.micro = self.enterContext(indicator.Indicator())
 
@@ -209,3 +210,19 @@ class EdgeRecovery(unittest.TestCase):
         self.assertEqual((self.book.completed, self.book.blocked), (5, True))
         self.assertEqual(self.micro.last_uncertain, 1)
         self.assertEqual([f.split()[0] for f in self.writes], ["OPEN", "CAPS", "PING", "SHOW"])
+
+    def test_restart_during_authorization_prevents_show_and_preserves_block(self):
+        show = self.micro.show
+
+        def interrupted(seq, level, *, before_write):
+            def check():
+                before_write()
+                self.pending = True
+            return show(seq, level, before_write=check)
+
+        with patch.object(self.micro, "show", interrupted):
+            self.serve(["OPEN 6", "COMPARE 6 10000 1000"], ["OPEN 6"], ["OPEN 7"])
+        self.assertEqual([c.args[1] for c in self.sent.call_args_list], ["READY 6", "STOPPED"])
+        self.assertEqual((self.book.completed, self.book.blocked), (5, True))
+        self.assertEqual(self.micro.last_uncertain, 1)
+        self.assertEqual([f.split()[0] for f in self.writes], ["OPEN", "CAPS", "PING"])

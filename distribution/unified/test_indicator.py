@@ -27,7 +27,7 @@ class Client(unittest.TestCase):
         self.write = self.enterContext(patch.object(indicator.os, "write",
                                                    side_effect=lambda fd, frame: len(frame)))
         self.enterContext(patch("distribution.fabric.jobs.select.select",
-                                side_effect=lambda r, w, e, t: ([] if w else r, w, [])))
+                                side_effect=lambda r, w, e, t: ([] if w or t == 0 else r, w, [])))
         self.output = self.enterContext(patch("builtins.print"))
         self.start = [b"READY MICRO 3\n", b"BOUND " + self.sid + b"\n",
                       b"CAPS " + self.sid + b" INDICATOR LOW NORMAL HEALTH\n",
@@ -220,8 +220,45 @@ class Client(unittest.TestCase):
             check.assert_not_called()
             self.assertEqual(self.write.call_count, 3)
             self.assertFalse(node.usable)
-            with self.assertRaises(PermissionError):
+            self.assertIsNone(node.last_uncertain)
+            self.assertEqual(node._last, 0)
+
+    def test_post_authorization_probe_prevents_stale_write(self):
+        for response in (([50], [], []), ([], [], [50]), OSError()):
+            with self.subTest(response=response):
+                self.read.side_effect = self.start
+                self.write.reset_mock()
+                with indicator.Indicator() as node:
+                    with patch.object(indicator.select, "select", return_value=([], [50], [])) as poll:
+                        def authorize():
+                            self.assertEqual(poll.call_count, 1)
+                            poll.side_effect = [response]
+
+                        with self.assertRaises((OSError, ValueError)):
+                            node.show(1, "LOW", before_write=authorize)
+                        poll.assert_called_with([50], [], [50], 0)
+                        self.assertEqual(poll.call_count, 2)
+                    self.assertEqual(self.write.call_count, 3)
+                    self.assertFalse(node.usable)
+                    self.assertEqual(node.last_uncertain, 1)
+                    with self.assertRaises(PermissionError):
+                        node.rebind(self.link)
+
+    def test_label_limit_includes_failed_attempts_and_stops_before_allocation(self):
+        self.read.side_effect = self.start
+        self.random.side_effect = [bytes.fromhex(self.sid.decode()), b"b" * 16]
+        self.open.side_effect = [50, OSError()]
+        with patch.object(indicator, "MAX_LABELS", 2), indicator.Indicator() as node:
+            node.disconnect()
+            with self.assertRaises(OSError):
                 node.rebind(self.link)
+            for _ in range(3):
+                with self.assertRaisesRegex(ValueError, "session limit"):
+                    node.rebind(self.link)
+            self.assertFalse(node.usable)
+            self.assertEqual(len(node._labels), 2)
+            self.assertEqual(self.random.call_count, 2)
+            self.assertEqual(self.open.call_count, 2)
 
     def test_recovery_rejects_old_or_partial_handshakes(self):
         new, other = b"cd" * 16, b"ef" * 16

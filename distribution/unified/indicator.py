@@ -8,6 +8,9 @@ from ..fabric.jobs import _expect, _open_uart, _send
 from .link_state import State
 
 
+MAX_LABELS = 512  # Includes initial and failed negotiations. / 包含首次握手和失败尝试。
+
+
 class Indicator:
     """One Edge process owns this session. The supplied check revalidates each grant.
     单个 Edge 进程持有会话，调用方为每次显示提供授权复核函数。
@@ -47,6 +50,8 @@ class Indicator:
         # Retire even partially negotiated labels. Never resume an old session.
         # 握手中断的标签也作废，不续用旧会话。
         try:
+            if len(self._labels) >= MAX_LABELS:
+                raise ValueError("Micro session limit reached")
             label = os.urandom(16).hex()
             if label in self._labels:
                 raise ValueError("Micro session label reused")
@@ -137,14 +142,20 @@ class Indicator:
                     or seq != self._last + 1 or type(status) is not str
                     or status not in ("LOW", "NORMAL") or not callable(before_write)):
                 raise ValueError("invalid Micro request")
-            denied = False
+            denied = authorized = False
 
             def check():
-                nonlocal denied
+                nonlocal denied, authorized
                 denied = True
                 if before_write() is not None:
                     raise PermissionError("Micro access denied")
                 denied = False
+                authorized = True
+                # A boot greeting may arrive during synchronous Core checks.
+                # 同步复核 Core 权限期间可能收到启动帧。写入前再次检查串口。
+                ready, _, error = select.select([self._fd], [], [self._fd], 0)
+                if ready or error:
+                    raise ValueError("Micro unavailable")
 
             # The Edge ordinal survives reconnection. Only the firmware counter restarts.
             # 重连后 Edge 请求序号继续递增，只有固件计数从零开始。
@@ -157,10 +168,11 @@ class Indicator:
                 _expect(self._fd, f"STATE {token} {status}\n".encode("ascii"), end)
                 self._health(token, status, end)
             except BaseException:
-                # An ambiguous write cannot be retried. A denied grant sent nothing.
-                # 结果未明时禁止重试。仅授权复核拒绝时能确定未发送。
-                if not denied:
+                # Only a consumed hook can precede a write. Preserve the Core block.
+                # 仅在写前回调通过后保守记录未决序号。保留 Core 的任务阻断。
+                if authorized:
                     self._last = self._last_uncertain = seq
+                if not denied:
                     self._close()
                 raise
             self._last = seq
