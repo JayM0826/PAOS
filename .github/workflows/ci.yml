@@ -21,6 +21,11 @@ jobs:
       - run: python tools/verify_layout.py
       - run: python tools/verify_bilingual.py
       - run: python -B tools/verify_handover.py
+      - name: Review snapshot checks / 独立审核快照检查
+        run: |
+          bash -n tools/qa_linux.sh
+          bash -n tools/qa_cloud.sh
+          python -B -m unittest tools.test_qa_review tools.test_qa_evidence distribution.unified.test_services
       - run: python -B tools/verify_core_headless.py
       - run: python -B -W error -m unittest tools.codex_lab.test_adapter tools.codex_lab.test_cases
       - run: python -B -m unittest discover -s tools -p test_core_headless.py

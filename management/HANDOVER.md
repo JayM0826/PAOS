@@ -1,10 +1,12 @@
 # Integration handover / 集成交接
 
-Date / 日期 · 2026-12-21
-Branch / 分支 · `native/paos-96-100`
-Baseline / 基线 · `d4d4dd1f03c2aa94378d989d594b71f659d159fd`
+Date / 日期 · 2026-12-22
+Branch / 分支 · `native/qa-environments`
+Baseline / 基线 · `51a11cce92533a610d37ca4426bf4434848c2d3b`
 
 ## Scope / 范围
+
+[QA / 研发验证](QA.md) · [#300](https://github.com/JayM0826/PAOS/issues/300) · Main coordinator, independent Dot review, Codex Cloud and Linux lab. Previous batch evidence follows. / 主进程管理、Dot 独立评审、Codex Cloud 和 Linux 台架。下列为上一批证据。
 
 [96–100 / 计划](INTEGRATION-96-100.md) · #294–298 · [ADR-044](../spec/adr/ADR-044-unified.md). v0.7 Alpha lab, one coordinator and eight parallel specialists. Continuous mode off. / 统一系统实验，主进程直接协调八项并行专项，持续模式关闭。
 
@@ -13,6 +15,8 @@ Baseline / 基线 · `d4d4dd1f03c2aa94378d989d594b71f659d159fd`
 [Progress / 实测](../PROGRESS.md) · [CLI / 操作](../distribution/unified/README.md) · [Audit / 审计](../distribution/unified/AUDIT.md) · [Review / 审核](https://github.com/JayM0826/PAOS/issues/298). 21 cold launches on one pair, then a separate 49-task run spanning 28801.393 s on the same build. / 同一对卷完成 21 次启动，另用同组制品连续完成 49 项任务，首末间隔 28801.393 秒。
 
 ## Pending and blockers / 遗留与阻塞
+
+Check #300 for Cloud publication and fresh-instance evidence. Retain Cloud daemon failures. Linux full-suite coverage remains mandatory. / 按 #300 核查云环境发布和新实例证据。保留云端守护进程失败，必须补齐 Linux 全量验证。
 
 Pre-enrolled private volumes use short-lived keys. No automatic enrollment, renewal, installed user filesystem, physical boot or real power-cut recovery. Keep [#291](https://github.com/JayM0826/PAOS/issues/291) unscored. The earlier Codex outcome is unknown. No retry without fresh approval.
 

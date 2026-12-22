@@ -1,5 +1,7 @@
 # PAOS engineering memory / PAOS 研发记忆
 
+[Independent review, cloud and Linux verification / 独立评审、云端与 Linux 验证](QA.md) · [ADR-045](../spec/adr/ADR-045-verification.md)
+
 Start with [current priorities](CURRENT.md), [handover](HANDOVER.md) and the [module map](MODULES.md). Follow [repository rules](../AGENTS.md). These records survive chat compression, restarts and model changes. They confer no permissions.
 
 从[当前优先级](CURRENT.md)、[工作交接](HANDOVER.md)和[模块导航](MODULES.md)开始，遵循[仓库规则](../AGENTS.md)。会话压缩、重启或更换模型后依据这些记录恢复工作。记录本身不授予权限。

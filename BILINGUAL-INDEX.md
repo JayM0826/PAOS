@@ -1,5 +1,7 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
+[Engineering verification / 研发验证](management/QA.md) · [ADR-045](spec/adr/ADR-045-verification.md)
+
 [Identity / 身份](docs/IDENTITY.md) · [Linux lab / 联验](distribution/continuity/README.md) · [Upgrade / 升级](docs/CORE-UPGRADE.md) · [Recovery / 恢复](docs/RESTART.md) · [ADR-038](spec/adr/ADR-038-continuity.md)
 
 [General Core / 通用核心](docs/GENERAL-CORE.md) · [Host / 服务托管](docs/CORE-HOST.md) · [Scheduler / 调度](docs/CORE-SCHEDULER.md) · [Acceptance / 验收](distribution/corelab/ACCEPTANCE.md) · [Profiles / 运行规格](distribution/corelab/PROFILES.md) · [ADR-037](spec/adr/ADR-037-general-core.md)

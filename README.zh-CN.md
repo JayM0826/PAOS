@@ -104,7 +104,7 @@ Full 和 Edge 从同一份只读 UEFI 镜像启动，各自保留独立状态。
 
 ## 项目愿景
 
-[愿景](VISION.md) · [研发记忆与跨会话交接](management/README.md) · [批次里程碑与会话分工](management/BATCHES.md)
+[愿景](VISION.md) · [研发记忆与跨会话交接](management/README.md) · [批次里程碑与会话分工](management/BATCHES.md) · [独立审核、云端短测与 Linux 长测](management/QA.md)
 
 PAOS 的愿景是让每个人都能自主掌控自己的计算环境，让它随着设备和技术的更替持续演进。用户更换电脑、智能助手或服务商时，可以保留个人身份、数据、记忆、数字资产和任务记录。新设备和新助手需要分别获得授权。
 

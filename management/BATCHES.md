@@ -1,5 +1,11 @@
 # Batch delivery and sessions / 批次交付与会话管理
 
+## Independent verification / 独立验证
+
+Apply the [QA procedure](QA.md) at each candidate. The main coordinator assigns Dot independent review and light tests, Codex Cloud bounded checks and the Linux lab full runtime and endurance tests. Record the exact SHA, required coverage and omissions before merge. No implicit long runs or autonomous merges.
+
+每个候选均执行[研发验证流程](QA.md)。主进程统一派单，Dot 独立审核和轻测，Codex Cloud 执行有界检查，Linux 台架负责完整运行时及长测。合并前记录精确提交、必测范围和缺口，不默认发起长测或自主合并。
+
 The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limit and ordered integration. See [the assignments for 46–65](INTEGRATION-46-65.md). Each line owns a capability and can draw on available specialists. / [八条研发线](PC-26-30.md)共享唯一主协调、同一并发上限和顺序集成。参见[第 46–65 批分工](INTEGRATION-46-65.md)。各线负责一类能力，可按需调配专项人员。
 
 [Engineering memory / 研发记忆](README.md) · [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Task record / 任务记录](TEMPLATE.md)
