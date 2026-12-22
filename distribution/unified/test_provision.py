@@ -270,6 +270,25 @@ class Provision(unittest.TestCase):
                 if after_pending:
                     self.assertEqual(json.loads(pending.read_bytes()), {"boot": 1})
 
+        # An expired scheduler after pending must neither send a key nor publish.
+        # 待定标记落盘后若调度超时，不发送按键、不发布结果。
+        root = self.base / "expired"
+
+        def late(trial):
+            trial.deadline = run.time.monotonic() - 1
+            trial.advance("READY")
+
+        with (patch.object(pc_preflight, "verify_complete", return_value=pin),
+              patch.object(run, "check_reader"), patch.object(run.lab, "snapshot"),
+              patch.object(run.lab, "firmware", return_value=elf),
+              patch.object(run.Trial, "boot"), patch.object(run.Trial, "observe", late),
+              patch.object(run.lab, "press") as press, self.assertRaisesRegex(RuntimeError, "deadline")):
+            run.run(bundle, pin, bundle / "cli", root, approve=True, fresh=True, mode="endurance")
+        press.assert_not_called()
+        self.assertEqual(json.loads((root / "pending").read_bytes()), {"boot": 1})
+        self.assertFalse((root / "checkpoint.json").exists())
+        self.assertFalse((root / "launch-01/evidence.json").exists())
+
     def test_mutation_after_inspection(self):
         check = p._check_disk
         path = self.root / "desktop.img"

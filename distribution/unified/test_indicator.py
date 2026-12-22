@@ -1,5 +1,5 @@
 """Private Micro v3 checks. / Micro v3 专用串口测试。"""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +13,7 @@ from unittest.mock import Mock, patch
 from ..resident.test_indicator import private_uart
 from . import indicator
 from .link_state import EdgeLink
+from .test_link_state import connected
 
 
 class Client(unittest.TestCase):
@@ -395,6 +396,39 @@ class Firmware(unittest.TestCase):
                 for n, level in enumerate(("LOW", "NORMAL"), 1):
                     self.assertEqual(node.show(n, level, before_write=lambda: None), f"ACK {n} {level}")
             self.assertFalse(node.usable)
+
+    def test_cold_replacement(self):
+        # Only the private UART and its Arm process are replaced. Keep Edge alive.
+        # 仅替换专用串口及其 Arm 仿真进程。Edge 保持运行。
+        link = EdgeLink(completed=0, blocked=False)
+        with ExitStack() as transport, patch.object(indicator, "_send", wraps=indicator._send) as send:
+            transport.enter_context(device(self.image))
+            with indicator.Indicator() as node:
+                first = node._id
+                channel = connected(link)
+                old = link.authorize(channel, 1, lambda: True)
+                self.assertEqual(node.show(1, "LOW", before_write=old), "ACK 1 LOW")
+                link.commit(channel, 1)
+                link.disconnect()
+                node.disconnect()
+                transport.close()  # Reap before starting the replacement. / 先回收旧进程。
+                self.assertTrue(node.needs_recovery())
+                transport.enter_context(device(self.image))
+                node.rebind(link)
+                second = node._id
+                self.assertNotEqual(first, second)
+                self.assertEqual([c.args[1].split()[0] for c in send.call_args_list],
+                                 [b"OPEN", b"CAPS", b"PING", b"SHOW", b"READ", b"PING",
+                                  b"OPEN", b"CAPS", b"PING"])
+                channel = connected(link)
+                fresh = link.authorize(channel, 2, lambda: True)
+                self.assertRaises(ValueError, node.show, 1, "LOW", before_write=fresh)
+                self.assertEqual(node.show(2, "NORMAL", before_write=fresh), "ACK 2 NORMAL")
+                link.commit(channel, 2)
+                self.assertIsNone(node.last_uncertain)
+            self.assertEqual([c.args[1] for c in send.call_args_list if c.args[1].startswith(b"SHOW ")],
+                             [f"SHOW {first} 00000001 LOW\n".encode(),
+                              f"SHOW {second} 00000001 NORMAL\n".encode()])
 
     def reject_legacy(self, chunk):
         with device(self.legacy) as wire, patch.object(indicator, "_send") as write:

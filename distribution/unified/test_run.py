@@ -60,6 +60,7 @@ class RunnerTests(unittest.TestCase):
         obj = run.Trial(self.enterContext(ExitStack()), None, None, {}, mode,
                         dict(boots=0, completed=0, allowed=False, devices={}))
         obj.stage.update(edge="ready", desktop="ready")
+        obj.deadline = run.time.monotonic() + obj.COLLECT_SECONDS
         obj.micro = Mock()
         obj.micro.poll.return_value = None
         obj.guests = {"desktop": obj.micro}
@@ -182,6 +183,43 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaises((ValueError, RuntimeError)):
                 trial.advance("DONE")
             press.assert_not_called()
+
+    def test_deadline_blocks_late_keys(self):
+        for end, times in ((600, [0]), (601, [0, 600, 601]), (601, [0, 598, 598, 602, 602])):
+            trial = self.trial()
+            trial.first, trial.completed, trial.index, trial.deadline = 0, 1, 3, end
+            with (patch.object(run.time, "monotonic", side_effect=times),
+                  patch.object(run.time, "sleep"), patch.object(run.lab, "press") as press):
+                with self.assertRaises(RuntimeError):
+                    trial.advance("DONE")
+                press.assert_not_called()
+                self.assertEqual(trial.index, 3)
+
+    def test_reconnect_does_not_send_after_wait_timeout(self):
+        trial = self.trial("reconnect")
+        trial.control["edge"] = Mock()
+        trial.completed, trial.index, trial.deadline = 1, 3, 5
+        with (patch.object(run.time, "monotonic", side_effect=[0, 1, 1, 5]),
+              patch.object(run.time, "sleep") as sleep, patch.object(run.lab, "press") as press):
+            with self.assertRaises(RuntimeError):
+                trial.advance("DONE")
+            sleep.assert_called_once_with(4)
+            press.assert_not_called()
+
+    def test_qmp_refuses_expired_dispatch_and_fragmented_response(self):
+        stack = self.enterContext(ExitStack())
+        host, peer = run.lab.fabric.pair(stack)
+        peer.sendall(b'{"QMP":{}}\n{"id":"qmp_capabilities","return":{}}\n')
+        control = run.lab.fabric.Control(stack, host)
+        self.assertIn(b"qmp_capabilities", peer.recv(4096))
+        control.deadline = 12
+        with patch.object(run.time, "monotonic", return_value=12), self.assertRaises(RuntimeError):
+            control.execute("send-key")
+        peer.setblocking(False)
+        self.assertRaises(BlockingIOError, peer.recv, 1)
+        peer.sendall(b'{"event":')
+        with patch.object(run.time, "monotonic", side_effect=[11, 12]), self.assertRaises(RuntimeError):
+            control.read()
 
     def test_incomplete_endurance(self):
         trial = self.trial()

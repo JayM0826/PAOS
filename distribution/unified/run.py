@@ -15,8 +15,8 @@ import tempfile
 import time
 
 from ..resident import run as lab
-from ..constellation.machines import require, local, MIB
-from . import audit, provision
+from ..constellation.machines import require, remaining, local, MIB
+from . import audit, lifetime, provision
 
 MODES = ("once", "smoke", "reconnect", "endurance")
 SPAN, TASKS = 8 * 3600, 49
@@ -82,11 +82,31 @@ class Trial(lab.Trial):
         super().__init__(stack, folder, dest, volumes, "smoke", before["boots"], before["devices"])
         self.completed, self.allowed = self.prior, before["allowed"]
         self.mode, self.keys = mode, schedule(mode, self.allowed)
-        self.COLLECT_SECONDS = 900 + (SPAN if mode == "endurance" else 0)
+        self.COLLECT_SECONDS = lifetime.COLLECT_MARGIN_SECONDS + (SPAN if mode == "endurance" else 0)
+        self.deadline = None
         self.health = self.found = self.paired = 0
         self.disconnect_health = None
 
+    def boot(self, usb, elf):
+        self.deadline = time.monotonic() + lifetime.STARTUP_SECONDS
+        super().boot(usb, elf)
+        remaining(self.deadline)
+
+    def open_control(self, host):
+        return lab.fabric.Control(self.stack, host, deadline=self.deadline)
+
+    def collect(self, guests):
+        # The collector, all QMP channels and the scheduler share one deadline.
+        # 采集器、各 QMP 通道和调度器共用一个截止时间。
+        start = time.monotonic()
+        require(self.deadline is None or start < self.deadline, "startup deadline expired")
+        self.deadline = start + self.COLLECT_SECONDS
+        for control in self.control.values():
+            control.deadline = self.deadline
+        super().collect(guests, deadline=self.deadline)
+
     def launch_guest(self, role, args, root, fds):
+        remaining(self.deadline)
         if role == "edge":
             source = "/proc/self/fd/" + str(fds[0])
             args = [s.removesuffix(source) + f"/proc/self/fd/{self.edge}" if s.endswith("=" + source)
@@ -144,6 +164,7 @@ class Trial(lab.Trial):
         super().result(event)
 
     def advance(self, event):
+        remaining(self.deadline)
         if event in ("READY", "CONFIRM", "PAGE-9", "REVOKED", "DENIED", "WORKER", "PANEL", "HISTORY"):
             self.screen(event)
         require(self.index < len(self.keys), "unexpected action")
@@ -158,20 +179,24 @@ class Trial(lab.Trial):
             print(json.dumps({"task": count, "offset_ms": self.span_ms}), flush=True)
             if key == "ret":
                 due = self.first + SPAN * count / (TASKS - 1)
+                require(due < self.deadline, "task outside collection window")
                 while (delay := due - time.monotonic()) > 0:
                     require(self.micro.poll() is None and all(p.poll() is None
                             for p in self.guests.values()), "guest stopped while idle")
-                    time.sleep(min(delay, 5))
+                    time.sleep(min(delay, 5, remaining(self.deadline)))
         if self.mode == "reconnect" and count == 1:
             require(event in ("DONE", "ERROR") and key == "ret", "unexpected reconnect")
             restore = event == "ERROR"
             if not restore:
                 self.disconnect_health = self.health
                 self.pending = "ERROR"
+            remaining(self.deadline)
             self.control["edge"].execute("set_link", name="lan", up=restore)
-            time.sleep(5 if restore else 10)
+            time.sleep(min(5 if restore else 10, remaining(self.deadline)))
+        remaining(self.deadline)
         self.index += 1
         lab.press(self.control["desktop"], key)
+        remaining(self.deadline)
 
     def observe(self):
         self.collect(self.guests)
