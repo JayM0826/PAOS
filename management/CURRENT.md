@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## 2026-12-22 · [Independent verification / 独立验证](QA.md)
+
+[#300](https://github.com/JayM0826/PAOS/issues/300) · Check the tested SHA and environment before reusing evidence. Keep 101–110 separate until revalidated. / 复用证据前核对提交与运行环境。第 101–110 批预研保持隔离，复验后集成。
+
 ## 2026-12-21 · v0.7 Alpha · 96–100 · Unified operation / 统一系统与持久运行
 
 [96 · Unified builds / 统一构建](https://github.com/JayM0826/PAOS/issues/294) · [97 · Independent services / 系统服务](https://github.com/JayM0826/PAOS/issues/295) · [98 · Persistent identity and reports / 持久身份与报告](https://github.com/JayM0826/PAOS/issues/296) · [99 · Personal domain / 个人计算域](https://github.com/JayM0826/PAOS/issues/297) · [100 · Unified acceptance / 整机联验](https://github.com/JayM0826/PAOS/issues/298)

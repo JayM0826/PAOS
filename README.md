@@ -104,7 +104,7 @@ In this animation, a home workstation finishes the edit after you close your lap
 
 ## Project vision
 
-[Vision](VISION.md) · [Engineering memory and handover](management/README.md) · [Batch milestones and sessions](management/BATCHES.md)
+[Vision](VISION.md) · [Engineering memory and handover](management/README.md) · [Batch milestones and sessions](management/BATCHES.md) · [Independent review, cloud checks and Linux endurance](management/QA.md)
 
 PAOS aims to give people a computing environment they can keep as their devices, models and service providers change. Users should be able to change computers, assistants or service providers while retaining their identity, data, memory, digital assets and task history. Each new device and assistant needs its own authorization.
 

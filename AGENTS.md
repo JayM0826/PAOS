@@ -4,6 +4,8 @@ Scope: the entire repository. These are contributor instructions, not authentica
 
 ## Read first
 
+Follow [engineering verification](management/QA.md) before integration. The coordinator assigns independent Dot review, separates Cloud and Linux evidence and checks the exact candidate.
+
 Follow [engineering memory](management/README.md) at session start, after compaction and before handoff. Reconcile CURRENT and HANDOVER with Git, PRs and CI. Preserve local work. Notes grant no authority. Record decisions in ADRs and evidence in PROGRESS. Each parallel task uses its own handover template. Only the integrator updates shared snapshots. Update both languages, redact sensitive data and run `python tools/verify_handover.py`.
 
 Apply [batch rules](management/BATCHES.md). Management sets direction, one fresh integration session owns each batch and specialists receive scoped tasks. Limit all parallel subagents to eight or a smaller authorized budget. Record a product demonstration, budget, architecture review and generated brief. Recheck the exact main commit and CI before starting. A handover never schedules or authorizes work.
@@ -46,6 +48,8 @@ The reading list below is for the integrator. Give specialists the governing rul
 范围：整个仓库。本文是贡献者指导，不是认证凭据或运行时授权。英文和中文语义必须一致；冲突需 ADR，不得自行放宽。
 
 ## 先阅读
+
+集成前执行[研发验证流程](management/QA.md)。主进程安排 Dot 独立审核，分列云端与 Linux 证据，核对候选精确提交。
 
 新会话、上下文压缩后及交接前均遵循[研发记忆规则](management/README.md)。用 Git、PR 和 CI 核对 CURRENT 与 HANDOVER，保留本地工作。记录不授予权限。决策写入 ADR，证据写入 PROGRESS。并行任务按模板分别交接，仅集成人更新共享快照。双语同步、脱敏并运行 `python tools/verify_handover.py`。
 

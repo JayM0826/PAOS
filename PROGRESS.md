@@ -1,5 +1,17 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-22 · [Engineering verification / 研发验证](management/QA.md)
+
+[Review and final candidate / 审核与最终候选](https://github.com/JayM0826/PAOS/issues/300) · [ADR-045](spec/adr/ADR-045-verification.md)
+
+At `51a11cc` Dot reported 7/7 offline service tests. The private Cloud setup ran 7/7, a qcow2 check and isolated x86 OVMF, ARM and AArch64 TCG probes. Its full Rust run reported 203 passed, 18 failed and 6 ignored. The mapped root owner fails the unchanged daemon directory checks. Setup and a restored instance are separate claims.
+
+在 `51a11cc`，Dot 回报离线服务测试 7/7。私有云设置实例通过 7/7、qcow2 检查及隔离的 x86 OVMF、ARM 和 AArch64 TCG 探测。云端 Rust 全量复测 203 通过、18 失败、6 忽略，根目录映射属主不满足守护进程原有目录检查。设置实例与恢复实例分别记录。
+
+Linux smoke on the baseline and reconnect at `d2ec152` used separate fresh pairs with the same manifest, two tasks and two reports per run. Linux Rust at `d2ec152` passed 221 with six ignored, including all 18 daemon cases passing. These short runs add no endurance hours or hardware claims. See #300 for the reviewed candidate and follow-up.
+
+Linux 基线短测与 `d2ec152` 断网重连使用不同新卷对、相同制品清单，各完成两项任务并保存两份报告。Linux 在 `d2ec152` 的 Rust 测试 221 通过、6 忽略，含全部 18 项守护进程用例通过。本次短测不新增长测时长或实机结论。受审候选与后续结果见 #300。
+
 ## 2026-12-21 · v0.7 Alpha · 96–100 · Unified operation / 统一系统与持久运行
 
 [96 · Unified builds / 统一构建](https://github.com/JayM0826/PAOS/issues/294) · [97 · Independent services / 系统服务](https://github.com/JayM0826/PAOS/issues/295) · [98 · Persistent identity and reports / 持久身份与报告](https://github.com/JayM0826/PAOS/issues/296) · [99 · Personal domain / 个人计算域](https://github.com/JayM0826/PAOS/issues/297) · [100 · Unified acceptance / 整机联验](https://github.com/JayM0826/PAOS/issues/298)
