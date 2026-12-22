@@ -4,9 +4,13 @@
 
 [Review and final candidate / 审核与最终候选](https://github.com/JayM0826/PAOS/issues/300) · [ADR-045](spec/adr/ADR-045-verification.md)
 
-At `51a11cc` Dot reported 7/7 offline service tests. The private Cloud setup ran 7/7, a qcow2 check and isolated x86 OVMF, ARM and AArch64 TCG probes. Its full Rust run reported 203 passed, 18 failed and 6 ignored. The mapped root owner fails the unchanged daemon directory checks. Setup and a restored instance are separate claims.
+At [`51a11cc`](https://github.com/JayM0826/PAOS/commit/51a11cce92533a610d37ca4426bf4434848c2d3b) Dot reported 7/7 offline service tests. The private Cloud setup ran 7/7, a qcow2 check and isolated x86 OVMF, ARM and AArch64 TCG probes. Its full Rust run reported 203 passed, 18 failed and 6 ignored. The mapped root owner fails the unchanged daemon directory checks. Setup and a restored instance are separate claims.
 
-在 `51a11cc`，Dot 回报离线服务测试 7/7。私有云设置实例通过 7/7、qcow2 检查及隔离的 x86 OVMF、ARM 和 AArch64 TCG 探测。云端 Rust 全量复测 203 通过、18 失败、6 忽略，根目录映射属主不满足守护进程原有目录检查。设置实例与恢复实例分别记录。
+在 [`51a11cc`](https://github.com/JayM0826/PAOS/commit/51a11cce92533a610d37ca4426bf4434848c2d3b)，Dot 回报离线服务测试 7/7。私有云设置实例通过 7/7、qcow2 检查及隔离的 x86 OVMF、ARM 和 AArch64 TCG 探测。云端 Rust 全量复测 203 通过、18 失败、6 忽略，根目录映射属主不满足守护进程原有目录检查。设置实例与恢复实例分别记录。
+
+[PR #301](https://github.com/JayM0826/PAOS/pull/301) records the full SHAs and independent findings. Cloud portable checks reported 183 passed and six ignored. The first candidate exposed missing Pillow in a Linux virtual environment before enrollment. A new attempt after restoring system package visibility passed. Dot requested changes to isolation, deadlines and evidence handling despite 7/7 light checks.
+
+[PR #301](https://github.com/JayM0826/PAOS/pull/301) 记录完整提交与独立发现。云端可移植测试 183 通过、6 忽略。首个候选在配发前发现 Linux Python 虚拟环境缺少 Pillow。恢复系统包可见性后新建测试通过。Dot 轻测 7/7 通过，同时要求修正隔离、限时与证据处理。
 
 Linux smoke on the baseline and reconnect at `d2ec152` used separate fresh pairs with the same manifest, two tasks and two reports per run. Linux Rust at `d2ec152` passed 221 with six ignored, including all 18 daemon cases passing. These short runs add no endurance hours or hardware claims. See #300 for the reviewed candidate and follow-up.
 

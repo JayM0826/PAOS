@@ -13,6 +13,25 @@ FILES = ("tools/qa_review.py", "distribution/unified/__init__.py",
          "distribution/unified/services.py", "distribution/unified/test_services.py")
 
 
+REQUIRED = {
+    "Lifecycle.test_partial_start_unwinds_only_live_dependencies_in_reverse_order",
+    "Lifecycle.test_failed_recovery_not_repeated_on_each_tick",
+    "Lifecycle.test_bounded_independent_restart_counts",
+    "Lifecycle.test_resources_before_session",
+    "Renewal.test_strict_deadline_on_either_clock_and_clock_regression",
+    "Renewal.test_insufficient_budget_or_failed_restart_never_advances_mark",
+    "Renewal.test_projected_eight_hour_budget_on_synthetic_clock",
+}
+
+
+def test_ids(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from test_ids(item)
+        else:
+            yield item.id().removeprefix("distribution.unified.test_services.")
+
+
 def digest(root):
     h = hashlib.sha256()
     for rel in FILES:
@@ -34,7 +53,7 @@ def ticket():
         if (ROOT / rel).read_bytes() != subprocess.check_output(
                 ["git", "show", sha + ":" + rel], cwd=ROOT):
             raise ValueError("source differs from commit")
-    return dict(commit=sha, digest=digest(ROOT), files=FILES)
+    return dict(commit=sha, digest=digest(ROOT), files=FILES, required=sorted(REQUIRED))
 
 
 def light(pin):
@@ -46,15 +65,17 @@ def light(pin):
     pkg.__path__ = [str(ROOT / "distribution")]
     sys.modules["distribution"] = pkg
     suite = unittest.defaultTestLoader.loadTestsFromName("distribution.unified.test_services")
+    ids = sorted(test_ids(suite))
+    missing = sorted(REQUIRED.difference(ids))
     start = time.monotonic()
     result = unittest.TextTestRunner(verbosity=1).run(suite)
-    summary = dict(digest=pin, tests=result.testsRun, failures=len(result.failures),
+    summary = dict(digest=pin, tests=result.testsRun, ids=ids, missing=missing, failures=len(result.failures),
                    errors=len(result.errors), skipped=len(result.skipped),
                    expected_failures=len(result.expectedFailures),
                    unexpected_successes=len(result.unexpectedSuccesses),
                    elapsed_ms=round((time.monotonic() - start) * 1000))
     print(json.dumps(summary, sort_keys=True))
-    return 0 if (result.testsRun >= 7 and result.wasSuccessful()
+    return 0 if (not missing and result.testsRun == len(set(ids)) and result.wasSuccessful()
                  and not result.skipped and not result.expectedFailures) else 1
 
 
@@ -67,4 +88,7 @@ if __name__ == "__main__":
     if args.action == "ticket":
         print(json.dumps(ticket(), sort_keys=True))
     else:
-        sys.exit(light(args.digest))
+        import tempfile
+        with tempfile.TemporaryDirectory() as cache:
+            sys.pycache_prefix = cache
+            sys.exit(light(args.digest))

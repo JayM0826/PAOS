@@ -19,6 +19,7 @@ for tool in cargo rustc python3 qemu-system-x86_64 qemu-system-arm clang ld.lld 
             openssl mcopy mkfs.fat sgdisk grub-mkstandalone flock; do
     command -v "$tool" >/dev/null || { echo "Missing / 缺少 $tool" >&2; exit 1; }
 done
+timeout -k 5s 20s python3 -I -B -c 'from PIL import Image'
 lab="$HOME/qa-lab"
 mkdir -p "$lab"
 python3 -I -B - "$lab" <<'PY'
@@ -49,22 +50,18 @@ printf '%s\n' "$mode" > "$job/mode"
 # 未见成功标记须核查现场，不自动恢复。
 trap 'echo "STOP / 已停止，请检查私有目录" >&2' ERR
 mkdir "$job/src"
-git archive "$2" | tar -x -C "$job/src"
+timeout -k 5s 60s git archive "$2" | timeout -k 5s 60s tar -x -C "$job/src"
 cmp tools/qa_linux.sh "$job/src/tools/qa_linux.sh"
 cd "$job/src"
 export LC_ALL=C.UTF-8 TZ=UTC CARGO_TARGET_DIR="$lab/target"
-cargo build --locked --offline --release -p paos-cli --no-default-features -j 4 > "$job/build.log" 2>&1
+timeout -k 10s 900s cargo build --locked --offline --release -p paos-cli --no-default-features -j 4 > "$job/build.log" 2>&1
 install -m 755 "$CARGO_TARGET_DIR/release/paos" "$job/paos"
-python3 -B -m distribution.unified.build --profile all --target all \
+timeout -k 10s 900s python3 -B -m distribution.unified.build --profile all --target all \
     --out "$job/images" --cli "$job/paos" > "$job/pin" 2>> "$job/build.log"
 pin=$(cat "$job/pin")
 [[ "$pin" =~ ^[a-f0-9]{64}$ ]]
-python3 -B -m distribution.unified.build --profile all --target all \
+timeout -k 10s 900s python3 -B -m distribution.unified.build --profile all --target all \
     --out "$job/images" --verify "$pin" >> "$job/build.log" 2>&1
 python3 -B -m distribution.unified.run "$job/images" "$pin" "$job/paos" "$job/pair" \
     --fresh --approve --mode "$mode" > "$job/results.jsonl" 2> "$job/run.log"
-test ! -e "$job/pair/pending"
-test -s "$job/pair/checkpoint.json"
-test -s "$job/pair/launch-01/evidence.json"
-printf '%s %s %s\n' "$2" "$pin" "$mode" > "$job/PASS"
-tail -1 "$job/results.jsonl"
+python3 -I -B tools/qa_finish.py "$job" "$2" "$pin" "$mode"

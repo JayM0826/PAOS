@@ -34,12 +34,18 @@ Use a private environment for this repository only. During preparation use offic
 ```bash
 # Prepared user-space installation / 用户目录安装示例
 source /workspace/.paos-dev/activate.sh
+D=/workspace/.paos-dev
+test -d "$D/sys/usr/share/qemu" || exit 1
 export PAOS_OVMF_CODE="$D/sys/usr/share/OVMF/OVMF_CODE_4M.fd"
 export PAOS_QEMU_DATA="$D/sys/usr/share/qemu"
 bash tools/qa_cloud.sh "$REVIEWED_SHA" portable
 # Full suite on a compatible prepared host / 兼容环境全量检查
 bash tools/qa_cloud.sh "$REVIEWED_SHA" full
 ```
+
+Run only reviewed code in a dedicated secret-free Linux environment with trusted tools, package cache and libseccomp.so.2. The wrapper limits the clean-environment process to 300 s plus a 10 s kill grace. It exports the commit into fresh storage, uses an empty Cargo target, and denies IPv4/IPv6 socket creation to test children. This supplements host isolation and does not sandbox untrusted code. Missing controls stop the run. Exit 124 or 137 requires timeout or termination review. Inspect the JSON counts. Ignored tests and excluded crates yield PARTIAL even with exit zero. The seven required Python IDs are pinned by the review tool.
+
+仅在无密钥的专用 Linux 环境运行受审代码，使用可信工具链、依赖缓存及 libseccomp.so.2。清理环境变量后的进程总限时 300 秒，强制终止宽限 10 秒。新目录导出固定提交，使用空 Cargo 构建目录，限制测试子进程创建 IPv4 和 IPv6 套接字。该限制补充宿主隔离，不能用于执行不可信代码。控制条件缺失时停止。退出码 124 或 137 须复核超时或终止原因。检查 JSON 计数，存在忽略项或排除的包时即使退出码为零也标为 PARTIAL。审核工具固定七个必测 Python 用例标识。
 
 Portable explicitly excludes the paos-local crate. Require a full workspace run on compatible Linux for that coverage. When cloud root ownership fails [ancestor checks](../crates/paos-local/src/linux.rs), retain the failure and never relax checks or change ownership. The QMP probes verify TCG prelaunch on three machine types and check a disposable qcow2. They cannot establish guest boot or uptime.
 
@@ -57,6 +63,10 @@ bash tools/qa_linux.sh --virtual-only "$REVIEWED_SHA" reconnect
 # Only for an authorized eight-hour run / 仅限获准的八小时长测
 bash tools/qa_linux.sh --virtual-only "$REVIEWED_SHA" endurance-8h
 ```
+
+Check Pillow before building. Each build or verification step has a 900 s timeout independent of the guest clock. Require exit zero and matching final output, evidence and checkpoint before crediting the atomic PASS marker. Never rely on a marker alone.
+
+构建前检查 Pillow。每个构建或校验阶段独立限时 900 秒，不占用来宾长测计时。必须核对退出码为零、最终输出与证据和检查点相符，不能只看原子写入的 PASS 标记。
 
 Inspect the private run under `~/qa-lab/runs`. Check commit, pin, mode, final evidence, checkpoint and PASS. Missing PASS or a pending marker requires investigation. Preserve both volumes. Never replay automatically or publish raw volumes, identities, screenshots or logs. Share only reviewed counts, durations, digests and sanitized failure classes.
 
