@@ -51,6 +51,10 @@ Portable explicitly excludes the paos-local crate. Require a full workspace run 
 
 portable 明确排除 paos-local，必须在兼容 Linux 上运行完整工作区测试补足覆盖。云端根目录属主不满足祖先目录检查时保留失败，禁止修改属主或放松校验。QMP 探测只验证三种机器的 TCG 启动准备状态，并检查一次性 qcow2 文件。来宾启动和运行时长另验。
 
+The first [restored instance](https://github.com/JayM0826/PAOS/issues/300) had a working toolchain and a stale checkout. Confirm the reviewed SHA in a separate clean checkout before testing. Record the Rust summary including the pass count even if the exit code is zero.
+
+首个[恢复实例](https://github.com/JayM0826/PAOS/issues/300)保留了工具链，但检出版本较旧。先在独立干净目录核对受审提交，再启动短测。即使退出码为零，也要保存含通过数的 Rust 计数摘要。
+
 ### Linux · Virtual endurance / Linux 虚拟长测
 
 Use the [builder prerequisites](../distribution/pc/Dockerfile) and a non-root account on x86-64 Linux with native ext4, XFS or Btrfs storage, a clean checkout, trusted toolchain and offline Cargo cache. Reserve at least 3 GiB free before each run and check physical backing space on WSL. Keep the host awake, use one foreground process and prevent competing workloads. The launcher locks the lab, exports the reviewed commit, builds a headless Core and all three images and verifies the manifest. Each invocation uses fresh virtual volumes. Choose **one** mode for the authorized trial.
@@ -64,9 +68,9 @@ bash tools/qa_linux.sh --virtual-only "$REVIEWED_SHA" reconnect
 bash tools/qa_linux.sh --virtual-only "$REVIEWED_SHA" endurance-8h
 ```
 
-Check Pillow before building. Each build or verification step has a 900 s timeout independent of the guest clock. Require exit zero and matching final output, evidence and checkpoint before crediting the atomic PASS marker. Never rely on a marker alone.
+Check Pillow before building. Each build or verification step has a 900 s timeout independent of the guest clock. Smoke checks five history frames. Before crediting the atomic PASS marker require exit zero, matching final output, evidence and checkpoint, and a read-only check of both stopped volumes under lock. Reject leftover pending or next entries. Never rely on a marker alone.
 
-构建前检查 Pillow。每个构建或校验阶段独立限时 900 秒，不占用来宾长测计时。必须核对退出码为零、最终输出与证据和检查点相符，不能只看原子写入的 PASS 标记。
+构建前检查 Pillow。每个构建或校验阶段独立限时 900 秒，不占用来宾长测计时。冒烟试验检查五帧历史画面。必须核对退出码为零、最终输出与证据和检查点相符，并在锁定状态下只读复核两端停机卷。残留 pending 或 next 条目均须拒绝。不能只看原子写入的 PASS 标记。
 
 Inspect the private run under `~/qa-lab/runs`. Check commit, pin, mode, final evidence, checkpoint and PASS. Missing PASS or a pending marker requires investigation. Preserve both volumes. Never replay automatically or publish raw volumes, identities, screenshots or logs. Share only reviewed counts, durations, digests and sanitized failure classes.
 

@@ -2,6 +2,10 @@
 
 ## 启动和续期预检
 
+配发策略和运行时分别检查。启动器以单调时钟给 QMP 建连预留 120 秒。进入采集后，来宾启动日志、QMP 读写、断网等待、计划等待和按键派发共用一个绝对截止时间。超时停止并保留已有的未决标记。60 秒退出余量用于预算，不能保证宿主在此时间内完成所有清理。
+
+Admission and runtime use separate checks. QMP startup has a 120-second monotonic budget. The collector then shares one absolute deadline with guest boot logs, QMP reads and writes, reconnect waits, scheduled waits and key dispatch. Expiry stops the trial and preserves any pending marker. The 60-second shutdown reserve is a planning allowance, not a guarantee that all host cleanup finishes in that time.
+
 [启动器](run.py)在运行目录加锁后创建 `provision.LaunchWindow(mode)`，将同一对象交给 `create`（仅首次）和 `open_pair`。[配发模块](provision.py)沿用[配发规则](PROVISION.md)中的证书链、角色、私钥及指纹核验和 OpenSSL 八小时检查。它从两份已密封的快照读取 OpenSSL 3 输出的 UTC 起止时间，要求两端 CA 摘要与期限都相同、指纹互指，再用[有效期策略](lifetime.py)检查共同 CA 与两张叶证书。单独调用配发接口未传入 `window` 时按 `once` 检查。
 
 持有双卷锁期间，启动器在创建启动目录和写入 `pending` 之前调用 `window.recheck()`，同步待定标记后、启动来宾前再次调用。复核只使用本次核验的三个时间区间和新的时钟采样。配发及复核错误均以 `ProvisionError` 停止流程。保留已有卷和待定标记，禁止自动重试或重新签发。离开 `open_pair` 后不能继续用旧结果复核。离线审计仍按原规则核验证书，不要求覆盖未来的启动时间。

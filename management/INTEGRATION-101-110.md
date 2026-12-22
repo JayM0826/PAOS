@@ -1,6 +1,31 @@
 # PAOS v0.7 Alpha · 101–110 · Continuity and recovery / 连续运行与恢复
 
-## Mandate / 授权
+## Integration / 正式集成
+
+2026-12-22 · [Joint acceptance #302](https://github.com/JayM0826/PAOS/issues/302) · [PR #303](https://github.com/JayM0826/PAOS/pull/303) · [ADR-046](../spec/adr/ADR-046-continuity.md) · [Run the lab / 复验](../distribution/unified/README.md)
+
+The coordinator integrated the isolated work on `a6046933b78730906a620c82e31d09e35c6dc306` following [main CI](https://github.com/JayM0826/PAOS/actions/runs/50977605392). Keep one integration branch for the mutually dependent guest packages and their checks. Eight specialists covered 101–107 and the joint 108/109 check. The coordinator owns dispatch, image inclusion, the runner, review, evidence and merge. Dot reviews independently. Cloud runs bounded portable tests. Linux runs full coverage and private virtual trials. Disable continuous mode and BatchRelay. The historical preparation below grants no authority.
+
+主进程在主线 CI 通过后将隔离预研接入 `a6046933b78730906a620c82e31d09e35c6dc306`。相互依赖的来宾组件和验证器在同一分支集成。八名专项分别承担 101–107 和 108/109 联验，主进程负责调度、镜像清单、启动器、审核、证据和合并。Dot 独立复核，云端执行限时短测，Linux 补齐覆盖并执行私有虚拟试验。关闭持续模式和 BatchRelay。下方预研历史不授予权限。
+
+| Batch / 批次 | Demonstration and boundary / 演示与边界 |
+|---|---|
+| [101](https://github.com/JayM0826/PAOS/issues/304) | [Full startup diagnostics / Full 启动诊断](../distribution/unified/STARTUP.md) · An operator can distinguish failure before the first task. Injected rating failure stops before READY with a fixed code. / 操作者能定位首次任务前的启动故障，注入评级失败时在就绪前按固定码停止。 |
+| [102](https://github.com/JayM0826/PAOS/issues/305) | [Stopped volume diagnosis / 停机卷诊断](../distribution/unified/RECONCILE.md) · Inspect both ledgers without opening a recovery path. Initial pending state blocks replay. / 停机后只读检查双端卷，首次启动未完成时禁止重放。 |
+| [103](https://github.com/JayM0826/PAOS/issues/306) | [Paired validity window / 双端凭据期限](../distribution/unified/LIFETIME.md) · Refuse an insufficient certificate window before boot. No automatic renewal. / 开机前拒绝凭据余量不足的配对，未自动续签。 |
+| [104](https://github.com/JayM0826/PAOS/issues/307) | [PC bundle admission / 电脑镜像准入](../distribution/unified/PC_PREFLIGHT.md) · Check a complete offline bundle before enrollment. Reject changed firmware. / 配发前核对完整制品，拒绝固件被替换的组合。 |
+| [105](https://github.com/JayM0826/PAOS/issues/308) | [Edge authority after reconnect / Edge 重连授权](../distribution/unified/LINK_STATE.md) · A stale connection loses permission to display. Reconnect requires fresh authentication and a pre-write check. / 旧连接失去显示权限，重连须重新认证并在写前复查。 |
+| [106](https://github.com/JayM0826/PAOS/issues/309) | [Micro restart boundary / Micro 重启边界](../distribution/unified/MICRO_RECOVERY.md) · Retire the previous channel before a new handshake. Never repeat an ambiguous action. / 新握手前废止旧连接，未决动作不得重发。 |
+| [107](https://github.com/JayM0826/PAOS/issues/310) | [Full report navigation / Full 报告翻阅](../distribution/unified/HISTORY.md) · Inspect earlier reports without another task. Navigation stops at the ends. / 无需新增任务即可浏览过往报告，到达边界后停留。 |
+| [108](https://github.com/JayM0826/PAOS/issues/311) | [Continuity evidence / 连续性证据](../cts/CONTINUITY.md) · Reject a substituted launch record across cold and endurance pairs. / 识别冷启动及长测间被替换的启动记录。 |
+| [109](https://github.com/JayM0826/PAOS/issues/312) | [Joint bundle and pair review / 制品和卷对联验](../distribution/unified/AGREEMENT.md) · Check both stopped pairs under shared locks with a held digest. A late pending marker must fail. / 同时锁定两组停机卷，按独立摘要核对，迟到的未决标记也须阻断。 |
+| [110](https://github.com/JayM0826/PAOS/issues/302) | [Joint acceptance / 联验](../distribution/unified/README.md) · One bundle, separate smoke, restart, reconnect and eight-hour pairs. / 使用同组制品，冒烟、重启、重连和八小时试验分别使用独立卷对。 |
+
+**Budget / 预算** · At most eight concurrent assignments. One private VM lab, one 49-task endurance trial with 48 scheduled intervals of 600 s. At least 28,800 s between first and last completion with no gap above 720 s. Fresh enrollment for each independent test. Stop on an ambiguous result. Keep all attempts. No physical access, fees, real providers or user data. Repeat affected checks on clean inputs after review. / 同时最多八项派工。一套私有仿真台架，一轮 49 项长测，48 个计划间隔各 600 秒。首末完成至少相隔 28,800 秒，相邻间隔不超过 720 秒。独立测试分别配发新卷，未决即停，保留每次尝试。禁止实机、支出、真实模型及用户数据。修复后使用干净输入复验受影响范围。
+
+**Integration gates / 集成条件** · G2/G3/G6, WP-033/060/061. See the [evidence](../PROGRESS.md) and [architecture review](../spec/adr/ADR-046-continuity.md). Distinguish synthetic fixtures, host checks, automated guest input and a physical operator. Formal CTS remains unchanged. / 证据区分合成夹具、宿主检查、来宾自动输入和真人实机操作。正式 CTS 保持原状态。
+
+## Earlier mandate / 早期授权
 
 On 2026-12-21 the owner authorized an early start with up to eight specialists. The coordinator opened an isolated branch from `d4d4dd1`, the product snapshot for [#299](https://github.com/JayM0826/PAOS/pull/299). The eight-hour trial had already ended before work began. No edits to that trial, its clocks, credentials or evidence. The next integration point is the exact merged main after CI. Keep the [five rules](BATCHES.md) and [architecture](../spec/adr/ADR-044-unified.md). No continuous mode or BatchRelay.
 
@@ -33,4 +58,4 @@ Full should let a person inspect what happened after an interruption. Edge shoul
 4. A passing module test does not prove the boot image contains it. Record separate build, boot, recovery, device and duration evidence. Never transfer #299 results to a new manifest. / 单元通过不能证明镜像已接入。分别记录构建、启动、恢复、设备与时长，禁止将第 100 批结果转记到新清单。
 5. No real accounts, paid requests, exported data, device activation or physical writes. Normal product inference uses consented and budgeted online services. Local inference requires eligibility and opt-in. A 24-hour claim requires a tested credential transition first. / 不调用真实账号或付费服务，不外发数据，不激活或写入实体设备。常规推理优先获准且满足预算的线上服务，本地须硬件达标并显式选择。24 小时验收须先验证凭据切换。
 
-This document scopes the early start. The status of each module is tracked in [the local checkpoint](PREPARATION-101-110.md). / 本文界定提前启动范围，各模块进展见[本地检查点](PREPARATION-101-110.md)。
+The [preparation checkpoint](PREPARATION-101-110.md) records the initial work only. / [预研检查点](PREPARATION-101-110.md)只记录早期工作。

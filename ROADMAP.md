@@ -1,5 +1,11 @@
 # PAOS engineering roadmap
 
+## v0.7 Alpha · [101–110 · Continuity and recovery / 连续运行与恢复](management/INTEGRATION-101-110.md)
+
+Browse saved comparisons locally, diagnose interrupted boots, reauthenticate Edge and rebind Micro without repeating uncertain actions. Compare independent cold-start and real-duration trials against one build. The eight-hour test requires a sufficient certificate window. Credential rotation, automatic repair, longer trials and physical activation remain separate work.
+
+在本机翻阅已保存的报告、诊断启动中断、让 Edge 重新认证、让 Micro 重新握手，禁止重复执行结果未明的动作。使用同一组制品比对独立的冷启动和真实时长试验。八小时试验须有充足的证书有效期，凭据轮换、自动修复、更长试验及实机激活单独推进。
+
 ## v0.7 Alpha · [96–100 · Unified operation / 统一系统与持久运行](management/INTEGRATION-96-100.md)
 
 Bring desktop, persistent Core and device coordination into one build. Use the same candidate across RAM fallback, persistent reports, revocation, reconnect, 20 cold restarts and eight hours of real elapsed operation. Review credential renewal, recovery after interrupted writes and physical bench evidence before extending the trial.

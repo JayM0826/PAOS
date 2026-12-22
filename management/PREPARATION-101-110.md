@@ -2,6 +2,8 @@
 
 [Plan / 计划](INTEGRATION-101-110.md) · [Architecture / 架构](../spec/adr/ADR-044-unified.md) · [Boundaries / 边界](../distribution/unified/AGREEMENT.md)
 
+This is a historical checkpoint for the isolated work only. The [integration record](INTEGRATION-101-110.md) and [results](../PROGRESS.md) supersede its next steps. / 本文仅归档隔离预研阶段。后续执行以[集成记录](INTEGRATION-101-110.md)和[实测进度](../PROGRESS.md)为准。
+
 ## Snapshot / 快照
 
 Independent development began on 2026-12-21 UTC in a separate repository from `d4d4dd1`. The baseline for revalidation is `51a11cce92533a610d37ca4426bf4434848c2d3b`. Keep this branch local. The previous artifacts, timed trial and private volumes were left intact. No continuous mode, paid call, write to a device or new guest boot.
