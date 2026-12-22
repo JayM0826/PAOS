@@ -12,6 +12,10 @@ At [`51a11cc`](https://github.com/JayM0826/PAOS/commit/51a11cce92533a610d37ca442
 
 [PR #301](https://github.com/JayM0826/PAOS/pull/301) 记录完整提交与独立发现。云端可移植测试 183 通过、6 忽略。首个候选在配发前发现 Linux Python 虚拟环境缺少 Pillow。恢复系统包可见性后新建测试通过。Dot 轻测 7/7 通过，同时要求修正隔离、限时与证据处理。
 
+The private Cloud setup also ran the [second candidate](https://github.com/JayM0826/PAOS/commit/5c8fe7f0daf2ccf99d7689d559ef999070da88a8) in portable mode. Python 7/7, Rust 183 passed with six ignored, qcow2 and three TCG prelaunch checks passed. Dot requested tighter deadline handling across process groups. See #300 for the final revision.
+
+私有云设置实例在[第二个候选](https://github.com/JayM0826/PAOS/commit/5c8fe7f0daf2ccf99d7689d559ef999070da88a8)上实测可移植模式，Python 7/7，Rust 183 通过、6 忽略，qcow2 和三架构 TCG 预启动通过。Dot 要求加强跨进程组限时控制。最终版本见 #300。
+
 Linux smoke on the baseline and reconnect at `d2ec152` used separate fresh pairs with the same manifest, two tasks and two reports per run. Linux Rust at `d2ec152` passed 221 with six ignored, including all 18 daemon cases passing. These short runs add no endurance hours or hardware claims. See #300 for the reviewed candidate and follow-up.
 
 Linux 基线短测与 `d2ec152` 断网重连使用不同新卷对、相同制品清单，各完成两项任务并保存两份报告。Linux 在 `d2ec152` 的 Rust 测试 221 通过、6 忽略，含全部 18 项守护进程用例通过。本次短测不新增长测时长或实机结论。受审候选与后续结果见 #300。

@@ -4,15 +4,14 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
 [[ $# == 2 && "$1" =~ ^[0-9a-f]{40}$ && "$2" =~ ^(portable|full)$ ]]
-work=$(mktemp -d /tmp/paos-cloud.XXXXXXXX)
-trap 'python3 -I -B -c "import shutil,sys; shutil.rmtree(sys.argv[1])" "$work"' EXIT
+timeout -k 1s 5s git show "$1:tools/qa_supervise.py" | timeout -k 1s 5s cmp - tools/qa_supervise.py
 rc=0
-env -i PATH="$PATH" HOME="$work" LC_ALL=C.UTF-8 TZ=UTC \
+env -i PATH="$PATH" LC_ALL=C.UTF-8 TZ=UTC \
     LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
-    PAOS_CACHE="${CARGO_HOME:-$HOME/.cargo}/registry" CARGO_HOME="$work/cargo" \
-    CARGO_TARGET_DIR="$work/target" CARGO_NET_OFFLINE=true \
+    PAOS_CACHE="${CARGO_HOME:-$HOME/.cargo}/registry" \
+    CARGO_NET_OFFLINE=true \
     PAOS_OVMF_CODE="${PAOS_OVMF_CODE:-}" PAOS_QEMU_DATA="${PAOS_QEMU_DATA:-}" \
-    timeout -k 10s 300s bash -euo pipefail -s -- "$1" "$2" <<'QA' || rc=$?
+    python3 -I -B -S tools/qa_supervise.py 290 bash -euo pipefail -s -- "$1" "$2" <<'QA' || rc=$?
 clean=$(git status --porcelain)
 [[ -z $clean && $(git rev-parse HEAD) == "$1" ]]
 mkdir "$HOME/src" "$CARGO_HOME"
