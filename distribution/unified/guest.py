@@ -12,7 +12,7 @@ def desktop(group, device, book):
     # No UI imports in the headless boot path.
     # 无屏引导路径不加载界面。
     from ..resident import assistant, guest
-    from . import desk, history, panel, reports
+    from . import desk, history, panel, reports, notestore
 
     user = reports.open_user(device, book)
     peer = group.start("discovery", lambda: network.Desktop(device, book), "core")
@@ -39,7 +39,7 @@ def desktop(group, device, book):
             super().__init__(*args)
             self.view = history.browse(user)
             self.display = None
-            self.desk = desk.Desk()
+            self.desk = desk.Desk(notestore.NotesStore(device))
 
         def show(self, status, *record, approval=False):
             self.keys.local = self.desk.active

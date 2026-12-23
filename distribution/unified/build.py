@@ -43,7 +43,7 @@ REGISTRY = {
     "pair": (("persistent",), (
         "bin/fabric-route", "usr/bin/openssl", *modules("fabric", "jobs trust service discovery"),
         *modules("resident", "network"), *modules("unified", "network indicator link_state"))),
-    "services": (("pair",), modules("unified", "__init__ guest services")),
+    "services": (("pair",), modules("unified", "__init__ guest services anchor")),
     "edge": (("services",), ()),
     "console": (("core",), (
         "standalone-init", *modules("standalone", "__init__ guest panel"),
@@ -53,7 +53,7 @@ REGISTRY = {
         *modules("assistant", "intelligence"), *modules("resident", "assistant guest indicator"))),
     "full": (("planner", "console"), (
         *modules("resident", "panel"), *modules("unified", "panel reports history desk notes "
-                                              "desk_keys raster workspace insights devices"))),
+                                              "desk_keys raster workspace insights devices notestore"))),
     "mps2-an385": ((), (ELF,)),
     "micro": (("mps2-an385",), ()),
 }

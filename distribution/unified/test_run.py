@@ -56,9 +56,9 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaises((ValueError, RuntimeError)):
                 run.check_reader(cli, bundle, artifacts)
 
-    def trial(self, mode="endurance"):
+    def trial(self, mode="endurance", prior=0):
         obj = run.Trial(self.enterContext(ExitStack()), None, None, {}, mode,
-                        dict(boots=0, completed=0, allowed=False, devices={}))
+                        dict(boots=prior, completed=prior, allowed=False, devices={}))
         obj.stage.update(edge="ready", desktop="ready")
         obj.deadline = run.time.monotonic() + obj.COLLECT_SECONDS
         obj.micro = Mock()
@@ -246,6 +246,87 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaises((ValueError, RuntimeError)):
                 trial.react(role, line)
 
+    def test_notes_scripted_round_trip(self):
+        for mode, prior, edit in (("save-note", 0, (*"paos", "f6", "f7", "f7")),
+                                  ("reopen-note", 1, ())):
+            with self.subTest(mode=mode), patch.object(run.lab, "press") as press:
+                self.assertRaises(RuntimeError, run.schedule, mode, True)
+                trial = self.trial(mode, prior)
+                trial.screen = Mock()
+                trial.advance("READY")
+                self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT DESK notes private")
+                self.assertEqual(press.call_count, 1)
+                for _ in range(1 + len(edit)):
+                    trial.react("desktop", "RESIDENT DESK notes")
+                self.assertEqual(trial.screen.call_count, 2 + len(edit))
+                for outcome in ("DESK home", "DESK closed", "CONFIRM", "ALLOWED",
+                                f"DONE {prior+1} equal", "REVOKED"):
+                    trial.react("desktop", "RESIDENT " + outcome)
+                self.assertEqual(tuple(c.args[1] for c in press.call_args_list),
+                                 ("f2", *edit, "esc", "esc", "a", "y", "ret", "r", "q"))
+                self.assertFalse(trial.allowed)
+                trial.react("edge", "UNIFIED PEER FOUND")
+                trial.react("edge", "UNIFIED PEER PAIRED")
+                trial.react("edge", "RESIDENT PEER DONE 1")
+                for role in ("desktop", "edge"):
+                    trial.react(role, "RESIDENT STOP")
+                    trial.react(role, f"PAOS EXIT {role} 0")
+                trial.collect = Mock()
+                self.assertEqual(trial.observe()["tasks"], 1)
+                trial.allowed = True
+                self.assertRaises(RuntimeError, trial.observe)
+
+    def test_notes_keys_only_in_notes(self):
+        trial = self.interactive_trial(["f2", "f6", "f7", "f7", "esc", "esc", "a", "n"])
+        with patch.object(run.lab, "press"):
+            trial.advance("READY")
+            for outcome in (*("DESK notes",)*4, "DESK home", "DESK closed", "CONFIRM"):
+                trial.react("desktop", "RESIDENT " + outcome)
+        for i, call in enumerate(trial.window.read.call_args_list):
+            for key in ("f6", "f7"):
+                self.assertEqual(key in call.args[1], 1 <= i <= 4)
+
+    def test_notes_require_correct_enrollment(self):
+        from . import pc_preflight
+
+        with TemporaryDirectory() as tmp, patch.object(pc_preflight, "verify_complete", return_value="pin"):
+            base = Path(tmp).resolve()
+            for mode, fresh in (("save-note", False), ("reopen-note", True)):
+                with self.assertRaisesRegex(RuntimeError, "enrollment|checkpoint"):
+                    run.run(base / "build", "pin", base / "cli", base / "state",
+                            approve=True, fresh=fresh, mode=mode)
+
+    def test_launch_refuses_cutover_and_bad_reopen_before_opening_volumes(self):
+        from . import cutover, pc_preflight
+
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, bundle = base / "state", base / "bundle"
+            bundle.mkdir()
+            data = b'{"artifacts":{}}'
+            pin = sha256(data).hexdigest()
+            (bundle / "manifest.json").write_bytes(data)
+            with run.locked(root, True):
+                pass
+            with (patch.object(pc_preflight, "verify_complete", return_value=pin),
+                  patch.object(run, "check_reader"), patch.object(run, "prior") as prior,
+                  patch.object(run.provision, "open_pair", side_effect=AssertionError) as opened):
+                args = (bundle, pin, base / "cli", root)
+                marker = root / "cutover.json"
+                marker.symlink_to("missing")
+                with self.assertRaisesRegex(RuntimeError, "reconciliation"):
+                    run.run(*args, approve=True)
+                prior.assert_not_called()
+                marker.unlink()
+                for boots, completed, allowed in ((1, 1, True), (1, 2, False), (2, 2, False)):
+                    prior.return_value = dict(boots=boots, completed=completed, allowed=allowed)
+                    with self.assertRaisesRegex(RuntimeError, "revoked checkpoint"):
+                        run.run(*args, approve=True, mode="reopen-note")
+                cutover._retired(root, prior.return_value).mkdir()
+                with self.assertRaisesRegex(RuntimeError, "retired checkpoint"):
+                    run.run(*args, approve=True)
+                opened.assert_not_called()
+
     def test_showcase_round_trip(self):
         trial = self.trial("showcase")
         self.assertEqual(trial.COLLECT_SECONDS, 900)
@@ -368,7 +449,7 @@ class RunnerTests(unittest.TestCase):
             self.assertFalse(list(trial.folder.iterdir()))
 
     def test_demo_never_counts_or_retries_unexpected_denial(self):
-        for mode in (*run.MODES, *run.DEMO_MODES):
+        for mode in (*run.MODES, *run.DESK_MODES):
             trial = self.trial(mode)
             trial.allowed, trial.pending = True, "DONE"
             with self.subTest(mode=mode), patch.object(run.lab, "press") as press:

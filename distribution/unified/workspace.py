@@ -7,10 +7,17 @@ PAPER, WHITE, RULE = 0xEEF3F4, 0xFFFFFF, 0xD8E3E5
 INK, MUTED, NAVY = 0x102D3C, 0x496374, 0x102737
 TEAL, MINT, ALERT = 0x006B64, 0x7AE6CA, 0xAE421E
 APPS = {
-    "notes": ("Session notes", 0x955814, 0xFFF0CF),
+    "notes": ("Three notes", 0x955814, 0xFFF0CF),
     "insights": ("Memory trends", TEAL, 0xD6F5E9),
     "devices": ("Device status", 0x3157A8, 0xE2ECFF),
     "files": ("Recent reports", 0x6948A2, 0xEEE7FF),
+}
+STORAGE = {
+    "ready": "Ready to save",
+    "saved": "Saved",
+    "dirty": "Unsaved changes",
+    "disabled": "Notes disabled",
+    "error": "Storage error",
 }
 
 
@@ -79,7 +86,20 @@ def _home(c):
         c.text(x+24, y+128, label, MUTED)
 
 
-def _notes(c, note):
+def _notes(c, note, storage):
+    if storage in ("disabled", "error"):
+        c.rect(212, 126, 560, 180, WHITE, 16)
+        disabled = storage == "disabled"
+        c.text(244, 168, STORAGE[storage], INK if disabled else ALERT, 3)
+        if disabled:
+            c.text(244, 234, "F7  Restore notes", TEAL)
+        else:
+            c.text(244, 234, "Notes unavailable this session", MUTED)
+        return
+    if storage is not None:
+        c.rect(440, 40, 332, 44, WHITE, 10)
+        c.text(456, 55, "F6 Save note", TEAL)
+        c.text(636, 55, "F7 Disable", INK)
     for i, count in enumerate(note["counts"]):
         x = 212 + i*190
         active = note["slot"] == i+1
@@ -95,7 +115,8 @@ def _notes(c, note):
             c.text(250, y, text[i*24:(i+1)*24], INK, 3)
     row, col = divmod(note["cursor"], 24)
     c.rect(247+col*18, 222+row*49, 3, 29, TEAL)
-    c.text(244, 421, "Session only", MUTED)
+    status = STORAGE[storage] if storage is not None else "RAM only"
+    c.text(244, 421, status, ALERT if storage == "dirty" else TEAL)
     c.text(642, 421, f"{len(text):2} / 90", ALERT if len(text) == 90 else TEAL)
     c.text(220, 489, "Up/Down  Switch note    Left/Right  Move", INK)
     c.text(220, 528, "Letters, digits, space    Backspace  Erase", MUTED)
@@ -146,7 +167,7 @@ def render(side, desk, state, rows):
         _icon(c, 212, 38, app)
         c.text(280, 48, app.title(), INK, 4)
         if app == "notes":
-            _notes(c, desk["notes"])
+            _notes(c, desk["notes"], desk.get("storage"))
         elif app == "files":
             _files(c, rows, desk["offset"])
         elif app == "insights":

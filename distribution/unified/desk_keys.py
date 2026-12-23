@@ -9,6 +9,7 @@ _TEXT_Y = object()
 _LOCAL = {
     **_CONSOLE, **panel.kb._KEYS,
     1: "esc", 11: "0", 14: "backspace", 21: _TEXT_Y, 57: "space",
+    64: "f6", 65: "f7",
     103: "up", 105: "left", 106: "right", 108: "down",
 }
 

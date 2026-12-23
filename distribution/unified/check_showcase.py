@@ -27,7 +27,11 @@ def check(root):
     """Check known synthetic text, then its survival across a task and app switches.
     只核对固定合成文本及任务、应用切换前后的一致性。
     """
-    desk = Desk()
+    class Empty:
+        def load(self):
+            return ("", "", "")
+
+    desk = Desk(Empty())
     for index, key in enumerate(("f1", "1", "p", "a", "o", "s"), 1):
         desk.handle(key)
         snapshot = desk.snapshot([])

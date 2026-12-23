@@ -111,10 +111,14 @@ def _directory():
 
 def _read(directory):
     with os.scandir(directory) as files:
-        entry = next(files, None)
-        if entry is None:
+        names = {entry.name for entry in files}
+        if not names:
             return None
-        _require(entry.name == _NAME and next(files, None) is None)
+        _require(names in ({_NAME}, {_NAME, "notes.json"}))
+        if "notes.json" in names:
+            info = os.stat("notes.json", dir_fd=directory, follow_symlinks=False)
+            _require(info.st_mode == stat.S_IFREG | 0o600 and info.st_nlink == 1
+                     and info.st_uid == UID and info.st_gid == GID and 0 < info.st_size <= 1024)
     fd = os.open(_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY,
                  dir_fd=directory)
     with os.fdopen(fd, "rb") as stream:

@@ -111,12 +111,19 @@ check_enroll() {
     for entry in /persist/enroll/* /persist/enroll/.[!.]* /persist/enroll/..?*; do
         [ -e "$entry" ] || [ -L "$entry" ] || continue
         case "${entry##*/}" in
-            role|ca.crt|peer.crt|peer.key|pins.json) ;;
+            role|ca.crt|peer.crt|peer.key|pins.json|anchor.json) ;;
             *) fail enrollment-field ;;
         esac
     done
-    for file in role ca.crt peer.crt peer.key pins.json; do
+    for file in role ca.crt peer.crt peer.key pins.json anchor.json; do
         source=/persist/enroll/$file
+        if [ "$file" = anchor.json ]; then
+            if [ ! -e "$source" ] && [ ! -L "$source" ]; then
+                [ ! -e /state/anchor.json ] || fail changed-anchor
+                continue
+            fi
+            [ -f /persist/PAOS-RESIDENT-90 ] || fail unbound-anchor
+        fi
         [ -f "$source" ] && [ ! -L "$source" ] &&
             [ "$(/busybox stat -c '%u:%g:%a:%h' "$source")" = 0:0:600:1 ] || fail enrollment
         size=$(/busybox stat -c %s "$source") || fail enrollment

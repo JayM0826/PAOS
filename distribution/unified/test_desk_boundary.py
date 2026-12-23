@@ -35,6 +35,7 @@ class DeskBoundary(unittest.TestCase):
 
     def test_eight_rows_and_full_note_fit_one_wire_frame(self):
         state = frame()
+        state["desk"]["storage"] = "ready"
         process = self.screen.process = Mock()
         process.stdin.write.side_effect = len
         process.stdout.read.return_value = b"+"
@@ -74,6 +75,30 @@ class DeskBoundary(unittest.TestCase):
                 self.reject(state)
                 note["counts"][1] = 0
                 self.assertEqual(self.screen.snapshot(state), state)
+
+    def test_storage_only_in_notes_and_never_during_approval(self):
+        state = frame()
+        desk = state["desk"]
+        for storage in ("ready", "saved", "dirty", "disabled", "error"):
+            with self.subTest(storage=storage):
+                desk.update(app="notes", storage=storage, notes=notes.Notes().snapshot())
+                self.assertEqual(self.screen.snapshot(state), state)
+                self.reject(dict(state, approval=True))
+                for app in ("home", "insights", "devices", "files"):
+                    self.reject(dict(state, desk=dict(desk, app=app)))
+        for storage in (None, True, 1, [], {}, "", "RAM", "Ready", "saved ", "error\n"):
+            with self.subTest(storage=storage):
+                self.reject(dict(state, desk=dict(desk, storage=storage)))
+
+    def test_inactive_notes_require_blank_snapshot(self):
+        state = frame()
+        for storage in ("disabled", "error"):
+            state["desk"]["storage"] = storage
+            for change in (dict(slot=2), dict(counts=[0, 1, 0]),
+                           dict(text="a", counts=[1, 0, 0]), dict(cursor=False)):
+                with self.subTest(storage=storage, change=change):
+                    state["desk"]["notes"] = dict(notes.Notes().snapshot(), **change)
+                    self.reject(state)
 
     def test_only_latest_contiguous_public_window(self):
         state = frame()
