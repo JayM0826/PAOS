@@ -1,13 +1,18 @@
 """One trusted guest statistics child per request. / 每次请求独立启动一个可信来宾统计子进程。"""
-import os
-from pathlib import Path
-import subprocess
 import sys
 
 from . import notes
 
 
-_ROOT = Path(__file__).resolve().parents[2]
+# Keep launcher-only imports off the emulated worker's cold path.
+# 仿真子进程冷启动时跳过仅父进程需要的模块。
+if __name__ != "__main__":
+    import os
+    from pathlib import Path
+    import subprocess
+
+    _ROOT = Path(__file__).resolve().parents[2]
+
 _TIMEOUT = 3
 _FIELDS = ("characters", "words", "lines", "digits")
 _TAG = b"TS1"
