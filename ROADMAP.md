@@ -6,9 +6,23 @@
 |---|---|---|
 | [v0.7 Beta](management/PLAN-151-170.md) | 151–170 | Save, reboot and analyze in Full without host file processing / Full 内保存、重启、分析，无宿主文件处理 |
 | [v0.8 Alpha](management/PLAN-171-200.md) | 171–200 | Validate restricted guest forwarding, a scoped model task and a built-in app process / 验证来宾受限转发、限定范围的模型任务与内置应用独立进程 |
-| v0.8 Beta | 201–230 | Usable desktop and supported reference hardware / 可用桌面与参考硬件 |
-| v0.9 | 231–270 | Device interoperability, recovery, updates and security / 设备互通、恢复、更新与安全 |
+| [Core · Packages / 外部包](management/PLAN-201-250.md) | 201–210 | Exercise the shared Core grant and receipt path from Linux using pinned declarations / 在 Linux 上用固定摘要清单验证统一 Core 授权及回执 |
+| Core · Guest runtime / 来宾运行时 | 211–220 | Run two examples in Full, verify bounded IPC, cleanup, denial and endurance evidence / 在 Full 运行双样例，核验有界 IPC、清理、拒绝与长测证据 |
+| Core · Storage / 存储事务 | 221–230 | Interrupt commits and reconcile after reboot on disposable media / 在一次性介质上中断提交，重启后对账 |
+| Core · Intelligence and distribution / 智能与分布式 | 231–240 | Check scoped model requests, peer revocation and recovery without replay / 验证受限模型请求、对端撤权和无重放恢复 |
+| Core · Developer preview / 开发者预览 | 241–250 | Reproduce package use, refusal and recovery from a clean environment / 干净环境复现包使用、拒绝与恢复 |
+| Later candidates / 后续候选 | 251–270 | Reassess interoperability, updates, recovery and security against remaining gaps / 根据缺口重评互通、更新、恢复与安全 |
 | v1.0 | 271–300 | Formal acceptance, stable distribution and developer tooling / 正式验收、稳定发行及开发工具 |
+
+## [201–250 · PAOS Core](management/PLAN-201-250.md)
+
+Start with one observable task. A trusted Linux operator installs a reviewed external declaration for available or total memory, checks the selected value and removes the package. Repeat inside an offline Full USB guest. Test a mismatched digest and worker failure. The fixed interpreter accepts data only. Process and resource limits do not establish a sandbox for arbitrary third-party executables.
+
+先验收一个可观察任务。可信 Linux 操作员安装经审查的外部声明式包，读取可用内存或总内存，核对所选数值后移除包。再在离线 Full USB 来宾内复验，并测试摘要不匹配和进程故障。固定解释进程只接收数据。进程与资源限制不能证明任意第三方可执行文件已获沙箱隔离。
+
+The [eight-line plan](management/PLAN-201-250.md) retains five-batch system checks and specifies a demonstration every ten batches. Carry hardware and UI checks throughout. Report CLI, serial, graphical and physical evidence separately for Full, Edge and Micro. Use [L0–L5](management/BATCHES.md) and [independent architecture review](management/QA.md) alongside the original gates. The next three windows after 220 are proposals. Usable desktop, supported reference hardware and isolation remain open product goals for v0.8 Beta and v0.9. Batch numbers alone cannot establish release readiness.
+
+[八线计划](management/PLAN-201-250.md)保留每五批整机检查，每十批设置一项可复现的演示。硬件与界面验证贯穿各阶段，按 Full、Edge、Micro 分列命令行、串口、图形及实机证据。在原有门槛下使用 [L0–L5](management/BATCHES.md) 和[独立架构评审](management/QA.md)。第 220 批之后的三个阶段为规划。可用桌面、参考硬件支持和应用隔离仍是 v0.8 Beta 与 v0.9 的待验产品目标，不能仅按批次号判定可发布。
 
 ## v0.8 Alpha · [Virtual validation / 虚拟验收](distribution/unified/ALPHA.md)
 

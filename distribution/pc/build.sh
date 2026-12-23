@@ -131,7 +131,8 @@ if sys.argv[2] == "desktop":
     packages["inference"] = image_pack.ASSISTANT["inference"] + ("guest_status", "tunnel_trial")
     packages["resident"] += ("assistant", "panel", "guest", "indicator")
     packages["unified"] += ("reports", "panel", "history", "desk", "notes", "desk_keys",
-                            "raster", "workspace", "insights", "devices", "notestore", "filestore", "documents", "catalog", "text_service", "app_process", "alpha_guest")
+                            "raster", "workspace", "insights", "devices", "notestore", "filestore", "documents", "catalog", "text_service", "app_process", "alpha_guest",
+                            "app_manifest", "app_registry", "app_broker", "app_runtime", "core_guest")
     packages["standalone"] = ("__init__", "guest", "panel", "disk")
 image_pack.ASSISTANT.clear()
 image_pack.ASSISTANT.update(packages)
@@ -278,7 +279,8 @@ if [[ $unified == yes ]]; then
     drivers=(virtio_blk crc32c_generic ext4 virtio_net virtio_rng)
     if [[ $role == desktop ]]; then
         grep -qx CONFIG_FB_EFI=y "$config" || fail 'missing EFI framebuffer'
-        drivers+=(evdev xhci_pci hid_generic usbhid)
+        grep -qx CONFIG_FW_CFG_SYSFS=m "$config" || fail 'missing modular fw_cfg'
+        drivers+=(evdev xhci_pci hid_generic usbhid qemu_fw_cfg)
     fi
     record_input /usr/bin/openssl openssl
     record_input /usr/sbin/blkid blkid
@@ -351,7 +353,7 @@ while read -r action path; do
     list=load
     if [[ $unified == yes ]]; then
         case "$path" in
-            */kernel/drivers/input/*|*/kernel/drivers/usb/*|*/kernel/drivers/hid/*|*/kernel/drivers/video/*)
+            */kernel/drivers/firmware/qemu_fw_cfg.ko*|*/kernel/drivers/input/*|*/kernel/drivers/usb/*|*/kernel/drivers/hid/*|*/kernel/drivers/video/*)
                 [[ $role == desktop ]] || fail 'unexpected Edge input or display driver' ;;
             */drivers/block/virtio_blk.ko*|*/drivers/net/virtio_net.ko*|*/drivers/net/net_failover.ko*|\
             */drivers/char/hw_random/virtio-rng.ko*|*/net/core/failover.ko*|*/crypto/crc32c_generic.ko*|\

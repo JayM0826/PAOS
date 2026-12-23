@@ -297,6 +297,7 @@ private=mode=0700,uid=1101,gid=1101,nosuid,nodev,noexec
 /busybox mount -t tmpfs -o size=64m,nr_inodes=1024,"$private" tmpfs /state || fail state
 for list in /durable-load /load; do
     while read -r module; do
+        [ "$module" != /drivers/qemu_fw_cfg.ko ] || continue
         /busybox insmod "$module" || fail driver
     done < "$list" || fail list
 done

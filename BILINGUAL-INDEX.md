@@ -1,5 +1,7 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
+[Core applications / Core 应用](distribution/unified/CORE-APPS.md) · [ADR-053](spec/adr/ADR-053-core-apps.md) · [201–250](management/PLAN-201-250.md)
+
 [v0.8 Alpha · Guest TLS and processes / 来宾 TLS 与应用进程](distribution/unified/ALPHA.md) · [ADR-052](spec/adr/ADR-052-guest-boundaries.md) · [171–200](management/PLAN-171-200.md)
 
 [v0.7 Beta · Guest execution / 系统内执行](distribution/unified/BETA.md) · [ADR-051](spec/adr/ADR-051-guest-services.md)

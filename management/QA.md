@@ -8,6 +8,32 @@ For each proposed merge the main coordinator records the base, candidate SHA, sc
 
 每次拟合并时，主进程在 PR 记录基线、候选提交、变更范围、受影响规格、获准时长与资源、审核人和必测项。统一由主进程派单、处理问题、决定合并并核验合并后的文件树与 CI。审核缺席、环境草稿、跳过用例及历史作业均不能算作通过。Dot 不可用时明确记录独立替补审核人。阻塞问题未解决不得合并。候选变化后重新审核并复验受影响项，复用未变化证据须提供比对依据。遵守既有分支保护。
 
+### Independent architecture review / 独立架构评审
+
+From batch 201, the coordinator names a reviewer independent of the design and implementation, records whether the reviewer is human or an agent, and supplies the scope, baseline, applicable contracts, ADRs and target evidence levels. If the reviewer is unavailable, record the gap and assign an independent replacement. Keep the architecture finding separate from the Dot diff review and CI results.
+
+第 201 批起，主协调者指定未参与设计与实现的架构评审人，标明真人或 Agent，提供范围、基线、适用契约、ADR 和目标证据等级。评审人缺席时记录缺口并安排独立替补。架构结论与 Dot 差异审核及 CI 结果分列。
+
+1. **Before implementation / 实施前** · Trace a user operation through the target image, owning service, authorization and data boundaries. Compare alternatives and identify host dependencies, profile omissions, failure paths, revocation, migration and rollback. Record disagreements and the checks needed to resolve them. / 从用户操作追踪到目标镜像、归属服务、授权及数据边界。比较备选方案，指出宿主依赖、规格裁剪、失败路径、撤权、迁移与回退。记录分歧及解决分歧所需的验证。
+2. **On the final candidate / 最终候选** · Compare the actual diff and executable path with the reviewed design. Check at least one failure path for each affected boundary, inspect the supporting evidence and identify any claim beyond the tested environment. Recheck changed dependencies after fixes. / 将实际差异和执行路径与已审设计比较。针对每个受影响边界至少核对一条失败路径，检查支撑证据，指出超出受测环境的结论。修复后复核变更涉及的依赖。
+3. **Decision / 结论** · Record the base and head, reviewer, UTC interval, affected boundaries, findings with file references, residual risks and verdict on the PR. Assign each blocker an owner and an independent recheck. Preserve the original finding and link the correction. Hold integration while a required review or blocking conflict remains open. Document architectural departures and their migration in an ADR. / 在 PR 记录基线与候选提交、评审人、UTC 区间、受影响边界、含文件定位的发现、剩余风险及结论。每项阻塞指定修复人和独立复核，保留原始发现并链接修复。必需评审未完成或阻塞冲突未解决时暂缓集成。架构偏离及迁移写入 ADR。
+
+### Checking evidence maturity / 核验证据成熟度
+
+Apply [L0–L5](BATCHES.md) to each capability on Full, Edge and Micro separately. A review record should let another reviewer reproduce the claim using the following fields.
+
+按[证据成熟度 L0–L5](BATCHES.md)逐项核对 Full、Edge、Micro 的能力。评审记录应使另一名评审人能依据下列字段复验结论。
+
+| Record / 记录 | Required detail / 核验内容 |
+|---|---|
+| Scope / 范围 | Capability, profile, target and achieved level, linked requirement, Gate, verification stage and relevant CTS cases. Explain excluded profiles. / 能力、规格、目标与实证等级、关联需求、Gate、验证阶段及相关 CTS。说明不涉及的规格。 |
+| Reproduction / 复验 | Tested SHA, artifact digest where applicable, environment, actual caller, inputs, commands, expected and observed results, sanitized evidence link. / 受测提交、适用的制品摘要、环境、实际调用方、输入、命令、预期与实测结果、脱敏证据链接。 |
+| Limits / 限制 | Record failures, skips, interruptions, unverified dependencies and the next missing check. For stress tests include load, duration, thresholds and observed failures. / 记录失败、跳过、中断、未验证依赖及下一项缺失检查。压力测试须列负载、持续时间、阈值与实测故障。 |
+
+A passing host module suite supports L2. To claim L3, show the named capability running after PAOS boots. QEMU prelaunch checks alone leave that step open. An L3 guest trial with a live provider still needs independent application, fault and stress evidence for L4. Keep L5 open if either formal acceptance or target hardware evidence is missing. Evidence maturity neither replaces G0–G7 or V0–V4 nor changes a formal CTS verdict.
+
+宿主模块测试通过可支持 L2。申报 L3 须证明 PAOS 启动后实际执行了指定能力，仅有 QEMU 启动准备检查仍缺这一步。即便 L3 来宾试验接入真实服务，L4 仍需独立应用、异常及压力测试证据。正式验收与目标硬件证据缺少任一项，L5 均未达成。证据成熟度不替代 G0–G7 或 V0–V4，也不改变正式 CTS 结论。
+
 ### Dot · Independent review / 独立审核
 
 Generate the ticket in a clean checkout. Send Dot the repository, base and exact head, review scope, ticket and budget. Ask it to inspect the diff independently, check tests and documentation in both languages and identify missed failures. Dot must review the four files before execution, fetch exact bytes from the pinned GitHub commit into an empty temporary directory preserving relative paths, and compare the ticket. A digest detects input drift and does not grant trust. Do not execute untrusted changes. Return findings in the review conversation. No writes to the project, PR approval, other task creation, local access, CI dispatch, secret access, paid inference or long runs. Default maximum five minutes for the light test.

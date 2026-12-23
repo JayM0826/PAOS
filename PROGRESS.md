@@ -1,5 +1,14 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-23 · Core [201–220](management/PLAN-201-250.md) · [Replay / 复验](distribution/unified/CORE-APPS.md)
+
+[ADR-053](spec/adr/ADR-053-core-apps.md) · [#433 final review, CI and run metrics / 审核、CI 与效能](https://github.com/JayM0826/PAOS/issues/433). REQ-010, REQ-038. Partial supporting evidence only for CTS-003/013/049/115. No G0–G7 or V0–V4 promotion. All 118 formal CTS remain not_run.
+
+- **Full L3** · `32fbcc5` · bundle `47c054f15cc8191c7dd9ef6f0b9fe06a42d008a852918b5c310bd02887f5f40a` · USB `1bd3d6cfc5af2c935564288da114b6608bb1665dba6525d292b58967d5dd0655`. Independent PAOS-Meter worktree `2033c50`. QEMU boots completed one memory task each. Available 1282 MiB and total 1464 MiB from separate boots. Each removed the installed declaration before the receipt, powered off and wrote zero USB bytes. Do not treat readings as simultaneous. / 同一镜像分别装入两个仓库外声明包，各完成一次内存任务，分别读得可用 1282、总量 1464 MiB，卸载后发布回执并关机。USB 零写入，非同一时刻采样。
+- **Host L2** · The independent Python client called the public Linux operator CLI for both installed views. Both runs after removal failed as expected. The host client is not guest code. QEMU receives data only. Digest-bound delegation uses the pilot user type. No publisher authentication, persistent guest install, arbitrary binary sandbox or fleet-wide resource control. No L4 or L5 claim. / 独立客户端通过公开 Linux 命令读取两项视图，卸载后均拒绝执行。来宾只接收声明数据，摘要委托复用实验用户类型，不认证发布者，未验证跨重启安装、任意代码沙箱或全域配额，不授予 L4、L5。
+- **Edge / Micro** · Three-profile virtual smoke passed five frames and two tasks. No app runtime shipped to these profiles. The scope is one shared path for desktop and external memory views. Document statistics and live inference still have separate paths. / 三规格虚拟冒烟通过 5 帧和两项任务，Edge 与 Micro 不装载本轮应用运行时。仅桌面与外部内存视图共用单步任务，文档统计、真实推理仍是独立路径。
+- **Corrections / 修正** · Early host preflight rejected a noncanonical manifest path. Two image tests still assumed no firmware channel. Tests now enforce marked offline Full, negative markers and ordinary path exclusion. Rechecked lock inheritance, process group cleanup and serial EOF. / 首次非规范路径遭拒。旧启动测试未区分专用分支，已加入离线准入、负例和普通路径排除。复核继承锁、进程组清理及串口结束。
+
 ## 2026-12-23 · v0.8 Alpha · [171–200](management/PLAN-171-200.md) · [Replay / 复验](distribution/unified/ALPHA.md)
 
 **Delivery candidate / 交付候选** · be145ec · manifest `38906d6eb5f5c1c1aeae00c35d955cbc42bb12eb21918e2c09d671f0ddaeb360` · Full USB SHA-256 `2103c4ce1225324128d0644f5805689e23a06cba1ef21284d519cabe21dd1925`. An additional archive exercise on 35744e1 under concurrent emulation reached the statistics error panel. The new child skips launcher-only imports. The three-second deadline is unchanged. See [#411](https://github.com/JayM0826/PAOS/issues/411) for candidate-specific results. Live trial and restart sequence refer to the earlier image below. Do not replay the paid request.

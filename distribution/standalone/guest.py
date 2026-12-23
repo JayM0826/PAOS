@@ -38,6 +38,47 @@ def require(condition):
         raise CoreError("standalone protocol")
 
 
+def write(api, operation, **fields):
+    response = api.call(operation, **fields)
+    require(type(response) is dict and not response)
+
+
+def start_memory(api):
+    write(api, "enroll", id="desktop", kind="device")
+    write(api, "register", id=SERVICE, device="desktop", capability="memory.read")
+    write(api, "start_service", id=SERVICE)
+
+
+def measure_once(api, actor, task, grant, *, view=None):
+    """Sample only after Core admission. Return the selected value after settlement.
+    仅在核心准入后采样，核对结算后返回指定读数。
+    """
+    require(view is None or type(view) is str and view in ("total_mib", "available_mib"))
+    write(api, "grant", id=grant, actor=actor, service=SERVICE, task=task)
+    write(api, "submit", id=task, actor=actor, priority=1,
+          steps=[dict(service=SERVICE, grant=grant)])
+    claim = api.call("claim", id=task)
+    require(type(claim) is dict and claim == {"index": 0, "service": SERVICE}
+            and type(claim["index"]) is int)
+    write(api, "check", id=task, index=0)
+    total, available = memory()
+    require(type(total) is int and type(available) is int
+            and 0 <= available <= total < 10**10 and total > 0)
+    if view is None:
+        value = total, available
+        result = f"mib.{total}.{available}"
+    else:
+        value = total if view == "total_mib" else available
+        result = f"{view}.{value}"
+    write(api, "finish", id=task, index=0, result=result)
+    receipt = api.call("inspect", id=task, receipts=True)
+    expected = dict(state="DONE", next=1, result=result,
+                    steps=[dict(index=0, service=SERVICE, result=result)])
+    require(type(receipt) is dict and receipt == expected
+            and type(receipt["next"]) is int and type(receipt["steps"][0]["index"]) is int)
+    return value
+
+
 class Session:
     """Only a fresh physical Enter can request a sample.
     仅将本机新按下的回车键映射为一次采样。
@@ -47,33 +88,15 @@ class Session:
         self.api = api
         self.count = 0
         self.pending = False
-        self.write("enroll", id="operator", kind="user")
-        self.write("enroll", id="desktop", kind="device")
-        self.write("register", id=SERVICE, device="desktop", capability="memory.read")
-        self.write("start_service", id=SERVICE)
-
-    def write(self, operation, **params):
-        require(self.api.call(operation, **params) == {})
+        write(api, "enroll", id="operator", kind="user")
+        start_memory(api)
 
     def measure(self):
         require(not self.pending and self.count < LIMIT)
         self.pending = True
         number = self.count + 1
         task, grant = f"sample.{number}", f"allow.{number}"
-        self.write("grant", id=grant, actor="operator", service=SERVICE, task=task)
-        self.write("submit", id=task, actor="operator", priority=1,
-                   steps=[dict(service=SERVICE, grant=grant)])
-        claim = self.api.call("claim", id=task)
-        require(claim == {"index": 0, "service": SERVICE} and type(claim["index"]) is int)
-        self.write("check", id=task, index=0)
-        total, available = memory()
-        result = f"mib.{total}.{available}"
-        self.write("finish", id=task, index=0, result=result)
-        receipt = self.api.call("inspect", id=task, receipts=True)
-        require(receipt["state"] == "DONE" and receipt["result"] == result
-                and type(receipt["next"]) is int and receipt["next"] == 1
-                and receipt["steps"] == [dict(service=SERVICE, index=0, result=result)]
-                and type(receipt["steps"][0]["index"]) is int)
+        total, available = measure_once(self.api, "operator", task, grant)
         self.count = number
         self.pending = False
         return total, available

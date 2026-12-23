@@ -53,7 +53,8 @@ REGISTRY = {
         *modules("assistant", "intelligence"), *modules("resident", "assistant guest indicator"))),
     "full": (("planner", "console"), (
         *modules("resident", "panel"), *modules("unified", "panel reports history desk notes "
-                                              "desk_keys raster workspace insights devices notestore filestore documents catalog text_service app_process alpha_guest"))),
+                                              "desk_keys raster workspace insights devices notestore filestore documents catalog text_service app_process alpha_guest "
+                                              "app_manifest app_registry app_broker app_runtime core_guest"))),
     "mps2-an385": ((), (ELF,)),
     "micro": (("mps2-an385",), ()),
 }
@@ -164,7 +165,7 @@ def check_guest(profile, registry, files, cli):
     drivers = {name for name in files if name.startswith("drivers/")}
     expected = {"durable-load": "virtio_blk crc32c_generic jbd2 mbcache crc16 ext4 failover "
                                 "net_failover virtio_net virtio-rng",
-                "load": "evdev usb-common usbcore xhci-hcd xhci-pci hid hid-generic usbhid" if full else ""}
+                "load": "evdev usb-common usbcore xhci-hcd xhci-pci hid hid-generic usbhid qemu_fw_cfg" if full else ""}
     planned = set()
     for path, names in expected.items():
         order = [f"drivers/{name}.ko" for name in names.split()]
