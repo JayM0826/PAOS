@@ -46,9 +46,13 @@ Read the `boots` entries in order. On `recovery.img`, the update revokes the del
 
 ## 3. Compare all five items / 逐项核对
 
-Compare receipts **within each disk**. The two planned stops have no final task receipt. Check the stop point and the following read-only boot together. Inspect each boot's I/O counters and shutdown status.
+Compare receipts **within each disk**. At boots 2 and 4 expect `guest_poweroff=false` and `cut` equal to `prepared` and `committed` respectively. The guest emits no final receipt at these stops. The [runner](../standalone/recovery_vm.py) derives the report's `receipt` from disk. Check it against the following read-only boot. On the other six boots expect a matching guest receipt and `guest_poweroff=true`.
 
-**在每块盘内**比较回执。两次计划内中断没有最终任务回执，需结合中断位置和随后的只读启动判断。逐次核对读写计数与关机状态。
+**在每块盘内**比较回执。第 2、4 次启动预期 `guest_poweroff=false`，`cut` 分别为 `prepared` 和 `committed`。这两次来宾未发出最终回执，报告中的 `receipt` 由[运行器](../standalone/recovery_vm.py)读取盘上状态生成。用下一次只读启动的结果核对它。其余六次启动应收到内容匹配的来宾回执，且 `guest_poweroff=true`。
+
+Check each boot's I/O counts. The read-only checks must preserve `disk_sha256` from the immediately preceding boot. A prepared write can change this disk digest while leaving the selected generation unchanged. The two disks must have distinct identity hashes.
+
+逐次检查读写计数。每次只读检查的 `disk_sha256` 必须与紧邻的上一次启动一致。准备写入可能改变盘摘要，但选中的代次仍保持不变。两块盘的身份摘要必须不同。
 
 | Item / 项目 | What to compare / 核对内容 |
 |---|---|
@@ -58,11 +62,24 @@ Compare receipts **within each disk**. The two planned stops have no final task 
 | Identity / 身份 | `identity_hash` stays stable through each disk's reboots / 各盘重启前后身份摘要保持不变 |
 | Text / 文本 | `file_hash` tracks the synthetic `demo` text. It changes with the cancellation and stays stable through execution / 文本摘要随取消操作一同改变，执行任务时保持不变 |
 
+The [guest](recovery_guest.py) embeds the reviewed `org.demo.meter` declaration for `available_mib`. No external app file is needed. Compare the receipt's `pin` with the approved declaration digest. To reproduce the two expected `file_hash` values independently, hash the ASCII text without a newline.
+
+[来宾](recovery_guest.py)内置经审核的 `org.demo.meter` 声明，读取 `available_mib`，无需另传应用文件。将回执中的 `pin` 与核准的声明摘要核对。要独立计算两种预期 `file_hash`，请对不含末尾换行符的 ASCII 文本求摘要。
+
+~~~bash
+printf '%s' before | sha256sum
+printf '%s' after | sha256sum
+~~~
+
 ## 4. Handle uncertainty / 处理未决结果
 
 The [journal](journal.py) alternates between two slots. A prepared payload alone cannot replace the committed state. Treat a rejected journal, a mixed generation, a missing report or an unexpected exit as a stop condition. Preserve the evidence. Avoid rewriting the disk or rerunning the task to obtain a missing receipt.
 
 [日志](journal.py)交替使用两个槽。仅写入准备数据不能替换已提交状态。遇到日志被拒绝、代次混杂、报告缺失或意外退出时应停止并保留证据。不要为了补回执而重写磁盘或重跑任务。
+
+Only an all-zero slot marker indicates an unpublished slot. The reader still requires a verifiable commit. A malformed nonzero marker, damaged committed data or a recorded high-water generation ahead of all valid slots must stop recovery. Never select an older slot manually to bypass a rejection.
+
+只有全零槽标记才表示该槽尚未发布。读取时仍须找到可验证的提交。非零标记损坏、已提交数据损坏或记录的最高提交代次高于所有有效槽时，恢复必须停止。不得手动选取旧槽绕过拒绝。
 
 Before calling Core, the execution path commits `uncertain` and clears `allowed`. A lost receipt may leave that state in place. Inspect it without replay. Core and the journal commit separately. A checksum can detect corruption but cannot authenticate the source or authorize access.
 

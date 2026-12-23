@@ -67,7 +67,7 @@ class RecoveryGuest(unittest.TestCase):
             self.assertEqual(flags & os.O_ACCMODE, os.O_RDONLY)
             self.assertTrue(flags & os.O_EXCL)
         self.invoke("seed", error="seed")
-        self.assertEqual(self.path.read_bytes(), before)
+        self.assertTrue(self.path.read_bytes() == before)
         self.runtime.assert_not_called()
 
     def test_both_cuts(self):
@@ -82,7 +82,7 @@ class RecoveryGuest(unittest.TestCase):
         before = self.path.read_bytes()
         for mode in ("execute", "prepare", "commit", "seed"):
             self.invoke(mode, error=mode)
-        self.assertEqual(self.path.read_bytes(), before)
+        self.assertTrue(self.path.read_bytes() == before)
         self.runtime.assert_not_called()
 
     def test_execute_once(self):
@@ -110,7 +110,7 @@ class RecoveryGuest(unittest.TestCase):
                     guest.journal.blank()[:-1]+b"x"):
             self.path.write_bytes(raw)
             self.invoke("seed", error="disk" if raw[-1:] != b"x" else "seed")
-            self.assertEqual(self.path.read_bytes(), raw)
+            self.assertTrue(self.path.read_bytes() == raw)
 
     def test_no_dispatch_on_changed_fixture(self):
         """Reject another file set or declaration. / 拒绝其他文件集或声明。"""
@@ -157,7 +157,7 @@ class Admission(unittest.TestCase):
         data = {Path("/role"): b"desktop\n", Path("/sys/class/dmi/id/sys_vendor"): b"QEMU\n",
                 block/"serial": b"paos-recover-240", block/"size": b"2048\n", block/"ro": b"0\n",
                 block/"device/device": b"0x0002\n", block/"dev": b"254:0\n"}
-        with (patch.object(Path, "read_bytes", data.__getitem__), patch.object(Path, "lstat", return_value=info),
+        with (patch.object(Path, "read_bytes", lambda path: data[path]), patch.object(Path, "lstat", return_value=info),
               patch.object(Path, "is_file", return_value=True), patch.object(Path, "glob", return_value=[block]),
               patch.object(os, "open", side_effect=AssertionError) as opened):
             self.assertIs(guest._admit(False), info)
