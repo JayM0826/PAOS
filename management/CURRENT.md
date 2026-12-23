@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [241–245](PLAN-241-260.md) · [Meter / 内存应用](../distribution/unified/METER-245.md) · [Resume / 交接](HANDOVER.md)
+
+Stop at 245. Reconcile the separate Meter and document storage designs before considering 246. / 止于 245，评估第 246 批前先核对 Meter 与文档的独立存储设计。
+
 ## [221–240](PLAN-221-240.md) · [Results / 实测](../PROGRESS.md) · [Resume / 交接](HANDOVER.md)
 
 Stop at 240. Keep the synthetic recovery disks separate from real installations. / 止于 240，合成恢复卷与真实安装隔离。
