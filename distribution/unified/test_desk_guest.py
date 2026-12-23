@@ -93,6 +93,13 @@ class DeskGuest(unittest.TestCase):
         self.press("q")
         self.assertEqual(self.log.getvalue()[len(before):].splitlines(), ["RESIDENT DISPLAY_DOWN"])
         self.peer.shutdown.assert_not_called()
+        self.screen.alive = False
+        self.press("r", "esc", "esc")
+        self.assertFalse(self.console.desk.active)
+        self.device.revoke.assert_not_called()
+        self.press("r")
+        self.device.revoke.assert_called_once()
+        self.assertFalse(self.console.dispatch("q"))
 
     def test_panel_recovery_preserves_note_and_focus(self):
         self.press("f2", "x")

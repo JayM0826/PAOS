@@ -16,6 +16,7 @@ _LOCAL = {
 class Keyboard(panel.Keyboard):
     """Set local before rendering and arm after display. / 绘制前设置焦点，显示后重新布防。"""
     keys = _CONSOLE
+    local_inputs = frozenset(_LOCAL.values()) | {"y", "invalid"}
     _local = False
 
     @property

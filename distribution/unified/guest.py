@@ -32,8 +32,7 @@ def desktop(group, device, book):
             # Typing must not drive peer discovery. Keep the normal idle timer.
             # 文字输入不触发发现，空闲计时保持不变。
             if self.desk.active:
-                return tuple(panel.Keyboard.keys.values()) + tuple("abcdefghijklmnopqrstuvwxyz0") + (
-                    "esc", "space", "backspace", "left", "right", "up", "down")
+                return panel.Keyboard.local_inputs
             return ("9", "o", "n", "f1", "f2", "f3", "f4", "f5")
 
         def __init__(self, *args):
@@ -75,6 +74,9 @@ def desktop(group, device, book):
             # 本地输入即使遇到显示故障也不得转为系统命令。
             if self.desk.active or key in ("f1", "f2", "f3", "f4", "f5"):
                 if not self.visible or not self.screen.alive or self.view is None:
+                    if key == "esc" and self.desk.active:
+                        self.desk.handle(key)
+                        self.page = 1
                     self.show("denied", "DENIED")
                     return True
                 self.desk.handle(key)

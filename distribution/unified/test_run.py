@@ -281,13 +281,17 @@ class RunnerTests(unittest.TestCase):
                     self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT DESK home")
                 press.assert_not_called()
 
-    def test_interactive_cancel_and_shutdown_without_task(self):
+    def interactive_trial(self, keys):
         trial = self.trial("interactive")
-        self.assertEqual(trial.keys, ())
         trial.window = Mock(closing=False)
-        trial.window.read.side_effect = ["a", "", "f2", ""]
+        trial.window.read.side_effect = keys
         trial.folder = Path(self.enterContext(TemporaryDirectory()))
         trial.screen = lambda event: (trial.folder / f"{trial.index:03d}-{event.lower()}.ppm").touch()
+        return trial
+
+    def test_interactive_cancel_and_shutdown_without_task(self):
+        trial = self.interactive_trial(["a", "", "f2", ""])
+        self.assertEqual(trial.keys, ())
         with patch.object(run.lab, "press") as press:
             trial.advance("READY")
             for outcome in ("CONFIRM", "DENIED", "DESK notes", "DESK home", "DESK closed"):
@@ -346,3 +350,61 @@ class RunnerTests(unittest.TestCase):
             trial.react("desktop", "RESIDENT DESK closed")
             self.assertEqual(trial.page, 1)
             self.assertEqual(trial.pending, "STOP")
+
+    def test_interactive_stops_at_comparison_cap_before_worker_denial(self):
+        trial = self.interactive_trial(["a", "y"] + ["ret"] * 100)
+        with patch.object(run.lab, "press") as press:
+            trial.advance("READY")
+            trial.react("desktop", "RESIDENT CONFIRM")
+            trial.react("desktop", "RESIDENT ALLOWED")
+            for number in range(1, 101):
+                self.assertEqual(trial.pending, "DONE")
+                trial.react("desktop", f"RESIDENT DONE {number} equal")
+            self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "y"] + ["ret"] * 100 + ["q"])
+            self.assertEqual(trial.pending, "STOP")
+            self.assertEqual(trial.completed, 100)
+            self.assertEqual(trial.denied, 0)
+            self.assertEqual(len(trial.stamps), 100)
+            self.assertFalse(list(trial.folder.iterdir()))
+
+    def test_demo_never_counts_or_retries_unexpected_denial(self):
+        for mode in (*run.MODES, *run.DEMO_MODES):
+            trial = self.trial(mode)
+            trial.allowed, trial.pending = True, "DONE"
+            with self.subTest(mode=mode), patch.object(run.lab, "press") as press:
+                self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT DENIED")
+                self.assertEqual((trial.completed, trial.denied, trial.stamps), (0, 0, []))
+                press.assert_not_called()
+
+    def test_interactive_empty_history_and_cancel_on_page_nine(self):
+        trial = self.interactive_trial(["9", "o", "n", "a", "n", "q"])
+        with patch.object(run.lab, "press"):
+            trial.advance("READY")
+            trial.react("desktop", "RESIDENT PAGE 9")
+            for _ in range(2):
+                self.assertEqual(trial.pending, "HISTORY 0 0")
+                self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT HISTORY 1 0")
+                trial.react("desktop", "RESIDENT HISTORY 0 0")
+            trial.react("desktop", "RESIDENT CONFIRM")
+            trial.react("desktop", "RESIDENT DENIED")
+            self.assertEqual(trial.pending, "STOP")
+            self.assertEqual((trial.completed, trial.denied, trial.allowed), (0, 1, False))
+
+    def test_interactive_expired_input_cannot_confirm_or_compare(self):
+        for event, key, expiry, fallback in (("CONFIRM", "y", 20, "n"), ("READY", "ret", 120, "q"),
+                                             ("READY", "ret", 10, "q")):
+            with self.subTest(event=event, expiry=expiry), patch.object(run.time, "monotonic") as clock:
+                clock.return_value = 0
+                trial = self.interactive_trial([])
+                trial.deadline = 70 if expiry == 10 else 900
+
+                def late(path, keys, until):
+                    self.assertEqual(until, expiry)
+                    clock.return_value = expiry
+                    return key
+
+                trial.window.read.side_effect = late
+                with patch.object(run.lab, "press") as press:
+                    trial.advance(event)
+                    press.assert_called_once_with(trial.control["desktop"], fallback)
+                self.assertEqual(trial.closing, fallback == "q")

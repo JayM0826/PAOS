@@ -20,6 +20,7 @@ from . import audit, lifetime, provision
 
 MODES = ("once", "smoke", "reconnect", "endurance")
 DEMO_MODES = ("interactive", "showcase")
+INTERACTIVE_TASKS = 100
 APPS = {"f1": "home", "f2": "notes", "f3": "insights", "f4": "devices", "f5": "files"}
 APP_KEYS = (*"abcdefghijklmnopqrstuvwxyz0123456789", "spc", "backspace",
             "up", "down", "left", "right", "esc")
@@ -250,10 +251,14 @@ class Trial(lab.Trial):
     def interactive_key(self, event):
         confirming = event == "CONFIRM"
         fallback = "n" if confirming else "esc" if self.app != "closed" else "q"
-        if self.closing or self.index >= 200 or remaining(self.deadline) <= 60:
+        # Stop before the worker's comparison reserve can run out. Keep DONE strict.
+        # 在助理比较额度耗尽之前退出，仍严格校验 DONE 应答。
+        if (self.closing or self.index >= 200 or self.completed - self.prior >= INTERACTIVE_TASKS
+                or remaining(self.deadline) <= lifetime.SHUTDOWN_SECONDS):
             self.closing = True
             return fallback
-        until = min(self.deadline - 60, time.monotonic() + (20 if confirming else 120))
+        until = min(self.deadline - lifetime.SHUTDOWN_SECONDS,
+                    time.monotonic() + (20 if confirming else 120))
         if confirming:
             keys = ("y", "n")
         elif self.app != "closed":
@@ -475,7 +480,7 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
                       pins=provision.create(disks, window=window))
                  if fresh else prior(root, pin))
         count = {"once": 1, "endurance": TASKS, "smoke": 2, "reconnect": 2,
-                 "showcase": 1, "interactive": 200}[mode]
+                 "showcase": 1, "interactive": INTERACTIVE_TASKS}[mode]
         require(state["completed"] + count <= 512, "insufficient task balance")
         dest = root / f"launch-{state['boots']+1:02d}"
         with provision.open_pair(disks, state["pins"], fresh=fresh, window=window) as volumes:

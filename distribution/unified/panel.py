@@ -33,7 +33,7 @@ def _validate(state):
                 or type(rows) is not list or type(app["offset"]) is not int
                 or not 0 <= app["offset"] < max(1, len(rows))
                 or original.get("approval") is not False or original.get("report") is not None
-                or original.get("page") != 1):
+                or original.get("page") != 1 or original.get("status") == "pending"):
             raise ValueError("bad local desktop")
         notes.validate(app["notes"])
         if app["app"] != "notes" and app["notes"] != notes.Notes().snapshot():
@@ -41,7 +41,9 @@ def _validate(state):
         insights.validate(rows)
         checked = _validate(original)
         if (len(rows) != min(8, checked["completed"])
-                or rows and rows[-1]["number"] != checked["completed"]):
+                or rows and (rows[-1]["number"] != checked["completed"]
+                             or rows[-1]["winner"] != checked["latest"])
+                or not rows and checked["latest"] != "none"):
             raise ValueError("stale report window")
         return checked
     if type(state) is not dict or state.keys() != base.FIELDS | {"report"}:
