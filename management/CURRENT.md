@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## 2026-12-23 · [121–130](PLAN-121-130.md) · [Evidence / 证据](../PROGRESS.md) · [Resume / 交接](HANDOVER.md)
+
+Saved notes and offline paired renewal exercised on QEMU. Check [#324](https://github.com/JayM0826/PAOS/issues/324) for final status. Stop at 130. / 已在仿真验证便签留存与双端停机续期。最终核验见 #324。执行范围止于 130。
+
 ## 2026-12-23 · [111–120](ROAD-111-150.md) · [Results / 结果](../PROGRESS.md) · [Resume / 交接](HANDOVER.md)
 
 Full workspace, notes, report insights and the three-profile virtual demo have been exercised. Check [#313](https://github.com/JayM0826/PAOS/issues/313) for the final merge, CI and restart record. Proposed next step is explicit saving with recovery. Credential renewal remains required before a 24-hour trial. Earlier entries are historical.
