@@ -116,6 +116,7 @@ class Keyboard:
 
 
 class Panel:
+    frame_limit = 512
     """One in-flight display request. No controller handles in the child.
     单帧请求，子进程不继承控制端句柄。
     """
@@ -152,7 +153,7 @@ class Panel:
         data = json.dumps(state, separators=(",", ":")).encode("ascii") + b"\n"
         p = self.process
         try:
-            if (not p or len(data) > 512 or p.stdin.write(data) != len(data)
+            if (not p or len(data) > self.frame_limit or p.stdin.write(data) != len(data)
                     or not select.select([p.stdout], [], [], 60 if self.first_frame else 15)[0] or p.stdout.read(1) != b"+"):
                 raise OSError("frame not acknowledged")
             self.first_frame = False
@@ -172,7 +173,7 @@ class Panel:
                 p.wait()
 
 
-def _serve(paint=None):
+def _serve(paint=None, *, frame_limit=512):
     if paint is None:
         paint = pixels
     if ROOT != Path("/distribution/resident") or os.geteuid() != 1101:
@@ -183,8 +184,8 @@ def _serve(paint=None):
                              fcntl.ioctl(fd, fb.GET_VARIABLE, bytes(160)))
         side = 1200 if layout[0] >= 1200 and layout[1] >= 900 else 800
         with mmap.mmap(fd, layout[-1], flags=mmap.MAP_SHARED, prot=mmap.PROT_WRITE) as screen:
-            while line := sys.stdin.buffer.readline(513):
-                if len(line) > 512 or not line.endswith(b"\n"):
+            while line := sys.stdin.buffer.readline(frame_limit + 1):
+                if len(line) > frame_limit or not line.endswith(b"\n"):
                     raise ValueError("bad frame")
                 fb.draw(screen, layout, paint(json.loads(line), side), side)
                 sys.stdout.buffer.write(b"+")

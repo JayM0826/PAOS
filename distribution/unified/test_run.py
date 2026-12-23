@@ -245,3 +245,104 @@ class RunnerTests(unittest.TestCase):
                            ("desktop", "UNIFIED PEER FOUND")):
             with self.assertRaises((ValueError, RuntimeError)):
                 trial.react(role, line)
+
+    def test_showcase_round_trip(self):
+        trial = self.trial("showcase")
+        self.assertEqual(trial.COLLECT_SECONDS, 900)
+        trial.screen = Mock()
+        events = ("DESK home", *("DESK notes",)*5, "DESK home", "DESK closed",
+                  "CONFIRM", "ALLOWED", "DONE 1 equal", "DESK insights", "DESK devices",
+                  "DESK files", "DESK files", "DESK files", "DESK notes", "DESK home",
+                  "DESK closed", "PAGE 9")
+        with patch.object(run.lab, "press") as press:
+            trial.advance("READY")
+            for event in events:
+                trial.react("desktop", "RESIDENT " + event)
+            self.assertEqual(tuple(c.args[1] for c in press.call_args_list), run.SHOWCASE)
+        self.assertEqual(trial.pending, "STOP")
+        trial.react("edge", "UNIFIED PEER FOUND")
+        trial.react("edge", "UNIFIED PEER PAIRED")
+        trial.react("edge", "RESIDENT PEER DONE 1")
+        for role in ("desktop", "edge"):
+            trial.react(role, "RESIDENT STOP")
+            trial.react(role, f"PAOS EXIT {role} 0")
+        trial.collect = Mock()
+        self.assertEqual(trial.observe()["tasks"], 1)
+
+    def test_demo_rejects_wrong_application_and_private_payload(self):
+        for mode in ("once", "showcase"):
+            trial = self.trial(mode)
+            trial.pending = "DESK home"
+            with patch.object(run.lab, "press") as press:
+                for payload in ("DESK notes", "DESK home private", "DESK home "):
+                    with self.assertRaises(RuntimeError):
+                        trial.react("desktop", "RESIDENT " + payload)
+                if mode == "once":
+                    self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT DESK home")
+                press.assert_not_called()
+
+    def test_interactive_cancel_and_shutdown_without_task(self):
+        trial = self.trial("interactive")
+        self.assertEqual(trial.keys, ())
+        trial.window = Mock(closing=False)
+        trial.window.read.side_effect = ["a", "", "f2", ""]
+        trial.folder = Path(self.enterContext(TemporaryDirectory()))
+        trial.screen = lambda event: (trial.folder / f"{trial.index:03d}-{event.lower()}.ppm").touch()
+        with patch.object(run.lab, "press") as press:
+            trial.advance("READY")
+            for outcome in ("CONFIRM", "DENIED", "DESK notes", "DESK home", "DESK closed"):
+                trial.react("desktop", "RESIDENT " + outcome)
+            self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "n", "f2", "esc", "esc", "q"])
+            self.assertEqual(trial.window.read.call_args_list[1].args[1], ("y", "n"))
+        self.assertFalse(list(trial.folder.iterdir()))
+        trial.react("edge", "RESIDENT PEER DONE 0")
+        for role in ("desktop", "edge"):
+            trial.react(role, "RESIDENT STOP")
+            trial.react(role, f"PAOS EXIT {role} 0")
+        trial.collect = Mock()
+        self.assertEqual(trial.observe()["tasks"], 0)
+        trial.paired = trial.found = 1
+        self.assertRaises(RuntimeError, trial.observe)
+
+    def test_interactive_shutdown_reserve_and_limit(self):
+        for index, seconds in ((200, 800), (3, 59)):
+            trial = self.trial("interactive")
+            trial.index = index
+            trial.deadline = run.time.monotonic() + seconds
+            with patch.object(run.lab, "press") as press:
+                trial.advance("CONFIRM")
+                trial.react("desktop", "RESIDENT DENIED")
+                self.assertEqual([c.args[1] for c in press.call_args_list], ["n", "q"])
+
+    def test_window_refuses_remote_or_missing_display(self):
+        for name in ("", "example:0", "localhost:10.0", ":1;command", ":1.0 extra"):
+            with patch.dict(run.os.environ, DISPLAY=name), ExitStack() as stack:
+                self.assertRaises(RuntimeError, run.DesktopWindow, stack)
+
+    def test_window_suppresses_held_and_queued_keys(self):
+        window = object.__new__(run.DesktopWindow)
+        window.held, window.released = set(), None
+        window.value, window.keys = Mock(), ()
+        key = Mock(keysym="y", state=0, keycode=29, time=1)
+        window.press(key)
+        window.keys = ("y", "n")
+        window.press(key)
+        key.time = 2
+        window.release(key)
+        window.press(key)
+        window.value.set.assert_not_called()
+        window.release(key)
+        key.time = 3
+        window.press(key)
+        window.value.set.assert_called_once_with("y")
+
+    def test_interactive_closing_from_history_resets_page(self):
+        trial = self.trial("interactive")
+        trial.page = 9
+        with (patch.object(trial, "interactive_key", side_effect=["f1", "esc", "q"]),
+              patch.object(run.lab, "press")):
+            trial.advance("PAGE-9")
+            trial.react("desktop", "RESIDENT DESK home")
+            trial.react("desktop", "RESIDENT DESK closed")
+            self.assertEqual(trial.page, 1)
+            self.assertEqual(trial.pending, "STOP")

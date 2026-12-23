@@ -19,11 +19,19 @@ from ..constellation.machines import require, remaining, local, MIB
 from . import audit, lifetime, provision
 
 MODES = ("once", "smoke", "reconnect", "endurance")
+DEMO_MODES = ("interactive", "showcase")
+APPS = {"f1": "home", "f2": "notes", "f3": "insights", "f4": "devices", "f5": "files"}
+APP_KEYS = (*"abcdefghijklmnopqrstuvwxyz0123456789", "spc", "backspace",
+            "up", "down", "left", "right", "esc")
+SHOWCASE = ("f1", "1", "p", "a", "o", "s", "esc", "esc", "a", "y", "ret",
+            "f3", "f4", "f5", "left", "right", "f2", "esc", "esc", "9", "q")
 SPAN, TASKS = 8 * 3600, 49
 IMAGE = "paos-live-x86_64.img"
 
 
 def schedule(mode, allowed):
+    if mode in DEMO_MODES:
+        return SHOWCASE if mode == "showcase" else ()
     prefix = () if allowed else ("a", "y")
     if mode == "smoke":
         return (() if allowed else ("ret",)) + prefix + (
@@ -76,6 +84,74 @@ class AssistantStartupError(RuntimeError):
         self.code = code if code == "ASSISTANT_UNKNOWN" or code in _STARTUP_CODES.values() else None
 
 
+class DesktopWindow:
+    """Local VGA snapshots and one key per acknowledgement. / 本地显存快照，逐键应答。"""
+
+    def __init__(self, stack):
+        display = os.environ.get("DISPLAY", "")
+        require(re.fullmatch(r":[0-9]{1,5}(?:[.][0-9]{1,2})?", display), "local X display required")
+        import tkinter as tk
+
+        class LocalTk(tk.Tk):
+            def readprofile(self, *args):
+                pass  # Skip profile scripts. / 不执行用户配置脚本。
+
+        self.root = LocalTk(screenName=display)
+        stack.callback(self.root.destroy)
+        self.root.withdraw()
+        self.root.title("PAOS · Full + Edge + Micro")
+        self.view = tk.Label(self.root)
+        self.view.pack()
+        self.value = tk.StringVar(self.root)
+        self.closing = False
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+        self.released = None
+        self.held = set()
+        self.keys = ()
+        self.root.bind("<KeyPress>", self.press)
+        self.root.bind("<KeyRelease>", self.release)
+
+    def release(self, event):
+        # X11 auto-repeat delivers a release/press pair with the same timestamp.
+        # X11 自动连发会产生同一时间戳的松开、按下事件。
+        self.held.discard(event.keycode)
+        self.released = (event.keycode, event.time)
+
+    def press(self, event):
+        held = event.keycode in self.held
+        self.held.add(event.keycode)
+        if held or self.released == (event.keycode, event.time):
+            return
+        key = {"Return": "ret", "Escape": "esc", "space": "spc"}.get(event.keysym, event.keysym.lower())
+        if key in self.keys and not event.state & 0x0c and len(self.held) == 1:
+            self.value.set(key)
+
+    def close(self):
+        self.closing = True
+        self.value.set("")
+
+    def read(self, path, keys, until):
+        import tkinter as tk
+
+        self.frame = tk.PhotoImage(master=self.root, file=str(path), format="ppm")
+        self.view.configure(image=self.frame)
+        if self.root.state() == "withdrawn":
+            self.root.deiconify()
+        self.root.update()  # Drain queued input before arming. / 启用前清空积压输入。
+        delay = int((until - time.monotonic()) * 1000)
+        if self.closing or delay <= 0:
+            return ""
+
+        self.keys = keys
+        timer = self.root.after(delay, self.value.set, "")
+        try:
+            self.root.wait_variable(self.value)
+            return self.value.get() if time.monotonic() < until else ""
+        finally:
+            self.keys = ()
+            self.root.after_cancel(timer)
+
+
 class Trial(lab.Trial):
     def __init__(self, stack, folder, dest, volumes, mode, before):
         self.prior = before["completed"]
@@ -86,6 +162,10 @@ class Trial(lab.Trial):
         self.deadline = None
         self.health = self.found = self.paired = 0
         self.disconnect_health = None
+        self.app = "closed"
+        self.page = 1
+        self.history_number = self.prior
+        self.closing = False
 
     def boot(self, usb, elf):
         self.deadline = time.monotonic() + lifetime.STARTUP_SECONDS
@@ -157,14 +237,86 @@ class Trial(lab.Trial):
         super().react(role, line)
 
     def result(self, event):
+        if event.startswith("DESK "):
+            require(self.mode in DEMO_MODES and self.pending == event, "unexpected application")
+            self.advance("DESK-" + self.app)
+            return
         if event.startswith("HISTORY "):
             require(self.pending == event, "unexpected history position")
             self.advance("HISTORY")
             return
         super().result(event)
 
+    def interactive_key(self, event):
+        confirming = event == "CONFIRM"
+        fallback = "n" if confirming else "esc" if self.app != "closed" else "q"
+        if self.closing or self.index >= 200 or remaining(self.deadline) <= 60:
+            self.closing = True
+            return fallback
+        until = min(self.deadline - 60, time.monotonic() + (20 if confirming else 120))
+        if confirming:
+            keys = ("y", "n")
+        elif self.app != "closed":
+            keys = (*APPS, *APP_KEYS)
+        else:
+            keys = (*APPS, *"123456789arq", "ret", *(("o", "n") if self.page == 9 else ()))
+        # Reuse the validated QMP capture in private tmpfs only. / 仅在私有内存目录保存交互帧。
+        saved, self.output = self.output, self.folder
+        try:
+            self.screen(event)
+        finally:
+            self.output = saved
+        path = self.folder / f"{self.index:03d}-{event.lower()}.ppm"
+        try:
+            key = self.window.read(path, keys, until)
+        finally:
+            path.unlink()
+        if self.window.closing or not key or time.monotonic() >= until:
+            self.closing = self.window.closing or not confirming
+            return fallback
+        require(key in keys, "unsupported key")
+        return key
+
+    def demo_action(self, event):
+        if event == "DONE":
+            self.history_number = self.completed
+        if self.mode == "interactive":
+            key = self.interactive_key(event)
+        else:
+            require(self.index < len(self.keys), "unexpected demo action")
+            self.screen(event)
+            key = self.keys[self.index]
+        if key in APPS or self.app != "closed":
+            self.page = 1
+            if key in APPS:
+                self.app = APPS[key]
+            elif key == "esc":
+                self.app = "closed" if self.app == "home" else "home"
+            elif self.app == "home" and key in ("1", "2", "3", "4"):
+                self.app = APPS[f"f{int(key)+1}"]
+            self.pending = "DESK " + self.app
+        elif key in tuple("123456789"):
+            self.page = int(key)
+            self.history_number = self.completed
+            self.pending = "PAGE " + key
+        elif key in ("o", "n") and self.page == 9 and event != "CONFIRM":
+            delta = -1 if key == "o" else 1
+            self.history_number = min(self.completed, max(1, self.history_number + delta))
+            self.pending = f"HISTORY {self.history_number} {self.completed}"
+        else:
+            self.pending = {"a": "ALLOWED" if self.allowed else "CONFIRM",
+                            "y": "ALLOWED", "n": "DENIED", "r": "REVOKED", "q": "STOP",
+                            "ret": "DONE" if self.allowed else "DENIED"}[key]
+        remaining(self.deadline)
+        self.index += 1
+        lab.press(self.control["desktop"], key)
+        remaining(self.deadline)
+
     def advance(self, event):
         remaining(self.deadline)
+        if self.mode in DEMO_MODES:
+            self.demo_action(event)
+            return
         if event in ("READY", "CONFIRM", "PAGE-9", "REVOKED", "DENIED", "WORKER", "PANEL", "HISTORY"):
             self.screen(event)
         require(self.index < len(self.keys), "unexpected action")
@@ -201,10 +353,12 @@ class Trial(lab.Trial):
     def observe(self):
         self.collect(self.guests)
         require(self.micro is not None and self.micro.poll() is None, "Micro stopped")
-        require(self.index == len(self.keys) and all(stage in ("exit", "poweroff")
+        require((self.mode == "interactive" or self.index == len(self.keys)) and all(stage in ("exit", "poweroff")
                 for stage in self.stage.values()), "incomplete shutdown")
-        expected = {"once": 1, "smoke": 2, "reconnect": 2, "endurance": TASKS}[self.mode]
-        require(len(self.stamps) == expected and 0 < self.paired <= self.found, "missing joint receipt")
+        expected = {"once": 1, "smoke": 2, "reconnect": 2, "endurance": TASKS,
+                    "showcase": 1, "interactive": self.completed - self.prior}[self.mode]
+        require(len(self.stamps) == expected and (0 < self.paired <= self.found if expected
+                else self.paired == 0), "missing joint receipt")
         if self.mode == "reconnect":
             require(self.offline_errors == 1 and self.health > self.disconnect_health
                     and self.paired >= 2, "missing reconnection")
@@ -298,7 +452,7 @@ def check_reader(cli, bundle, artifacts):
 def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
     from . import pc_preflight
 
-    require(approve is True and mode in MODES and type(fresh) is bool and os.geteuid() != 0,
+    require(approve is True and mode in MODES + DEMO_MODES and type(fresh) is bool and os.geteuid() != 0,
             "explicit approval, non-root Linux")
     require(root.is_absolute() and bundle.is_absolute() and root.resolve() == root
             and bundle.resolve() == bundle and not root.is_relative_to(bundle)
@@ -306,18 +460,22 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
                 (p / ".git").exists() or (p / IMAGE).exists() or (p / "manifest.json").exists()
                 for p in root.parents), "private state outside artifact and source trees")
     require(pc_preflight.verify_complete(bundle, pin) == pin, "build verification")
-    require(mode != "endurance" or fresh, "endurance needs fresh enrollment")
+    require(mode not in ("endurance", *DEMO_MODES) or fresh, "fresh enrollment required")
     manifest = (bundle / "manifest.json").read_bytes()
     require(hashlib.sha256(manifest).hexdigest() == pin, "manifest changed")
     artifacts = json.loads(manifest)["artifacts"]
     check_reader(cli, bundle, artifacts)
     disks = root / "volumes"
-    with locked(root, fresh) as directory:
-        window = provision.LaunchWindow(mode)
+    with ExitStack() as session:
+        display = DesktopWindow(session) if mode == "interactive" else None
+        directory = session.enter_context(locked(root, fresh))
+        # Both demos share the short collection window. / 两种演示沿用短时采集时限。
+        window = provision.LaunchWindow("once" if mode in DEMO_MODES else mode)
         state = (dict(build=pin, completed=0, allowed=False, devices={}, boots=0,
                       pins=provision.create(disks, window=window))
                  if fresh else prior(root, pin))
-        count = {"once": 1, "endurance": TASKS, "smoke": 2, "reconnect": 2}[mode]
+        count = {"once": 1, "endurance": TASKS, "smoke": 2, "reconnect": 2,
+                 "showcase": 1, "interactive": 200}[mode]
         require(state["completed"] + count <= 512, "insufficient task balance")
         dest = root / f"launch-{state['boots']+1:02d}"
         with provision.open_pair(disks, state["pins"], fresh=fresh, window=window) as volumes:
@@ -336,6 +494,7 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
                 for role in lab.ROLES:
                     (folder / role).mkdir(mode=0o700)
                 trial = Trial(stack, folder, dest, volumes, mode, state)
+                trial.window = display
                 trial.edge = edge
                 window.recheck()
                 dest.mkdir(mode=0o700)
@@ -355,7 +514,10 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
         result.update(observed, build=pin)
         write(dest / "evidence.json", result)
         write(root / "next", state)
-        os.replace(root / "next", root / "checkpoint.json")
+        # A demo can end without a task and must never seed a scripted replay.
+        # 演示可以零任务结束，其终态不能用于脚本续跑。
+        terminal = "demo-final.json" if mode in DEMO_MODES else "checkpoint.json"
+        os.replace(root / "next", root / terminal)
         os.fsync(directory)
         (root / "pending").unlink()
         os.fsync(directory)
@@ -370,7 +532,7 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--approve", action="store_true", required=True)
     parser.add_argument("--fresh", action="store_true")
-    parser.add_argument("--mode", choices=MODES, default="once")
+    parser.add_argument("--mode", choices=MODES + DEMO_MODES, default="once")
     args = parser.parse_args()
     os.umask(0o077)
     try:
