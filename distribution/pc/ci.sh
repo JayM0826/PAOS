@@ -477,6 +477,8 @@ cp "$work/unified/images/manifest.json" "$lab/unified-manifest.json"
         image=/candidate/images/full/paos-live-x86_64.img
         python3 -B -m distribution.standalone.run "$image" /tmp/ramcheck \
             --sha256 "$1" --unified --workspace
+        mkdir -m 0700 /tmp/local-check
+        python3 -B -m distribution.standalone.persistent "$image" /tmp/local-check/probe --sha256 "$1"
     ' ramcheck "$(sha256sum "$work/unified/images/full/paos-live-x86_64.img" | cut -d' ' -f1)"
 "${unified[@]}" --mount "type=bind,source=$work/unified,target=/candidate,readonly" "$builder" \
     bash -euc '

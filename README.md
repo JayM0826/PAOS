@@ -4,6 +4,12 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+## [141–150 · Reopen a document on a standalone virtual PC](distribution/unified/INDEPENDENT.md)
+
+![A document reopened from the local disk after a second boot](assets/paos-local-disk.png)
+
+Full boots from a read-only USB image. With a dedicated virtual data disk it saves F8 documents across shutdowns without a paired server. USB alone still uses RAM. After shutdown the Linux lab can import the synthetic sample and grant a declarative text app a single read. Physical installation and live model inference remain unverified.
+
 ## [131–140 · Create a document and manage apps](distribution/unified/EXPERIENCE.md)
 
 ![Apps running in the Full USB guest under QEMU](assets/paos-usb-apps.png)

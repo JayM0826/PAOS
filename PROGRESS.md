@@ -1,5 +1,17 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-23 · [141–150](management/PLAN-141-150.md) · [Independent boot / 独立启动](distribution/unified/INDEPENDENT.md)
+
+[ADR-050](spec/adr/ADR-050-independent-storage.md) · [Final CI, cross-review, restart evidence and timing / 最终 CI、交叉审核、重启证据与耗时 #346](https://github.com/JayM0826/PAOS/issues/346)
+
+Linux at b0df711 built all profiles. Manifest `5a46298fb4c027231f45c7eb7f2b5a8042be7cea460b5d1dc26cba99ff3bbd10`. Full `7b13524012e4138e2b4cbd877d670b7ddbd70b49cd5a95cb5199e18cfcf152c9`. QEMU x86-64 UEFI saved and reopened demo across two powered-off sessions. Four matched frames. Local writes 8192 then zero bytes. Both USB write counts zero. Paired smoke separately matched five frames and completed two tasks. The stopped sample was imported into a new host file root. A package with different line endings was denied. The reviewed bytes counted one character, one word, one line and no digits. Three simulated receipts survived reopening. Replay was denied.
+
+Linux 构建三规格。两次独立启动验证保存、关机、重开，四帧一致。数据盘先写 8192 字节，再次开启零写入，USB 两次零写入。配对冒烟另验五帧、两个任务。已停机的演示文件导入新的宿主文件根目录。换行格式不同的应用包被拒绝，复核版统计出一字、一词、一行、零数字。三个模拟回执重开后仍可读，拒绝重放。
+
+Linux inference 145 passed in isolation, standalone 56 passed including the import bridge at e42d0cf. A separate authorized synthetic provider attempt returned no verified result. Follow-up DNS checks showed a non-global address, which the client rejects. Delivery and charges unconfirmed. No retry. No hardware installation, general guest file system, native package runtime, physical device actions or formal CTS claim.
+
+隔离推理 145 项通过，独立系统含导入 56 项通过。另行授权的单次合成推理未获可验证结果，随后查到非公网解析，客户端会拒绝该地址。送达与费用未确认，未重试。未验实机安装、来宾通用文件系统、原生包执行、真实设备动作或正式 CTS。
+
 ## 2026-12-23 UTC · 131–140 · USB workspace, documents and advice / USB 工作区、文档和建议
 
 [Plan / 计划](management/PLAN-131-140.md) · [Run / 复验](distribution/unified/EXPERIENCE.md) · [ADR-049](spec/adr/ADR-049-workspace-services.md) · [#335 · Final tests, review and timing / 最终测试、复核及效能](https://github.com/JayM0826/PAOS/issues/335)

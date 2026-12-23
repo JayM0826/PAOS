@@ -4,6 +4,12 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+## [第 141–150 批 · 独立虚拟电脑重启后打开文档](distribution/unified/INDEPENDENT.md)
+
+![第二次启动后从本地盘重新打开文档](assets/paos-local-disk.png)
+
+Full 从只读 USB 镜像启动。接入专用虚拟数据盘后，无需配对服务器，F8 文档即可跨关机保存。只接 USB 时仍使用内存。关机后，Linux 台架可导入合成文档并单独授权声明式文本应用读取一次。实机安装和真实模型推理仍待验证。
+
 ## [第 131–140 批 · 创建文档与管理应用](distribution/unified/EXPERIENCE.md)
 
 ![Full 虚拟 U 盘启动后的内置应用目录，QEMU 实际画面](assets/paos-usb-apps.png)

@@ -46,7 +46,7 @@ REGISTRY = {
     "services": (("pair",), modules("unified", "__init__ guest services anchor")),
     "edge": (("services",), ()),
     "console": (("core",), (
-        "standalone-init", *modules("standalone", "__init__ guest panel"),
+        "standalone-init", *modules("standalone", "__init__ guest panel disk"),
         *modules("fabric", "panel"), *modules("assistant", "keyboard panel"))),
     "planner": (("services",), (
         *modules("inference", "fixture hardware provider ratings runtime schedule"),

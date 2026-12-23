@@ -2,6 +2,8 @@
 
 [Build / 构建](README.md) · [Keyboard / 键盘](INTERACTIVE.md) · [Catalog / 应用目录](APP_CATALOG.md) · [Design / 决策](../../spec/adr/ADR-049-workspace-services.md)
 
+[New local disk mode / 新增本地盘模式](INDEPENDENT.md) · The table below describes 131–140 only. / 下表仅描述第 131–140 批。
+
 ## Choose a session / 选择会话
 
 | Path / 路径 | What survives shutdown / 关机后保留内容 |

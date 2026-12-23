@@ -1,7 +1,7 @@
 """Independent local console. No role or command supplied by the host.
 独立本机控制台。无需宿主指定角色或下发任务。
 """
-from contextlib import closing
+from contextlib import closing, ExitStack
 import os
 from pathlib import Path
 import re
@@ -83,12 +83,15 @@ def event(*parts):
     print("STANDALONE", *parts, flush=True)
 
 
-def _workspace():
-    # Only the unified Full image includes these modules. No persistent stores.
-    # 仅统一 Full 镜像包含桌面模块，不接入持久化存储。
+def _workspace(files=None):
+    # Only unified Full ships the desk. All apps except Documents remain volatile.
+    # 仅统一 Full 包含桌面，除文档外均不持久化。
     if Path("/standalone-init").is_file():
         from ..unified.desk import Desk
-        return Desk()
+        desk = Desk(files=files)
+        desk.local_disk = files is not None
+        return desk
+    require(files is None)
     return None
 
 
@@ -98,6 +101,9 @@ def console(session, show, keys, desk=None):
     require(type(cpus) is int and cpus > 0)
     state = dict(page=1, total=total, available=available, cpus=cpus, tasks=0,
                  core=True, keyboard=keys is not None, status="ready")
+
+    if getattr(desk, "local_disk", False) is True:
+        state["local_disk"] = True
 
     def idle():
         if state["keyboard"]:
@@ -115,6 +121,8 @@ def console(session, show, keys, desk=None):
                 idle()
         if desk is not None and desk.active:
             view = desk.snapshot([])
+            if state.get("local_disk"):
+                view["local_disk"] = True
             if view["app"] != "notes":
                 view["notes"] = dict(slot=1, text="", cursor=0, counts=[0, 0, 0])
             show(state.copy(), desk=view)
@@ -173,7 +181,12 @@ def run():
     # 会话域仅在本次内存启动中有效，不登记对端。
     requested_stop = False
     try:
-        with Client(ROOT / "core.db", os.urandom(32).hex()) as api:
+        with ExitStack() as stack:
+            files = None
+            if "PAOS_LOCAL_DISK" in os.environ:
+                from .disk import volume
+                files = stack.enter_context(volume())
+            api = stack.enter_context(Client(ROOT / "core.db", os.urandom(32).hex()))
             session = Session(api)
             keys = None
             if os.environ["PAOS_KEYBOARD"] == "1":
@@ -182,10 +195,10 @@ def run():
                 except OSError:
                     pass
             if keys is None:
-                console(session, show, None)
+                console(session, show, None, desk=_workspace(files) if files is not None else None)
             else:
                 with closing(keys):
-                    console(session, show, keys, desk=_workspace())
+                    console(session, show, keys, desk=_workspace(files))
             requested_stop = True
     except (CoreError, OSError):
         if not requested_stop:

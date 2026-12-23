@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## 2026-12-23 · [141–150](PLAN-141-150.md) · [Results / 结果](../PROGRESS.md) · [Handover / 交接](HANDOVER.md)
+
+Full reopened a local document across virtual boots. Host file and app bridge verified on the synthetic sample. Provider outcome unresolved. Stop at 150. / Full 虚拟重启后重开文档，宿主文件与应用通过合成样本联验。外部推理结果未决。止于第 150 批。
+
 ## 2026-12-23 · [131–140](PLAN-131-140.md) · [Evidence / 实测](../PROGRESS.md) · [Handover / 交接](HANDOVER.md)
 
 Full USB and enrolled file workflows exercised in QEMU. Real provider client tested in isolation only. [#335](https://github.com/JayM0826/PAOS/issues/335) tracks delivery. Stop after 140. / QEMU 已验证纯 USB 与已登记文件流程，线上客户端仅做隔离联验。交付记录见 #335。止于第 140 批。

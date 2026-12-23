@@ -132,7 +132,7 @@ if sys.argv[2] == "desktop":
     packages["resident"] += ("assistant", "panel", "guest", "indicator")
     packages["unified"] += ("reports", "panel", "history", "desk", "notes", "desk_keys",
                             "raster", "workspace", "insights", "devices", "notestore", "filestore", "documents", "catalog")
-    packages["standalone"] = ("__init__", "guest", "panel")
+    packages["standalone"] = ("__init__", "guest", "panel", "disk")
 image_pack.ASSISTANT.clear()
 image_pack.ASSISTANT.update(packages)
 image_pack.EXTENSIONS += ("_multiprocessing", "_posixshmem")

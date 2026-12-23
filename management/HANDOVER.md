@@ -1,20 +1,20 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-23
-Branch / 分支 · `native/experience-131-140`
-Baseline / 基线 · `2e6371f279b16f530e902c4a811f3950dc9da033`
+Branch / 分支 · `native/system-141-150`
+Baseline / 基线 · `e42d0cf283e0583de12ca941974828db477eaddd`
 
 ## Scope / 范围
 
-[131–140](PLAN-131-140.md) · [ADR-049](../spec/adr/ADR-049-workspace-services.md) · [#335](https://github.com/JayM0826/PAOS/issues/335). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
+[141–150](PLAN-141-150.md) · [ADR-050](../spec/adr/ADR-050-independent-storage.md) · [#346](https://github.com/JayM0826/PAOS/issues/346). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
 
 ## Evidence / 证据
 
-[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/EXPERIENCE.md). Verify final review, CI, Linux sequence and merge on #335. / 通过 #335 核对最终审核、CI、Linux 序列与合并。
+[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/INDEPENDENT.md). Verify final review, CI, Linux sequence and merge on #346. / 通过 #346 核对最终审核、CI、Linux 序列与合并。
 
 ## Pending and blockers / 遗留与阻塞
 
-USB-only sessions use RAM. Persistent data requires an enrolled lab pair. No physical devices, live model, signing, 24 h trial or formal CTS. Keep #291 separate. / 纯 USB 启动只用内存。持久保存须已登记的实验卷对。实机、真实模型、签名、24 小时长测和正式 CTS 未验。#291 单列。
+Standalone documents require a marked virtual disk. Host apps and task inbox remain separate. Physical hardware, general guest storage, live inference and formal CTS are open. Keep #291 separate. / 独立文档存储需要专用虚拟盘。宿主应用与待办独立运行。实机、通用来宾存储、真实推理与正式 CTS 未决。#291 单列。
 
 ## Resume / 恢复
 
@@ -22,12 +22,12 @@ Verify main, CI and handoff records. Preserve interrupted sessions and unknown l
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 141
+- Batch / 批次 · 151
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · Proposed PC compatibility review / 建议核对 PC 兼容性
-- Acceptance / 验收 · Record evidence gaps per component / 逐组件记录证据缺口
+- Milestone / 里程碑 · Proposed guest file integration / 建议来宾文件集成
+- Acceptance / 验收 · Reopen a guest directory after boot / 重启后复核来宾目录
 - Budget / 预算 · Await authorization, no activation or spending / 尚待授权，不激活设备或付费
-- Architecture / 架构 · Separate volatile USB and enrolled storage / 区分易失启动与已登记存储
-- Evidence / 证据 · Issue 335 and exact main CI / 任务 335 与精确主线 CI
-- Blockers / 阻塞 · Physical bench and rescue path unconfirmed / 未确认实机与救援路径
+- Architecture / 架构 · Preserve media boundaries / 保留介质隔离
+- Evidence / 证据 · Issue 346 and exact main CI / 任务 346 与精确主线 CI
+- Blockers / 阻塞 · Provider outcome unknown, no replay / 推理未决，禁止重放
 - First step / 第一步 · Verify main and inventory scope / 先核对主线与盘点范围

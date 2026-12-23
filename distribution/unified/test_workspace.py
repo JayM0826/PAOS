@@ -106,6 +106,32 @@ class WorkspaceTest(unittest.TestCase):
         self.desk["apps"] = dict(index=4, states=["enabled"]*5, confirm=True)
         self.assertIn("Data stays in RAM this session.", self.labels("apps"))
 
+    def test_only_documents_persist_on_standalone_disk(self):
+        self.desk["local_disk"] = True
+        self.state = dict(local_disk=True, ram_only=False)
+        self.rows = []
+        self.assertIn("F8 Documents on local disk", self.labels("home"))
+        self.assertIn("Other apps in RAM only", self.labels("home"))
+        self.assertIn("RAM only", self.labels("notes"))
+        for app in ("insights", "files"):
+            self.assertIn("F8 opens documents on the local disk.", self.labels(app))
+        for index in (0, 4):
+            self.desk["apps"] = dict(index=index, states=["enabled"]*5, confirm=True)
+            self.assertEqual("Saved data will be kept." in self.labels("apps"), index == 4)
+        self.desk.pop("apps")
+        docs = documents.Documents(None)
+        for key in ("n", "a", "f6", "x", "f6", "r", "f7", "d"):
+            docs.handle(key)
+            doc = self.desk["documents"] = docs.snapshot()
+            labels = self.labels("documents")
+            self.assertIn("Local disk", labels)
+            self.assertNotIn("RAM only", labels)
+            self.assertEqual("Saved to disk" in labels, doc["status"] == "saved")
+            if doc["mode"] == "edit":
+                self.assertIn("F6 Save to disk     F7 Cancel", labels)
+            for side in (800, 1200):
+                self.assertEqual(len(self.frame("documents", side)), 3*side*side)
+
     def test_ram_local_device_and_preview_reports(self):
         self.state = dict(ram_only=True)
         self.assertIn("Device readings unavailable in preview.", self.labels("devices"))
