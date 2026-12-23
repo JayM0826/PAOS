@@ -133,7 +133,7 @@ if sys.argv[2] == "desktop":
     packages["unified"] += ("reports", "panel", "history", "desk", "notes", "desk_keys",
                             "raster", "workspace", "insights", "devices", "notestore", "filestore", "documents", "catalog", "text_service", "app_process", "alpha_guest",
                             "app_manifest", "app_registry", "app_broker", "app_runtime", "core_guest",
-                            "checkpoint", "journal", "transaction", "recovery_guest")
+                            "checkpoint", "journal", "transaction", "recovery_guest", "meter_store", "meter_guest")
     packages["standalone"] = ("__init__", "guest", "panel", "disk")
 image_pack.ASSISTANT.clear()
 image_pack.ASSISTANT.update(packages)

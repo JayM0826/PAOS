@@ -234,6 +234,27 @@ def _documents(c, doc, ram_only, local_disk):
         c.text(244, 410, f"F6 {action}    F7 Cancel", INK)
 
 
+def _meter(c, data):
+    c.text(560, 55, "M  Built-in apps", TEAL)
+    c.rect(212, 114, 560, 312, WHITE, 16)
+    c.text(244, 146, "Meter", INK, 4)
+    status = data["status"]
+    c.text(550, 150, status.title(), ALERT if status == "uncertain" else TEAL, 3)
+    c.text(244, 204, "Read available memory once", MUTED)
+    c.rect(244, 248, 496, 94, PAPER, 10)
+    c.text(266, 266, "Last result", MUTED)
+    result = data["result"]
+    c.text(266, 298, "No result" if result is None else f"{result} MiB", INK, 3)
+    c.text(244, 374, f"Generation {data['generation']}", MUTED)
+    c.text(488, 374, "Meter journal on disk", TEAL)
+    if status == "uncertain":
+        c.text(220, 450, "Outcome unknown. All actions blocked.", ALERT)
+    elif data["denied"]:
+        c.text(220, 450, "Action denied", ALERT)
+    c.text(220, 500, "I Install     G Grant once     R Run", INK)
+    c.text(220, 546, "V Revoke      X Uninstall", INK)
+
+
 def _apps(c, data, ram_only, local_disk):
     index = data["index"]
     c.text(544, 55, "This session only", MUTED)
@@ -295,7 +316,7 @@ def _files(c, rows, offset):
 
 
 def _local_devices(state, local_disk):
-    storage = "Documents on disk" if local_disk else "RAM only"
+    storage = "Documents on disk" if local_disk else "Docs in RAM"
     if "total" not in state:
         return (storage, "Device readings unavailable in preview.")
     core = "ready" if state["core"] else "unavailable"
@@ -338,6 +359,8 @@ def render(side, desk, state, rows):
             _details(c, insights.lines(rows))
         elif app == "documents":
             _documents(c, desk["documents"], ram_only, local_disk)
+        elif app == "apps" and "meter" in desk:
+            _meter(c, desk["meter"])
         elif app == "apps":
             _apps(c, desk["apps"], ram_only, local_disk)
         else:

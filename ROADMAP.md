@@ -10,8 +10,11 @@
 | Core · Guest runtime / 来宾运行时 | 211–220 | Run two examples in Full, verify bounded IPC, cleanup, denial and endurance evidence / 在 Full 运行双样例，核验有界 IPC、清理、拒绝与长测证据 |
 | [Core · Recovery journal / 恢复日志](management/PLAN-221-240.md) | 221–230 | Inject faults into a two-slot journal and verify five categories in one generation / 双槽日志注入故障，同代校验五类状态 |
 | Core · Recovery in Full / Full 恢复 | 231–240 | Prevent replay, cut power in QEMU on either side of revocation publication and verify both restarts / 防止重放，在撤权发布前后分别强断 QEMU 并复验两次重启 |
-| Core · Developer preview / 开发者预览 | 241–250 | Reproduce package use, refusal and recovery from a clean environment / 干净环境复现包使用、拒绝与恢复 |
-| Later candidates / 后续候选 | 251–270 | Reassess interoperability, updates, recovery and security against remaining gaps / 根据缺口重评互通、更新、恢复与安全 |
+| [Full · Meter](management/PLAN-241-260.md) | 241–245 | Use F9 to install, grant, run via Core and revoke. Reboot, verify denial and remove. / F9 安装、授权、经 Core 运行并撤权，重启验证拒绝后移除 |
+| Files / 文件 | 246–250 | Proposed · Save, reopen and recover user files / 建议验证用户文件保存、重开与恢复 |
+| Intelligence / 智能 | 251–255 | Proposed · Verify scoped inference and refusal with offline fixtures / 建议用离线替身验证限定范围的推理与拒绝 |
+| Integrated preview / 集成预览 | 256–260 | Proposed · Independently reproduce the combined workflow from public instructions / 建议依照公开说明独立复现组合流程 |
+| Later candidates / 后续候选 | 261–270 | Reassess interoperability, updates, recovery and security against remaining gaps / 根据缺口重评互通、更新、恢复与安全 |
 | v1.0 | 271–300 | Formal acceptance, stable distribution and developer tooling / 正式验收、稳定发行及开发工具 |
 
 ## [201–250 · PAOS Core](management/PLAN-201-250.md)
@@ -20,9 +23,9 @@ Start with one observable task. A trusted Linux operator installs a reviewed ext
 
 先验收一个可观察任务。可信 Linux 操作员安装经审查的外部声明式包，读取可用内存或总内存，核对所选数值后移除包。再在离线 Full USB 来宾内复验，并测试摘要不匹配和进程故障。固定解释进程只接收数据。进程与资源限制不能证明任意第三方可执行文件已获沙箱隔离。
 
-[Batches 221–240](management/PLAN-221-240.md) target a dedicated 1 MiB synthetic disk. Recover identity, application, permission, task and result, and files together. Verify the old or new generation after each cut and test completion on a separate disk. Whole-system and physical power-loss recovery remain open. Continue existing offline intelligence and distributed regressions. Defer new request policies and cross-device protocols for later planning. The 241–250 preview remains proposed.
+[Batches 221–240](management/PLAN-221-240.md) target a dedicated 1 MiB synthetic disk. Recover identity, application, permission, task and result, and files together. Verify the old or new generation after each cut and test completion on a separate disk. Whole-system and physical power-loss recovery remain open. Continue existing offline intelligence and distributed regressions. Defer new request policies and cross-device protocols for later planning. The [241–260 plan](management/PLAN-241-260.md) starts with one optional Full QEMU app. Only 241–245 are in scope for execution. Track [five product metrics](management/BATCHES.md) at each checkpoint.
 
-[第 221–240 批](management/PLAN-221-240.md)针对独立 1 MiB 合成盘，联合恢复身份、应用、权限、任务及结果、文件五类状态。逐次强断后验明旧代或新代，另盘验证任务完成。整机及实机断电恢复仍待验证。智能与分布式继续既有离线回归，新增请求策略与跨设备协议后移，待另行规划。241–250 开发者预览仍为建议。
+[第 221–240 批](management/PLAN-221-240.md)针对独立 1 MiB 合成盘，联合恢复身份、应用、权限、任务及结果、文件五类状态。逐次强断后验明旧代或新代，另盘验证任务完成。整机及实机断电恢复仍待验证。智能与分布式继续既有离线回归，新增请求策略与跨设备协议后移，待另行规划。[第 241–260 批计划](management/PLAN-241-260.md)从 Full QEMU 显式启用的单个应用开始，仅第 241–245 批进入执行范围。每个检查点跟踪[五项产品指标](management/BATCHES.md)。
 
 The [eight-line plan](management/PLAN-201-250.md) retains five-batch system checks and specifies a demonstration every ten batches. Carry hardware and UI checks throughout. Report CLI, serial, graphical and physical evidence separately for Full, Edge and Micro. Use [L0–L5](management/BATCHES.md) and [independent architecture review](management/QA.md) alongside the original gates. Usable desktop, supported reference hardware and isolation remain open product goals for v0.8 Beta and v0.9. Batch numbers alone cannot establish release readiness.
 

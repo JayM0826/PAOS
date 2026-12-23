@@ -1,5 +1,21 @@
 # PAOS development evidence and remaining work
 
+## 241–245 · [F9 Meter](distribution/unified/METER-245.md) · [Plan / 计划](management/PLAN-241-260.md)
+
+[Final checks, reviews and timings / 最终验证、审核与效能](https://github.com/JayM0826/PAOS/issues/458) · Full L3, host L2. No G or V promotion. 118 formal CTS not_run. / Full 仿真 L3，宿主 L2，G、V 不变，118 项正式 CTS 未运行。
+
+Guest / 来宾 `fbf5c24` · Full USB SHA-256 `0d281c65f6726c6382a012e07788a0830573c2b727a73ee806cf89e9b9aba0af` · bundle `a6659c8c7592453add4907bd0e64cb2440013e068f275748df472f8f2920414f`. Harness / 验证工具 `9c86364`.
+
+| Measure / 指标 | Scope and observations / 范围与观察 |
+|---|---|
+| Integration / 集成 | 1/1 planned reading ran through the trusted worker and Rust Core. The desktop journal checks local permission and retains the result. / 唯一读数走可信解释进程与 Rust Core，桌面日志检查本地权限并保留结果。 |
+| Usability / 可用性 | 6/6 keyboard operations after host setup. Install, grant, run, inspect, revoke, remove. 13 frames in four boots, 9 in a separate three-boot scenario. / 宿主准备后，安装、授权、运行、查看、撤权、卸载六项键盘操作均完成。四次启动核对 13 帧，另三次启动核对 9 帧。 |
+| Reliability / 可靠性 | Normal 3/3 (two grants and removal), forced 2/2 (generation 5 revoked after use and generation 3 revoked before use). No USB writes. History remained after removal. F8 data coexistence untested. / 正常重启三次均恢复，两次撤权发布后强停均恢复，分别为使用后第 5 代及使用前第 3 代。启动盘零写入，卸载保留历史，未测 F8 共卷。 |
+| Reproduction / 复现 | Independent local reviewer reproduced the host sample and default VM trial (2/2 assigned) with supplied binaries and command, 1259 MiB guest reading. No independent source rebuild or third-party field test. / 独立本地复验者用提供的二进制和命令完成宿主样例及默认仿真，来宾读数 1259 MiB。未独立从源码重建或外部实测。 |
+| Independence / 独立性 | Guest executes and restores locally. Host supplies image, disk, declaration, pin, QMP keyboard, restarts and frame collection. No network. / 来宾本地执行与恢复。宿主提供镜像、磁盘、声明、摘要、按键、重启与画面采集，离线运行。 |
+
+Edge and Micro omit Meter. Their existing smoke regression passed alongside Full (five frames and two tasks). No new app capability on these profiles. / Edge 和 Micro 裁剪 Meter，既有三规格冒烟通过五帧、两任务，未新增应用能力。
+
 ## 2026-12-23 · [221–240](management/PLAN-221-240.md) · [Recovery / 一致恢复](distribution/unified/RECOVERY-240.md)
 
 [ADR-054](spec/adr/ADR-054-recovery.md) · [#455 final tests, review, timing and CI / 最终复验、评审、效能与 CI](https://github.com/JayM0826/PAOS/issues/455). CTS-019/049 supporting evidence only. All 118 formal CTS remain not_run. No G0–G7 or V0–V4 promotion. / 仅为 CTS-019/049 提供辅助证据，118 项正式 CTS 均未运行，G、V 等级不变。

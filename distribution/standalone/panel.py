@@ -92,6 +92,25 @@ def _asset(name, side, expected):
     return raw
 
 
+_METER_GENERATIONS = {
+    "absent": (0,), "installed": (1,), "granted": (2,), "uncertain": (3,),
+    "done": (4,), "revoked": (3, 5), "removed": (2, 3, 4, 5, 6),
+}
+
+
+def _check_meter(data):
+    if (type(data) is not dict or any(type(k) is not str for k in data)
+            or data.keys() != {"status", "generation", "result", "denied"}):
+        raise ValueError("invalid meter fields")
+    status, generation, result = data["status"], data["generation"], data["result"]
+    if (type(status) is not str or status not in _METER_GENERATIONS
+            or type(generation) is not int or generation not in _METER_GENERATIONS[status]
+            or type(data["denied"]) is not bool
+            or (result is not None) != (status == "done" or generation >= 5)
+            or (result is not None and (type(result) is not int or not 0 <= result <= 1536))):
+        raise ValueError("invalid meter state")
+
+
 def _workspace(state, side, desk):
     # Legacy standalone images omit these modules. / 旧版独立镜像不含这些模块。
     from ..unified import catalog, documents, notes, workspace
@@ -107,6 +126,8 @@ def _workspace(state, side, desk):
         fields.add("local_disk")
     if app in ("documents", "apps"):
         fields.add(app)
+    if app == "apps" and "meter" in desk and "local_disk" not in state:
+        fields.add("meter")
     if desk.keys() != fields or type(desk["offset"]) is not int or desk["offset"] != 0:
         raise ValueError("invalid standalone workspace")
     notes.validate(desk["notes"])
@@ -119,6 +140,10 @@ def _workspace(state, side, desk):
             raise ValueError("local disk required")
     elif app == "apps":
         catalog.validate(desk["apps"])
+        if "meter" in desk:
+            if desk["apps"]["confirm"]:
+                raise ValueError("hidden uninstall confirmation")
+            _check_meter(desk["meter"])
     return workspace.render(side, desk, dict(state, ram_only="local_disk" not in state), [])
 
 

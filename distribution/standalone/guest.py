@@ -106,15 +106,15 @@ def event(*parts):
     print("STANDALONE", *parts, flush=True)
 
 
-def _workspace(files=None):
-    # Only unified Full ships the desk. All apps except Documents remain volatile.
-    # 仅统一 Full 包含桌面，除文档外均不持久化。
+def _workspace(files=None, meter=None):
+    # Only unified Full ships the desk. The optional meter has a separate disk.
+    # 仅统一 Full 包含桌面，可选内存应用使用单独的盘。
     if Path("/standalone-init").is_file():
         from ..unified.desk import Desk
-        desk = Desk(files=files)
+        desk = Desk(files=files, meter=meter)
         desk.local_disk = files is not None
         return desk
-    require(files is None)
+    require(files is None and meter is None)
     return None
 
 
@@ -157,6 +157,9 @@ def console(session, show, keys, desk=None):
                 keys.arm()
             except (OSError, ValueError):
                 idle()
+        if desk is not None and desk.active and "meter" in view:
+            import json
+            print("PAOS_METER", json.dumps(view["meter"], sort_keys=True), flush=True)
         event(*message)
 
     display("READY", total, available, cpus, int(keys is not None))
@@ -209,6 +212,11 @@ def run():
             if "PAOS_LOCAL_DISK" in os.environ:
                 from .disk import volume
                 files = stack.enter_context(volume())
+            meter = None
+            if "PAOS_METER" in os.environ:
+                require(files is None and os.environ["PAOS_METER"] == "1")
+                from ..unified.meter_guest import open_meter
+                meter = stack.enter_context(open_meter())
             api = stack.enter_context(Client(ROOT / "core.db", os.urandom(32).hex()))
             session = Session(api)
             keys = None
@@ -217,11 +225,12 @@ def run():
                     keys = Keyboard()
                 except OSError:
                     pass
+            require(meter is None or keys is not None)
             if keys is None:
                 console(session, show, None, desk=_workspace(files) if files is not None else None)
             else:
                 with closing(keys):
-                    console(session, show, keys, desk=_workspace(files))
+                    console(session, show, keys, desk=_workspace(files, meter))
             requested_stop = True
     except (CoreError, OSError):
         if not requested_stop:
