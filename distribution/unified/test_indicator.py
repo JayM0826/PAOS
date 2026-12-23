@@ -463,6 +463,12 @@ class Firmware(unittest.TestCase):
         self.reject_legacy(1)
 
     def test_mismatched_core_fails_health(self):
+        self.reject_mismatched_core(1024)
+
+    def test_fragmented_core_fault(self):
+        self.reject_mismatched_core(1)
+
+    def reject_mismatched_core(self, chunk):
         # Use the same ELF on an emulated M4. The UART still works, CPUID differs.
         # 同一固件在 M4 仿真机上运行。串口可用，CPU 型号不符。
         launch = subprocess.Popen
@@ -471,12 +477,34 @@ class Firmware(unittest.TestCase):
             replacement = {"mps2-an385": "mps2-an386", "cortex-m3": "cortex-m4"}
             return launch([replacement.get(x, x) for x in command], **kwargs)
 
-        with patch.object(subprocess, "Popen", other_chip), device(self.image), patch.object(
+        with patch.object(subprocess, "Popen", other_chip), device(self.image) as wire, patch.object(
                 indicator, "_send", wraps=indicator._send) as write:
-            with self.assertRaises(ValueError):
-                indicator.Indicator().__enter__()
+            read = os.read
+            received = bytearray()
+
+            def capture(fd, size):
+                if write.call_count != 3:  # Only the reply to PING. / 只记录 PING 应答。
+                    return read(fd, size)
+                part = read(fd, min(size, chunk))
+                received.extend(part)
+                return part
+
+            node = indicator.Indicator()
+            with patch.object(os, "read", capture), self.assertRaisesRegex(
+                    ValueError, "unexpected Micro reply"):
+                node.__enter__()
+            self.assertFalse(node.usable)
             self.assertEqual([call.args[1].split()[0] for call in write.call_args_list],
                              [b"OPEN", b"CAPS", b"PING"])
+            # The client stops at the first mismatch. Check only the exact
+            # remaining suffix on the test tap, retaining the surplus-byte check.
+            # 客户端遇到首个不符字节即停止。测试端只校验剩余后缀，保留多余字节检查。
+            fault = b"FAULT\n"
+            self.assertTrue(received and fault.startswith(received))
+            if chunk == 1:
+                self.assertEqual(received, b"F")
+            if len(received) < len(fault):
+                indicator._expect(wire.fileno(), fault[len(received):], time.monotonic() + 5)
 
     def test_no_bypass(self):
         sid = b"ab" * 16
