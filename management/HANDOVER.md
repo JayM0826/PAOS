@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-23
 Branch / 分支 · `native/recovery221-240`
-Baseline / 基线 · `9251ac770d53add9c3fb047b771941db5fdf72fe`
+Baseline / 基线 · `403264b210edccee5f63622d24e4235357f6faac`
 
 ## Scope / 范围
 
