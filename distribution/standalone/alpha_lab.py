@@ -81,6 +81,11 @@ def run(image, sha, evidence, config, read_key, serve):
             threads.append(thread)
         try:
             result = alpha_vm.run(image, sha, evidence, *paths)
+            # Only natural EOF counts. Cancellation can itself manufacture EOF.
+            # 仅认可自然结束，主动取消也可能产生 EOF。
+            for thread in threads:
+                thread.join(1)
+            complete = all(success) and not any(t.is_alive() for t in threads)
         finally:
             stop.set()
             with lock:
@@ -91,7 +96,7 @@ def run(image, sha, evidence, config, read_key, serve):
                         pass
             for thread in threads:
                 thread.join()
-        if not all(success):
+        if not complete:
             raise ValueError("relay incomplete")
         return result
 

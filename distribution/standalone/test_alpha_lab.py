@@ -69,7 +69,7 @@ class Relay(unittest.TestCase):
             raise ValueError("unexpected probe")
         conn.sendall(b"!")
 
-    def guest(self, image, sha, evidence, tls, control):
+    def guest(self, image, sha, evidence, tls, control, *, hold_open=False):
         self.assertEqual((image, sha, evidence), self.args)
         self.assertEqual(tls.parent, control.parent)
         self.assertEqual(tls.parent.stat().st_mode & 0o777, 0o700)
@@ -86,6 +86,10 @@ class Relay(unittest.TestCase):
                     auth.sendall(b"READY\n")
                     expected = b"" if self.read.side_effect else b"synthetic-token\n"
                     self.assertEqual(stream.readline(514), expected)
+                    if hold_open:
+                        # Keep the guest write end open beyond VM success.
+                        # 来宾成功返回后仍持有控制通道写端。
+                        self.enterContext(auth.dup())
         return self.result
 
     def relay(self):
@@ -97,6 +101,13 @@ class Relay(unittest.TestCase):
 
     def test_both_channels_complete(self):
         self.assertIs(self.relay(), self.result)
+        self.serve.assert_called_once()
+        self.read.assert_called_once_with()
+
+    def test_local_cancellation_cannot_supply_missing_guest_eof(self):
+        self.vm.side_effect = lambda *args: self.guest(*args, hold_open=True)
+        with self.assertRaisesRegex(ValueError, "^relay incomplete$"):
+            self.relay()
         self.serve.assert_called_once()
         self.read.assert_called_once_with()
 
