@@ -127,3 +127,34 @@ class Admission(unittest.TestCase):
                 self.assertRaises(ValueError, guest._admit)
             info.st_mode = stat.S_IFREG | 0o600
             self.assertRaises(ValueError, guest._admit)
+
+    @unittest.skipUnless(Path("/bin/busybox").is_file(), "Linux BusyBox")
+    def test_pid1_meter(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        init = (Path(__file__).resolve().parents[1] / "standalone/init.sh").read_text()
+        gate = init[init.index("core_lab=no"):init.index("while read -r module")]
+        source = init[init.index("local_volume()"):init.index("eligible()")] + gate
+        for path in ("standalone-init", "role", "sys/", "dev/", "drivers/"):
+            source = source.replace("/"+path, "./"+path)
+        source = (source.replace("[ -b ", "[ -f ").replace("/busybox insmod", ":")
+                  .replace("/busybox chmod", ":").replace("/busybox chown", ":")
+                  .replace("/busybox ", "/bin/busybox "))
+        script = ('set -eu\nfail() { echo "$1"; exit 0; }\nlocal_disk=$1\n'
+                  + init[init.index("unset PAOS_LOCAL_DISK"):init.index("local_disk=no")]
+                  + source + '\nlocal_volume\necho "$core_lab $PAOS_METER ${PAOS_LOCAL_DISK-unset}"')
+        fields = {"role": "desktop", "standalone-init": "", "sys/class/dmi/id/sys_vendor": "QEMU",
+                  "sys/class/dmi/id/product_serial": "PAOS-METER-245", "sys/block/vda/device/device": "0x0002",
+                  "sys/block/vda/serial": "paos-meter-245", "sys/block/vda/size": "2048", "sys/block/vda/ro": "0",
+                  "dev/vda": "PAOS-JOURNAL-V1"}
+        for path, value in fields.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(value+"\n")
+
+        def run(local):
+            return subprocess.run(["/bin/busybox", "sh", "-c", script, "sh", local], cwd=root, check=True,
+                                  env={"PAOS_LOCAL_DISK": "1"}, capture_output=True, timeout=3, text=True).stdout.strip()
+
+        self.assertEqual(run("yes"), "yes 1 unset")
+        self.assertEqual(run("no"), "local-identity")
+        (root / "sys/block/vda/serial").write_text("paos-recover-240")
+        self.assertEqual(run("yes"), "local-identity")
