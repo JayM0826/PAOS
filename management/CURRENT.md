@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [171–200](PLAN-171-200.md) · [Results / 实测](../PROGRESS.md) · [Resume / 交接](HANDOVER.md)
+
+Stop at 200. Guest TLS and a trusted child verified in separate boots. / 止于 200。分次启动验证来宾 TLS 和可信子进程。
+
 ## v0.7 Beta · [151–170](PLAN-151-170.md) · [Results / 实测](../PROGRESS.md) · [Resume / 交接](HANDOVER.md)
 
 Guest-local text processing across boots, two fixed folders and stopped recovery. Stop at 170. / 两个固定目录，重启后系统内处理文本，停机恢复。止于第 170 批。
