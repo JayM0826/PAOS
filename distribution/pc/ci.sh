@@ -481,6 +481,11 @@ cp "$work/unified/images/manifest.json" "$lab/unified-manifest.json"
         python3 -B -m distribution.standalone.persistent "$image" /tmp/local-check/probe --sha256 "$1"
         python3 -B -m distribution.standalone.beta_probe "$image" /tmp/local-check/beta --sha256 "$1"
         python3 -B -m distribution.standalone.alpha_lab "$image" /tmp/local-check/alpha --sha256 "$1"
+        # Fresh declaration outside the image. / 镜像之外的声明。
+        printf "%s" "{\"api\":1,\"id\":\"org.demo.meter\",\"capability\":\"memory.read\",\"view\":\"available_mib\"}" > /tmp/local-check/meter.json
+        python3 -B -m distribution.standalone.core_vm --app /tmp/local-check/meter.json \
+            --pin aeac766f337a1d57ab41f247b0eeb1d87cff9c2cd7ca4c3cf305170dc5bac635 \
+            --sha256 "$1" "$image" /tmp/local-check/core
     ' ramcheck "$(sha256sum "$work/unified/images/full/paos-live-x86_64.img" | cut -d' ' -f1)"
 "${unified[@]}" --mount "type=bind,source=$work/unified,target=/candidate,readonly" "$builder" \
     bash -euc '

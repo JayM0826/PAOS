@@ -65,10 +65,10 @@ def main():
         app_registry.install(root, raw, pin)
         try:
             stage = "load"
-            installed = app_registry.load(root, pin)
-            _require(type(installed) is bytes and installed == raw)
-            stage = "runtime"
-            result = app_runtime.run(installed, pin)
+            with app_registry.leased(root, pin) as (installed, fd):
+                _require(type(installed) is bytes and installed == raw)
+                stage = "runtime"
+                result = app_runtime.run(installed, pin, lease_fd=fd)
             stage = "receipt"
             payload = _receipt(result, manifest)
         finally:

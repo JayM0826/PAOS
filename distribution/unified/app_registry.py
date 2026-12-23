@@ -79,10 +79,17 @@ def install(root: Path, raw: bytes, pin: str) -> None:
             os.close(fd)
 
 
+@contextmanager
+def leased(root: Path, pin: str):
+    """Keep the registry locked throughout execution. / 执行期间独占登记目录。"""
+    with _directory(root) as directory:
+        yield _read(directory, pin), directory
+
+
 def load(root: Path, pin: str) -> bytes:
     """Return only revalidated bytes. / 仅返回复验通过的原始字节。"""
-    with _directory(root) as directory:
-        return _read(directory, pin)
+    with leased(root, pin) as (raw, _):
+        return raw
 
 
 def uninstall(root: Path, pin: str) -> None:

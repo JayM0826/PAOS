@@ -2,9 +2,11 @@
 from hashlib import sha256
 import json
 import os
+from pathlib import Path
 import signal
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -58,7 +60,7 @@ class Runtime(unittest.TestCase):
                 return _RAW.ljust(size)
 
             stream.buffer.read.side_effect = read
-            with patch.object(resource, "getrlimit", return_value=(ceiling, ceiling)), \
+            with patch.object(resource, "getrlimit", return_value=(ceiling, resource.RLIM_INFINITY)), \
                     patch.object(resource, "setrlimit") as set_limit, patch.object(sys, "stdin", stream), \
                     patch.object(core, "Client") as client, self.assertRaises(ValueError):
                 runtime._worker("/bin/paos", _PIN)
@@ -88,32 +90,56 @@ class Runtime(unittest.TestCase):
         self.proc.returncode = self.proc.wait.return_value = 0
         self.proc.pid = 12345
         self.kill = self.enterContext(patch.object(os, "killpg"))
+        self.peek = self.enterContext(patch.object(os, "waitid"))
+        self.exited = Mock(si_code=os.CLD_EXITED, si_status=0)
+        self.peek.return_value = self.exited
         self.enterContext(patch.object(os, "set_blocking"))
         self.enterContext(patch.object(os, "geteuid", return_value=1101))
 
     def test_minimal_launch_and_bounded_output(self):
         self.assertEqual(runtime.run(_RAW, _PIN), _RESULT)
+        tmp = self.spawn.call_args.kwargs["env"]["TMPDIR"]
+        self.assertEqual(Path(tmp).parent, Path("/tmp"))
+        self.assertFalse(Path(tmp).exists())
+        self.kill.assert_not_called()
         self.spawn.assert_called_once_with(
             [sys.executable, "-EsBu", "-S", "-m", "distribution.unified.app_runtime", "/bin/paos", _PIN],
-            cwd=runtime._ROOT, env={"TMPDIR": "/tmp"}, close_fds=True, start_new_session=True,
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+            cwd=runtime._ROOT, env={"TMPDIR": tmp}, close_fds=True, start_new_session=True,
+            pass_fds=(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
         self.proc.stdin.write.assert_called_once_with(_RAW)
         self.proc.stdin.close.assert_called_once()
-        self.proc.wait.assert_called_once_with(timeout=45)
+        self.peek.assert_called_once_with(os.P_PID, self.proc.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG)
+        self.proc.wait.assert_called_once_with()
         self.assertEqual(self.proc.stdout.read.call_args_list, [call(257), call(1)])
 
     def test_nonzero_exit_and_timeout_kill_group_and_reap(self):
-        for code, status in ((7, 7), (None, subprocess.TimeoutExpired("worker", 45))):
-            self.proc.returncode = code
-            self.proc.wait.side_effect = [status, -9]
-            with self.assertRaises(ValueError):
+        self.kill.side_effect = lambda *_: self.proc.wait.assert_not_called()
+        for status in (Mock(si_code=os.CLD_EXITED, si_status=7),
+                       Mock(si_code=os.CLD_KILLED, si_status=9), None):
+            self.peek.return_value = status
+            with patch.object(runtime.time, "monotonic", side_effect=[0, 46]), self.assertRaises(ValueError):
                 runtime.run(_RAW, _PIN)
             self.kill.assert_called_once_with(self.proc.pid, signal.SIGKILL)
-            self.assertEqual(self.proc.wait.call_args_list, [call(timeout=45), call()])
+            self.proc.wait.assert_called_once_with()
+            self.assertFalse(Path(self.spawn.call_args.kwargs["env"]["TMPDIR"]).exists())
             self.proc.stdout.read.assert_not_called()
             self.spawn.assert_called_once()
             self.spawn.reset_mock()
             self.kill.reset_mock()
+
+    def test_already_reaped_pid_never_signalled(self):
+        self.peek.side_effect = ChildProcessError
+        with self.assertRaises(ChildProcessError):
+            runtime.run(_RAW, _PIN)
+        self.kill.assert_not_called()
+
+    def test_autoreap_and_standard_fds_denied_before_launch(self):
+        with patch.object(signal, "getsignal", return_value=signal.SIG_IGN), self.assertRaises(ValueError):
+            runtime.run(_RAW, _PIN)
+        for fd in (-1, False, 0, 1, 2):
+            with self.assertRaises(ValueError):
+                runtime.run(_RAW, _PIN, lease_fd=fd)
+        self.spawn.assert_not_called()
 
     def test_short_input_and_exited_group(self):
         self.proc.stdin.write.return_value = 1
@@ -129,13 +155,45 @@ class Runtime(unittest.TestCase):
             self.proc.stdout.read.side_effect = parts
             with self.assertRaises(ValueError):
                 runtime.run(_RAW, _PIN)
+            self.kill.assert_called_once_with(self.proc.pid, signal.SIGKILL)
+            self.kill.reset_mock()
 
 
 @unittest.skipUnless(sys.platform == "linux" and os.geteuid() != 0, "ordinary Linux worker")
 class Child(unittest.TestCase):
+    def test_worker_holds_lock_after_launcher_closes_its_copy(self):
+        import fcntl
+        root = self.enterContext(TemporaryDirectory())
+        fd = os.open(root, os.O_DIRECTORY)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        original = subprocess.Popen
+        # Wait for stdin EOF so the parent copy is closed before testing.
+        # 等待输入关闭，确保检查目录锁时父进程已关闭其描述符。
+        script = f"""
+import fcntl, os, sys
+sys.stdin.buffer.read()
+other = os.open({root!r}, os.O_DIRECTORY)
+try:
+    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.stdout.buffer.write({_wire()!r})
+"""
+        def launch(command, **kwargs):
+            self.assertEqual(kwargs["pass_fds"], (fd,))
+            proc = original([sys.executable, "-EsBu", "-S", "-c", script], **kwargs)
+            os.close(fd)
+            return proc
+
+        with patch.object(subprocess, "Popen", launch):
+            self.assertEqual(runtime.run(_RAW, _PIN, lease_fd=fd), _RESULT)
+        other = os.open(root, os.O_DIRECTORY)
+        self.addCleanup(os.close, other)
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
     def test_real_worker_missing_cli_has_no_output(self):
+        tmp = self.enterContext(TemporaryDirectory())
         proc = subprocess.run([sys.executable, "-EsBu", "-S", "-m", "distribution.unified.app_runtime",
-                               "/dev/null/missing", _PIN], cwd=runtime._ROOT, env={"TMPDIR": "/tmp"},
+                               "/dev/null/missing", _PIN], cwd=runtime._ROOT, env={"TMPDIR": tmp},
                               input=_RAW, capture_output=True, timeout=15)
         self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (1, b"", b""))
 

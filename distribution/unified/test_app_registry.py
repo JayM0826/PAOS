@@ -102,6 +102,22 @@ class Registry(unittest.TestCase):
             self.path.unlink()
             self.assertEqual(original.read_bytes(), _RAW)
 
+    def test_lease_blocks_competing_operations_and_releases_on_failure(self):
+        registry.install(self.root, _RAW, _PIN)
+        with self.assertRaisesRegex(RuntimeError, "worker stopped"):
+            with registry.leased(self.root, _PIN) as (raw, fd):
+                self.assertEqual(raw, _RAW)
+                with self.assertRaises(BlockingIOError):
+                    registry.uninstall(self.root, _PIN)
+                with self.assertRaises(BlockingIOError):
+                    registry.install(self.root, _OTHER, _OTHER_PIN)
+                with self.assertRaises(BlockingIOError):
+                    with registry.leased(self.root, _PIN):
+                        self.fail("second lease")
+                raise RuntimeError("worker stopped")
+        registry.uninstall(self.root, _PIN)
+        self.assertFalse(self.path.exists())
+
     def test_concurrent_writer_excluded(self):
         import fcntl
 

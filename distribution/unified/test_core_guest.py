@@ -1,7 +1,7 @@
 """Private staged files and a real offline registry. No guest boot.
 私有暂存文件与真实离线注册表，不启动来宾。
 """
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import json
@@ -60,11 +60,13 @@ class CoreGuest(unittest.TestCase):
         sibling = self.state / "runtime"
         sibling.mkdir(mode=0o700)
 
-        def run(installed, pin):
+        def run(installed, pin, *, lease_fd):
+            self.assertEqual(os.fstat(lease_fd).st_ino, self.root.stat().st_ino)
             self.assertEqual(installed, raw)
             self.assertEqual(pin, sha256(raw).hexdigest())
             self.assertEqual(self.root.stat().st_mode & 0o7777, 0o700)
-            self.assertEqual(guest.app_registry.load(self.root, pin), raw)
+            with self.assertRaises(OSError):
+                guest.app_registry.uninstall(self.root, pin)
             return _RESULT
 
         self.run_app.side_effect = run
@@ -138,7 +140,7 @@ class CoreGuest(unittest.TestCase):
 
     def test_load_substitution(self):
         """Reject changed bytes before launch. / 运行前拒绝字节变化。"""
-        with patch.object(guest.app_registry, "load", return_value=_RAW+b" "):
+        with patch.object(guest.app_registry, "leased", return_value=nullcontext((_RAW+b" ", 0))):
             self.invoke("load")
         self.run_app.assert_not_called()
         self.assertEqual(list(self.root.iterdir()), [])

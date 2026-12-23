@@ -51,9 +51,9 @@ def _run(root, pin, cli):
     _require(not info.st_mode & (stat.S_ISUID | stat.S_ISGID) and os.access(path, os.X_OK))
     from . import app_runtime
 
-    with app_registry.leased(root, pin) as raw:
+    with app_registry.leased(root, pin) as (raw, fd):
         manifest = app_manifest.parse(raw, pin)
-        result = app_runtime.run(raw, pin, cli=cli)
+        result = app_runtime.run(raw, pin, cli=cli, lease_fd=fd)
     _require(type(result) is dict and result.keys() == {"id", "view", "value", "task"}
              and result["id"] == manifest["id"] and result["view"] == manifest["view"]
              and result["task"] == "app.1" and type(result["value"]) is int

@@ -56,7 +56,7 @@ class Operator(unittest.TestCase):
             self.invoke(self.run_args, dict(status="done", view="available_mib", value=0))
             self.invoke(self.remove, {"status": "removed"})
             self.invoke(self.run_args)
-            run.assert_called_once_with(RAW, PIN, cli=self.cli)
+            run.assert_called_once_with(RAW, PIN, cli=self.cli, lease_fd=run.call_args.kwargs["lease_fd"])
         self.assertEqual(list(self.root.iterdir()), [keep])
         self.assertEqual(keep.read_bytes(), b"asset")
 
@@ -64,7 +64,8 @@ class Operator(unittest.TestCase):
         """Keep the registry locked across execution. / 整个执行期间保持注册表锁。"""
         self.invoke(self.install, {"status": "installed"})
 
-        def running(raw, pin, *, cli):
+        def running(raw, pin, *, cli, lease_fd):
+            self.assertEqual(os.fstat(lease_fd).st_ino, self.root.stat().st_ino)
             self.invoke(self.remove)
             return dict(id="org.demo.meter", view="available_mib", value=7, task="app.1")
 
