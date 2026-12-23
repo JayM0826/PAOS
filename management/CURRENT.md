@@ -1,5 +1,7 @@
 # Current priorities / 当前优先级
 
+2026-12-23 UTC · [Micro regression / Micro 回归](../PROGRESS.md) · Retain the original virtual run and the subsequent test-only fix separately. / 分开记录原始仿真与后续测试修复。
+
 ## 2026-12-22 · [101–110 integration / 集成](INTEGRATION-101-110.md)
 
 [Evidence / 证据](../PROGRESS.md) · [PR #303](https://github.com/JayM0826/PAOS/pull/303) · [Resume / 交接](HANDOVER.md)

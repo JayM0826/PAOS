@@ -1,14 +1,16 @@
 # Integration handover / 集成交接
 
-Date / 日期 · 2026-12-22
+Date / 日期 · 2026-12-23
 Branch / 分支 · `native/integration-101-110`
-Baseline / 基线 · `2e37bc275919718ecc1f456e424a3b6c5c362db6`
+Baseline / 基线 · `15a42589348e7bdd4b1ed223eb3d207be0d747a4`
 
 ## Scope / 范围
 
 [101–110](INTEGRATION-101-110.md) · [#302](https://github.com/JayM0826/PAOS/issues/302) · [ADR-046](../spec/adr/ADR-046-continuity.md) · Eight specialists, local coordination, Dot review, Cloud checks and Linux trials. Continuous mode and BatchRelay off. / 本地主进程管理八项专项，Dot 复核、云端短测、Linux 联验。关闭持续模式和 BatchRelay。
 
 ## Evidence / 证据
+
+Virtual run / 仿真受测 · `2e37bc275919718ecc1f456e424a3b6c5c362db6` · The handover baseline includes a later test-only fix for a split FAULT frame. Linux 263/263 passed. / 交接基线包含后续故障帧分段测试修复，Linux 263 项全过。
 
 [Progress / 实测](../PROGRESS.md) · [CLI / 操作](../distribution/unified/README.md) · [Audit / 审计](../distribution/unified/AUDIT.md) · [Review and CI / 审核与验证](https://github.com/JayM0826/PAOS/pull/303). 21 cold launches and 21 reports, then 49/49 on a separate pair, 28801.720 s with a maximum gap of 612.741 s. Same manifest, matching offline checks. / 同一清单完成 21 次冷启动并保存 21 份报告，独立长测卷对完成 49 项任务，首末相隔 28801.720 秒，最大间隔 612.741 秒，离线核对一致。
 

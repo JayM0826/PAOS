@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-23 UTC · 106/110 · Fragmented fault regression / 分段故障应答回归
+
+On `01814cf` both PR suites passed, but [push CI](https://github.com/JayM0826/PAOS/actions/runs/51201813307/job/158146497313) caught a split Micro FAULT reply during mismatched CPU test cleanup. Forced single-byte reads reproduced the failure. [Test fix](https://github.com/JayM0826/PAOS/commit/15a42589348e7bdd4b1ed223eb3d207be0d747a4) checks the exact suffix on the test tap and retains the surplus-byte check. 25 normal plus 25 fragmented cases passed in 8.677 s. Linux discovery initially skipped 17 without the CLI. With the tested CLI all 263 passed in 101.284 s, zero skips. Three CTS helper tests passed. No formal case ran. Relative to the long-run revision only one test and three records changed. Independent review confirmed unchanged image inputs, runtime and measurement tools.
+
+旧候选两套 PR 检查通过，分支推送检查在错误 CPU 型号测试收尾时发现分段故障应答。强制逐字节读取复现。仅修改测试，精确验证剩余后缀，继续拒绝多余字节。正常和分段各 25 次均通过。Linux 初次未设命令行工具路径，跳过 17 项。指定受测工具后 263 项全部通过，另有 3 项 CTS 辅助测试通过，正式用例仍未运行。相对长测提交仅变更一份测试和三份交接记录，独立复核确认镜像输入、运行时及测量工具未变。
+
+Initial overlap of at least two assignments ≥ 418 of 539 s (conservative bound, exact duration unknown). Previous candidate's [longest PR job](https://github.com/JayM0826/PAOS/actions/runs/51201821008) was x86_64 at 952 s. Final CI timings follow in [#303](https://github.com/JayM0826/PAOS/pull/303). / 首轮 539 秒内至少两项同时在办的保守下限为 418 秒，精确时长未知。上一候选最长 PR 作业为 x86_64，耗时 952 秒，最终耗时见合并记录。
+
 ## 2026-12-22 UTC · 101–110 · Continuity and recovery / 连续运行与恢复
 
 [Integration and issues / 集成及任务](management/INTEGRATION-101-110.md) · [ADR-046](spec/adr/ADR-046-continuity.md) · [Reproduce / 复验](distribution/unified/README.md) · [Review and CI / 审核与验证](https://github.com/JayM0826/PAOS/pull/303)
