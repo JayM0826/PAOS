@@ -97,8 +97,15 @@ class _Pages:
         decode_folders(self._image)
 
     def load(self, folder):
-        _require(self._image is not None)
-        return decode_folders(self._image)[folder]
+        # A folder change or statistics request needs the current saved bytes.
+        # 切换目录和统计前必须复核当前已保存内容。
+        old, self._image = self._image, None
+        try:
+            _require(old is not None and os.pread(self._fd, SIZE, 0) == old)
+        except OSError:
+            raise DiskError("local read failed") from None
+        self._image = old
+        return decode_folders(old)[folder]
 
     def commit(self, folder, files):
         offset = {"root": _PAGE, "work": 2*_PAGE}[folder]

@@ -85,6 +85,22 @@ class LocalDisk(unittest.TestCase):
         self.assertEqual(root.load(), {str(i): "a"*90 for i in range(8)})
         self.assertEqual(work.load(), {str(i): "b"*90 for i in range(8)})
 
+    def test_stats_and_switch_recheck_the_disk(self):
+        for key in ("s", "w"):
+            fd = self.volume()
+            root = disk._Store(fd)
+            root.save("a", "old")
+            editor = disk.documents.Documents(root)
+            if key == "w":
+                os.pwrite(fd, disk.encode({"a": "new"}), 0)
+                editor.handle(key)
+            else:
+                with patch.object(os, "pread", side_effect=PermissionError()):
+                    editor.handle(key)
+            self.assertEqual(editor.snapshot()["mode"], "error")
+            self.assertRaises(disk.DiskError, root.load)
+            self.assertRaises(disk.DiskError, root.folder("work").load)
+
     def test_uncertain_and_stale_writes_block_both_directories(self):
         fd = self.volume()
         root, stale = disk._Store(fd), disk._Store(fd)
