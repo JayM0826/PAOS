@@ -14,7 +14,7 @@ import tempfile
 from types import SimpleNamespace
 
 from ..resident import core, identity, inspect_store as reader
-from . import provision, reports, notestore
+from . import provision, reports, notestore, filestore
 
 
 _ROOT = {**reader._ROOT, "enroll": "040700/0/0", "users": "040700/1101/1101"}
@@ -113,8 +113,10 @@ def _role(fd, role, cli):
     history = _history(_read(fd, "/session/", session, "core.db", 8 << 20), role, record, cli)
     rows = ()
     if role == "desktop":
-        users = provision._optional(fd, "/users", {**_USERS, "reports.json": "100600/1101/1101"},
-                                    "notes.json", "100600/1101/1101")
+        users = provision._user_files(fd, {**_USERS, "reports.json": "100600/1101/1101"})
+        if "files.json" in users:
+            filestore.verify(_read(fd, "/users/", users, "files.json", filestore.MAX_BYTES),
+                             domain, enrollment, identity.Identity(record).device)
         if "notes.json" in users:
             notestore.verify(_read(fd, "/users/", users, "notes.json", notestore.MAX_BYTES),
                              domain, enrollment, identity.Identity(record).device)

@@ -276,6 +276,81 @@ class RunnerTests(unittest.TestCase):
                 trial.allowed = True
                 self.assertRaises(RuntimeError, trial.observe)
 
+    def test_document_scripts_require_exact_denial_and_reactivation(self):
+        create = ("f8", "n", *"demo", "f6", *"paos", "f6", "f9", *("down",)*4, "d", "f8", "e")
+        for mode, prior, prefix in (("save-file", 0, create), ("reopen-file", 1, ())):
+            with self.subTest(mode=mode), patch.object(run.lab, "press") as press:
+                self.assertRaises(RuntimeError, run.schedule, mode, True)
+                trial = self.trial(mode, prior)
+                trial.screen = Mock()
+                trial.advance("READY")
+                if prefix:
+                    for _ in range(12):
+                        trial.react("desktop", "RESIDENT DESK documents")
+                    for _ in range(6):
+                        trial.react("desktop", "RESIDENT DESK apps")
+                    self.assertEqual(press.call_args.args[1], "f8")
+                    self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT DESK documents")
+                    self.assertEqual(press.call_count, 19)
+                    trial.react("desktop", "RESIDENT DESK apps")
+                    trial.react("desktop", "RESIDENT DESK apps")
+                self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT DESK apps")
+                for event in ("DESK documents", "DESK documents", "DESK home", "DESK closed",
+                              "CONFIRM", "ALLOWED", f"DONE {prior+1} equal", "REVOKED"):
+                    trial.react("desktop", "RESIDENT " + event)
+                self.assertEqual(tuple(c.args[1] for c in press.call_args_list),
+                                 (*prefix, "f8", "o", "esc", "esc", "a", "y", "ret", "r", "q"))
+                self.assertFalse(trial.allowed)
+                self.assertEqual(trial.pending, "STOP")
+
+    def test_document_checker_matches_editor_and_rejects_wrong_reopen(self):
+        from . import check_documents, desk, workspace
+
+        files = {}
+        store = Mock()
+        store.load.side_effect = files.copy
+        store.save.side_effect = files.__setitem__
+        frames = {}
+        for boot, mode in enumerate(("save-file", "reopen-file"), 1):
+            session = desk.Desk(files=store)
+            for index, key in enumerate(run.schedule(mode, False), 1):
+                if key == "esc":
+                    break
+                self.assertTrue(session.handle(key))
+                snapshot = session.snapshot([])
+                name = f"{index:03d}-desk-{snapshot['app']}.ppm"
+                frames[Path(f"launch-{boot:02d}") / name] = snapshot
+        self.assertEqual(files, {"demo": "paos"})
+
+        def visible(path):
+            pixels = workspace.render(800, frames[path], {}, [])
+            rgb = bytearray(800*600*3)
+            for i in range(3):
+                rgb[i::3] = pixels[2-i::4]
+            return 800, rgb
+
+        with patch.object(check_documents, "visible", side_effect=visible):
+            check_documents.check(Path())
+            frames[Path("launch-02/002-desk-documents.ppm")]["documents"]["text"] = "xxxx"
+            self.assertRaises(ValueError, check_documents.check, Path())
+
+    def test_window_only_redirects_launch_attempts_and_scopes_document_keys(self):
+        keys = ["f8", "f6", "f7", "f9", "f8", "f1", "1", "esc", "esc", "q"]
+        trial = self.interactive_trial(keys, "workspace")
+        with patch.object(run.lab, "press") as press:
+            trial.advance("READY")
+            trial.react("desktop", "RESIDENT DESK documents")
+            self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT DESK apps")
+            self.assertEqual(press.call_count, 2)
+            for app in ("documents", "documents", "apps", "apps", "home", "apps", "home", "closed"):
+                trial.react("desktop", "RESIDENT DESK " + app)
+            self.assertEqual([c.args[1] for c in press.call_args_list], keys)
+        for i, call in enumerate(trial.window.read.call_args_list):
+            for key in ("f6", "f7"):
+                self.assertEqual(key in call.args[1], 1 <= i <= 3)
+        self.assertFalse(trial.allowed)
+        self.assertFalse(list(trial.folder.iterdir()))
+
     def test_notes_keys_only_in_notes(self):
         trial = self.interactive_trial(["f2", "f6", "f7", "f7", "esc", "esc", "a", "n"])
         with patch.object(run.lab, "press"):
@@ -291,7 +366,8 @@ class RunnerTests(unittest.TestCase):
 
         with TemporaryDirectory() as tmp, patch.object(pc_preflight, "verify_complete", return_value="pin"):
             base = Path(tmp).resolve()
-            for mode, fresh in (("save-note", False), ("reopen-note", True)):
+            for mode, fresh in (("save-note", False), ("reopen-note", True),
+                                ("save-file", False), ("reopen-file", True)):
                 with self.assertRaisesRegex(RuntimeError, "enrollment|checkpoint"):
                     run.run(base / "build", "pin", base / "cli", base / "state",
                             approve=True, fresh=fresh, mode=mode)
@@ -429,6 +505,11 @@ class RunnerTests(unittest.TestCase):
                 path.unlink()
             run.write(path, data)
             run._evidence(root, state, workspace=False)
+            self.assertRaises(RuntimeError, run._evidence, root, state, workspace=False, mode="save-file")
+            path.unlink()
+            run.write(path, dict(data, mode="save-file"))
+            run._evidence(root, state, workspace=False, mode="save-file")
+            self.assertRaises(RuntimeError, run._evidence, root, state, workspace=False)
 
     def test_workspace_terminal_blocks_old_checkpoint(self):
         from . import pc_preflight
@@ -484,7 +565,7 @@ class RunnerTests(unittest.TestCase):
                     run.write(root / "renewed", renewed)
                     (root / "renewed").replace(root / "checkpoint.json")
                     self.assertEqual(run.prior(root, pin), renewed)
-                for script in ("once", "reopen-note", "smoke", "reconnect"):
+                for script in ("once", "reopen-note", "reopen-file", "smoke", "reconnect"):
                     with self.assertRaisesRegex(RuntimeError, "workspace mode"):
                         run.run(*args, approve=True, mode=script)
                 path = root / f"launch-{i:02d}" / "evidence.json"

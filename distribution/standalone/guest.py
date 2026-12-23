@@ -83,7 +83,16 @@ def event(*parts):
     print("STANDALONE", *parts, flush=True)
 
 
-def console(session, show, keys):
+def _workspace():
+    # Only the unified Full image includes these modules. No persistent stores.
+    # 仅统一 Full 镜像包含桌面模块，不接入持久化存储。
+    if Path("/standalone-init").is_file():
+        from ..unified.desk import Desk
+        return Desk()
+    return None
+
+
+def console(session, show, keys, desk=None):
     total, available = memory()
     cpus = os.cpu_count()
     require(type(cpus) is int and cpus > 0)
@@ -99,7 +108,19 @@ def console(session, show, keys):
             time.sleep(60)
 
     def display(*message):
-        show(state.copy())
+        if desk is not None and keys is not None:
+            try:
+                keys.set_local(desk.active)
+            except (OSError, ValueError):
+                idle()
+        if desk is not None and desk.active:
+            view = desk.snapshot([])
+            if view["app"] != "notes":
+                view["notes"] = dict(slot=1, text="", cursor=0, counts=[0, 0, 0])
+            show(state.copy(), desk=view)
+            message = ("DESK", view["app"])
+        else:
+            show(state.copy())
         if keys is not None:
             try:
                 keys.arm()
@@ -119,6 +140,12 @@ def console(session, show, keys):
             key = "invalid"
         except (OSError, ValueError):
             idle()
+        # While focused, even Enter and Q belong exclusively to the desktop.
+        # 应用聚焦时，回车和 Q 也只能交给桌面处理。
+        if desk is not None and (desk.active or key in ("f1", "f2", "f3", "f4", "f5", "f8", "f9")):
+            require(desk.handle(key))
+            display("DESK", "closed")
+            continue
         if key == "q":
             show(dict(state, status="stopped"))
             return
@@ -158,7 +185,7 @@ def run():
                 console(session, show, None)
             else:
                 with closing(keys):
-                    console(session, show, keys)
+                    console(session, show, keys, desk=_workspace())
             requested_stop = True
     except (CoreError, OSError):
         if not requested_stop:

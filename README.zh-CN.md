@@ -4,6 +4,14 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+## [第 131–140 批 · 创建文档与管理应用](distribution/unified/EXPERIENCE.md)
+
+![Full 虚拟 U 盘启动后的内置应用目录，QEMU 实际画面](assets/paos-usb-apps.png)
+
+在已登记的 Full 来宾中按 **F8**，再按 **N**。输入 `demo`，按 **F6** 创建空文档。输入 `paos`，再按 **F6** 保存正文。按 **O** 重开文档。**F5** 仍用于浏览只读报告。按 **F9** 打开[内置应用目录](distribution/unified/APP_CATALOG.md)。移除应用只影响本次会话，已存数据会保留。
+
+[单独从虚拟 U 盘启动](distribution/unified/USB_CANDIDATE.md)后，按 **F1** 进入内存工作区，**F8** 管理文档，**F9** 管理应用。关机即清空本次会话。可选的[宿主机报告命令行工具](distribution/inference/REPORT_SERVICE.md)用一项内存标志预览请求。[离线协作演示](distribution/unified/ADVICE.md)使用合成观测与模拟设备。两者均独立于编辑器。本演示不实际外发、不产生费用、不操作实机。
+
 ## [第 121–130 批 · 重启虚拟机后重开便签](distribution/unified/PERSISTENCE.md)
 
 在 Full 来宾按 **F2** 打开便签。看到保存控件后，按 **F6** 保存当前便签，确认出现 **Saved**。按 **F7** 可在本次会话中停用或恢复便签，保留已有内容。显示 **RAM only** 时，关机后编辑内容会丢失。按上方实验指南使用原登记卷重开已存便签。

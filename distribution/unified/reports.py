@@ -112,8 +112,8 @@ def _directory():
 
 
 def _entries(directory):
-    """Check both files without opening the sibling. / 只校验两个文件的元数据。"""
-    limits = {_NAME: MAX_BYTES, _NOTES: _NOTE_LIMIT}
+    """Check entries without reading siblings. / 只校验同级文件的元数据。"""
+    limits = {_NAME: MAX_BYTES, _NOTES: _NOTE_LIMIT, "files.json": 4096}
     entries = {}
     with os.scandir(directory) as files:
         for entry in files:

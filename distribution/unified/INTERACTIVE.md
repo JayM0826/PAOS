@@ -31,9 +31,31 @@ Requires Python Tk (`python3-tk`) and a local X11 display such as `:0`. Wait for
 | 1–9, O, N | Dashboard pages, older and newer on page 9 / 仪表盘翻页，第 9 页向前、向后查看 |
 | R, Q | Revoke or quit from dashboard / 在仪表盘撤销或退出 |
 
-A confirmation expires after at most 20 seconds. On page 9 with no reports, O and N keep the view empty. During confirmation N cancels. The runner requests shutdown after 100 completed comparisons, 200 inputs, 120 seconds idle outside confirmation or a window close. It never retries an unexpected denial. Collection lasts at most 900 seconds including boot after QMP connects, with the final 60 reserved for exit. A zero-task exit records no comparison. Private interactive frames use temporary memory-backed storage. Use only test text.
+Dashboard permission confirmation expires after at most 20 seconds. On page 9 with no reports, O and N keep the view empty. During confirmation N cancels. The runner requests shutdown after 100 completed comparisons, 200 inputs, 120 seconds idle outside confirmation or a window close. It never retries an unexpected denial. Collection lasts at most 900 seconds including boot after QMP connects, with the final 60 reserved for exit. A zero-task exit records no comparison. Private interactive frames use temporary memory-backed storage. Use only test text.
 
-确认最多等待 20 秒，超时取消。第 9 页暂无报告时，O、N 均保持空页，确认时 N 取消。完成 100 次比较、输入达到 200 次、非确认状态空闲 120 秒或关闭窗口都会请求关机。遇到意外拒绝不重试。QMP 连接后采集时间最多 900 秒，包含后续启动，最后 60 秒留给退出。零任务退出不计为比较成功。交互画面只暂存于私有内存文件系统。请只输入测试文字。
+仪表盘授权确认最多等待 20 秒，超时取消。第 9 页暂无报告时，O、N 均保持空页，确认时 N 取消。完成 100 次比较、输入达到 200 次、非确认状态空闲 120 秒或关闭窗口都会请求关机。遇到意外拒绝不重试。QMP 连接后采集时间最多 900 秒，包含后续启动，最后 60 秒留给退出。零任务退出不计为比较成功。交互画面只暂存于私有内存文件系统。请只输入测试文字。
+
+## [F8 Documents and F9 Apps / F8 文档与 F9 应用](EXPERIENCE.md)
+
+Use these keys on the enrolled Full guest. The host preview keeps documents only in memory. A [USB-only boot](USB_CANDIDATE.md) without a state controller opens a local dashboard. F1 opens the volatile desktop. The optional [host report CLI](../inference/REPORT_SERVICE.md) and [offline advice demo](ADVICE.md) run separately. These desktop steps make no external calls, spend no money and operate no physical device.
+
+以下按键用于已登记的 Full 来宾。宿主机预览仅在内存中保留文档。[仅从虚拟 U 盘启动](USB_CANDIDATE.md)且无状态卷控制器时，系统进入独立的内存仪表盘，按 F1 可进入易失工作区。可选的[宿主机报告命令行工具](../inference/REPORT_SERVICE.md)与[离线建议演示](ADVICE.md)单独运行。以下桌面操作不实际外发、不付费、不操作实机。
+
+| Keys / 按键 | Action / 操作 |
+|---|---|
+| F8 → N → `demo` → F6 | Create an empty document and enter the editor / 创建空文档并进入编辑器 |
+| `paos` → F6 | Save the text and return to the list / 保存正文并返回列表 |
+| ↑ ↓ → O | Select a document and open it / 选中文档并打开 |
+| R → `demo2` → F6 | Rename the selected document from the list / 在列表中重命名选中文档 |
+| D → Y or N | Delete the selected document or cancel / 确认删除选中文档或取消 |
+| F7 | Cancel the current operation. An already created file remains. / 取消当前操作，已创建的文件仍保留 |
+| F9 → ↑ ↓ | Select a built-in app in the [catalog](APP_CATALOG.md) / 在[目录](APP_CATALOG.md)中选择内置应用 |
+| D or E / D 或 E | Disable or enable the app for this session / 本次会话内停用或启用应用 |
+| X → Y or N, I | Confirm or cancel removal. I reinstalls the built-in app with saved data intact. / 确认或取消移除。按 I 重新安装内置应用，保留已存数据 |
+
+F8 manages up to eight documents. Names use 1–12 lowercase ASCII letters or digits. Text allows up to 90 ASCII letters, digits or spaces. Use ←, → and Backspace to edit. Switching apps cancels pending deletion or removal. Save before shutdown. F5 remains a read-only report browser.
+
+F8 最多管理八份文档。名称限 1–12 个小写英文字母或数字。正文最多 90 个英文字母、数字或空格。用左右键和退格键编辑。切换应用会取消待确认的文档删除或应用移除。关机前请保存。F5 仍用于浏览只读报告。
 
 ## Scripted demonstration / 脚本演示
 

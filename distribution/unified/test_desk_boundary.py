@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 if sys.platform == "linux":
-    from . import notes, panel
+    from . import catalog, documents, notes, panel
 
 
 def frame():
@@ -36,6 +36,19 @@ class DeskBoundary(unittest.TestCase):
     def test_eight_rows_and_full_note_fit_one_wire_frame(self):
         state = frame()
         state["desk"]["storage"] = "ready"
+        self.check_wire(state)
+
+    def test_maximum_document_and_catalog_wire_frames(self):
+        state = frame()
+        doc = dict(mode="edit", names=["a"*11+str(i) for i in range(8)], index=7,
+                   name="", text="Z"*90, cursor=90, status="dirty")
+        for app, item in (("documents", doc), ("apps", catalog.Catalog().snapshot())):
+            state["desk"] = dict(app=app, notes=notes.Notes().snapshot(), offset=7, **{app: item})
+            self.check_wire(state)
+            for side in (800, 1200):
+                self.assertEqual(len(panel.pixels(state, side)), 3*side*side)
+
+    def check_wire(self, state):
         process = self.screen.process = Mock()
         process.stdin.write.side_effect = len
         process.stdout.read.return_value = b"+"
@@ -99,6 +112,21 @@ class DeskBoundary(unittest.TestCase):
                 with self.subTest(storage=storage, change=change):
                     state["desk"]["notes"] = dict(notes.Notes().snapshot(), **change)
                     self.reject(state)
+
+    def test_app_snapshots_never_cross_focus(self):
+        state = frame()
+        for app, item in (("documents", documents.Documents(None).snapshot()),
+                          ("apps", catalog.Catalog().snapshot())):
+            desk = dict(app=app, notes=notes.Notes().snapshot(), offset=0)
+            self.reject(dict(state, desk=desk))
+            desk[app] = item
+            self.reject(dict(state, desk=desk, approval=True))
+            for change in (dict(storage="saved"), dict(notes=state["desk"]["notes"]),
+                           {app: dict(item, index=True)}, {app: dict(item, text="hidden")}):
+                self.reject(dict(state, desk=dict(desk, **change)))
+            for other in ("home", "notes", "insights", "devices", "files", "documents", "apps"):
+                if other != app:
+                    self.reject(dict(state, desk=dict(desk, app=other)))
 
     def test_only_latest_contiguous_public_window(self):
         state = frame()

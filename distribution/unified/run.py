@@ -21,17 +21,21 @@ from . import audit, lifetime, provision
 MODES = ("once", "smoke", "reconnect", "endurance")
 DEMO_MODES = ("showcase",)
 NOTE_MODES = ("save-note", "reopen-note")
+FILE_MODES = ("save-file", "reopen-file")
+REOPEN = {"reopen-note": "save-note", "reopen-file": "save-file"}
+FILE_DISABLE = ("f8", "n", *"demo", "f6", *"paos", "f6", "f9", *("down",)*4, "d")
 WINDOW_MODES = ("interactive", "workspace")
-DESK_MODES = WINDOW_MODES + DEMO_MODES + NOTE_MODES
+DESK_MODES = WINDOW_MODES + DEMO_MODES + NOTE_MODES + FILE_MODES
 INTERACTIVE_TASKS = 100
-APPS = {"f1": "home", "f2": "notes", "f3": "insights", "f4": "devices", "f5": "files"}
+APPS = {"f1": "home", "f2": "notes", "f3": "insights", "f4": "devices", "f5": "files",
+        "f8": "documents", "f9": "apps"}
 APP_KEYS = (*"abcdefghijklmnopqrstuvwxyz0123456789", "spc", "backspace",
             "up", "down", "left", "right", "esc")
 SHOWCASE = ("f1", "1", "p", "a", "o", "s", "esc", "esc", "a", "y", "ret",
             "f3", "f4", "f5", "left", "right", "f2", "esc", "esc", "9", "q")
 SPAN, TASKS = 8 * 3600, 49
 TASK_COUNTS = {"once": 1, "endurance": TASKS, "smoke": 2, "reconnect": 2,
-               "showcase": 1, "save-note": 1, "reopen-note": 1}
+               "showcase": 1, **dict.fromkeys(NOTE_MODES + FILE_MODES, 1)}
 IMAGE = "paos-live-x86_64.img"
 
 
@@ -41,10 +45,13 @@ def schedule(mode, allowed):
         return ()
     if mode == "showcase":
         return SHOWCASE
-    if mode in NOTE_MODES:
-        require(allowed is False, "notes trial requires access off")
-        edit = (*"paos", "f6", "f7", "f7") if mode == "save-note" else ()
-        return ("f2", *edit, "esc", "esc", "a", "y", "ret", "r", "q")
+    if mode in NOTE_MODES + FILE_MODES:
+        require(allowed is False, "storage trial requires access off")
+        if mode in NOTE_MODES:
+            keys = ("f2", *"paos", "f6", "f7", "f7") if mode == "save-note" else ("f2",)
+        else:
+            keys = (*FILE_DISABLE, "f8", "e", "f8", "o") if mode == "save-file" else ("f8", "o")
+        return (*keys, "esc", "esc", "a", "y", "ret", "r", "q")
     prefix = () if allowed else ("a", "y")
     if mode == "smoke":
         return (() if allowed else ("ret",)) + prefix + (
@@ -176,6 +183,7 @@ class Trial(lab.Trial):
         self.health = self.found = self.paired = 0
         self.disconnect_health = None
         self.app = "closed"
+        self.may_redirect = False
         self.page = 1
         self.history_number = self.prior
         self.closing = False
@@ -251,7 +259,11 @@ class Trial(lab.Trial):
 
     def result(self, event):
         if event.startswith("DESK "):
-            require(self.mode in DESK_MODES and self.pending == event, "unexpected application")
+            if self.may_redirect and event == "DESK apps":
+                self.app = "apps"
+            else:
+                require(self.mode in DESK_MODES and self.pending == event, "unexpected application")
+            self.may_redirect = False
             self.advance("DESK-" + self.app)
             return
         if event.startswith("HISTORY "):
@@ -278,7 +290,7 @@ class Trial(lab.Trial):
             keys = ("y", "n")
         elif self.app != "closed":
             keys = (*APPS, *APP_KEYS)
-            if self.app == "notes":
+            if self.app in ("notes", "documents"):
                 keys += ("f6", "f7")
         else:
             keys = (*APPS, *"123456789arq", "ret", *(("o", "n") if self.page == 9 else ()))
@@ -315,12 +327,18 @@ class Trial(lab.Trial):
             key = self.keys[self.index]
         if key in APPS or self.app != "closed":
             self.page = 1
-            if key in APPS:
-                self.app = APPS[key]
+            target = APPS.get(key)
+            if self.app == "home" and key in ("1", "2", "3", "4"):
+                target = APPS[f"f{int(key)+1}"]
+            # Only a launch can redirect to the app manager. Scripted denial must be exact.
+            # 仅启动操作可转到应用管理，脚本必须精确验证停用拦截。
+            self.may_redirect = self.mode in WINDOW_MODES and target not in (None, "apps", "home")
+            if self.mode == "save-file" and self.index == len(FILE_DISABLE):
+                self.app = "apps"
+            elif target:
+                self.app = target
             elif key == "esc":
                 self.app = "closed" if self.app == "home" else "home"
-            elif self.app == "home" and key in ("1", "2", "3", "4"):
-                self.app = APPS[f"f{int(key)+1}"]
             self.pending = "DESK " + self.app
         elif key in tuple("123456789"):
             self.page = int(key)
@@ -385,8 +403,8 @@ class Trial(lab.Trial):
         expected = self.completed - self.prior if self.mode in WINDOW_MODES else TASK_COUNTS[self.mode]
         require(len(self.stamps) == expected and (0 < self.paired <= self.found if expected
                 else self.paired == 0), "missing joint receipt")
-        if self.mode in NOTE_MODES:
-            require(not self.allowed, "notes trial missing revocation")
+        if self.mode in NOTE_MODES + FILE_MODES:
+            require(not self.allowed, "storage trial missing revocation")
         if self.mode == "reconnect":
             require(self.offline_errors == 1 and self.health > self.disconnect_health
                     and self.paired >= 2, "missing reconnection")
@@ -479,8 +497,9 @@ def _evidence(root, state, *, workspace, mode="save-note", raw=None):
         require(data["mode"] in WINDOW_MODES and data["publication"] == "checkpoint.json"
                 and state["workspace"] == hashlib.sha256(raw).hexdigest(), "workspace evidence")
     else:
-        require(mode in NOTE_MODES and data["mode"] == mode and data["tasks"] == 1 and data["denials"] == 0
-                and data["offsets_ms"] == [0] and data["span_ms"] == 0, "expected notes evidence")
+        require(mode in NOTE_MODES + FILE_MODES and data["mode"] == mode
+                and data["tasks"] == 1 and data["denials"] == 0 and data["offsets_ms"] == [0]
+                and data["span_ms"] == 0, "expected storage evidence")
 
 
 def prior(root, pin):
@@ -538,8 +557,8 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
                 (p / ".git").exists() or (p / IMAGE).exists() or (p / "manifest.json").exists()
                 for p in root.parents), "private state outside artifact and source trees")
     require(pc_preflight.verify_complete(bundle, pin) == pin, "build verification")
-    require(mode not in ("endurance", "save-note", *DEMO_MODES) or fresh, "fresh enrollment required")
-    require(mode != "reopen-note" or not fresh, "existing notes checkpoint required")
+    require(mode not in ("endurance", *REOPEN.values(), *DEMO_MODES) or fresh, "fresh enrollment required")
+    require(mode not in REOPEN or not fresh, "existing storage checkpoint required")
     manifest = (bundle / "manifest.json").read_bytes()
     require(hashlib.sha256(manifest).hexdigest() == pin, "manifest changed")
     artifacts = json.loads(manifest)["artifacts"]
@@ -558,10 +577,10 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
         if not fresh:
             cutover.guard(root, state)
             require(("workspace" in state) == (mode in WINDOW_MODES), "workspace mode mismatch")
-        if mode == "reopen-note":
+        if mode in REOPEN:
             require(state["boots"] == state["completed"] == 1 and not state["allowed"],
                     "expected first revoked checkpoint")
-            _evidence(root, state, workspace=False)
+            _evidence(root, state, workspace=False, mode=REOPEN[mode])
         count = 0 if mode in WINDOW_MODES else TASK_COUNTS[mode]
         require(state["completed"] + count <= 512, "insufficient task balance")
         dest = root / f"launch-{state['boots']+1:02d}"

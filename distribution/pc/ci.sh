@@ -469,6 +469,15 @@ mkdir -m 0700 -- "$work/unified"
     --out /candidate/images --cli /inputs/paos
 pin=$(sha256sum "$work/unified/images/manifest.json" | cut -d' ' -f1)
 cp "$work/unified/images/manifest.json" "$lab/unified-manifest.json"
+# Exercise the same Full image with only a read-only USB disk. Keep frames private.
+# 同一 Full 镜像只接只读 USB 盘启动，画面保留在临时目录。
+"${unified[@]}" --mount "type=bind,source=$work/unified,target=/candidate,readonly" "$builder" \
+    bash -euc '
+        mkdir -m 0700 /tmp/ramcheck
+        image=/candidate/images/full/paos-live-x86_64.img
+        python3 -B -m distribution.standalone.run "$image" /tmp/ramcheck \
+            --sha256 "$1" --unified --workspace
+    ' ramcheck "$(sha256sum "$work/unified/images/full/paos-live-x86_64.img" | cut -d' ' -f1)"
 "${unified[@]}" --mount "type=bind,source=$work/unified,target=/candidate,readonly" "$builder" \
     bash -euc '
         python3 -B -m distribution.unified.run /candidate/images "$1" /inputs/paos /tmp/private \

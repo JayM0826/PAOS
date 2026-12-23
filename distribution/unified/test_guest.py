@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 if sys.platform == "linux":
     from ..resident import assistant, guest as resident
-    from . import guest, history, indicator, panel, reports, services, notestore
+    from . import guest, history, indicator, panel, reports, services, notestore, filestore
 
 
 @unittest.skipUnless(sys.platform == "linux", "Linux guest controller")
@@ -49,6 +49,8 @@ class Controller(unittest.TestCase):
         self.peer = Mock(samples=(300, 100), low=(False, True))
         self.keys = Mock()
         self.notes_store = self.enterContext(patch.object(notestore, "NotesStore")).return_value
+        self.files_store = self.enterContext(patch.object(filestore, "FileStore")).return_value
+        self.files_store.load.return_value = {}
         self.notes_store.load.return_value = ("", "", "")
         self.screen = Mock(alive=True)
         self.screen.render.side_effect = panel._validate

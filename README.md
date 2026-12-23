@@ -4,6 +4,14 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+## [131–140 · Create a document and manage apps](distribution/unified/EXPERIENCE.md)
+
+![Apps running in the Full USB guest under QEMU](assets/paos-usb-apps.png)
+
+On the enrolled Full guest, press **F8**, then **N**. Type `demo` and press **F6** to create an empty document. Type `paos` and press **F6** again to save the text. Press **O** to reopen it. **F5** still browses read-only reports. **F9** opens the [built-in app catalog](distribution/unified/APP_CATALOG.md). Removing an app affects this session and keeps its saved data.
+
+[USB-only boot](distribution/unified/USB_CANDIDATE.md) opens a local dashboard. Press **F1** to use the workspace in RAM, **F8** for documents and **F9** for apps. Powering off discards this session. The optional [host report CLI](distribution/inference/REPORT_SERVICE.md) previews a request from one memory flag. The [offline cooperation demo](distribution/unified/ADVICE.md) uses synthetic observations and simulated devices. Neither runs from the editor. This walkthrough sends no external requests, incurs no charges and uses no physical devices.
+
 ## [121–130 · Save a note across virtual boots](distribution/unified/PERSISTENCE.md)
 
 In the Full guest, open Notes with **F2**. When the save controls appear, press **F6** to save the selected note and check for **Saved**. **F7** disables or restores Notes for the session without deleting the text. **RAM only** means edits disappear at shutdown. Use the linked lab procedure to reopen a saved note on the same enrolled volumes.

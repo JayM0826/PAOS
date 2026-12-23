@@ -17,6 +17,10 @@ LABELS = ("system", "service", "task", "unknown")
 SYSTEM = ("Classify the user request. Use system for system status or resource usage, "
           "service for registered services, task for task status or progress, and unknown "
           "for anything else. Reply with exactly one lowercase label: system, service, task, or unknown.")
+ADVICE = ("review_memory", "monitor")
+MEMORY_SYSTEM = ("Suggest a next step for the memory report. Low available memory calls for "
+                 "review_memory. Normal availability calls for monitor. "
+                 "Reply with exactly one label: review_memory or monitor.")
 MAX_PROMPT = 4096
 MAX_OUTPUT = 256
 MAX_WIRE = 64 * 1024
@@ -35,15 +39,30 @@ def _require(ok):
 
 
 @dataclass(frozen=True)
-class Reply:
+class _Reply:
     label: str
     prompt_tokens: int
     completion_tokens: int
 
     def __post_init__(self):
-        _require(type(self.label) is str and self.label in LABELS)
+        _require(type(self.label) is str and self.label in self.labels)
         _require(type(self.prompt_tokens) is int and 1 <= self.prompt_tokens <= 1_000_000)
         _require(type(self.completion_tokens) is int and 1 <= self.completion_tokens <= MAX_OUTPUT)
+
+
+@dataclass(frozen=True)
+class Reply(_Reply):
+    labels = LABELS
+
+
+@dataclass(frozen=True)
+class MemoryReply(_Reply):
+    labels = ADVICE
+
+
+def memory_prompt(pressure: str) -> str:
+    _require(type(pressure) is str and pressure in ("low", "normal"))
+    return "Available memory: " + pressure
 
 
 def validate_model(model: str) -> None:
@@ -203,7 +222,7 @@ def _number(value):
     return parsed
 
 
-def _parse(data, max_tokens):
+def _parse(data, max_tokens, reply_type=Reply):
     packet = json.loads(data.decode("utf-8"), object_pairs_hook=_unique,
                         parse_constant=_number, parse_float=_number)
     _require(type(packet) is dict and "error" not in packet)
@@ -222,7 +241,7 @@ def _parse(data, max_tokens):
              and all(message.get(k) is None for k in ("refusal", "audio", "function_call")))
     usage = packet["usage"]
     _require(type(usage) is dict)
-    result = Reply(message["content"], usage["prompt_tokens"], usage["completion_tokens"])
+    result = reply_type(message["content"], usage["prompt_tokens"], usage["completion_tokens"])
     _require(result.completion_tokens <= max_tokens)
     if "total_tokens" in usage:
         _require(type(usage["total_tokens"]) is int
@@ -235,6 +254,17 @@ def classify(endpoint: str, model: str, api_key: str, prompt: str, *, max_tokens
     """The caller owns transfer consent and the reservation before calling this method.
     调用方须事先完成数据外发授权和费用预留。
     """
+    return _request(endpoint, model, api_key, prompt, max_tokens, timeout, context, SYSTEM, Reply)
+
+
+def advise_memory(endpoint: str, model: str, api_key: str, pressure: str, *,
+                  max_tokens: int = 32, timeout: float = 10.0) -> MemoryReply:
+    """One normalized flag only. / 仅接收单个规范化标志。"""
+    return _request(endpoint, model, api_key, memory_prompt(pressure), max_tokens, timeout,
+                    None, MEMORY_SYSTEM, MemoryReply)
+
+
+def _request(endpoint, model, api_key, prompt, max_tokens, timeout, context, instruction, reply_type):
     try:
         _require(type(timeout) is float and 0 < timeout <= 30)
         deadline = time.monotonic() + timeout
@@ -247,13 +277,13 @@ def classify(endpoint: str, model: str, api_key: str, prompt: str, *, max_tokens
         _require(type(max_tokens) is int and 1 <= max_tokens <= MAX_OUTPUT)
         request = {"model": model, "stream": False, "temperature": 0,
                    "max_tokens": max_tokens,
-                   "messages": [{"role": "system", "content": SYSTEM},
+                   "messages": [{"role": "system", "content": instruction},
                                 {"role": "user", "content": prompt}]}
         if model.rsplit("/", 1)[-1].lower() == "qwen3.7-plus":
             request["enable_thinking"] = False
         body = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode()
         _require(len(body) <= 16384)
-        reply = _parse(_post(host, port, path, api_key, body, context, deadline), max_tokens)
+        reply = _parse(_post(host, port, path, api_key, body, context, deadline), max_tokens, reply_type)
         _remaining(deadline)
         return reply
     except Exception:

@@ -133,6 +133,41 @@ class Display(unittest.TestCase):
                 self.assertEqual(image[start:start+span*4].count(b"\xc5\xe1\x57\xff"),
                                  available * span // 8000)
 
+    def test_ram_workspace_uses_only_local_observations(self):
+        from ..unified import workspace
+        from ..unified.desk import Desk
+
+        desk = Desk()
+        with patch.object(workspace, "render", wraps=workspace.render) as render:
+            for key in ("f1", "f2", "f3", "f4", "f5", "f8", "f9"):
+                desk.handle(key)
+                view = desk.snapshot([])
+                for side in panel.SIDES:
+                    with self.subTest(key=key, side=side):
+                        image = panel.pixels(self.state, side, desk=view)
+                        self.assertEqual(len(image), 3 * side * side)
+                        render.assert_called_with(side, view, dict(self.state, ram_only=True), [])
+            render.reset_mock()
+            self.assertEqual(panel.pixels(self.state, 800), panel.pixels(self.state, 800, desk=None))
+            render.assert_not_called()
+
+    def test_reject_mixed_or_hidden_workspace_data(self):
+        from ..unified.desk import Desk
+
+        desk = Desk()
+        desk.handle("f2")
+        desk.handle("x")
+        note = desk.snapshot([])
+        for change in (dict(storage="saved"), dict(rows=[]), dict(offset=1), dict(offset=False),
+                       dict(app="home"), dict(app="unknown"), dict(documents={}), dict(notes={})):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                panel.pixels(self.state, 800, desk=dict(note, **change))
+        with self.assertRaises(ValueError):
+            panel.pixels(dict(self.state, keyboard=False), 800, desk=note)
+        for app in ("documents", "apps"):
+            with self.assertRaises(ValueError):
+                panel.pixels(self.state, 800, desk=dict(Desk().snapshot([]), app=app, **{app: {}}))
+
     def test_snapshot_and_assets(self):
         for change in (dict(total=0), dict(cpus=False), dict(keyboard=1), dict(page=3),
                        dict(available=8001), dict(tasks=-1), dict(core="yes"), dict(private=1)):
@@ -216,6 +251,40 @@ class Input(unittest.TestCase):
             self.queue(28, **kwargs)
             with self.assertRaises(PermissionError):
                 keys.read()
+
+    def test_workspace_input_is_opt_in_and_frame_scoped(self):
+        keys = panel.Keyboard()
+        self.addCleanup(keys.close)
+
+        def stroke(code, expected):
+            keys.arm()
+            self.queue(code)
+            self.assertEqual(keys.read(), expected)
+
+        stroke(59, "invalid")
+        stroke(66, "invalid")
+        keys.set_local(False)
+        for code in (59, 60, 61, 62, 63, 66, 67):
+            stroke(code, f"f{code-58}")
+        for code in (1, 4, 14, 21, 57, 64, 65, 103):
+            stroke(code, "invalid")
+        keys.arm()
+        keys.set_local(True)
+        with self.assertRaises(PermissionError):
+            keys.read()
+        for code, expected in ((1, "esc"), (11, "0"), (14, "backspace"), (16, "q"),
+                               (21, "y"), (28, "enter"), (57, "space"), (64, "f6"),
+                               (65, "f7"), (66, "f8"), (67, "f9"), (103, "up"),
+                               (105, "left"), (106, "right"), (108, "down"), (68, "invalid")):
+            stroke(code, expected)
+        keys.arm()
+        with self.assertRaises(PermissionError):
+            keys.set_local(1)
+        with self.assertRaises(PermissionError):
+            keys.read()
+        keys.set_local(False)
+        stroke(21, "invalid")
+        stroke(16, "q")
 
     def test_missing_number_keys(self):
         self.get.side_effect = None

@@ -19,6 +19,8 @@ from distribution.triad.run import snapshot
 INIT = b"PAOS INIT standalone"
 READY = re.compile(rb"STANDALONE READY ([1-9][0-9]{0,3}) (0|[1-9][0-9]{0,3}) 1 ([01])")
 STEPS = (("2", "page"), ("ret", "done"), ("1", "page"), ("ret", "done"))
+WORKSPACE = tuple((key, "documents") for key in ("f8", "n", *"demo", "f6", "q", "f6")) + (
+    ("f9", "apps"), ("esc", "home"), ("esc", "closed"))
 USB = re.compile(rb'BdsDxe: starting Boot[0-9A-Fa-f]{4} "[ -!#-~]{1,256}" from '
                  rb'PciRoot\([0-9a-fA-Fx]{1,12}\)(?:/Pci\([0-9a-fA-Fx,]{1,25}\)){1,8}'
                  rb'/USB\([0-9a-fA-Fx,]{1,25}\)\r?\n')
@@ -47,7 +49,7 @@ def command(fd, work, keyboard):
                    "-device", "usb-storage,bus=xhci.0,id=live,drive=usb,removable=on,bootindex=1"]
 
 
-def trace(serial, keyboard):
+def trace(serial, keyboard, *, workspace=False):
     """Only release a bounded, validated guest transcript. / 仅导出有界且通过检查的来宾日志。"""
     require(not re.search(rb"panic|traceback|oops:|fatal error", serial, re.I),
             "guest boot failure")
@@ -61,7 +63,8 @@ def trace(serial, keyboard):
             and (handoff.start() == 0 or prefix[handoff.start() - 1] == 10),
             "missing or ambiguous UEFI USB handoff")
     lines = serial[pos:].replace(b"\r\n", b"\n").split(b"\n")
-    require(lines.pop() == b"" and lines[0] == INIT and len(lines) <= (8 if keyboard else 2),
+    desk = WORKSPACE if workspace and keyboard else ()
+    require(lines.pop() == b"" and lines[0] == INIT and len(lines) <= (8 + len(desk) if keyboard else 2),
             "unexpected transcript length")
     if len(lines) >= 2:
         match = READY.fullmatch(lines[1])
@@ -70,7 +73,9 @@ def trace(serial, keyboard):
         require(available <= total <= boot.MEMORY and observed == int(keyboard), "bad READY fields")
         expected = (b"STANDALONE PAGE 2", None, b"STANDALONE PAGE 1", None,
                     b"STANDALONE STOP", b"PAOS EXIT standalone 0")
-        for i, line in enumerate(lines[2:]):
+        for line, (_, app) in zip(lines[2:], desk):
+            require(line == b"STANDALONE DESK " + app.encode("ascii"), "unexpected workspace step")
+        for i, line in enumerate(lines[2 + len(desk):]):
             if expected[i] is not None:
                 require(line == expected[i], "unexpected desktop step")
             else:
@@ -80,13 +85,13 @@ def trace(serial, keyboard):
     return lines
 
 
-def expect(vm, deadline, keyboard, previous, count):
+def expect(vm, deadline, keyboard, previous, count, *, workspace=False):
     while True:
         remaining(deadline)
         require(vm.process.poll() is None, "emulator stopped")
         raw = vm.raw_serial()
         if raw.endswith(b"\n"):
-            lines = trace(raw, keyboard)
+            lines = trace(raw, keyboard, workspace=workspace)
             require(lines[:len(previous)] == previous and len(lines) <= count, "guest history changed")
             if len(lines) == count:
                 return lines
@@ -113,7 +118,33 @@ def check_usb(vm):
     return stats[0]
 
 
-def exercise(fd, evidence, keyboard):
+def check_workspace(frame, step):
+    """Check fixed RAM views independently of the guest key handler.
+    按固定预期核对内存桌面画面，不复用来宾按键处理。
+    """
+    from distribution.unified.workspace import render
+
+    app = WORKSPACE[step - 1][1]
+    snapshot = dict(app=app)
+    if app == "documents":
+        mode = "list" if step in (1, 9) else "new" if step < 7 else "edit"
+        snapshot["documents"] = dict(
+            mode=mode, names=["demo"] if step >= 7 else [], index=0,
+            name="demo"[:step-2] if mode == "new" else "",
+            text="q" if step == 8 else "", cursor=int(step == 8),
+            status={8: "dirty", 9: "saved"}.get(step, "ready"))
+    elif app == "apps":
+        snapshot["apps"] = dict(index=0, states=["enabled"] * 5, confirm=False)
+    width, height = frame.size
+    require(width >= 800 and height >= 600, "workspace resolution")
+    side = 1200 if width >= 1200 and height >= 900 else 800
+    left, top = (width - side) // 2, (height - side * 3 // 4) // 2
+    actual = frame.crop((left, top, left + side, top + side * 3 // 4)).tobytes()
+    expected = render(side, snapshot, {"ram_only": True}, [])
+    require(all(actual[i::3] == expected[2-i::4] for i in range(3)), "unexpected RAM workspace frame")
+
+
+def exercise(fd, evidence, keyboard, *, workspace=False):
     evidence.mkdir(mode=0o700)
     with ExitStack() as stack:
         work = Path(stack.enter_context(TemporaryDirectory())).resolve()
@@ -125,7 +156,7 @@ def exercise(fd, evidence, keyboard):
             pass_fds=(fd,), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         stack.callback(reap, vm.process)
         deadline = time.monotonic() + 240
-        lines = expect(vm, deadline, keyboard, [], 2)
+        lines = expect(vm, deadline, keyboard, [], 2, workspace=workspace)
         vm.sock = stack.enter_context(socket.socket(socket.AF_UNIX))
         vm.sock.settimeout(10)
         vm.sock.connect(str(work / "qmp"))
@@ -133,15 +164,22 @@ def exercise(fd, evidence, keyboard):
         require("QMP" in vm._read(), "missing QMP greeting")
         vm.qmp("qmp_capabilities")
         before = vm.shot("000-ready")
+        desk = WORKSPACE if workspace and keyboard else ()
+        sent = 0
         if keyboard:
-            for i, (key, label) in enumerate(STEPS, start=1):
+            for i, (key, label) in enumerate(desk + STEPS, start=1):
                 vm.qmp("send-key", keys=[{"type": "qcode", "data": key}], **{"hold-time": 70})
-                lines = expect(vm, deadline, True, lines, i + 2)
+                sent += 1
+                lines = expect(vm, deadline, True, lines, i + 2, workspace=workspace)
                 after = vm.shot(f"{i:03d}-{label}")
-                boot.changed(before, after)
+                if i <= len(desk) and label != "closed":
+                    check_workspace(after, i)
+                else:
+                    boot.changed(before, after)
                 before = after
             vm.key("q")
-            lines = expect(vm, deadline, True, lines, 8)
+            sent += 1
+            lines = expect(vm, deadline, True, lines, 8 + len(desk), workspace=workspace)
             check_power(vm, deadline)
         else:
             # Host ends the idle VM. No synthetic key or shutdown claim.
@@ -151,13 +189,17 @@ def exercise(fd, evidence, keyboard):
         stats = check_usb(vm)
         vm.qmp("quit")
         require(vm.process.wait(timeout=20) == 0, "abnormal emulator exit")
-        require(trace(vm.raw_serial(), keyboard) == lines, "unexpected final transcript")
+        require(trace(vm.raw_serial(), keyboard, workspace=workspace) == lines, "unexpected final transcript")
         (evidence / "guest.log").write_bytes(b"\n".join(lines) + b"\n")
-        return dict(keyboard=keyboard, guest_poweroff=keyboard, samples=2 if keyboard else 0,
-                    usb_read_bytes=stats["rd_bytes"], usb_write_bytes=stats["wr_bytes"])
+        result = dict(keyboard=keyboard, guest_poweroff=keyboard, samples=2 if keyboard else 0,
+                      usb_read_bytes=stats["rd_bytes"], usb_write_bytes=stats["wr_bytes"])
+        if workspace:
+            result.update(keys_sent=sent, desk_events=sum(line.startswith(b"STANDALONE DESK ") for line in lines))
+        return result
 
 
-def verify(image, pin, evidence, *, unified=False):
+def verify(image, pin, evidence, *, unified=False, workspace=False):
+    require(not workspace or unified is True, "workspace requires --unified")
     require(os.geteuid() != 0, "use an ordinary account")
     local(evidence, directory=True)
     require(not any(evidence.iterdir()), "expected empty results directory")
@@ -169,7 +211,7 @@ def verify(image, pin, evidence, *, unified=False):
         with os.fdopen(os.dup(fd), "rb") as stream:
             disk.verify_gpt(stream)
         os.lseek(fd, 0, os.SEEK_SET)
-        boots = [exercise(fd, evidence / name, flag) for name, flag in
+        boots = [exercise(fd, evidence / name, flag, workspace=workspace) for name, flag in
                  (("desktop", True), ("readonly", False))]
         result = dict(schema="paos.standalone.v1", environment="qemu", boots=boots,
                       sha256=pin, physical_evidence="not_run", activation_allowed=False)
@@ -187,9 +229,11 @@ def main():
     ap.add_argument("evidence", type=Path)
     ap.add_argument("--sha256", required=True)
     ap.add_argument("--unified", action="store_true", help="test the Unified Full RAM boot path")
+    ap.add_argument("--workspace", action="store_true", help="probe Unified Full RAM documents and apps")
     args = ap.parse_args()
     try:
-        print(verify(args.image.absolute(), args.sha256, args.evidence.absolute(), unified=args.unified))
+        print(verify(args.image.absolute(), args.sha256, args.evidence.absolute(),
+                     unified=args.unified, workspace=args.workspace))
     except (Failure, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         raise SystemExit(str(exc) if isinstance(exc, Failure) else "standalone test failed") from None
 
