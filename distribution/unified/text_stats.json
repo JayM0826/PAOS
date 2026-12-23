@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "id": "text-stats",
+  "capability": "read-selected-text-v1",
+  "metrics": ["characters", "words", "lines", "digits"]
+}
