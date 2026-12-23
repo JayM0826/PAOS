@@ -6,6 +6,12 @@
 
 [Verified model task](distribution/inference/TUNNEL_TRIAL.md) · A trusted host used an explicitly selected TLS tunnel for one successful Qwen3.7-Plus storage query. The model classified the fixed question. PAOS checked disk space locally. The offline image remains isolated.
 
+## [v0.7 Beta · Analyze a saved document inside Full](distribution/unified/BETA.md)
+
+![Guest statistics after reboot](assets/paos-beta-stats.png)
+
+On a marked QEMU disk press **F8**, **W** to open work. Save a short document, power off, then reboot and press **F8**, **W**, **S**. The built-in service computes four metrics without exporting the document. **F3** explains offline admission using the guest memory sample. USB alone stays volatile. Beta development is in progress. Physical installation and arbitrary package execution remain open.
+
 ## [141–150 · Reopen a document on a standalone virtual PC](distribution/unified/INDEPENDENT.md)
 
 ![A document reopened from the local disk after a second boot](assets/paos-local-disk.png)

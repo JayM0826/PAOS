@@ -1,5 +1,7 @@
 # Module map / 模块导航
 
+[151–170 · Guest services / 来宾服务](PLAN-151-170.md) · [ADR-051](../spec/adr/ADR-051-guest-services.md)
+
 [111–150](ROAD-111-150.md) · [Eight workstreams / 八条研发线](WORKSTREAMS.md) · [Full workspace / 交互桌面](../distribution/unified/INTERACTIVE.md) · [ADR-047](../spec/adr/ADR-047-workspace.md)
 
 [Coordinator, Dot, Cloud and Linux / 主进程、Dot、云端与 Linux](QA.md) · [Review / 评审](../tools/qa_review.py) · [Cloud / 云端](../tools/qa_cloud.sh) · [Lab / 台架](../tools/qa_linux.sh)

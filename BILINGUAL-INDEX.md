@@ -1,5 +1,7 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
+[v0.7 Beta · Guest execution / 系统内执行](distribution/unified/BETA.md) · [ADR-051](spec/adr/ADR-051-guest-services.md)
+
 [ADR-050 · Independent storage / 独立存储](spec/adr/ADR-050-independent-storage.md) · [Demo / 演示](distribution/unified/INDEPENDENT.md)
 
 [ADR-049 · Workspace services and host boundaries / 工作区服务与宿主边界](spec/adr/ADR-049-workspace-services.md) · [Built-in apps / 内置应用](distribution/unified/APP_CATALOG.md)
