@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -77,6 +78,24 @@ class ProcessTests(unittest.TestCase):
         script = "import sys; sys.stdin.buffer.read(); sys.stdout.buffer.write(b'TS1\\x03\\x01\\x01\\x00')"
         self.assertEqual(self.child(script + "; sys.exit(7)"), 7)
         self.assertEqual(self.child(script + "; sys.stdout.buffer.write(b'x')"), 0)
+
+    def test_late_writer_never_counts_as_eof(self):
+        # Retain the writer as a descendant would. A watchdog closes it even
+        # on regression so a blocking reader cannot stall the suite.
+        for data in (b"", b"TS1" + bytes((3, 1, 1, 0))):
+            read, write = os.pipe()
+            with os.fdopen(read, "rb", buffering=0) as reader, os.fdopen(write, "wb") as writer:
+                writer.write(data)
+                writer.flush()
+                watchdog = threading.Timer(2, writer.close)
+                watchdog.start()
+                try:
+                    with self.assertRaises(ValueError):
+                        app._read_reply(reader)
+                    self.assertFalse(writer.closed)
+                finally:
+                    watchdog.cancel()
+                    watchdog.join()
 
     def test_timeout_kills_and_reaps(self):
         self.assertNotEqual(self.child("import time; time.sleep(60)", timeout=0.2), 0)

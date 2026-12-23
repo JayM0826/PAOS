@@ -34,6 +34,32 @@ def _worker():
     sys.stdout.buffer.flush()
 
 
+def _read_reply(stream):
+    # A descendant may still hold the write end after the trusted worker exits.
+    # 子进程退出后可能仍有写端未关闭。只接受完整响应及立即可见的 EOF。
+    if os.name == "nt":
+        # Python 3.11 has no nonblocking Windows pipe support. Peek before
+        # reading and require ERROR_BROKEN_PIPE after consuming the reply.
+        import ctypes
+        import msvcrt
+
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+        peek = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe
+        available = ctypes.c_ulong()
+        _require(peek(handle, None, 0, None, ctypes.byref(available), None)
+                 and available.value == _REPLY_SIZE)
+        reply = stream.read(_REPLY_SIZE)
+        _require(not peek(handle, None, 0, None, ctypes.byref(available), None)
+                 and ctypes.get_last_error() == 109)
+    else:
+        os.set_blocking(stream.fileno(), False)
+        reply = stream.read(_REPLY_SIZE + 1)
+        # Unbuffered read returns None for EAGAIN and b"" for EOF.
+        _require(stream.read(1) == b"")
+    _require(reply is not None and len(reply) == _REPLY_SIZE)
+    return reply
+
+
 def _exchange(request):
     env = {"SystemRoot": os.environ["SystemRoot"]} if os.name == "nt" else {}
     with subprocess.Popen(
@@ -47,9 +73,7 @@ def _exchange(request):
             _require(child.stdin.write(request) == len(request))
             child.stdin.close()
             _require(child.wait(timeout=_TIMEOUT) == 0)
-            reply = child.stdout.read(_REPLY_SIZE + 1)
-            _require(len(reply) == _REPLY_SIZE and not child.stdout.read(1))
-            return reply
+            return _read_reply(child.stdout)
         finally:
             if child.poll() is None:
                 child.kill()

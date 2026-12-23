@@ -66,6 +66,9 @@ def trace(raw):
             and prefix.count(b"starting Boot") == 1 and b"PAOS" not in prefix
             and not re.search(rb"panic|traceback|oops:|fatal error", prefix, re.I),
             "missing USB handoff")
+    before = re.sub(rb"^(?:\x1b\[[0-9;=]*[JhH])*", b"", prefix[:handoff.start()])
+    require(before in (b"", handoff.group().replace(b": starting ", b": loading ", 1)),
+            "unexpected firmware output")
     lines = body.replace(b"\r\n", b"\n").split(b"\n")
     require(len(lines) == 4 and lines[0] == b"" and lines[1].startswith(_RESULT)
             and lines[2:] == [_EXIT, b""], "unexpected serial sequence")
