@@ -4,6 +4,12 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+## v0.8 Alpha · [Core 应用](distribution/unified/CORE-APPS.md) · 第 201–220 批
+
+**两个外部声明包已分别通过 Full 启动验证。** 桌面与应用现在共用 Core 内存任务和回执校验。[实测记录](PROGRESS.md) · 从本地单独交付的 PAOS-Meter 源码归档开始。选择 `meter.json` 查看可用内存，或选择 `total.json` 查看内存总量，单位均为 MiB。每份声明只请求一种 `memory.read` 读数。安装前先审阅文件，并用独立核准的 SHA-256 摘要核对原始字节。
+
+[第 201–250 批计划](management/PLAN-201-250.md)将 Linux 操作员流程与一次性 QEMU 来宾联验分开。计划要求两份样本各启动一次 Full。每次启动后，来宾须安装声明、执行一次 Core 任务并卸载声明，之后才能发布回执。摘要匹配仅说明文件与审阅的版本一致，不能证明发布者身份或授予访问权限。运行时只解释声明。本次联验不涵盖任意第三方代码执行或来宾内持久安装。
+
 ## v0.8 Alpha · [来宾联网与系统服务](distribution/unified/ALPHA.md)
 
 Full 在来宾内通过受限透明中继真实调用了一次 **Qwen3.7-Plus**。模型把公开样本分为 `system`，PAOS 在本地检查临时存储，返回 `ready`。宿主负责提供凭据和转发密文。[联验证据](PROGRESS.md)

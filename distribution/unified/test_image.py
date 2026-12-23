@@ -13,7 +13,9 @@ BUILD = (HERE.parent / "pc/build.sh").read_text(encoding="utf-8")
 
 class Image(unittest.TestCase):
     def test_boundaries(self):
-        for value in ("fw_cfg", "/dev/sd", "/dev/nvme", "swapon", "mkfs", "dhcp"):
+        self.assertEqual(INIT.count("fw_cfg"), 1)
+        self.assertIn('[ "$module" != /drivers/qemu_fw_cfg.ko ] || continue', INIT)
+        for value in ("/dev/sd", "/dev/nvme", "swapon", "mkfs", "dhcp"):
             self.assertNotIn(value, INIT)
         self.assertIn("read -r role < /role", INIT)
         self.assertLess(INIT.index("exec /standalone-init"), INIT.index("for list in /durable-load"))

@@ -1,5 +1,13 @@
 # Module map / 模块导航
 
+## [201–220 · Core and declarative applications / Core 与声明式应用](PLAN-201-250.md)
+
+[ADR-053 · Admission, isolation and rollback / 准入、隔离与回退](../spec/adr/ADR-053-core-apps.md) · [Manifest / 声明](../distribution/unified/app_manifest.py) · [Registry / 注册表](../distribution/unified/app_registry.py) · [Linux CLI / Linux 命令行](../distribution/unified/app_tool.py) · [Runtime / 运行时](../distribution/unified/app_runtime.py) · [Broker / 代理](../distribution/unified/app_broker.py) · [Shared memory service / 共用内存读取服务](../distribution/standalone/guest.py)
+
+[Full launcher / Full 启动器](../distribution/standalone/core_vm.py) · [PID 1 / 初始进程](../distribution/standalone/init.sh) · [Guest / 来宾](../distribution/unified/core_guest.py) · [Guest tests / 来宾测试](../distribution/unified/test_core_guest.py) · [Evidence levels / 证据等级](BATCHES.md)
+
+## Earlier guest and system work / 前期来宾与系统工作
+
 [ADR-052 · Full process and guest network boundaries / Full 进程与来宾网络边界](../spec/adr/ADR-052-guest-boundaries.md) · [Statistics / 统计进程](../distribution/unified/app_process.py) · [Guest classification / 来宾分类](../distribution/unified/alpha_guest.py)
 
 [151–170 · Guest services / 来宾服务](PLAN-151-170.md) · [ADR-051](../spec/adr/ADR-051-guest-services.md)

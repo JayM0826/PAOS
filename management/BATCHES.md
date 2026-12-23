@@ -10,6 +10,25 @@ The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limi
 
 [Engineering memory / 研发记忆](README.md) · [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Task record / 任务记录](TEMPLATE.md)
 
+## From batch 201 · Evidence maturity L0–L5 / 第 201 批起的证据成熟度 L0–L5
+
+Set a target level for each capability and profile at intake. At delivery, report the highest level supported by evidence for that exact scope. Record the next missing check. These labels describe evidence. The original G0–G7 gates, V0–V4 verification stages and canonical CTS decisions remain in force. No level grants authority to run a trial, activate hardware, spend money or release a build.
+
+立项时按能力和运行规格分别设定目标等级。交付时只报该范围内证据支持的最高等级，并写明下一项缺失验证。分级用于描述证据成熟度。原有 G0–G7、V0–V4 与正式 CTS 裁决机制继续有效。任何等级均不授予试验、实机激活、支出或发布权限。
+
+| Level / 等级 | What the evidence establishes / 证据能证明什么 |
+|---|---|
+| L0 · Architecture design / 架构设计 | Link the design, system boundary, owner, interfaces, failure behavior and acceptance scenario. / 关联设计、系统边界、负责人、接口、失败行为与验收场景。 |
+| L1 · Code implementation / 代码实现 | Identify the commit, entry point and code path implementing the design. Mark unexecuted paths. / 指明实现设计的提交、入口与代码路径，标明尚未执行的部分。 |
+| L2 · Module tests / 模块测试 | Run reproducible checks of expected behavior and rejection cases. Identify mocks and host dependencies. / 执行可复现的正常与拒绝用例，列明替身和宿主依赖。 |
+| L3 · Actual PAOS boot environment / 实际 PAOS 启动环境 | Boot the named PAOS image or firmware and exercise the capability inside it. Link the artifact digest, environment, input and observed result. Label emulation explicitly. / 启动指定 PAOS 镜像或固件，在其中实际使用该能力。关联制品摘要、环境、输入及实测结果，明确标注仿真。 |
+| L4 · Independent application, fault and stress tests / 独立应用、异常及压力测试 | Exercise the capability through an independent application. Verify failure and recovery behavior and measure a defined stress workload against stated limits. Record all three results. / 由独立应用调用该能力，验证异常与恢复，并按声明的负载和限值实测压力表现。三项结果逐一记录。 |
+| L5 · Formal compatibility acceptance and target hardware verification / 正式兼容性验收和目标硬件验证 | Link the authorized formal compatibility decision and passing results on the named target hardware and firmware revision for the same capability. Both are required. / 同一能力须同时关联获正式授权的兼容性验收结论与具名目标硬件及对应固件版本的通过证据。 |
+
+Use the [QA procedure](QA.md) to check each level. A missing prerequisite limits the reported level. Preserve any later observations separately. Do not average levels or transfer a Full result to Edge or Micro. At the five-batch checkpoint show the count meeting the target over the scoped total for each profile. Explain omissions, failed attempts and unknowns.
+
+按[研发验证流程](QA.md)逐级核实。前置证据缺失时限制可报等级，另存更高阶段已获得的观察结果。不得平均等级，也不得把 Full 结果沿用到 Edge 或 Micro。每五批按规格列出达到目标的数量和范围内总数，解释裁剪、失败与未知项。
+
 ## From batch 96 · Integrated delivery / 第 96 批起的集成交付规则
 
 Apply the following five rules to every new capability. [Initial plan / 首轮计划](INTEGRATION-96-100.md).
@@ -104,6 +123,10 @@ Check the budget at intake, midway and before merge. If a limit is reached, stop
 立项、中途与合并前各核对一次预算。触顶时冻结新增范围，记录证据，在授权内调整资源或拆出后续任务。保留安全与回归检查。风险未消除的变更暂缓合并，继续其他独立工作。不得默认扩大预算。
 
 ## 3. Architecture review / 架构一致性审核
+
+From batch 201, assign an independent architecture reviewer who did not design or implement the change. Include the reviewer in the existing agent and time budgets. Record the architecture decision separately from code review, test results and the coordinator’s merge decision. Follow the [independent review procedure](QA.md) at intake and before merge.
+
+第 201 批起，由未参与该变更设计或实现的人员独立开展架构评审。评审计入既有并发与时间预算。架构结论与代码审核、测试结果、主协调者的合并决定分别记录。立项和合并前均执行[独立评审流程](QA.md)。
 
 Before implementation and again on the final diff, compare with the [vision](../VISION.md), architecture §1, contracts and relevant ADRs. Review these questions for each affected component.
 

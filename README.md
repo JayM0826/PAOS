@@ -4,6 +4,12 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+## v0.8 Alpha · [Core applications](distribution/unified/CORE-APPS.md) · Batches 201–220
+
+**Both external declarations completed a Full boot.** The desktop and these apps now share the Core memory task and receipt checks. [Evidence](PROGRESS.md) · Start with the separate PAOS-Meter source archive, delivered locally. Choose `meter.json` for available memory or `total.json` for total memory in MiB. Each file declares one `memory.read` view. Review the exact file bytes against an independently approved SHA-256 digest before installation.
+
+The [201–250 plan](management/PLAN-201-250.md) separates the Linux operator workflow from the disposable QEMU guest trial. The plan calls for a separate Full boot for each sample. On each boot the guest must install the declaration, run one Core task and remove the declaration before publishing a receipt. A matching digest identifies the reviewed bytes. It neither authenticates a publisher nor grants access. The runtime interprets declarations only. Arbitrary third-party code and persistent guest installation are outside this trial.
+
 ## v0.8 Alpha · [Guest networking and services](distribution/unified/ALPHA.md)
 
 Full called **Qwen3.7-Plus** once from the guest through a restricted transparent relay. The model classified a public question as `system`. PAOS checked its temporary storage locally and returned `ready`. The host supplied the credential and forwarded encrypted traffic. [Trial evidence](PROGRESS.md)

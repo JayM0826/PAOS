@@ -40,7 +40,17 @@ class Image(unittest.TestCase):
         self.assertIn('--reuid=1101 --regid=1101 --clear-groups --bounding-set=-all', INIT)
         self.assertIn('--no-new-privs /usr/bin/python3 -EsBu -m distribution.standalone.guest\n', INIT)
         self.assertIn('[ "$status" = 0 ] || fail runtime\n/busybox poweroff -f', INIT)
-        for value in ("fw_cfg", "/persist", "blkid", "mkfs", "/dev/sd", "/dev/nvme", "swapon"):
+        # The ordinary desktop must not load a firmware transport.
+        # 只有显式标记的 Full 无盘来宾可装载固件传输。
+        self.assertIn('if [ "$module" = /drivers/qemu_fw_cfg.ko ] && [ "$core_lab" != yes ]; then continue; fi', INIT)
+        before, trial = INIT.split('if [ "$core_lab" = yes ]; then')
+        lab, after = trial.split('\nkeyboard\n')
+        self.assertEqual(before.count("fw_cfg"), 1)
+        self.assertNotIn("fw_cfg", after)
+        self.assertIn('for name in app pin; do', lab)
+        self.assertLess(lab.index('|| fail seal'), lab.index('--reuid=1101'))
+        self.assertIn('mode=000,nosuid,nodev,noexec tmpfs /sys/firmware/qemu_fw_cfg', lab)
+        for value in ("/persist", "blkid", "mkfs", "/dev/sd", "/dev/nvme", "swapon"):
             self.assertNotIn(value, INIT)
 
     @unittest.skipUnless(Path("/bin/bash").is_file(), "Linux PC image builder")
@@ -88,8 +98,26 @@ class Admission(unittest.TestCase):
                 unique = n + int(bus == "0003" and mask.startswith("0 ")) == 1
                 self.shell(check, "0400 ./input/event0\n1" if unique else "0")
 
+    def test_core_markers(self):
+        gate = INIT[INIT.index("core_lab=no"):INIT.index("while read -r module")]
+        gate = gate.replace("/standalone-init", "./unified").replace("/sys/class/dmi/id/", "./")
+        gate = gate.replace("/busybox cat", "cat")
+        (self.root / "product_serial").write_text("PAOS-CORE-220")
+        (self.root / "sys_vendor").write_text("QEMU")
+        def check(local, expected):
+            self.shell("local_disk=" + local + "\n" + gate + 'echo "$core_lab"', expected)
+        check("no", "no")
+        (self.root / "unified").touch()
+        check("no", "yes")
+        check("yes", "no")
+        (self.root / "sys_vendor").write_text("other")
+        check("no", "no")
+        (self.root / "sys_vendor").write_text("QEMU")
+        (self.root / "product_serial").write_text("other")
+        check("no", "no")
+
     def test_network(self):
-        check = INIT[INIT.index("set -- /sys/class/net"):INIT.index("\nkeyboard\n")]
+        check = INIT[INIT.index("set -- /sys/class/net"):INIT.index('if [ "$core_lab" = yes ]; then')]
         check = check.replace("/sys/class/net", "./net")
         script = 'fail() { echo "$1"; exit 0; }\n' + check + '\necho ok'
         self.shell(script, "network")
