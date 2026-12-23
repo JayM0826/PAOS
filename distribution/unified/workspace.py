@@ -170,7 +170,7 @@ def _documents(c, doc, ram_only, local_disk):
         return
     c.rect(212, 114, 560, 354, WHITE, 16)
     if mode == "list":
-        c.text(652, 55, f"{len(names)} / 8", MUTED)
+        c.text(676 if local_disk else 652, 55, f"{len(names)} / 8", MUTED)
         for i, name in enumerate(names):
             y = 143 + 42*i
             _row(c, y, index == i, name)

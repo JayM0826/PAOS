@@ -101,8 +101,7 @@ class _Store:
         self._commit(files)
 
 
-@contextmanager
-def volume():
+def _admit():
     """Guest entry only. No caller-supplied path. / 仅来宾入口，不接收外部路径。"""
     _require(os.geteuid() == os.getegid() == 1101 and os.environ.get("PAOS_LOCAL_DISK") == "1"
              and Path("/standalone-init").is_file() and Path("/role").read_bytes() == b"desktop\n"
@@ -116,9 +115,20 @@ def volume():
              and (block / "serial").read_bytes() in (SERIAL.encode(), (SERIAL + "\n").encode())
              and (block / "size").read_bytes() == b"2048\n" and (block / "ro").read_bytes() == b"0\n"
              and (block / "dev").read_text() == f"{os.major(info.st_rdev)}:{os.minor(info.st_rdev)}\n")
+    return dev, info
+
+
+@contextmanager
+def volume():
+    dev, info = _admit()
     fd = os.open(dev, os.O_RDWR | os.O_NOFOLLOW | os.O_EXCL | os.O_CLOEXEC)
     try:
         _require(os.path.samestat(info, os.fstat(fd)) and os.lseek(fd, 0, os.SEEK_END) == SIZE)
         yield _Store(fd)
     finally:
-        os.close(fd)
+        try:
+            os.close(fd)
+        except OSError:
+            # A disk close error must not become a recoverable Core shutdown warning.
+            # 磁盘关闭失败不得降级为可忽略的核心退出告警。
+            raise DiskError("local disk close failed") from None

@@ -189,7 +189,15 @@ def verify(image, pin, evidence):
         os.lseek(usb, 0, os.SEEK_SET)
         evidence.mkdir(mode=0o700)
         local(evidence, directory=True)
-        initial, results = _sessions(usb, evidence)
+        try:
+            initial, results = _sessions(usb, evidence)
+        except Exception as exc:
+            # Only fixed diagnostics. Leave the disk, accepted events and captures in place.
+            # 仅输出固定诊断，保留磁盘、已核验事件与画面。
+            phase = "open" if (evidence / "open").exists() else "save"
+            _write(evidence / "failure.json", dict(phase=phase, error=type(exc).__name__,
+                                                  automatic_retry=False))
+            raise
         report = dict(schema="paos.standalone.persistent.v1", environment="qemu", sha256=pin,
                       initial_sha256=initial, boots=results, physical_evidence="not_run",
                       activation_allowed=False)

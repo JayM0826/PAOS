@@ -115,3 +115,25 @@ class Sessions(unittest.TestCase):
             p._sessions(99, self.root)
         start.assert_called_once()
         self.assertEqual(self.path.read_bytes(), p.disk.seed())
+
+    def test_destination_rejected_before_launch(self):
+        public = self.root / "public"
+        public.mkdir()
+        public.chmod(0o755)
+        with patch.object(p.run, "snapshot", side_effect=AssertionError("opened image")):
+            for dest in (public / "out", self.root / "..", Path("/dev/out")):
+                with self.assertRaises((ValueError, RuntimeError)):
+                    p.verify(self.root / "unused", "0" * 64, dest)
+
+    def test_disk_failure_diagnostics_hide_inputs(self):
+        evidence = self.root / "new"
+        source = self.root / "fake"
+        source.write_bytes(b"set paos_mode=PAOS_UNIFIED\n" * 2)
+        with source.open("rb") as stream, patch.object(p.run, "snapshot", return_value=stream.fileno()), \
+                patch.object(p.run.disk, "verify_gpt"), patch.object(p, "exercise", side_effect=OSError("private")):
+            with self.assertRaises(OSError):
+                p.verify(source, "0" * 64, evidence)
+        self.assertEqual(json.loads((evidence / "failure.json").read_bytes()),
+                         dict(phase="save", error="OSError", automatic_retry=False))
+        self.assertTrue((evidence / "local.img").exists())
+        self.assertFalse((evidence / "report.json").exists())
