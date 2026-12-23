@@ -188,5 +188,10 @@ def run_once(route, model, pin, root, read_key, *, approval=None, pressure="low"
         return record
     except Exception:
         result = dict(state="UNCERTAIN" if attempted else "NOT_SENT", phase=phase)
+    # Never chain a secret-bearing exception to a diagnostic write failure.
+    # 原异常可能含敏感文本，退出异常处理后再记录固定诊断。
+    try:
         _write(root, "failure.json", result)
-        return result
+    except Exception:
+        return dict(result, failure_recorded=False)
+    return result

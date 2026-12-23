@@ -69,6 +69,16 @@ class Trial(unittest.TestCase):
         self.key.assert_not_called()
         self.call.assert_not_called()
 
+    def test_double_failure_does_not_chain_secrets(self):
+        self.key.side_effect = ValueError("synthetic-sensitive")
+        with patch.object(t, "_channel", return_value=nullcontext((None, PIN))), \
+                patch.object(t, "_write", side_effect=[None, OSError("disk error")]):
+            result = self.invoke()
+        self.assertEqual(result, dict(state="NOT_SENT", phase="credential", failure_recorded=False))
+        self.call.assert_not_called()
+        with self.assertRaises(FileExistsError):
+            self.invoke()
+
     def test_no_retry(self):
         self.call.side_effect = OSError("synthetic")
         with patch.object(t, "_channel", return_value=nullcontext((None, PIN))):
