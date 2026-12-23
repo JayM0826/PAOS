@@ -6,6 +6,8 @@ import sys
 import zlib
 
 from ..resident import panel as base
+from . import insights, notes, workspace
+from .desk_keys import Keyboard
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = {"number", "winner", "desktop_mib", "edge_mib", "desktop_low", "edge_low"}
@@ -22,6 +24,28 @@ CELLS = {
 
 
 def _validate(state):
+    if type(state) is dict and "desk" in state:
+        original = state.copy()
+        app = original.pop("desk")
+        rows = original.pop("rows", None)
+        if (type(app) is not dict or app.keys() != {"app", "notes", "offset"}
+                or app["app"] not in ("home", "notes", "insights", "devices", "files")
+                or type(rows) is not list or type(app["offset"]) is not int
+                or not 0 <= app["offset"] < max(1, len(rows))
+                or original.get("approval") is not False or original.get("report") is not None
+                or original.get("page") != 1 or original.get("status") == "pending"):
+            raise ValueError("bad local desktop")
+        notes.validate(app["notes"])
+        if app["app"] != "notes" and app["notes"] != notes.Notes().snapshot():
+            raise ValueError("hidden notes")
+        insights.validate(rows)
+        checked = _validate(original)
+        if (len(rows) != min(8, checked["completed"])
+                or rows and (rows[-1]["number"] != checked["completed"]
+                             or rows[-1]["winner"] != checked["latest"])
+                or not rows and checked["latest"] != "none"):
+            raise ValueError("stale report window")
+        return checked
     if type(state) is not dict or state.keys() != base.FIELDS | {"report"}:
         raise ValueError("unexpected snapshot")
     original = state.copy()
@@ -47,12 +71,9 @@ def _validate(state):
     return original
 
 
-class Keyboard(base.Keyboard):
-    keys = {**base.KEYS, 10: "9", 24: "o"}
-
-
 class Panel(base.Panel):
     module = "distribution.unified.panel"
+    frame_limit = 2048
 
     def snapshot(self, state):
         _validate(state)
@@ -65,6 +86,8 @@ class Panel(base.Panel):
 
 
 def pixels(state, side):
+    if "desk" in state:
+        return workspace.render(side, state["desk"], _validate(state), state["rows"])
     image = base.pixels(_validate(state), side)
     def scale(n):
         return n * side // 800
@@ -203,6 +226,6 @@ if __name__ == "__main__":
     if len(sys.argv) == 2:
         build(Path(sys.argv[1]))
     elif len(sys.argv) == 1:
-        base._serve(pixels)
+        base._serve(pixels, frame_limit=Panel.frame_limit)
     else:
         sys.exit(2)

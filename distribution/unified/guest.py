@@ -12,7 +12,7 @@ def desktop(group, device, book):
     # No UI imports in the headless boot path.
     # 无屏引导路径不加载界面。
     from ..resident import assistant, guest
-    from . import history, panel, reports
+    from . import desk, history, panel, reports
 
     user = reports.open_user(device, book)
     peer = group.start("discovery", lambda: network.Desktop(device, book), "core")
@@ -27,14 +27,36 @@ def desktop(group, device, book):
     screen = group.start("panel", lambda: closing(panel.Panel()), "keyboard")
 
     class Desktop(guest.Console):
-        local_keys = ("9", "o", "n")
+        @property
+        def local_keys(self):
+            # Typing must not drive peer discovery. Keep the normal idle timer.
+            # 文字输入不触发发现，空闲计时保持不变。
+            if self.desk.active:
+                return panel.Keyboard.local_inputs
+            return ("9", "o", "n", "f1", "f2", "f3", "f4", "f5")
 
         def __init__(self, *args):
             super().__init__(*args)
             self.view = history.browse(user)
             self.display = None
+            self.desk = desk.Desk()
+
+        def show(self, status, *record, approval=False):
+            self.keys.local = self.desk.active
+            super().show(status, *record, approval=approval)
+
+        def recent(self):
+            if self.view is None:
+                return []
+            return [self.view.go(n).current for n in range(min(8, self.view.count), 0, -1)]
 
         def snapshot(self, status, approval):
+            if self.desk.active and not approval:
+                rows = self.recent()
+                app = self.desk.snapshot(rows)
+                if app["app"] != "notes":
+                    app["notes"] = desk.notes.Notes().snapshot()
+                return dict(super().snapshot(status, False), report=None, desk=app, rows=rows)
             # Reuse display metadata only. Actions always check live grants and funds.
             # 翻页只复用显示字段，实际操作始终重新核验权限和余额。
             reading = self.page == 9 and not approval
@@ -48,6 +70,20 @@ def desktop(group, device, book):
             return dict(data, report=report)
 
         def dispatch(self, key):
+            # Local typing must never fall through to a system command.
+            # 本地输入即使遇到显示故障也不得转为系统命令。
+            if self.desk.active or key in ("f1", "f2", "f3", "f4", "f5"):
+                if not self.visible or not self.screen.alive or self.view is None:
+                    if key == "esc" and self.desk.active:
+                        self.desk.handle(key)
+                        self.page = 1
+                    self.show("denied", "DENIED")
+                    return True
+                self.desk.handle(key)
+                self.page = 1
+                name = self.desk.snapshot(self.recent())["app"] if self.desk.active else "closed"
+                self.show("ready", "DESK", name)
+                return True
             if (key in self.local_keys and (key == "9" or self.page == 9)
                     and self.visible and self.screen.alive):
                 self.page = 9

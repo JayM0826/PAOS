@@ -475,6 +475,14 @@ cp "$work/unified/images/manifest.json" "$lab/unified-manifest.json"
             --fresh --approve --mode smoke
         python3 -B -m distribution.unified.test_panel /tmp/private --history >&2
     ' smoke "$pin" | tee "$lab/unified-smoke.json"
+# Run separately. Keep volumes and all frames inside the disposable mount.
+# 分开运行，私有卷和画面留在临时挂载内。
+"${unified[@]}" --mount "type=bind,source=$work/unified,target=/candidate,readonly" "$builder" \
+    bash -euc '
+        python3 -B -m distribution.unified.run /candidate/images "$1" /inputs/paos /tmp/desk \
+            --fresh --approve --mode showcase
+        python3 -B -m distribution.unified.check_showcase /tmp/desk >&2
+    ' showcase "$pin" | tee "$lab/unified-showcase.json"
 # Opt in on one push, or use a manual CI run. Never collect private volumes.
 # 在指定推送或手动 CI 验证长序列，禁止收集私有状态卷。
 if [[ ${GITHUB_EVENT_NAME:-} == workflow_dispatch || ${PAOS_UNIFIED_EXTENDED:-} == 1 ||

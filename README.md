@@ -4,7 +4,20 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
-## [PAOS v0.7 Alpha · One system across three profiles](distribution/unified/README.md)
+## [PAOS v0.7 Alpha · An interactive desktop for Full](distribution/unified/INTERACTIVE.md)
+
+Write a note, check your devices and return to the same line without starting a new comparison. **Batches 111–120** bring this keyboard workspace to the unified Full guest. The earlier PC Live archive does not include it.
+
+**Try the offline preview** with `python -B tools/preview_desk.py` (Python 3.11+ and Tk). It uses synthetic reports. For a real virtual boot, follow the steps below.
+
+1. Follow the [interactive lab guide](distribution/unified/INTERACTIVE.md) to boot Full. Press **F1** for Home, then **F2** for Notes. Type `test 123`. Notes stay in RAM for this session only.
+2. Press **F3** for Insights. It uses fixed rules to summarize available memory and low-memory alerts from up to eight saved reports. It needs no model call. With no reports, expect an empty view.
+3. Press **F4** for Devices to inspect existing observations. Press **F5** for Files and use **←** and **→** to browse older and newer saved reports.
+4. Press **F2** to check your note and cursor. Press **Esc** to return to Home and **Esc** again to close Home.
+
+[Milestones and scope](management/ROAD-111-150.md) · [Engineering workstreams](management/WORKSTREAMS.md) · [Evidence](PROGRESS.md) · [简体中文](README.zh-CN.md)
+
+### Earlier milestone · Three profiles and saved reports
 
 Start Full without a state disk to inspect the PC offline. With the prepared virtual disks attached, Full and Edge can compare available memory. Confirm access, then press **Enter** twice for two comparisons. Open **9** and use **O** for an older report or **N** for a newer one. Browsing neither samples the devices again nor spends inference budget. **R** revokes access.
 

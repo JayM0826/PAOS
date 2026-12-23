@@ -52,7 +52,8 @@ REGISTRY = {
         *modules("inference", "fixture hardware provider ratings runtime schedule"),
         *modules("assistant", "intelligence"), *modules("resident", "assistant guest indicator"))),
     "full": (("planner", "console"), (
-        *modules("resident", "panel"), *modules("unified", "panel reports history"))),
+        *modules("resident", "panel"), *modules("unified", "panel reports history desk notes "
+                                              "desk_keys raster workspace insights devices"))),
     "mps2-an385": ((), (ELF,)),
     "micro": (("mps2-an385",), ()),
 }

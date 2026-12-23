@@ -1,5 +1,11 @@
 # Current priorities / 当前优先级
 
+## 2026-12-23 · [111–120](ROAD-111-150.md) · [Results / 结果](../PROGRESS.md) · [Resume / 交接](HANDOVER.md)
+
+Full workspace, notes, report insights and the three-profile virtual demo have been exercised. Check [#313](https://github.com/JayM0826/PAOS/issues/313) for the final merge, CI and restart record. Proposed next step is explicit saving with recovery. Credential renewal remains required before a 24-hour trial. Earlier entries are historical.
+
+Full 桌面、便签、报告解读及三规格仿真演示已验证。合并、CI 及重启记录见 #313。下一步建议推进显式保存和恢复。24 小时验收仍须先验证凭据续期。以下为历史记录。
+
 2026-12-23 UTC · [Micro regression / Micro 回归](../PROGRESS.md) · Retain the original virtual run and the subsequent test-only fix separately. / 分开记录原始仿真与后续测试修复。
 
 ## 2026-12-22 · [101–110 integration / 集成](INTEGRATION-101-110.md)
