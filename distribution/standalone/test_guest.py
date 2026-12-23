@@ -55,6 +55,7 @@ class GuestTests(unittest.TestCase):
         frames = []
         guest.console(session, frames.append, keys)
         session.measure.assert_called_once()
+        keys.set_local.assert_not_called()
         self.assertEqual([s["status"] for s in frames],
                          ["ready", "denied", "ready", "ready", "error", "denied", "stopped"])
 
@@ -70,6 +71,69 @@ class GuestTests(unittest.TestCase):
                 guest.console(session, frames.append, device)
             session.measure.assert_not_called()
             self.assertIs(frames[-1]["keyboard"], False)
+
+    def test_workspace_only_on_unified_image_and_volatile(self):
+        with patch.object(guest, "Path") as path:
+            path.return_value.is_file.return_value = False
+            self.assertIsNone(guest._workspace())
+            path.assert_called_once_with("/standalone-init")
+            path.return_value.is_file.return_value = True
+            desk = guest._workspace()
+            for key in ("f8", "n", "a", "f6", "q", "f6"):
+                desk.handle(key)
+            self.assertEqual(desk.snapshot([])["documents"]["names"], ["a"])
+            next_boot = guest._workspace()
+            next_boot.handle("f8")
+            self.assertEqual(next_boot.snapshot([])["documents"]["names"], [])
+
+    @patch.object(guest, "event")
+    @patch.object(guest, "memory", return_value=(4, 1))
+    def test_workspace_owns_input_until_home_closes(self, read, emit):
+        from ..unified.desk import Desk
+
+        session, keys, ui = Mock(count=0), Mock(), Mock()
+        keys.set_local = ui.focus
+        keys.arm = ui.arm
+        sequence = ["f2", "q", "enter", "2", "f3", "f4", "f5",
+                    "f8", "n", *"demo", "f6", "q", "enter", "f6", "f9", "esc", "esc"]
+        keys.read.side_effect = [*sequence, "2", "q"]
+        guest.console(session, ui.paint, keys, desk=Desk())
+        session.measure.assert_not_called()
+        read.assert_called_once()
+        frames = ui.paint.call_args_list
+        self.assertEqual(frames[4].kwargs["desk"]["notes"]["text"], "q2")
+        self.assertEqual(frames[16].kwargs["desk"]["documents"]["text"], "q")
+        self.assertEqual(frames[17].kwargs["desk"]["documents"]["status"], "saved")
+        for i, frame in enumerate(frames[:-1]):
+            active = 0 < i < len(sequence)
+            self.assertEqual("desk" in frame.kwargs, active)
+            if active and frame.kwargs["desk"]["app"] != "notes":
+                self.assertEqual(frame.kwargs["desk"]["notes"]["text"], "")
+            self.assertEqual([c[0] for c in ui.mock_calls[3*i:3*i+3]], ["focus", "paint", "arm"])
+            self.assertEqual(ui.focus.call_args_list[i], call(active))
+        for i in (4, 5, 6, 7, 16, 17, 18, 19):
+            frame = frames[i]
+            pixels = panel.pixels(frame.args[0], 800, **frame.kwargs)
+            self.assertEqual(len(pixels), 800 * 600 * 4)
+        self.assertEqual(frames[-1].args[0]["status"], "stopped")
+        expected = ["notes"]*4 + ["insights", "devices", "files"] + ["documents"]*10
+        expected += ["apps", "home", "closed"]
+        self.assertEqual(emit.call_args_list[1:], [call("DESK", app) for app in expected] + [call("PAGE", 2)])
+
+    @patch.object(guest, "event")
+    @patch.object(guest, "memory", return_value=(4, 1))
+    def test_workspace_input_loss_cannot_sample_or_stop(self, read, emit):
+        from ..unified.desk import Desk
+
+        session, keys, show = Mock(), Mock(), Mock()
+        keys.read.side_effect = ["f1", "enter", "q"]
+        keys.set_local.side_effect = [None, OSError()]
+        with patch.object(guest.time, "sleep", side_effect=InterruptedError()), self.assertRaises(InterruptedError):
+            guest.console(session, show, keys, desk=Desk())
+        session.measure.assert_not_called()
+        keys.arm.assert_called_once()
+        self.assertFalse(show.call_args.args[0]["keyboard"])
+        self.assertEqual(emit.call_args, call("INPUT_DOWN"))
 
     @patch.dict(os.environ, PAOS_KEYBOARD="1")
     @patch.object(os, "geteuid", return_value=1101)

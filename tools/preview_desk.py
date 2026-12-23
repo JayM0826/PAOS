@@ -25,7 +25,7 @@ ROWS = [
          desktop_mib=d, edge_mib=e, desktop_low=d < 154, edge_low=e < 154)
     for i, (d, e) in enumerate(((324, 425), (382, 299), (416, 197), (438, 115)), 1)
 ]
-STATE = dict(generation=1, boots=1, completed=len(ROWS), remaining=6, credit=1920,
+STATE = dict(ram_only=True, generation=1, boots=1, completed=len(ROWS), remaining=6, credit=1920,
              worker=1, approval=False, allowed=False, blocked=False, edge=False,
              page=1, device="0"*16, latest="desktop", route="online-fixture", status="ready")
 

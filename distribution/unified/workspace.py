@@ -146,9 +146,11 @@ def _row(c, y, active, name):
     c.text(286, y, name, WHITE if active else INK)
 
 
-def _documents(c, doc):
+def _documents(c, doc, ram_only):
     mode, status = doc["mode"], doc["status"]
     names, index = doc["names"], doc["index"]
+    if ram_only:
+        c.text(524, 55, "RAM only", ALERT)
     if mode == "error":
         _details(c, ("Storage error", "Documents unavailable this session."))
         return
@@ -156,7 +158,8 @@ def _documents(c, doc):
         c.text(244, 147, names[index], TEAL, 3)
         dirty = status == "dirty"
         _editor(c, doc, "Unsaved changes" if dirty else "Editing", dirty)
-        c.text(220, 489, "F6 Save     F7 Cancel", INK)
+        save = "Save to RAM" if ram_only else "Save"
+        c.text(220, 489, f"F6 {save}     F7 Cancel", INK)
         c.text(220, 528, "Left/Right Move     Backspace Erase", MUTED)
         return
     c.rect(212, 114, 560, 354, WHITE, 16)
@@ -168,7 +171,7 @@ def _documents(c, doc):
             c.text(244, y, str(i+1), MINT if index == i else MUTED)
         if not names:
             c.text(244, 156, "No documents yet", MUTED, 3)
-        feedback = {"ready": "", "saved": "Saved", "renamed": "Renamed",
+        feedback = {"ready": "", "saved": "Saved to RAM" if ram_only else "Saved", "renamed": "Renamed",
                     "removed": "Deleted", "full": "8 document limit reached"}
         c.text(220, 490, feedback[status], ALERT if status == "full" else TEAL)
         if names:
@@ -192,7 +195,7 @@ def _documents(c, doc):
         c.text(244, 410, f"F6 {action}    F7 Cancel", INK)
 
 
-def _apps(c, data):
+def _apps(c, data, ram_only):
     index = data["index"]
     c.text(544, 55, "This session only", MUTED)
     c.rect(212, 114, 560, 314, WHITE, 16)
@@ -207,7 +210,7 @@ def _apps(c, data):
     c.text(244, 394, catalog.CAPABILITIES[selected], MUTED)
     if data["confirm"]:
         c.text(220, 462, f"Uninstall {selected.title()}?", ALERT, 3)
-        c.text(220, 508, "Saved data will be kept.", MUTED)
+        c.text(220, 508, "Data stays in RAM this session." if ram_only else "Saved data will be kept.", MUTED)
         c.text(220, 552, "Y Uninstall     N Cancel", INK)
     else:
         c.text(220, 466, "Up/Down Select", MUTED)
@@ -251,27 +254,47 @@ def _files(c, rows, offset):
         c.text(630, 538, "Right  Newer", INK)
 
 
+def _local_devices(state):
+    if "total" not in state:
+        return ("RAM only", "Device readings unavailable in preview.")
+    core = "ready" if state["core"] else "unavailable"
+    keyboard = "ready" if state["keyboard"] else "unavailable"
+    return (
+        f"Local device - RAM only - {state['status']}",
+        f"Total memory      {state['total']} MiB",
+        f"Available memory  {state['available']} MiB",
+        f"CPUs {state['cpus']}   Tasks {state['tasks']}",
+        f"Core {core}   Keyboard {keyboard}",
+    )
+
+
 def render(side, desk, state, rows):
     """Paint a validated workspace snapshot. / 绘制经校验的桌面快照。"""
     app = desk["app"]
+    ram_only = state.get("ram_only") is True
     c = Canvas(side, PAPER)
     _rail(c, app)
     if app == "home":
         _home(c)
+        if ram_only:
+            c.text(242, 162, "Documents in RAM only", WHITE)
     else:
         _icon(c, 212, 38, app)
         c.text(280, 48, app.title(), INK, 4)
         if app == "notes":
             _notes(c, desk["notes"], desk.get("storage"))
+        elif ram_only and app in ("files", "insights") and not rows:
+            _details(c, ("No comparison reports in RAM mode.", "F8 opens your session documents."))
         elif app == "files":
             _files(c, rows, desk["offset"])
         elif app == "insights":
             _details(c, insights.lines(rows))
-            c.text(468, 538, "Offline view - AI off", MUTED)
         elif app == "documents":
-            _documents(c, desk["documents"])
+            _documents(c, desk["documents"], ram_only)
         elif app == "apps":
-            _apps(c, desk["apps"])
+            _apps(c, desk["apps"], ram_only)
         else:
-            _details(c, devices.lines(state))
+            _details(c, _local_devices(state) if ram_only else devices.lines(state))
+        if app == "insights":
+            c.text(468, 538, "Offline view - AI off", MUTED)
     return c.image

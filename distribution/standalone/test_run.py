@@ -62,6 +62,45 @@ class Boot(unittest.TestCase):
             with self.assertRaises(run.Failure):
                 run.trace(bad, False)
 
+    def test_workspace_sequence(self):
+        desk = (b"STANDALONE DESK documents\r\n" * 9 + b"STANDALONE DESK apps\r\n"
+                b"STANDALONE DESK home\r\nSTANDALONE DESK closed\r\n")
+        session = SESSION.replace(b"STANDALONE PAGE 2", desk + b"STANDALONE PAGE 2")
+        self.assertEqual([key for key, _ in run.WORKSPACE],
+                         ["f8", "n", *"demo", "f6", "q", "f6", "f9", "esc", "esc"])
+        self.assertEqual(len(run.trace(session, True, workspace=True)), 20)
+        self.assertEqual(len(run.trace(READY + b"0\n", False, workspace=True)), 2)
+        with self.assertRaises(run.Failure):
+            run.trace(session, True)
+        with self.assertRaisesRegex(run.Failure, "requires --unified"):
+            run.verify(None, None, None, workspace=True)
+        for bad in (SESSION, session.replace(b"DESK apps", b"DESK home"),
+                    session.replace(b"DESK closed", b"STOP"),
+                    session.replace(b"DESK documents", b"DONE 1 10", 1),
+                    session.replace(b"DONE 2", b"DONE 1"), session + b"extra\n"):
+            with self.assertRaises(run.Failure):
+                run.trace(bad, True, workspace=True)
+        with self.assertRaises(run.Failure):
+            run.trace(READY + b"0\n" + desk, False, workspace=True)
+
+    def test_workspace_pixels(self):
+        from PIL import Image
+        from distribution.unified.desk import Desk
+        from distribution.unified.workspace import render
+
+        desk = Desk()
+        for index, (key, app) in enumerate(run.WORKSPACE[:-1], 1):
+            self.assertTrue(desk.handle(key))
+            snapshot = desk.snapshot([])
+            self.assertEqual(snapshot["app"], app)
+            pixels = render(800, snapshot, {"ram_only": True}, [])
+            frame = Image.frombytes("RGB", (800, 600), bytes(pixels), "raw", "BGRX")
+            run.check_workspace(frame, index)
+            if index == 8:
+                self.assertEqual(snapshot["documents"]["text"], "q")
+                with self.assertRaises(run.Failure):
+                    run.check_workspace(frame, 7)
+
     def test_io(self):
         vm = Mock()
         for ro, read, written in ((True, 1, 0), (False, 1, 0), (True, 0, 0), (True, 1, 1)):

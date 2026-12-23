@@ -13,6 +13,10 @@ from ..fabric import panel as fb
 ROOT = Path(__file__).resolve().parent
 SIDES = (800, 1200)
 KEYS = {2: "1", 3: "2", 16: "q", 28: "enter"}
+_DASHBOARD = {**KEYS, 59: "f1", 60: "f2", 61: "f3", 62: "f4", 63: "f5", 66: "f8", 67: "f9"}
+_LOCAL = {**_DASHBOARD, **kb._KEYS, **dict(enumerate("1234567890", 2)),
+          1: "esc", 14: "backspace", 57: "space", 64: "f6", 65: "f7",
+          103: "up", 105: "left", 106: "right", 108: "down"}
 STATUS = {"ready": "就绪   Ready", "done": "已读取   Measured", "denied": "未执行   Denied",
           "error": "错误   Error", "stopped": "正在关机   Powering off"}
 NUMBERS = ("total", "available", "cpus", "tasks")
@@ -39,6 +43,7 @@ def _check(s):
 class Keyboard:
     """Arm only after painting. Unknown keys have no action. / 绘制后才接收新按键。"""
     def __init__(self):
+        self._keys = KEYS
         self.fd = kb._open_keyboard()
         self.armed = None
         try:
@@ -48,6 +53,13 @@ class Keyboard:
         except BaseException:
             self.close()
             raise
+
+    def set_local(self, active):
+        """Opt in before painting. Never carry input across frames. / 绘制前启用，不跨帧沿用输入。"""
+        self.armed = None
+        if type(active) is not bool:
+            raise PermissionError("invalid keyboard focus")
+        self._keys = _LOCAL if active else _DASHBOARD
 
     def arm(self):
         self.armed = None
@@ -60,7 +72,7 @@ class Keyboard:
         select.select([self.fd], [], [])
         code = kb._stroke(self.fd, armed, kb._now() + 5_000_000)
         kb._neutral(self.fd)
-        return KEYS.get(code, "invalid")
+        return self._keys.get(code, "invalid")
 
     def close(self):
         if self.fd is not None:
@@ -78,11 +90,37 @@ def _asset(name, side, expected):
     return raw
 
 
-def pixels(state, side):
+def _workspace(state, side, desk):
+    # Legacy standalone images omit these modules. / 旧版独立镜像不含这些模块。
+    from ..unified import catalog, documents, notes, workspace
+
+    if (not state["keyboard"] or type(desk) is not dict or type(desk.get("app")) is not str
+            or desk["app"] not in ("home", *workspace.APPS)):
+        raise ValueError("invalid RAM application")
+    app = desk["app"]
+    fields = {"app", "notes", "offset"}
+    if app in ("documents", "apps"):
+        fields.add(app)
+    if desk.keys() != fields or type(desk["offset"]) is not int or desk["offset"] != 0:
+        raise ValueError("invalid RAM workspace")
+    notes.validate(desk["notes"])
+    if app != "notes" and desk["notes"] != notes.Notes().snapshot():
+        raise ValueError("hidden notes")
+    if app == "documents":
+        documents.validate(desk["documents"])
+    elif app == "apps":
+        catalog.validate(desk["apps"])
+    return workspace.render(side, desk, dict(state, ram_only=True), [])
+
+
+def pixels(state, side, *, desk=None):
     """Compose one 4:3 BGRA frame without Pillow. / 来宾只用标准库合成画面。"""
     _check(state)
     if type(side) is not int or side not in SIDES:
         raise ValueError("unsupported display width")
+
+    if desk is not None:
+        return _workspace(state, side, desk)
 
     def scale(n):
         return n * side // 800
@@ -130,7 +168,7 @@ def pixels(state, side):
     return image
 
 
-def show(state):
+def show(state, *, desk=None):
     if ROOT != Path("/distribution/standalone") or os.geteuid() != 1101:
         raise PermissionError("standalone guest required")
     with open("/dev/fb0", "r+b", buffering=0, opener=fb._open_fb) as device:
@@ -138,7 +176,7 @@ def show(state):
         layout = fb.geometry(fcntl.ioctl(fd, fb.GET_FIXED, bytes(80)),
                              fcntl.ioctl(fd, fb.GET_VARIABLE, bytes(160)))
         side = 1200 if layout[0] >= 1200 and layout[1] >= 900 else 800
-        data = pixels(state, side)
+        data = pixels(state, side, desk=desk)
         with mmap.mmap(fd, layout[-1], flags=mmap.MAP_SHARED, prot=mmap.PROT_WRITE) as screen:
             fb.draw(screen, layout, data, side)
 
