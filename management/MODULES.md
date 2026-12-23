@@ -1,5 +1,7 @@
 # Module map / 模块导航
 
+[111–150](ROAD-111-150.md) · [Eight workstreams / 八条研发线](WORKSTREAMS.md) · [Full workspace / 交互桌面](../distribution/unified/INTERACTIVE.md) · [ADR-047](../spec/adr/ADR-047-workspace.md)
+
 [Coordinator, Dot, Cloud and Linux / 主进程、Dot、云端与 Linux](QA.md) · [Review / 评审](../tools/qa_review.py) · [Cloud / 云端](../tools/qa_cloud.sh) · [Lab / 台架](../tools/qa_linux.sh)
 
 ## [101–110 · Continuity and recovery / 连续运行与恢复](INTEGRATION-101-110.md)

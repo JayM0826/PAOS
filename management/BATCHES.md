@@ -164,3 +164,5 @@ A [desktop deep link](https://learn.chatgpt.com/docs/app/commands) can prefill t
 [桌面端深链接](https://learn.chatgpt.com/docs/app/commands)可预填项目和提示词，供手动降级使用，仍需发送。SDK 在后台执行，不保证切换桌面前台标签。新会话无需复制旧聊天全文，项目规则及已开启的记忆仍可能生效。
 
 This repository provides the brief and checks. The coordinator is a proposal. No scheduler, automatic dispatch, chat deletion or credential storage is installed. / 仓库提供摘要与检查工具。调度器仍为提案，本次不安装定时器、启用自动派发、删除聊天或保存凭据。
+
+[Continuing workstreams and handoff / 长期研发线与交接](WORKSTREAMS.md)

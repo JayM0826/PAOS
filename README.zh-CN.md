@@ -4,7 +4,20 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
-## [PAOS v0.7 Alpha · 三种运行规格，一套系统](distribution/unified/README.md)
+## [PAOS v0.7 Alpha · Full 交互桌面](distribution/unified/INTERACTIVE.md)
+
+写一条便签，查看设备，再回到刚才的编辑位置，全程无需发起新的比较。**第 111–120 批**已将这套键盘桌面集成到统一系统的 Full 来宾中。早期 PC Live 归档包不含这套桌面。
+
+**本机快速预览**可运行 `python -B tools/preview_desk.py`（Python 3.11 以上版本及 Tk），使用合成报告。实际仿真启动请按下方步骤操作。
+
+1. 按[交互仿真指南](distribution/unified/INTERACTIVE.md)启动 Full。按 **F1** 打开主页，再按 **F2** 打开便签（Notes），输入 `test 123`。便签只保存在本次会话的内存中。
+2. 按 **F3** 打开洞察（Insights）。它按固定规则汇总最近最多八份已存报告中的可用内存和低内存告警，无需调用模型。没有报告时，页面会提示暂无记录。
+3. 按 **F4** 打开设备（Devices），查看已有观测。按 **F5** 打开文件（Files），用 **←** 和 **→** 翻阅较早和较新的已存报告。
+4. 按 **F2** 检查便签内容和光标位置。按 **Esc** 返回主页，再按一次 **Esc** 关闭主页。
+
+[里程碑与范围](management/ROAD-111-150.md) · [研发分工](management/WORKSTREAMS.md) · [验证记录](PROGRESS.md) · [English](README.md)
+
+### 前期里程碑 · 三种运行规格与报告保存
 
 不接状态盘时，Full 可以离线查看本机信息。为 Full 和 Edge 接上预先配发的虚拟盘，确认授权后按两次 **Enter**，就能得到两份可用内存对比报告。按 **9** 打开历史，按 **O** 查看更早的报告，按 **N** 查看更新的报告。翻页不会重新采样，也不消耗推理预算。按 **R** 可撤销授权。
 

@@ -1,5 +1,15 @@
 # PAOS engineering roadmap
 
+## v0.7 Alpha · [111–120 · Interactive desktop / 交互桌面](distribution/unified/INTERACTIVE.md)
+
+**Virtual lab.** Boot the unified Full guest in QEMU, edit a RAM note, inspect saved memory trends and device observations, browse recent reports, then return to the same cursor. Check that app input cannot approve a task and that browsing leaves the task count unchanged. After closing Home, recheck the authorized comparison with Edge and Micro. Record automated input and human use separately.
+
+**仿真台架** · 在 QEMU 启动统一系统的 Full 来宾，编辑内存便签，查看已存内存趋势和设备观测，翻阅近期报告，再回到原光标位置。验证应用按键无法批准任务、浏览期间任务数不变。关闭主页后，复验涉及 Edge 与 Micro 的已授权比较流程。自动输入与人工操作分别记录。
+
+[Milestones / 里程碑](management/ROAD-111-150.md) · [Workstreams / 研发分工](management/WORKSTREAMS.md) · [Evidence / 验证记录](PROGRESS.md)
+
+Stop for review after batch 120. Batches 121–150 are proposals only. / 第 120 批结束后停下复核。第 121–150 批仅为提案，尚未授权。
+
 ## v0.7 Alpha · [101–110 · Continuity and recovery / 连续运行与恢复](management/INTEGRATION-101-110.md)
 
 Browse saved comparisons locally, diagnose interrupted boots, reauthenticate Edge and rebind Micro without repeating uncertain actions. Compare independent cold-start and real-duration trials against one build. The eight-hour test requires a sufficient certificate window. Credential rotation, automatic repair, longer trials and physical activation remain separate work.
