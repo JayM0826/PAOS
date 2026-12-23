@@ -24,7 +24,7 @@ class ProcessTests(unittest.TestCase):
         self.assertEqual(kwargs["cwd"], app._ROOT)
         self.assertEqual(set(kwargs["env"]), {"SystemRoot"} if os.name == "nt" else set())
         self.assertIs(kwargs["close_fds"], True)
-        self.assertEqual(kwargs["stderr"], subprocess.DEVNULL)
+        self.assertEqual(kwargs["stderr"], subprocess.STDOUT)
         self.assertNotIn("hello 42", repr(spawn.call_args))
 
     def test_bounds(self):

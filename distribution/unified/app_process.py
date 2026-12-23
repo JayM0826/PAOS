@@ -65,7 +65,7 @@ def _exchange(request):
     with subprocess.Popen(
             [sys.executable, "-EsBu", "-S", "-m", "distribution.unified.app_process"],
             cwd=_ROOT, env=env, close_fds=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, bufsize=0) as child:
+            stderr=subprocess.STDOUT, bufsize=0) as child:
         try:
             # One write and one reply, each smaller than the pipe capacity. Wait
             # before reading to bound output even if a faulty child floods the pipe.

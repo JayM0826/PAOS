@@ -37,6 +37,14 @@ def run(image, sha, evidence, config, read_key, serve):
     来宾成功退出并且两个一次性通道均正常关闭后才算通过。
     """
     stop = threading.Event()
+    active = {}
+    lock = threading.Lock()
+
+    def approved():
+        if stop.is_set():
+            raise ValueError("expired request")
+        return read_key()
+
     success = [False, False]
 
     def worker(i, listener, handler):
@@ -44,9 +52,15 @@ def run(image, sha, evidence, config, read_key, serve):
             while not stop.is_set():
                 if select.select([listener], [], [], .2)[0]:
                     conn, _ = listener.accept()
-                    with conn:
+                    with conn, conn.dup() as cancel:
+                        with lock:
+                            if stop.is_set():
+                                return
+                            active[i] = cancel
                         conn.settimeout(240)
                         if i == 0 and not select.select([conn], [], [], 240)[0]:
+                            return
+                        if stop.is_set():
                             return
                         handler(conn)
                         success[i] = True
@@ -58,7 +72,7 @@ def run(image, sha, evidence, config, read_key, serve):
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(dir="/tmp")))
         paths = [root / "tls", root / "control"]
         threads = []
-        for i, handler in enumerate((serve, lambda c: _control(c, config, read_key))):
+        for i, handler in enumerate((serve, lambda c: _control(c, config, approved))):
             listener = stack.enter_context(socket.socket(socket.AF_UNIX))
             listener.bind(str(paths[i]))
             listener.listen(1)
@@ -69,8 +83,14 @@ def run(image, sha, evidence, config, read_key, serve):
             result = alpha_vm.run(image, sha, evidence, *paths)
         finally:
             stop.set()
+            with lock:
+                for channel in active.values():
+                    try:
+                        channel.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
             for thread in threads:
-                thread.join(3)
+                thread.join()
         if not all(success):
             raise ValueError("relay incomplete")
         return result

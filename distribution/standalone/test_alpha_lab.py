@@ -126,6 +126,27 @@ class Relay(unittest.TestCase):
         self.read.assert_called_once_with()
         self.serve.assert_called_once()
 
+    def test_late_ready_after_vm_failure_cannot_read_credential(self):
+        auth = self.enterContext(socket.socket(socket.AF_UNIX))
+        auth.settimeout(3)
+
+        def abort(image, sha, evidence, tls, control):
+            auth.connect(str(control))
+            with auth.makefile("rb") as stream:
+                self.assertEqual(stream.readline(1024), _WIRE)
+            raise RuntimeError("failed after config")
+
+        self.vm.side_effect = abort
+        with self.assertRaisesRegex(RuntimeError, "^failed after config$"):
+            self.relay()
+        try:
+            auth.sendall(b"READY\n")
+            self.assertEqual(len(auth.recv(1)), 0)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        self.read.assert_not_called()
+        self.serve.assert_not_called()
+
     def test_vm_failure_propagates_without_retry(self):
         self.vm.side_effect = RuntimeError("failed boot")
         with self.assertRaisesRegex(RuntimeError, "failed boot"):
