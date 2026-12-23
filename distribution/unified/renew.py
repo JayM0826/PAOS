@@ -83,7 +83,7 @@ def execute(bundle, pin, cli, root, action, *, approve=False, request=None, conf
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("bundle", type=Path)
     parser.add_argument("pin")
     parser.add_argument("cli", type=Path)

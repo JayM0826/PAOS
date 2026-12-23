@@ -266,9 +266,10 @@ class Trial(lab.Trial):
         # Stop before the worker's comparison reserve can run out. Keep DONE strict.
         # 在助理比较额度耗尽之前退出，仍严格校验 DONE 应答。
         if (self.closing or self.index >= 200 or self.completed - self.prior >= INTERACTIVE_TASKS
+                or (self.completed == 512 and self.allowed)
                 or remaining(self.deadline) <= lifetime.SHUTDOWN_SECONDS):
             self.closing = True
-            return fallback
+            return "r" if fallback == "q" and self.allowed else fallback
         until = min(self.deadline - lifetime.SHUTDOWN_SECONDS,
                     time.monotonic() + (20 if confirming else 120))
         if confirming:
@@ -279,6 +280,8 @@ class Trial(lab.Trial):
                 keys += ("f6", "f7")
         else:
             keys = (*APPS, *"123456789arq", "ret", *(("o", "n") if self.page == 9 else ()))
+            if self.completed == 512:
+                keys = tuple(key for key in keys if key not in ("a", "ret"))
         # Reuse the validated QMP capture in private tmpfs only. / 仅在私有内存目录保存交互帧。
         saved, self.output = self.output, self.folder
         try:
@@ -435,16 +438,18 @@ def locked(root, fresh):
             os.close(fd)
 
 
-def _evidence(root, state, *, workspace):
-    folder = root / f"launch-{state['boots']:02d}"
-    local(folder, directory=True)
-    info = folder.lstat()
-    require(info.st_mode == stat.S_IFDIR | 0o700 and info.st_uid == os.geteuid(), "launch owner")
-    path = folder / "evidence.json"
-    require(0 < local(path) <= 4096, "launch evidence")
-    info = path.lstat()
-    require(info.st_mode == stat.S_IFREG | 0o600 and info.st_uid == os.geteuid(), "evidence owner")
-    raw = path.read_bytes()
+def _evidence(root, state, *, workspace, mode="save-note", raw=None):
+    if raw is None:
+        folder = root / f"launch-{state['boots']:02d}"
+        local(folder, directory=True)
+        info = folder.lstat()
+        require(info.st_mode == stat.S_IFDIR | 0o700 and info.st_uid == os.geteuid(), "launch owner")
+        path = folder / "evidence.json"
+        require(0 < local(path) <= 4096, "launch evidence")
+        info = path.lstat()
+        require(info.st_mode == stat.S_IFREG | 0o600 and info.st_uid == os.geteuid(), "evidence owner")
+        raw = path.read_bytes()
+    require(type(raw) is bytes and 0 < len(raw) <= 4096, "launch evidence")
     data = json.loads(raw)
     fields = {"allowed", "boots", "build", "completed", "denials", "health", "mode",
               "offsets_ms", "pairings", "reports", "span_ms", "tasks"}
@@ -469,8 +474,8 @@ def _evidence(root, state, *, workspace):
         require(data["mode"] in WINDOW_MODES and data["publication"] == "checkpoint.json"
                 and state["workspace"] == hashlib.sha256(raw).hexdigest(), "workspace evidence")
     else:
-        require(data["mode"] == "save-note" and data["tasks"] == 1 and data["denials"] == 0
-                and data["offsets_ms"] == [0] and data["span_ms"] == 0, "expected save-note evidence")
+        require(mode in NOTE_MODES and data["mode"] == mode and data["tasks"] == 1 and data["denials"] == 0
+                and data["offsets_ms"] == [0] and data["span_ms"] == 0, "expected notes evidence")
 
 
 def prior(root, pin):
@@ -552,7 +557,7 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
             require(state["boots"] == state["completed"] == 1 and not state["allowed"],
                     "expected first revoked checkpoint")
             _evidence(root, state, workspace=False)
-        count = INTERACTIVE_TASKS if mode in WINDOW_MODES else TASK_COUNTS[mode]
+        count = 0 if mode in WINDOW_MODES else TASK_COUNTS[mode]
         require(state["completed"] + count <= 512, "insufficient task balance")
         dest = root / f"launch-{state['boots']+1:02d}"
         with provision.open_pair(disks, state["pins"], fresh=fresh, window=window) as volumes:

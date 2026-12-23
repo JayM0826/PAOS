@@ -4,13 +4,19 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+## [121–130 · Save a note across virtual boots](distribution/unified/PERSISTENCE.md)
+
+In the Full guest, open Notes with **F2**. When the save controls appear, press **F6** to save the selected note and check for **Saved**. **F7** disables or restores Notes for the session without deleting the text. **RAM only** means edits disappear at shutdown. Use the linked lab procedure to reopen a saved note on the same enrolled volumes.
+
+The Linux lab also supports staging a replacement Full and Edge credential pair offline. An interrupted switch blocks launch pending reconciliation. The separate [host inference trial](distribution/inference/TRIAL_SERVICE.md) defaults to an offline quote for one public sample. It does not read desktop notes or reports. Real inference and billing remain unverified.
+
 ## [PAOS v0.7 Alpha · An interactive desktop for Full](distribution/unified/INTERACTIVE.md)
 
 Write a note, check your devices and return to the same line without starting a new comparison. **Batches 111–120** bring this keyboard workspace to the unified Full guest. The earlier PC Live archive does not include it.
 
 **Try the offline preview** with `python -B tools/preview_desk.py` (Python 3.11+ and Tk). It uses synthetic reports. For a real virtual boot, follow the steps below.
 
-1. Follow the [interactive lab guide](distribution/unified/INTERACTIVE.md) to boot Full. Press **F1** for Home, then **F2** for Notes. Type `test 123`. Notes stay in RAM for this session only.
+1. Follow the [interactive lab guide](distribution/unified/INTERACTIVE.md) to boot Full. Press **F1** for Home, then **F2** for Notes. Type `test 123`. Use synthetic text only. Save explicitly when available.
 2. Press **F3** for Insights. It uses fixed rules to summarize available memory and low-memory alerts from up to eight saved reports. It needs no model call. With no reports, expect an empty view.
 3. Press **F4** for Devices to inspect existing observations. Press **F5** for Files and use **←** and **→** to browse older and newer saved reports.
 4. Press **F2** to check your note and cursor. Press **Esc** to return to Home and **Esc** again to close Home.

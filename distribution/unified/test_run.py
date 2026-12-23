@@ -332,7 +332,7 @@ class RunnerTests(unittest.TestCase):
                     prior.return_value = dict(boots=1, completed=1, allowed=False)
                     with self.assertRaisesRegex(RuntimeError, "workspace mode"):
                         run.run(*args, approve=True, mode="workspace")
-                    prior.return_value = dict(boots=1, completed=413, allowed=False, workspace="0"*64)
+                    prior.return_value = dict(boots=1, completed=513, allowed=False, workspace="0"*64)
                     with self.assertRaisesRegex(RuntimeError, "balance"):
                         run.run(*args, approve=True, mode="workspace")
                 cutover._retired(root, prior.return_value).mkdir()
@@ -571,12 +571,28 @@ class RunnerTests(unittest.TestCase):
             for number in range(1, 101):
                 self.assertEqual(trial.pending, "DONE")
                 trial.react("desktop", f"RESIDENT DONE {number} equal")
-            self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "y"] + ["ret"] * 100 + ["q"])
+            self.assertEqual(trial.pending, "REVOKED")
+            trial.react("desktop", "RESIDENT REVOKED")
+            self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "y"] + ["ret"] * 100 + ["r", "q"])
             self.assertEqual(trial.pending, "STOP")
             self.assertEqual(trial.completed, 100)
             self.assertEqual(trial.denied, 0)
             self.assertEqual(len(trial.stamps), 100)
             self.assertFalse(list(trial.folder.iterdir()))
+
+    def test_workspace_last_task_revokes_and_full_ledger_allows_notes(self):
+        trial = self.interactive_trial(["a", "y", "ret"], "workspace", 511)
+        with patch.object(run.lab, "press"):
+            trial.advance("READY")
+            trial.react("desktop", "RESIDENT CONFIRM")
+            trial.react("desktop", "RESIDENT ALLOWED")
+            trial.react("desktop", "RESIDENT DONE 512 equal")
+            self.assertEqual(trial.pending, "REVOKED")
+            trial.react("desktop", "RESIDENT REVOKED")
+            self.assertEqual(trial.pending, "STOP")
+        full = self.interactive_trial(["f2"], "workspace", 512)
+        self.assertEqual(full.interactive_key("READY"), "f2")
+        self.assertTrue({"a", "ret"}.isdisjoint(full.window.read.call_args.args[1]))
 
     def test_demo_never_counts_or_retries_unexpected_denial(self):
         for mode in (*run.MODES, *run.DESK_MODES):

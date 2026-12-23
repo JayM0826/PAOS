@@ -25,7 +25,7 @@ def _pair(items, length):
                     for v in items.values()) and items["desktop"] != items["edge"])
 
 
-def _record(raw, marker):
+def _record(raw, marker, *, workspace=False):
     if raw is None:
         return None
     _require(type(raw) is bytes and 0 < len(raw) <= (64 if marker else 2048))
@@ -36,10 +36,15 @@ def _record(raw, marker):
     else:
         # A final checkpoint at boot 32 can be inspected even though run.prior
         # refuses boot 33. / 第 32 次检查点仍可核对，启动器拒绝第 33 次启动。
-        _require(obj.keys() == {"build", "boots", "completed", "allowed", "devices", "pins"}
+        fields = {"build", "boots", "completed", "allowed", "devices", "pins"}
+        if workspace:
+            fields.add("workspace")
+            _require(obj.get("allowed") is False and type(obj.get("workspace")) is str
+                     and re.fullmatch("[a-f0-9]{64}", obj["workspace"]))
+        _require(obj.keys() == fields
                  and type(obj["build"]) is str and re.fullmatch("[0-9a-f]{64}", obj["build"])
                  and type(obj["boots"]) is int and 1 <= obj["boots"] <= 32
-                 and type(obj["completed"]) is int and obj["boots"] <= obj["completed"] <= 512
+                 and type(obj["completed"]) is int and (0 if workspace else obj["boots"]) <= obj["completed"] <= 512
                  and type(obj["allowed"]) is bool and _pair(obj["devices"], 16)
                  and _pair(obj["pins"], 64))
     return obj
@@ -197,6 +202,35 @@ def _orphan_launch(folder, boots):
     return False
 
 
+def _desk_checkpoint(root, folder, acquire, raw, pin, state, digests):
+    """Only settled evidence can explain non-scripted counts. / 仅用已发布证据核对特殊计数。"""
+    from . import run
+
+    workspace = state == "invalid_checkpoint"
+    try:
+        current = _record(raw, False, workspace=workspace)
+    except (ValueError, RecursionError):
+        return state, None
+    if current["build"] != pin:
+        return "build_mismatch", None
+    boots = current["boots"]
+    if not workspace and (current["allowed"] or boots != current["completed"] or boots not in (1, 2)):
+        return state, None
+    # Reopen is possible only after a verified save on the previous boot.
+    # 重开笔记必须先核对上次启动的保存证据。
+    for boot in ([boots] if workspace else range(1, boots + 1)):
+        launch = acquire(folder, f"launch-{boot:02d}", directory=True)
+        fd = acquire(launch, "evidence.json")
+        size = os.fstat(fd).st_size
+        _require(0 < size <= 4096)
+        evidence = os.pread(fd, size + 1, 0)
+        _require(len(evidence) == size)
+        expected = current if workspace else dict(current, boots=boot, completed=boot)
+        run._evidence(root, expected, workspace=workspace, raw=evidence,
+                      mode="save-note" if boot == 1 else "reopen-note")
+    return ("checkpoint_match" if current["pins"] == digests else "checkpoint_mismatch"), current
+
+
 @contextmanager
 def locked_diagnosis(root: Path, pin: str):
     """Keep locks through a joint check. Discard results on any failed exit.
@@ -215,7 +249,7 @@ def locked_diagnosis(root: Path, pin: str):
         folder = acquire(_parent(stack, root, checks), root.name, directory=True)
         checks.append(lambda: _outside_bundle(folder) and not any(
             _exists(name, folder) for name in ("vault.json", "identity.json", "peer.key",
-                                              "desktop.img", "edge.img")))
+                                              "desktop.img", "edge.img", "demo-final.json", "cutover.json")))
         _require(all(check() for check in checks))
         lock = acquire(folder, "lock")
         _require(os.fstat(lock).st_size == 0)
@@ -232,6 +266,11 @@ def locked_diagnosis(root: Path, pin: str):
                 _require(len(raw) == min(size, 2049))
                 metadata.append(raw)
 
+        if metadata[1] is not None:
+            retired = "retired-" + sha256(metadata[1]).hexdigest()
+            checks.append(lambda: not _exists(retired, folder))
+            _require(checks[-1]())
+
         volumes = acquire(folder, "volumes", directory=True)
         with os.scandir(volumes) as entries:
             expected = {role + ".img" for role in _ROLES}
@@ -246,8 +285,12 @@ def locked_diagnosis(root: Path, pin: str):
             with os.fdopen(fd, "rb", closefd=False) as stream:
                 digests[role] = _digest(stream)
         state = _classify(pin, *metadata, digests)
-        if state in ("checkpoint_match", "no_checkpoint"):
+        if (state in ("invalid_checkpoint", "inconsistent") and metadata[0] is None
+                and metadata[2] is None and metadata[1] is not None):
+            state, current = _desk_checkpoint(root, folder, acquire, metadata[1], pin, state, digests)
+        elif state in ("checkpoint_match", "no_checkpoint"):
             current = _record(metadata[1], False)
+        if state in ("checkpoint_match", "no_checkpoint"):
             if _orphan_launch(folder, current["boots"] if current else 0):
                 state = "orphan_launch"
         _require(all(check() for check in checks))

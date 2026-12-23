@@ -1,5 +1,15 @@
 # PAOS engineering roadmap
 
+## v0.7 Alpha · [121–130 · Persistent notes and pair renewal / 便签保存与配对续期](distribution/unified/PERSISTENCE.md)
+
+[#324](https://github.com/JayM0826/PAOS/issues/324) adds explicit saves to Full and an offline renewal path for disposable Full and Edge volumes. Check saved text after reboot, retained data on write failure, refusal to launch during incomplete replacement and fresh peer authentication. Keep automated virtual runs separate from physical evidence and longer trials.
+
+第 121–130 批为 Full 增加主动保存，并为可丢弃的 Full 与 Edge 实验卷提供离线续期流程。复验重启后的便签、写入失败后的数据保留、替换未完成时的启动阻断和对端重新认证。自动仿真、实机证据与长测分别记录。
+
+The optional [host trial](distribution/inference/TRIAL_SERVICE.md) previews one fixed public request offline. The guest stays offline. Report-based inference and batches 131–150 remain proposals.
+
+可选的[宿主机试用入口](distribution/inference/TRIAL_SERVICE.md)可离线预览一次固定公开请求。来宾保持离线。基于报告的推理与第 131–150 批仍属提案。
+
 ## v0.7 Alpha · [111–120 · Interactive desktop / 交互桌面](distribution/unified/INTERACTIVE.md)
 
 **Virtual lab.** Boot the unified Full guest in QEMU, edit a RAM note, inspect saved memory trends and device observations, browse recent reports, then return to the same cursor. Check that app input cannot approve a task and that browsing leaves the task count unchanged. After closing Home, recheck the authorized comparison with Edge and Micro. Record automated input and human use separately.
@@ -7,8 +17,6 @@
 **仿真台架** · 在 QEMU 启动统一系统的 Full 来宾，编辑内存便签，查看已存内存趋势和设备观测，翻阅近期报告，再回到原光标位置。验证应用按键无法批准任务、浏览期间任务数不变。关闭主页后，复验涉及 Edge 与 Micro 的已授权比较流程。自动输入与人工操作分别记录。
 
 [Milestones / 里程碑](management/ROAD-111-150.md) · [Workstreams / 研发分工](management/WORKSTREAMS.md) · [Evidence / 验证记录](PROGRESS.md)
-
-Stop for review after batch 120. Batches 121–150 are proposals only. / 第 120 批结束后停下复核。第 121–150 批仅为提案，尚未授权。
 
 ## v0.7 Alpha · [101–110 · Continuity and recovery / 连续运行与恢复](management/INTEGRATION-101-110.md)
 
