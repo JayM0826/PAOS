@@ -39,7 +39,8 @@ def _pair(root, checkpoint, stack):
         _require(record.boots == checkpoint["boots"]
                  and audit.identity.Identity(record).device == checkpoint["devices"][role]
                  and (role != "desktop" or record.grant == checkpoint["allowed"])
-                 and (role != "desktop" or record.grant or record.revision >= record.boots + 2))
+                 and (role != "desktop" or record.grant or checkpoint["completed"] == 0
+                      or record.revision >= record.boots + 2))
     _require(len(bindings) == 2)
     for role, source in files.items():
         path = folder / (role + ".img")

@@ -329,10 +329,12 @@ class RunnerTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "revoked checkpoint"):
                         run.run(*args, approve=True, mode="reopen-note")
                 with patch.object(run, "DesktopWindow"):
-                    for completed, allowed, reason in ((1, True, "access off"), (413, False, "balance")):
-                        prior.return_value = dict(boots=1, completed=completed, allowed=allowed)
-                        with self.assertRaisesRegex(RuntimeError, reason):
-                            run.run(*args, approve=True, mode="workspace")
+                    prior.return_value = dict(boots=1, completed=1, allowed=False)
+                    with self.assertRaisesRegex(RuntimeError, "workspace mode"):
+                        run.run(*args, approve=True, mode="workspace")
+                    prior.return_value = dict(boots=1, completed=413, allowed=False, workspace="0"*64)
+                    with self.assertRaisesRegex(RuntimeError, "balance"):
+                        run.run(*args, approve=True, mode="workspace")
                 cutover._retired(root, prior.return_value).mkdir()
                 with self.assertRaisesRegex(RuntimeError, "retired checkpoint"):
                     run.run(*args, approve=True)
@@ -411,15 +413,22 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "n", "q"])
             self.assertEqual(trial.completed, 2)
 
-    def test_workspace_publication_requires_new_work_and_revocation(self):
-        for previous, completed, boots, allowed, checkpoint in (
-                (0, 0, 1, False, False), (0, 1, 1, False, True), (1, 2, 2, False, True),
-                (3, 3, 2, False, False), (2, 3, 3, True, False), (0, 1, 2, False, False)):
-            state = dict(boots=boots, completed=completed, allowed=allowed)
-            self.assertEqual(run._terminal("workspace", state, previous),
-                             "checkpoint.json" if checkpoint else "demo-final.json")
-            for mode in run.DEMO_MODES:
-                self.assertEqual(run._terminal(mode, state, previous), "demo-final.json")
+    def test_reopen_requires_matching_save_note_evidence(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            dest = root / "launch-01"
+            dest.mkdir(mode=0o700)
+            state = dict(build="a"*64, allowed=False, boots=1, completed=1)
+            data = dict(state, mode="save-note", tasks=1, reports=1, offsets_ms=[0],
+                        pairings=1, denials=0, span_ms=0, health=2)
+            path = dest / "evidence.json"
+            for change in (dict(mode="workspace"), dict(mode="once"), dict(boots=True),
+                           dict(tasks=0), dict(build="b"*64), dict(allowed=True), dict(extra=1)):
+                run.write(path, dict(data, **change))
+                self.assertRaises(RuntimeError, run._evidence, root, state, workspace=False)
+                path.unlink()
+            run.write(path, data)
+            run._evidence(root, state, workspace=False)
 
     def test_workspace_terminal_blocks_old_checkpoint(self):
         from . import pc_preflight
@@ -447,28 +456,49 @@ class RunnerTests(unittest.TestCase):
             opened = fake(run.provision, "open_pair", return_value=nullcontext(volumes))
             fake(run.lab, "snapshot")
             fake(run.lab, "firmware", return_value=b"test")
-            fake(run, "digest", side_effect=["3"*64, "4"*64, "5"*64, "6"*64])
+            fake(run, "digest", side_effect=[n*64 for n in "3456789a"])
             fake(run.Trial, "boot")
             fake(run.audit, "inspect_pair", side_effect=[
-                dict(boots=n, completed=1, reports=1, allowed=False) for n in (1, 2)])
+                dict(boots=n, completed=int(n >= 3), reports=int(n >= 3), allowed=n == 4)
+                for n in range(1, 5)])
 
             def observe(trial):
                 trial.devices.update(desktop="1"*16, edge="2"*16)
-                trial.completed = 1
-                return dict(mode=trial.mode, tasks=1-trial.prior)
+                trial.completed = int(trial.epoch >= 2)
+                trial.allowed = trial.epoch == 3
+                tasks = trial.completed - trial.prior
+                return dict(mode=trial.mode, tasks=tasks, offsets_ms=[0]*tasks,
+                            pairings=tasks, denials=0, span_ms=0, health=1)
 
             fake(run.Trial, "observe", new=observe)
             args = (bundle, pin, base / "cli", root)
-            first = run.run(*args, approve=True, mode="workspace", fresh=True)
-            self.assertEqual(first["publication"], "checkpoint.json")
-            saved = run.prior(root, pin)
-            second = run.run(*args, approve=True, mode="workspace")
-            self.assertEqual(second["publication"], "demo-final.json")
+            for i, mode in enumerate(("workspace", "interactive", "workspace"), 1):
+                result = run.run(*args, approve=True, mode=mode, fresh=i == 1)
+                self.assertEqual(result["publication"], "checkpoint.json")
+                saved = run.prior(root, pin)
+                self.assertEqual(saved["boots"], i)
+                self.assertEqual(saved["completed"], int(i == 3))
+                if i == 1:
+                    # Offline renewal changes pins only. / 离线续期只变更卷摘要。
+                    renewed = dict(saved, pins=dict(desktop="a"*64, edge="b"*64))
+                    run.write(root / "renewed", renewed)
+                    (root / "renewed").replace(root / "checkpoint.json")
+                    self.assertEqual(run.prior(root, pin), renewed)
+                for script in ("once", "reopen-note", "smoke", "reconnect"):
+                    with self.assertRaisesRegex(RuntimeError, "workspace mode"):
+                        run.run(*args, approve=True, mode=script)
+                path = root / f"launch-{i:02d}" / "evidence.json"
+                data = path.read_bytes()
+                path.write_bytes(data.replace(b'"health": 1', b'"health": 2'))
+                self.assertRaises(RuntimeError, run.prior, root, pin)
+                path.write_bytes(data)
+            final = run.run(*args, approve=True, mode="workspace")
+            self.assertEqual(final["publication"], "demo-final.json")
             self.assertEqual(saved, run.prior(root, pin))
             for mode in ("once", "workspace"):
                 with self.assertRaisesRegex(RuntimeError, "finalized demo"):
                     run.run(*args, approve=True, mode=mode)
-            self.assertEqual(opened.call_count, 2)
+            self.assertEqual(opened.call_count, 4)
 
     def test_interactive_cancel_and_shutdown_without_task(self):
         trial = self.interactive_trial(["a", "", "f2", ""])

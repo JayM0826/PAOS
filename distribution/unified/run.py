@@ -19,10 +19,10 @@ from ..constellation.machines import require, remaining, local, MIB
 from . import audit, lifetime, provision
 
 MODES = ("once", "smoke", "reconnect", "endurance")
-DEMO_MODES = ("interactive", "showcase")
+DEMO_MODES = ("showcase",)
 NOTE_MODES = ("save-note", "reopen-note")
 WINDOW_MODES = ("interactive", "workspace")
-DESK_MODES = WINDOW_MODES + ("showcase",) + NOTE_MODES
+DESK_MODES = WINDOW_MODES + DEMO_MODES + NOTE_MODES
 INTERACTIVE_TASKS = 100
 APPS = {"f1": "home", "f2": "notes", "f3": "insights", "f4": "devices", "f5": "files"}
 APP_KEYS = (*"abcdefghijklmnopqrstuvwxyz0123456789", "spc", "backspace",
@@ -37,7 +37,7 @@ IMAGE = "paos-live-x86_64.img"
 
 def schedule(mode, allowed):
     if mode in WINDOW_MODES:
-        require(mode != "workspace" or allowed is False, "workspace requires access off")
+        require(allowed is False, "workspace requires access off")
         return ()
     if mode == "showcase":
         return SHOWCASE
@@ -400,10 +400,13 @@ def digest(fd):
     return h.hexdigest()
 
 
+def _canonical(value):
+    return (json.dumps(value, sort_keys=True) + "\n").encode("ascii")
+
+
 def write(path, value):
-    with open(path, "x", encoding="ascii", opener=lambda p, f: os.open(p, f, 0o600)) as stream:
-        json.dump(value, stream, sort_keys=True)
-        stream.write("\n")
+    with open(path, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as stream:
+        stream.write(_canonical(value))
         stream.flush()
         os.fsync(stream.fileno())
 
@@ -432,6 +435,44 @@ def locked(root, fresh):
             os.close(fd)
 
 
+def _evidence(root, state, *, workspace):
+    folder = root / f"launch-{state['boots']:02d}"
+    local(folder, directory=True)
+    info = folder.lstat()
+    require(info.st_mode == stat.S_IFDIR | 0o700 and info.st_uid == os.geteuid(), "launch owner")
+    path = folder / "evidence.json"
+    require(0 < local(path) <= 4096, "launch evidence")
+    info = path.lstat()
+    require(info.st_mode == stat.S_IFREG | 0o600 and info.st_uid == os.geteuid(), "evidence owner")
+    raw = path.read_bytes()
+    data = json.loads(raw)
+    fields = {"allowed", "boots", "build", "completed", "denials", "health", "mode",
+              "offsets_ms", "pairings", "reports", "span_ms", "tasks"}
+    if workspace:
+        fields.add("publication")
+    require(type(data) is dict and data.keys() == fields
+            and raw == _canonical(data)
+            and data["build"] == state["build"] and data["allowed"] is False
+            and all(type(data[k]) is int and data[k] >= 0 for k in
+                    ("boots", "completed", "reports", "tasks", "denials", "health", "pairings", "span_ms"))
+            and data["boots"] == state["boots"] and data["reports"] == data["completed"] == state["completed"]
+            and data["tasks"] <= min(INTERACTIVE_TASKS, data["completed"])
+            and (data["boots"] > 1 or data["tasks"] == data["completed"])
+            and bool(data["pairings"]) == bool(data["tasks"])
+            and type(data["offsets_ms"]) is list and len(data["offsets_ms"]) == data["tasks"]
+            and all(type(n) is int and 0 <= n <= data["span_ms"] for n in data["offsets_ms"])
+            and data["offsets_ms"] == sorted(data["offsets_ms"])
+            and (data["offsets_ms"] or [0])[0] == 0
+            and (data["offsets_ms"] or [0])[-1] == data["span_ms"],
+            "inconsistent launch evidence")
+    if workspace:
+        require(data["mode"] in WINDOW_MODES and data["publication"] == "checkpoint.json"
+                and state["workspace"] == hashlib.sha256(raw).hexdigest(), "workspace evidence")
+    else:
+        require(data["mode"] == "save-note" and data["tasks"] == 1 and data["denials"] == 0
+                and data["offsets_ms"] == [0] and data["span_ms"] == 0, "expected save-note evidence")
+
+
 def prior(root, pin):
     path = root / "checkpoint.json"
     require(0 < local(path) <= 2048, "checkpoint")
@@ -439,8 +480,9 @@ def prior(root, pin):
     require(info.st_mode == stat.S_IFREG | 0o600 and info.st_uid == os.geteuid(), "checkpoint owner")
     raw = path.read_bytes()
     record = json.loads(raw)
-    require(type(record) is dict and record.keys() == {"build", "boots", "completed", "allowed",
-            "devices", "pins"} and raw == (json.dumps(record, sort_keys=True) + "\n").encode("ascii"),
+    fields = {"build", "boots", "completed", "allowed", "devices", "pins"}
+    require(type(record) is dict and record.keys() in (fields, fields | {"workspace"})
+            and raw == _canonical(record),
             "checkpoint shape")
     for name, length in (("devices", 16), ("pins", 64)):
         items = record[name]
@@ -450,9 +492,15 @@ def prior(root, pin):
                 "checkpoint binding")
     require(type(pin) is str and re.fullmatch("[a-f0-9]{64}", pin)
             and record["build"] == pin and type(record["boots"]) is int and 1 <= record["boots"] < 32
-            and type(record["completed"]) is int and record["boots"] <= record["completed"] <= 512
+            and type(record["completed"]) is int and 0 <= record["completed"] <= 512
             and type(record["allowed"]) is bool and record["devices"].keys() == lab.ROLES.keys(),
             "invalid checkpoint")
+    if "workspace" in record:
+        require(not record["allowed"] and type(record["workspace"]) is str
+                and re.fullmatch("[a-f0-9]{64}", record["workspace"]), "workspace checkpoint")
+        _evidence(root, record, workspace=True)
+    else:
+        require(record["boots"] <= record["completed"], "invalid checkpoint")
     return record
 
 
@@ -467,18 +515,6 @@ def check_reader(cli, bundle, artifacts):
         data = (bundle / path).read_bytes()
         require(hashlib.sha256(data).hexdigest() == artifacts[path]["sha256"]
                 and data.decode("utf-8").splitlines().count(expected) == 1, "wrong Core reader")
-
-
-def _terminal(mode, state, previous):
-    if mode in DEMO_MODES:
-        return "demo-final.json"
-    if mode == "workspace":
-        # Extra tasks from earlier boots cannot stand in for a new comparison.
-        # 以前启动时多做的任务不能替代本次比较。
-        if (state["allowed"] is not False or state["completed"] <= previous
-                or state["completed"] < state["boots"]):
-            return "demo-final.json"
-    return "checkpoint.json"
 
 
 def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
@@ -511,11 +547,11 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
                  if fresh else prior(root, pin))
         if not fresh:
             cutover.guard(root, state)
-        if mode == "workspace":
-            require(not state["allowed"], "workspace requires access off")
+            require(("workspace" in state) == (mode in WINDOW_MODES), "workspace mode mismatch")
         if mode == "reopen-note":
             require(state["boots"] == state["completed"] == 1 and not state["allowed"],
                     "expected first revoked checkpoint")
+            _evidence(root, state, workspace=False)
         count = INTERACTIVE_TASKS if mode in WINDOW_MODES else TASK_COUNTS[mode]
         require(state["completed"] + count <= 512, "insufficient task balance")
         dest = root / f"launch-{state['boots']+1:02d}"
@@ -552,11 +588,24 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
         state.update(boots=state["boots"] + 1, completed=trial.completed, allowed=trial.allowed)
         require(observed == dict(boots=state["boots"], completed=trial.completed,
                                  reports=trial.completed, allowed=trial.allowed), "inconsistent volumes")
-        terminal = _terminal(mode, state, trial.prior)
+        final = mode in DEMO_MODES or (mode in WINDOW_MODES and trial.allowed)
+        terminal = "demo-final.json" if final else "checkpoint.json"
         result.update(observed, build=pin)
-        if mode == "workspace":
+        if mode in WINDOW_MODES:
             result["publication"] = terminal
         write(dest / "evidence.json", result)
+        if mode in WINDOW_MODES:
+            state.pop("workspace", None)
+            if not final:
+                # Bind the audited launch, keeping the binding stable across offline renewal.
+                # 绑定已核验的启动证据，离线续期时保持此绑定。
+                state["workspace"] = hashlib.sha256(_canonical(result)).hexdigest()
+                _evidence(root, state, workspace=True)
+                evidence_dir = os.open(dest, os.O_DIRECTORY | os.O_NOFOLLOW)
+                try:
+                    os.fsync(evidence_dir)
+                finally:
+                    os.close(evidence_dir)
         write(root / "next", state)
         os.replace(root / "next", root / terminal)
         os.fsync(directory)
