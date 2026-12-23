@@ -6,6 +6,8 @@ For a status query, an operator can prioritize a remote service within approved 
 
 状态查询可在操作者许可的目的地中优先使用线上服务。设备缺少本地推理算力时，仍可走这条路径。可选的 Rust 分类器需单独同意，并通过硬件准入。返回分类标签不能授权执行操作。本实验面向可信操作者，与离线 PC 启动镜像分开运行。
 
+[Explicit local proxy trial / 显式本机代理联验](TUNNEL_TRIAL.md) · [Evidence / 实测](../../PROGRESS.md)
+
 ## Reproduce without internet / 无外网复验
 
 Use a regular Linux account, Python 3.11+, SQLite 3.37+, OpenSSL 3, GCC and writable private temporary storage including `/dev/shm`. From the repository root, run the first two commands. The last two require the [reviewed Rust build](../../README.md) with its locked dependencies.

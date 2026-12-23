@@ -196,18 +196,22 @@ def _post(host, port, path, key, body, context, deadline):
         raw.connect(address)
         raw.settimeout(_remaining(deadline))
         with context.wrap_socket(raw, server_hostname=host) as tls:
-            wire = _Wire(tls, deadline)
-            # Use stdlib HTTP framing over the existing TLS socket only.
-            # 仅通过已建立的 TLS 套接字使用标准库 HTTP 编解码。
-            conn = http.client.HTTPConnection(host, port)
-            conn.auto_open = False
-            conn.set_debuglevel(0)
-            conn.sock = wire
-            conn.request("POST", path, body, {"Host": host if port == 443 else f"{host}:{port}",
-                                             "Authorization": "Bearer " + key,
-                                             "Content-Type": "application/json",
-                                             "Connection": "close"})
-            return _read(wire)
+            return _exchange(tls, host, port, path, key, body, deadline)
+
+
+def _exchange(tls, host, port, path, key, body, deadline):
+    wire = _Wire(tls, deadline)
+    # Use stdlib HTTP framing over the existing TLS socket only.
+    # 仅通过已建立的 TLS 套接字使用标准库 HTTP 编解码。
+    conn = http.client.HTTPConnection(host, port)
+    conn.auto_open = False
+    conn.set_debuglevel(0)
+    conn.sock = wire
+    conn.request("POST", path, body, {"Host": host if port == 443 else f"{host}:{port}",
+                                     "Authorization": "Bearer " + key,
+                                     "Content-Type": "application/json",
+                                     "Connection": "close"})
+    return _read(wire)
 
 
 def _unique(pairs):
@@ -270,19 +274,7 @@ def _request(endpoint, model, api_key, prompt, max_tokens, timeout, context, ins
         deadline = time.monotonic() + timeout
         host, port, path = _target(endpoint, context)
         validate_model(model)
-        _require(type(api_key) is str and 1 <= len(api_key) <= 512
-                 and re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", api_key))
-        _require(type(prompt) is str and 0 < len(prompt) <= MAX_PROMPT and prompt.strip()
-                 and "\0" not in prompt and len(prompt.encode()) <= MAX_PROMPT)
-        _require(type(max_tokens) is int and 1 <= max_tokens <= MAX_OUTPUT)
-        request = {"model": model, "stream": False, "temperature": 0,
-                   "max_tokens": max_tokens,
-                   "messages": [{"role": "system", "content": instruction},
-                                {"role": "user", "content": prompt}]}
-        if model.rsplit("/", 1)[-1].lower() == "qwen3.7-plus":
-            request["enable_thinking"] = False
-        body = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode()
-        _require(len(body) <= 16384)
+        body = _payload(model, api_key, prompt, max_tokens, instruction)
         reply = _parse(_post(host, port, path, api_key, body, context, deadline), max_tokens, reply_type)
         _remaining(deadline)
         return reply
@@ -291,3 +283,20 @@ def _request(endpoint, model, api_key, prompt, max_tokens, timeout, context, ins
         # 不传播可能包含敏感输入的底层异常。
         pass
     raise ProviderError("classification unavailable")
+
+
+def _payload(model, api_key, prompt, max_tokens, instruction):
+    _require(type(api_key) is str and 1 <= len(api_key) <= 512
+             and re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", api_key))
+    _require(type(prompt) is str and 0 < len(prompt) <= MAX_PROMPT and prompt.strip()
+             and "\0" not in prompt and len(prompt.encode()) <= MAX_PROMPT)
+    _require(type(max_tokens) is int and 1 <= max_tokens <= MAX_OUTPUT)
+    request = {"model": model, "stream": False, "temperature": 0,
+               "max_tokens": max_tokens,
+               "messages": [{"role": "system", "content": instruction},
+                            {"role": "user", "content": prompt}]}
+    if model.rsplit("/", 1)[-1].lower() == "qwen3.7-plus":
+        request["enable_thinking"] = False
+    body = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode()
+    _require(len(body) <= 16384)
+    return body

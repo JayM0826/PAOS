@@ -4,6 +4,8 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+[Verified model task](distribution/inference/TUNNEL_TRIAL.md) · A trusted host used an explicitly selected TLS tunnel for one successful Qwen3.7-Plus storage query. The model classified the fixed question. PAOS checked disk space locally. The offline image remains isolated.
+
 ## [141–150 · Reopen a document on a standalone virtual PC](distribution/unified/INDEPENDENT.md)
 
 ![A document reopened from the local disk after a second boot](assets/paos-local-disk.png)
