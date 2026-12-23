@@ -14,7 +14,8 @@ APPS = {
     "documents": ("Documents", 0x215B83, 0xD6EDFF),
     "apps": ("Apps", 0x8C394C, 0xFFE1E7),
 }
-SHORTCUTS = (1, 2, 3, 4, 5, 8, 9)
+SHORTCUTS = {"home": "F1", "notes": "F2", "insights": "F3", "devices": "F4",
+             "files": "F5", "documents": "F8", "apps": "F9"}
 STORAGE = {
     "ready": "Ready to save",
     "saved": "Saved",
@@ -62,13 +63,13 @@ def _rail(c, app):
         c.rect(23+i%2*15, 32+i//2*15, 12, 12, WHITE if i == 3 else MINT, 3)
     c.text(66, 35, "PAOS", WHITE, 3)
     c.text(24, 106, "WORKSPACE", MINT)
-    for i, name in enumerate(("home", *APPS)):
+    for i, name in enumerate(SHORTCUTS):
         y = 150 + i*52
         active = app == name
         if active:
             c.rect(10, y-17, 164, 48, MINT, 10)
-        c.text(22, y, f"F{SHORTCUTS[i]}", INK if active else 0x94B9C6)
-        c.text(62, y, name.title(), INK if active else WHITE)
+        c.text(22, y, SHORTCUTS[name], INK if active else 0x94B9C6)
+        c.text(56, y, name.title(), INK if active else WHITE)
     c.rect(22, 504, 140, 2, 0x345060)
     c.text(22, 529, "ESC", MINT)
     c.text(22, 557, "Dashboard" if app == "home" else "Home", WHITE)
@@ -168,7 +169,7 @@ def _documents(c, doc):
         if not names:
             c.text(244, 156, "No documents yet", MUTED, 3)
         feedback = {"ready": "", "saved": "Saved", "renamed": "Renamed",
-                    "removed": "Deleted", "full": "Storage full"}
+                    "removed": "Deleted", "full": "8 document limit reached"}
         c.text(220, 490, feedback[status], ALERT if status == "full" else TEAL)
         if names:
             c.text(528, 490, "Up/Down Select", MUTED)
@@ -199,14 +200,14 @@ def _apps(c, data):
         y = 143 + i*48
         _row(c, y, i == index, app.title())
         color = MINT if i == index else MUTED
-        c.text(244, y, f"F{SHORTCUTS[i+1]}", color)
+        c.text(244, y, SHORTCUTS[app], color)
         c.text(608, y, data["states"][i].title(), color)
     selected = catalog.APPS[index]
     c.rect(244, 374, 496, 2, RULE)
     c.text(244, 394, catalog.CAPABILITIES[selected], MUTED)
     if data["confirm"]:
         c.text(220, 462, f"Uninstall {selected.title()}?", ALERT, 3)
-        c.text(220, 508, "Your data will be kept.", MUTED)
+        c.text(220, 508, "Saved data will be kept.", MUTED)
         c.text(220, 552, "Y Uninstall     N Cancel", INK)
     else:
         c.text(220, 466, "Up/Down Select", MUTED)
@@ -266,7 +267,7 @@ def render(side, desk, state, rows):
             _files(c, rows, desk["offset"])
         elif app == "insights":
             _details(c, insights.lines(rows))
-            c.text(468, 538, "AI unavailable offline", MUTED)
+            c.text(468, 538, "Offline view - AI off", MUTED)
         elif app == "documents":
             _documents(c, desk["documents"])
         elif app == "apps":

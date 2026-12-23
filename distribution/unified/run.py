@@ -497,8 +497,9 @@ def _evidence(root, state, *, workspace, mode="save-note", raw=None):
         require(data["mode"] in WINDOW_MODES and data["publication"] == "checkpoint.json"
                 and state["workspace"] == hashlib.sha256(raw).hexdigest(), "workspace evidence")
     else:
-        require(mode in NOTE_MODES + FILE_MODES and data["mode"] == mode and data["tasks"] == 1 and data["denials"] == 0
-                and data["offsets_ms"] == [0] and data["span_ms"] == 0, "expected storage evidence")
+        require(mode in NOTE_MODES + FILE_MODES and data["mode"] == mode
+                and data["tasks"] == 1 and data["denials"] == 0 and data["offsets_ms"] == [0]
+                and data["span_ms"] == 0, "expected storage evidence")
 
 
 def prior(root, pin):

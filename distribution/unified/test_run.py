@@ -303,6 +303,37 @@ class RunnerTests(unittest.TestCase):
                 self.assertFalse(trial.allowed)
                 self.assertEqual(trial.pending, "STOP")
 
+    def test_document_checker_matches_editor_and_rejects_wrong_reopen(self):
+        from . import check_documents, desk, workspace
+
+        files = {}
+        store = Mock()
+        store.load.side_effect = files.copy
+        store.save.side_effect = files.__setitem__
+        frames = {}
+        for boot, mode in enumerate(("save-file", "reopen-file"), 1):
+            session = desk.Desk(files=store)
+            for index, key in enumerate(run.schedule(mode, False), 1):
+                if key == "esc":
+                    break
+                self.assertTrue(session.handle(key))
+                snapshot = session.snapshot([])
+                name = f"{index:03d}-desk-{snapshot['app']}.ppm"
+                frames[Path(f"launch-{boot:02d}") / name] = snapshot
+        self.assertEqual(files, {"demo": "paos"})
+
+        def visible(path):
+            pixels = workspace.render(800, frames[path], {}, [])
+            rgb = bytearray(800*600*3)
+            for i in range(3):
+                rgb[i::3] = pixels[2-i::4]
+            return 800, rgb
+
+        with patch.object(check_documents, "visible", side_effect=visible):
+            check_documents.check(Path())
+            frames[Path("launch-02/002-desk-documents.ppm")]["documents"]["text"] = "xxxx"
+            self.assertRaises(ValueError, check_documents.check, Path())
+
     def test_window_only_redirects_launch_attempts_and_scopes_document_keys(self):
         keys = ["f8", "f6", "f7", "f9", "f8", "f1", "1", "esc", "esc", "q"]
         trial = self.interactive_trial(keys, "workspace")

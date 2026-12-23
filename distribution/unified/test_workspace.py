@@ -30,11 +30,15 @@ class WorkspaceTest(unittest.TestCase):
 
     def test_frame_sizes_and_navigation(self):
         for side in (800, 1200):
-            self.desk.update(documents=documents.Documents(None).snapshot(),
-                             apps=catalog.Catalog().snapshot())
             for i, app in enumerate(("home", "notes", "insights", "devices", "files", "documents", "apps")):
                 with self.subTest(side=side, app=app):
+                    if app == "documents":
+                        self.desk[app] = documents.Documents(None).snapshot()
+                    elif app == "apps":
+                        self.desk[app] = catalog.Catalog().snapshot()
                     image = self.frame(app, side)
+                    if app in ("documents", "apps"):
+                        self.desk.pop(app)
                     self.assertIsInstance(image, bytearray)
                     self.assertEqual(len(image), 3*side*side)
                     # Sample the selected key's highlight in BGR order.
@@ -51,7 +55,7 @@ class WorkspaceTest(unittest.TestCase):
         labels = self.labels("home")
         for key in ("F8", "Documents", "F9", "Apps"):
             self.assertIn(key, labels)
-        self.assertIn("AI unavailable offline", self.labels("insights"))
+        self.assertIn("Offline view - AI off", self.labels("insights"))
 
     def test_document_modes(self):
         for side in (800, 1200):

@@ -12,8 +12,8 @@ from unittest.mock import patch
 from ..fabric import enroll
 from ..resident import identity
 from ..resident.test_inspect_store import _stamp
-from . import anchor, audit, provision as p, renewal_stage as renewal
-from .test_audit import _build, _write
+from . import anchor, audit, provision as p, renewal_stage as renewal, reports
+from .test_audit import _build, _documents, _write
 
 
 @unittest.skipUnless(sys.platform == "linux" and os.geteuid() != 0, "ordinary Linux account")
@@ -23,7 +23,7 @@ class RenewalStage(unittest.TestCase):
         self.old = self.base / "old"
         self.new = self.base / "new"
 
-    def pair(self, granted=False):
+    def pair(self, granted=False, documents=None):
         keys = self.base / "keys"
         enroll.provision(keys, approve=True)
         self.old.mkdir(mode=0o700)
@@ -44,7 +44,10 @@ class RenewalStage(unittest.TestCase):
             _write(tree / "session/core.db", b"synthetic ledger" * 1024)
             (tree / "users").mkdir(mode=0o700)
             if role == "desktop":
-                _write(tree / "users/reports.json", b"synthetic history")
+                raw = reports.encode(record.domain, record.enrollment, (("desktop", 300, 120, (False, True)),))
+                _write(tree / "users/reports.json", raw)
+                if documents:
+                    _documents(tree / "users", identity.Identity(record), mixed=documents == "mixed")
             _build(tree, self.old / (role + ".img"), role, None)
         return {Path(name).stem: digest.hex() for name, (_, digest) in _stamp(self.old).items()}
 
@@ -74,8 +77,50 @@ class RenewalStage(unittest.TestCase):
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                             self.assertEqual(result.returncode, expected)
 
+    def assert_documents(self, fd, *, mixed):
+        # Compare with the original input, independently of the staging digest.
+        # 直接对照最初输入，独立于暂存流程的摘要检查。
+        for name in ("files.json", "notes.json", "reports.json"):
+            raw = renewal.disk._tool(fd, "cat /users/" + name, limit=524288)
+            expected = self.base / "desktop" / "users" / name
+            if name == "notes.json" and not mixed:
+                self.assertFalse(raw)
+            else:
+                self.assertTrue(raw and raw == expected.read_bytes())
+
+    def test_files_without_notes(self):
+        pins = self.pair(documents="files")
+        before = _stamp(self.old)
+        time.sleep(1.05)
+        updated = renewal.stage(self.old, pins, self.new)
+        with ExitStack() as stack:
+            fd, _ = audit._snapshot(stack, self.new / "desktop.img", updated["desktop"])
+            self.assert_documents(fd, mixed=False)
+        self.assertTrue(_stamp(self.old) == before)
+
+    def test_changed_files_block_staging(self):
+        pins = self.pair(documents="mixed")
+        before = _stamp(self.old)
+        original = renewal.disk._tool
+        reads = 0
+
+        def changed(fd, command=None, **kwargs):
+            nonlocal reads
+            raw = original(fd, command, **kwargs)
+            if command == "cat /users/files.json":
+                reads += 1
+                if reads == 2:
+                    return raw.replace(b"Private", b"Changed")
+            return raw
+
+        time.sleep(1.05)
+        with patch.object(renewal.disk, "_tool", side_effect=changed):
+            self.assertRaises(p.ProvisionError, renewal.stage, self.old, pins, self.new)
+        self.assertEqual(reads, 2)
+        self.assertTrue(_stamp(self.old) == before)
+
     def test_repeated_rotation(self):
-        pins = self.pair()
+        pins = self.pair(documents="mixed")
         before = _stamp(self.old)
         previous = self.old
         for target in (self.new, self.base / "again"):
@@ -88,6 +133,8 @@ class RenewalStage(unittest.TestCase):
                     old, _ = audit._snapshot(stack, previous / name, pins[role])
                     new, _ = audit._snapshot(stack, target / name, updated[role])
                     self.assertTrue(renewal._state(old, role) == renewal._state(new, role))
+                    if role == "desktop":
+                        self.assert_documents(new, mixed=True)
                     for item in (*p._FILES, "anchor.json"):
                         cmd = "cat /enroll/" + item
                         self.assertTrue(renewal.disk._tool(old, cmd) != renewal.disk._tool(new, cmd))
