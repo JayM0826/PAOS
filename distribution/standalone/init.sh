@@ -6,7 +6,7 @@ set -u
 umask 077
 ulimit -c 0
 export PATH=/bin:/usr/bin HOME=/state TMPDIR=/dev/shm
-unset PAOS_LOCAL_DISK PAOS_RECOVERY
+unset PAOS_LOCAL_DISK PAOS_RECOVERY PAOS_METER
 local_disk=no
 if [ "$#" = 1 ] && [ "$1" = local-disk ]; then local_disk=yes; fi
 
@@ -44,6 +44,12 @@ local_volume() {
     if [ -r /sys/class/dmi/id/product_serial ]; then
         tag=$(/busybox cat /sys/class/dmi/id/product_serial) || fail local-identity
         case "$tag" in
+            PAOS-METER-245)
+                [ "$core_lab" = yes ] || fail local-identity
+                serial=paos-meter-245
+                marker=PAOS-JOURNAL-V1
+                export PAOS_METER=1 ;;
+            PAOS-METER-*) fail local-identity ;;
             PAOS-RECOVERY-seed|PAOS-RECOVERY-check|PAOS-RECOVERY-prepare|PAOS-RECOVERY-commit|PAOS-RECOVERY-execute)
                 serial=paos-recover-240
                 marker=PAOS-JOURNAL-V1
@@ -61,7 +67,7 @@ local_volume() {
     mode=0600
     if [ "${PAOS_RECOVERY:-}" = check ]; then mode=0400; fi
     /busybox chmod "$mode" /dev/vda && /busybox chown 1101:1101 /dev/vda || fail local-owner
-    export PAOS_LOCAL_DISK=1
+    if [ "${PAOS_METER:-}" != 1 ]; then export PAOS_LOCAL_DISK=1; fi
 }
 
 eligible() {
@@ -124,11 +130,13 @@ private=mode=0700,uid=1101,gid=1101,nosuid,nodev,noexec
 # Only the marked, offline Full lab admits the declaration transport.
 # 仅在明确标记的离线 Full 台架加载声明传输驱动。
 core_lab=no
-if [ -f /standalone-init ] && [ "$local_disk" = no ] &&
+if [ -f /standalone-init ] &&
     [ -r /sys/class/dmi/id/product_serial ] &&
-    [ "$(/busybox cat /sys/class/dmi/id/product_serial)" = PAOS-CORE-220 ] &&
     [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ]; then
-    core_lab=yes
+    case "$local_disk:$(/busybox cat /sys/class/dmi/id/product_serial)" in
+        no:PAOS-CORE-220|yes:PAOS-METER-245) core_lab=yes ;;
+        *:PAOS-METER-*) fail local-identity ;;
+    esac
 fi
 while read -r module; do
     if [ "$module" = /drivers/qemu_fw_cfg.ko ] && [ "$core_lab" != yes ]; then continue; fi
@@ -152,6 +160,8 @@ if [ "$core_lab" = yes ]; then
         /busybox chmod 0400 "/state/$name" && /busybox chown 1101:1101 "/state/$name" || fail permissions
     done
     /busybox mount -t tmpfs -o ro,mode=000,nosuid,nodev,noexec tmpfs /sys/firmware/qemu_fw_cfg || fail seal
+fi
+if [ "$core_lab" = yes ] && [ "$local_disk" = no ]; then
     echo "PAOS INIT core"
     /usr/bin/setpriv --reuid=1101 --regid=1101 --clear-groups --bounding-set=-all \
         --no-new-privs /usr/bin/python3 -EsBu -m distribution.unified.core_guest

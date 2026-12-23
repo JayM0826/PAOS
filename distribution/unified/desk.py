@@ -10,9 +10,11 @@ _SHORTCUT = {"1": "notes", "2": "insights", "3": "devices", "4": "files"}
 class Desk:
     """Own local keystrokes until Home closes. / 主页关闭前独占本地按键。"""
 
-    def __init__(self, store=None, files=None):
+    def __init__(self, store=None, files=None, meter=None):
         self.documents = documents.Documents(files)
         self.catalog = catalog.Catalog()
+        self._meter = meter
+        self._show_meter = False
         self.notes = notes.Notes(store)
         self._app = None
         self._offset = 0
@@ -23,9 +25,11 @@ class Desk:
         return self._app is not None
 
     def _focus(self, name):
+        # A disabled shortcut still opens built-ins. / 被禁用的快捷键仍打开内置目录。
+        self._show_meter = name == "apps" and self._meter is not None
         if name not in (None, "home", "apps") and not self.catalog.enabled(name):
             name = "apps"
-        if name != self._app:
+        if name != self._app or self._show_meter:
             self.catalog.cancel()
             self.documents.cancel()
         self._app = name
@@ -43,7 +47,14 @@ class Desk:
         elif self._app == "home":
             self._focus(_SHORTCUT.get(key, "home"))
         elif self._app == "apps":
-            self.catalog.handle(key)
+            if key == "m" and self._meter is not None:
+                self.catalog.cancel()
+                self._show_meter = not self._show_meter
+            elif self._show_meter:
+                if key in ("i", "g", "r", "v", "x"):
+                    self._meter.handle(key)
+            else:
+                self.catalog.handle(key)
         elif self._app == "documents":
             self.documents.handle(key)
         elif self._app == "notes":
@@ -65,6 +76,8 @@ class Desk:
             state["documents"] = self.documents.snapshot()
         elif self._app == "apps":
             state["apps"] = self.catalog.snapshot()
+            if self._show_meter:
+                state["meter"] = self._meter.snapshot()
         if self._app in ("apps", "documents") or (storage is not None and self._app != "notes"):
             state["notes"] = notes.Notes().snapshot()
         else:
