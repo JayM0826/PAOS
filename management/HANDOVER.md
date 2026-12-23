@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-23
 Branch / 分支 · `native/alpha171-200`
-Baseline / 基线 · `824372485433bce31cef5b4fd2f7886f513f14e1`
+Baseline / 基线 · `ad21207596e010a9f2bb6dac19dceed693304e80`
 
 ## Scope / 范围
 

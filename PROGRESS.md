@@ -2,6 +2,10 @@
 
 ## 2026-12-23 · v0.8 Alpha · [171–200](management/PLAN-171-200.md) · [Replay / 复验](distribution/unified/ALPHA.md)
 
+**Delivery candidate / 交付候选** · be145ec · manifest `38906d6eb5f5c1c1aeae00c35d955cbc42bb12eb21918e2c09d671f0ddaeb360` · Full USB SHA-256 `2103c4ce1225324128d0644f5805689e23a06cba1ef21284d519cabe21dd1925`. An additional archive exercise on 35744e1 under concurrent emulation reached the statistics error panel. The new child skips launcher-only imports. The three-second deadline is unchanged. See [#411](https://github.com/JayM0826/PAOS/issues/411) for candidate-specific results. Live trial and restart sequence refer to the earlier image below. Do not replay the paid request.
+
+35744e1 压缩包在并发仿真下复验时曾出现统计错误页。新候选子进程跳过仅父进程使用的模块，三秒限制不变。分版本结果见 #411。真实调用与重启序列对应下列先前镜像，不重放付费请求。
+
 Full, Edge, Micro · 35744e1 · manifest `042fd494c075a1f56f486689d51e445483ecb9a40fac50f4dddc7e0c50869f25`. Full USB SHA-256 `b87d3a4fb41b140b05999921a3551e523487d34b28dc08fcfa8e139dcb2df0fa`. Lab tools 8c26b3e. One shared build for gates 175, 180, 185, 190, 195 and 200. QEMU paired smoke verified five frames and two tasks. Edge and Micro retained their existing roles. No physical activation.
 
 六个检查点共用上述三规格候选，未独立构建六次。QEMU 配对冒烟通过 5 帧、2 项任务。Edge 与 Micro 保留既有职责。未激活实机。
