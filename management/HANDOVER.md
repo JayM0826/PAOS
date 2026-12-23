@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-23
 Branch / 分支 · `native/experience-131-140`
-Baseline / 基线 · `f130234eb9acedbf60857476b546966e3e116de5`
+Baseline / 基线 · `2e6371f279b16f530e902c4a811f3950dc9da033`
 
 ## Scope / 范围
 
