@@ -10,6 +10,22 @@ The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limi
 
 [Engineering memory / 研发记忆](README.md) · [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Task record / 任务记录](TEMPLATE.md)
 
+## From batch 241 · Five product metrics / 第 241 批起的五项产品指标
+
+For each five-batch review, use the same candidate and report each profile separately. Define the operations and scenarios before testing. Link observations, failures and untested cases to the [results](../PROGRESS.md). Count each scoped item once and keep untested items in the denominator. Mark an empty scope as inapplicable with a reason. Keep these measures separate from L0–L5 and formal acceptance.
+
+每五批复核同一候选，按规格分列。测试前列定操作和场景，把观察、失败和未测项关联到[实测记录](../PROGRESS.md)。范围内每项只计一次，未测项保留在分母中。范围为空时注明不适用及原因。五项指标、L0–L5 和正式验收分别报告。
+
+| Metric / 指标 | What to record / 记录口径 |
+|---|---|
+| System integration / 系统集成度 | Of operations requiring Core, how many used the unified Core? Trace the actual grant, task and receipt. Flag bypasses, substitutes and local checks. / 需经 Core 的操作中有多少实际走统一 Core？追踪授权、任务和回执，标明旁路、替身和本地检查。 |
+| User usability / 用户可用性 | List the steps users can complete independently from the product UI and count them against planned steps. Identify any operator or host intervention. / 列出用户从产品界面独立完成的操作及其占计划操作的数量，标明需要管理员或宿主介入的步骤。 |
+| Persistence and reliability / 持久可靠性 | Report correct recoveries over planned cases separately for ordinary restarts and abnormal interruptions. Check retained data, revocation and replay. / 正常重启与异常中断分别报告正确恢复数及计划数，核对数据保留、撤权和重放。 |
+| Independent reproducibility / 独立复现性 | Count scenarios an independent tester reproduced from public materials over those planned. Identify versions, missing inputs and any private assistance. / 记录独立测试者仅按公开材料复验的场景数与计划数，列明版本、缺失输入及额外私下协助。 |
+| Operational independence / 独立运行程度 | For setup, use and recovery, list required host capabilities, who performs each action and what fails without each dependency. / 分准备、使用、恢复列出依赖宿主的能力、每步执行方及移除依赖的影响。 |
+
+See the [241–260 plan](PLAN-241-260.md) for the first application. / 首个应用场景见[第 241–260 批计划](PLAN-241-260.md)。
+
 ## From batch 201 · Evidence maturity L0–L5 / 第 201 批起的证据成熟度 L0–L5
 
 Set a target level for each capability and profile at intake. At delivery, report the highest level supported by evidence for that exact scope. Record the next missing check. These labels describe evidence. The original G0–G7 gates, V0–V4 verification stages and canonical CTS decisions remain in force. No level grants authority to run a trial, activate hardware, spend money or release a build.
