@@ -8,8 +8,8 @@
 | [v0.8 Alpha](management/PLAN-171-200.md) | 171–200 | Validate restricted guest forwarding, a scoped model task and a built-in app process / 验证来宾受限转发、限定范围的模型任务与内置应用独立进程 |
 | [Core · Packages / 外部包](management/PLAN-201-250.md) | 201–210 | Exercise the shared Core grant and receipt path from Linux using pinned declarations / 在 Linux 上用固定摘要清单验证统一 Core 授权及回执 |
 | Core · Guest runtime / 来宾运行时 | 211–220 | Run two examples in Full, verify bounded IPC, cleanup, denial and endurance evidence / 在 Full 运行双样例，核验有界 IPC、清理、拒绝与长测证据 |
-| Core · Storage / 存储事务 | 221–230 | Interrupt commits and reconcile after reboot on disposable media / 在一次性介质上中断提交，重启后对账 |
-| Core · Intelligence and distribution / 智能与分布式 | 231–240 | Check scoped model requests, peer revocation and recovery without replay / 验证受限模型请求、对端撤权和无重放恢复 |
+| [Core · Recovery journal / 恢复日志](management/PLAN-221-240.md) | 221–230 | Inject faults into a two-slot journal and verify five categories in one generation / 双槽日志注入故障，同代校验五类状态 |
+| Core · Recovery in Full / Full 恢复 | 231–240 | Prevent replay, cut power in QEMU on either side of revocation publication and verify both restarts / 防止重放，在撤权发布前后分别强断 QEMU 并复验两次重启 |
 | Core · Developer preview / 开发者预览 | 241–250 | Reproduce package use, refusal and recovery from a clean environment / 干净环境复现包使用、拒绝与恢复 |
 | Later candidates / 后续候选 | 251–270 | Reassess interoperability, updates, recovery and security against remaining gaps / 根据缺口重评互通、更新、恢复与安全 |
 | v1.0 | 271–300 | Formal acceptance, stable distribution and developer tooling / 正式验收、稳定发行及开发工具 |
@@ -20,9 +20,13 @@ Start with one observable task. A trusted Linux operator installs a reviewed ext
 
 先验收一个可观察任务。可信 Linux 操作员安装经审查的外部声明式包，读取可用内存或总内存，核对所选数值后移除包。再在离线 Full USB 来宾内复验，并测试摘要不匹配和进程故障。固定解释进程只接收数据。进程与资源限制不能证明任意第三方可执行文件已获沙箱隔离。
 
-The [eight-line plan](management/PLAN-201-250.md) retains five-batch system checks and specifies a demonstration every ten batches. Carry hardware and UI checks throughout. Report CLI, serial, graphical and physical evidence separately for Full, Edge and Micro. Use [L0–L5](management/BATCHES.md) and [independent architecture review](management/QA.md) alongside the original gates. The next three windows after 220 are proposals. Usable desktop, supported reference hardware and isolation remain open product goals for v0.8 Beta and v0.9. Batch numbers alone cannot establish release readiness.
+[Batches 221–240](management/PLAN-221-240.md) target a dedicated 1 MiB synthetic disk. Recover identity, application, permission, task and result, and files together. Verify the old or new generation after each cut and test completion on a separate disk. Whole-system and physical power-loss recovery remain open. Continue existing offline intelligence and distributed regressions. Defer new request policies and cross-device protocols for later planning. The 241–250 preview remains proposed.
 
-[八线计划](management/PLAN-201-250.md)保留每五批整机检查，每十批设置一项可复现的演示。硬件与界面验证贯穿各阶段，按 Full、Edge、Micro 分列命令行、串口、图形及实机证据。在原有门槛下使用 [L0–L5](management/BATCHES.md) 和[独立架构评审](management/QA.md)。第 220 批之后的三个阶段为规划。可用桌面、参考硬件支持和应用隔离仍是 v0.8 Beta 与 v0.9 的待验产品目标，不能仅按批次号判定可发布。
+[第 221–240 批](management/PLAN-221-240.md)针对独立 1 MiB 合成盘，联合恢复身份、应用、权限、任务及结果、文件五类状态。逐次强断后验明旧代或新代，另盘验证任务完成。整机及实机断电恢复仍待验证。智能与分布式继续既有离线回归，新增请求策略与跨设备协议后移，待另行规划。241–250 开发者预览仍为建议。
+
+The [eight-line plan](management/PLAN-201-250.md) retains five-batch system checks and specifies a demonstration every ten batches. Carry hardware and UI checks throughout. Report CLI, serial, graphical and physical evidence separately for Full, Edge and Micro. Use [L0–L5](management/BATCHES.md) and [independent architecture review](management/QA.md) alongside the original gates. Usable desktop, supported reference hardware and isolation remain open product goals for v0.8 Beta and v0.9. Batch numbers alone cannot establish release readiness.
+
+[八线计划](management/PLAN-201-250.md)保留每五批整机检查，每十批设置一项可复现的演示。硬件与界面验证贯穿各阶段，按 Full、Edge、Micro 分列命令行、串口、图形及实机证据。在原有门槛下使用 [L0–L5](management/BATCHES.md) 和[独立架构评审](management/QA.md)。可用桌面、参考硬件支持和应用隔离仍是 v0.8 Beta 与 v0.9 的待验产品目标，不能仅按批次号判定可发布。
 
 ## v0.8 Alpha · [Virtual validation / 虚拟验收](distribution/unified/ALPHA.md)
 

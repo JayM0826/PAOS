@@ -6,7 +6,7 @@ set -u
 umask 077
 ulimit -c 0
 export PATH=/bin:/usr/bin HOME=/state TMPDIR=/dev/shm
-unset PAOS_LOCAL_DISK
+unset PAOS_LOCAL_DISK PAOS_RECOVERY
 local_disk=no
 if [ "$#" = 1 ] && [ "$1" = local-disk ]; then local_disk=yes; fi
 
@@ -39,14 +39,28 @@ local_volume() {
         [ "$tries" -le 50 ] || fail local-device
         /busybox sleep 0.1
     done
+    serial=paos-local-141
+    marker=PAOS-LOCAL-141
+    if [ -r /sys/class/dmi/id/product_serial ]; then
+        tag=$(/busybox cat /sys/class/dmi/id/product_serial) || fail local-identity
+        case "$tag" in
+            PAOS-RECOVERY-seed|PAOS-RECOVERY-check|PAOS-RECOVERY-prepare|PAOS-RECOVERY-commit|PAOS-RECOVERY-execute)
+                serial=paos-recover-240
+                marker=PAOS-JOURNAL-V1
+                export PAOS_RECOVERY="${tag#PAOS-RECOVERY-}" ;;
+            PAOS-RECOVERY-*) fail local-identity ;;
+        esac
+    fi
     set -- /sys/block/vd*
     [ "$#" = 1 ] && [ "$1" = /sys/block/vda ] && [ ! -L /dev/vda ] &&
         [ "$(/busybox cat /sys/block/vda/device/device)" = 0x0002 ] &&
-        [ "$(/busybox cat /sys/block/vda/serial)" = paos-local-141 ] &&
+        [ "$(/busybox cat /sys/block/vda/serial)" = "$serial" ] &&
         [ "$(/busybox cat /sys/block/vda/size)" = 2048 ] &&
         [ "$(/busybox cat /sys/block/vda/ro)" = 0 ] || fail local-identity
-    [ "$(/busybox head -c 15 /dev/vda)" = PAOS-LOCAL-141 ] || fail local-marker
-    /busybox chmod 0600 /dev/vda && /busybox chown 1101:1101 /dev/vda || fail local-owner
+    [ "$(/busybox head -c "$((${#marker} + 1))" /dev/vda)" = "$marker" ] || fail local-marker
+    mode=0600
+    if [ "${PAOS_RECOVERY:-}" = check ]; then mode=0400; fi
+    /busybox chmod "$mode" /dev/vda && /busybox chown 1101:1101 /dev/vda || fail local-owner
     export PAOS_LOCAL_DISK=1
 }
 
@@ -146,8 +160,18 @@ if [ "$core_lab" = yes ]; then
     /busybox poweroff -f
     idle
 fi
-keyboard
 if [ "$local_disk" = yes ]; then local_volume; fi
+if [ -n "${PAOS_RECOVERY:-}" ]; then
+    cd / || fail directory
+    echo "PAOS INIT recovery"
+    /usr/bin/setpriv --reuid=1101 --regid=1101 --clear-groups --bounding-set=-all \
+        --no-new-privs /usr/bin/python3 -EsBu -m distribution.unified.recovery_guest
+    status=$?
+    echo "PAOS EXIT recovery $status"
+    /busybox poweroff -f
+    idle
+fi
+keyboard
 grant 0600 /dev/fb0
 cd / || fail directory
 echo "PAOS INIT standalone"

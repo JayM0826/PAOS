@@ -44,7 +44,7 @@ class Image(unittest.TestCase):
         # 只有显式标记的 Full 无盘来宾可装载固件传输。
         self.assertIn('if [ "$module" = /drivers/qemu_fw_cfg.ko ] && [ "$core_lab" != yes ]; then continue; fi', INIT)
         before, trial = INIT.split('if [ "$core_lab" = yes ]; then')
-        lab, after = trial.split('\nkeyboard\n')
+        lab, after = trial.split('\nif [ "$local_disk" = yes ]; then local_volume; fi')
         self.assertEqual(before.count("fw_cfg"), 1)
         self.assertNotIn("fw_cfg", after)
         self.assertIn('for name in app pin; do', lab)
