@@ -1,5 +1,11 @@
 # PAOS engineering roadmap
 
+## v0.7 Alpha · [141–150 · Standalone virtual storage / 独立虚拟存储](management/PLAN-141-150.md)
+
+Verify a read-only boot image and separate document disk, test scoped apps and keep uncertain provider outcomes blocked. Physical installation, recovery and general guest files remain open.
+
+验证只读启动镜像与独立文档盘，测试受限应用，阻止重放未决推理。实机安装、恢复与来宾通用文件系统仍待建设。
+
 ## v0.7 Alpha · [131–140 · Documents and built-in apps / 文档与内置应用](distribution/unified/EXPERIENCE.md)
 
 [#335](https://github.com/JayM0826/PAOS/issues/335) covers the enrolled Full workspace. Save a document with F8 and F6, disable and restore access through F9, then verify its contents after restart. Check that session removal keeps user data. Review the [USB candidate file](distribution/unified/USB_CANDIDATE.md) separately. A USB-only virtual boot without a state controller opens the RAM dashboard with F1 workspace access.

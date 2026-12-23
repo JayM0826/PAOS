@@ -1,5 +1,7 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
+[ADR-050 · Independent storage / 独立存储](spec/adr/ADR-050-independent-storage.md) · [Demo / 演示](distribution/unified/INDEPENDENT.md)
+
 [ADR-049 · Workspace services and host boundaries / 工作区服务与宿主边界](spec/adr/ADR-049-workspace-services.md) · [Built-in apps / 内置应用](distribution/unified/APP_CATALOG.md)
 
 [Full desktop / 交互桌面](spec/adr/ADR-047-workspace.md) · [ADR-048 · Saved notes and paired renewal / 便签留存与双端续期](spec/adr/ADR-048-renewal.md) · [Optional inference trial / 可选推理联验](distribution/inference/TRIAL_SERVICE.md)
