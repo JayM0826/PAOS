@@ -4,6 +4,24 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+[English](README.md) · [项目主页](https://jaym0826.github.io/PAOS/zh.html) · [技术白皮书](docs/PAOS-BRIEF.md) · [讨论区](https://github.com/JayM0826/PAOS/discussions)
+
+**一套系统，多种设备，共享智能。** 我们希望电脑、边缘节点和微控制器各自独立启动，在用户授权下共享能力。Full、Edge、Micro 是可裁剪的运行规格，图形界面与核心分离。PAOS 优先使用线上模型，硬件满足要求时可选择本地推理。
+
+**v0.8 Alpha · 开发者预览**　目前建议在 QEMU 中体验。普通电脑实机兼容性、整盘断电恢复和生产级安全仍待验证。
+
+[![三规格仿真中重启后查看保存的内存对比](assets/paos-unified.png)](showcase/paos-qemu.mp4?raw=true)
+
+[20 秒 QEMU 实测截图集](showcase/paos-qemu.mp4?raw=true) · [从源码构建](distribution/unified/README.md) · [参与贡献](CONTRIBUTING.md)
+
+### 三个可核对的实验
+
+- [系统恢复](distribution/unified/RECOVERY-240.md)　八次 Full 启动、两次强制终止。专用卷上五类合成数据同代恢复，已撤销的权限没有回来。
+- [设备协同](https://github.com/JayM0826/PAOS/issues/455)　独立的三规格回归完成 21 次启动及断网重连。
+- [智能任务](distribution/unified/ALPHA.md)　一次受限网络实验中，Full 通过主机转发访问 Qwen3.7-Plus，系统自行检查临时存储。
+
+<details><summary>展开历次系统演示、复验步骤和限制</summary>
+
 ## [中断后恢复](distribution/unified/RECOVERY-240.md) · 第 221–240 批
 
 **Full 在 QEMU 中通过八次启动验证，其中两次强制终止。** QEMU 演练使用一块 1 MiB 的合成专用盘。更新中断后，核对应用声明包、委托、任务、身份和 `demo` 文本是否来自同一个已提交的版本。结果未决的任务须保持禁止重放。本次仅验证这五项的一致性，未验证全盘恢复或实机断电。
@@ -152,6 +170,8 @@ Full 和 Edge 从同一份只读 UEFI 镜像启动，各自保留独立状态。
 **[构建与核验](distribution/forge/README.md)** · 运行 `python -B -m distribution.forge list` 查看[五种可选组合](distribution/forge/PROFILES.md)。可以比较 PC 磁盘、各个 Linux 角色镜像与两版 Cortex-M3 固件。精简固件保留状态指示，移除版本查询。计划列出运行规格的要求，完整合规性仍待验收。
 
 **[三种规格，四台来宾](distribution/constellation/FOUR.md)** · 桌面发起内存检查后关闭面板。无屏节点采样，服务器本地分析，Cortex-M3 指示器只接收任务编号和分级。通过[离线回放](distribution/constellation/REPLAY.md)查看从确认回执到桌面恢复的全过程。[查看验收记录](https://github.com/JayM0826/PAOS/issues/216)。
+
+</details>
 
 ## 《湖畔》· PAOS 概念短片
 

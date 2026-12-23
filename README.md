@@ -4,6 +4,24 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+[简体中文](README.zh-CN.md) · [Project site](https://jaym0826.github.io/PAOS/) · [Technical brief](docs/PAOS-BRIEF.md) · [Discussions](https://github.com/JayM0826/PAOS/discussions)
+
+**One system. Many devices. Shared intelligence.** Our goal is for computers, edge nodes and microcontrollers to boot independently and share capabilities with your permission. Full, Edge and Micro are configurable profiles. The graphical interface is separate from Core. PAOS favors online models, with optional local inference on capable hardware.
+
+**v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
+
+[![A saved memory comparison after a virtual reboot](assets/paos-unified.png)](showcase/paos-qemu.mp4?raw=true)
+
+[20 seconds of QEMU stills](showcase/paos-qemu.mp4?raw=true) · [Build from source](distribution/unified/README.md) · [Contribute](CONTRIBUTING.md)
+
+### Three experiments to inspect
+
+- [Recovery](distribution/unified/RECOVERY-240.md)　Eight Full boots and two forced stops. Five synthetic records recovered together on a dedicated volume. Revocation survived a restart.
+- [Coordination](https://github.com/JayM0826/PAOS/issues/455)　A separate three-profile regression completed 21 boots and a reconnect.
+- [Intelligence](distribution/unified/ALPHA.md)　In one restricted trial Full contacted Qwen3.7-Plus via a host relay and checked temporary storage inside the guest.
+
+<details><summary>Explore previous demonstrations, reproduction steps and limits</summary>
+
 ## [Recovery after interruption](distribution/unified/RECOVERY-240.md) · Batches 221–240
 
 **Eight Full boots passed in QEMU, including two forced stops.** The QEMU exercise uses a dedicated 1 MiB synthetic disk. After an interrupted update, check that the app declaration, delegation, task, identity and `demo` text all match one committed generation. An uncertain task must stay blocked against replay. This exercise covers those five items only. Whole-disk recovery and physical power loss remain untested.
@@ -152,6 +170,8 @@ The guest network uses temporary operator-approved identities. The demo checks m
 **[Build and verify](distribution/forge/README.md)** · Run `python -B -m distribution.forge list` for the [five supported selections](distribution/forge/PROFILES.md). Compare a PC disk, individual Linux roles and two Cortex-M3 firmware variants. The smaller firmware keeps the status indicator and drops the version query. Plans list profile requirements. Conformance remains unverified.
 
 **[Three profiles, four guests](distribution/constellation/FOUR.md)** · A desktop submits a memory check and closes its panel. A headless collector samples memory, a server classifies it locally and a Cortex-M3 indicator receives only the task number and status. Follow the acknowledgment back to the restored desktop in the [offline replay](distribution/constellation/REPLAY.md). [Track verification](https://github.com/JayM0826/PAOS/issues/216).
+
+</details>
 
 ## Lakeside · PAOS concept film
 
