@@ -157,7 +157,7 @@ def _expected(mode, previous, state, before):
     elif mode in _CUT:
         target = dict(previous, generation=2, task="cancelled", allowed=False, files={"demo": "after"})
     else:
-        require(type(state["result"]) is int and 0 <= state["result"] <= 65536, "invalid meter result")
+        require(type(state["result"]) is int and 0 <= state["result"] <= usb.boot.MEMORY, "invalid meter result")
         target = dict(previous, generation=3, task="done", allowed=False, result=state["result"])
     with os.fdopen(os.memfd_create("expected"), "w+b", buffering=0) as mirror:
         require(mirror.write(before) == journal.SIZE, "short reference disk")

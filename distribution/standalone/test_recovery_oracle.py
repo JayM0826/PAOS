@@ -90,8 +90,8 @@ class OracleTests(unittest.TestCase):
         for data in (b"", _CANCEL, record("uncertain", 2, allowed=True),
                      record("uncertain", 2, identity="0" * 64)):
             self.assertRaises(ValueError, verify, disk(data, _DONE, 3), "done")
-        for result in (0, 65536):
+        for result in (0, 1536):
             verify(disk(_INTENT, record("done", 3, result=result), 3), "done")
-        for result in (False, None, -1, 1.0, "1", 65537, 100000):
+        for result in (False, None, -1, 1.0, "1", 1537, 65536, 65537, 100000):
             bad = record("done", 3, result=result)
             self.assertRaises(ValueError, verify, disk(_INTENT, bad, 3), "done")

@@ -37,7 +37,7 @@ def _record(data, task):
     result = b"null"
     if task == "done":
         reading = re.search(rb'"result":(0|[1-9][0-9]{0,4}),', data)
-        _check(reading and int(reading[1]) <= 65536)
+        _check(reading and int(reading[1]) <= 1536)
         result = reading[1]
     expected = _RECORD % (
         b"true" if task == "pending" else b"false",
