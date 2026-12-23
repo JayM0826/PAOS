@@ -4,19 +4,27 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
-[真实模型任务验证](distribution/inference/TUNNEL_TRIAL.md) · 可信宿主经显式选择的 TLS 隧道完成了一次 Qwen3.7-Plus 存储查询。模型识别固定问题，PAOS 在本地检查磁盘空间。离线镜像仍保持隔离。
+## v0.8 Alpha · [来宾联网与系统服务](distribution/unified/ALPHA.md)
+
+Full 在来宾内通过受限透明中继真实调用了一次 **Qwen3.7-Plus**。模型把公开样本分为 `system`，PAOS 在本地检查临时存储，返回 `ready`。宿主负责提供凭据和转发密文。[联验证据](PROGRESS.md)
+
+[Full 来宾联验](distribution/unified/alpha_guest.py)在 QEMU 中测试一条固定的存储状态问题。[受限网络](distribution/standalone/alpha_vm.py)只提供两条私有通道，分别用于透明 TCP 转发和控制。来宾自行核验 TLS 服务端并检查自身临时存储的可用空间。此模式没有默认网关，仍不支持通用联网。[测试替身](distribution/standalone/alpha_fixture.py)返回预设分类。来宾调用真实模型前仍须单独核准数据外发和支出。
+
+另一次启动时接入预标记的数据盘，按 **F8** 选中已保存的文档。按 **S** 启动[独立的可信统计进程](distribution/unified/app_process.py)。若统计失败，文档保持不变，按 **F7** 返回列表。此项验证仅覆盖一个内置应用，第三方应用隔离仍待验证。
+
+[此前的宿主联验](distribution/inference/TUNNEL_TRIAL.md) · 可信宿主经显式选择的 TLS 隧道完成了一次 Qwen3.7-Plus 查询。模型识别固定问题，PAOS 在本地检查磁盘空间。该结果仅适用于宿主。
 
 ## [v0.7 Beta · 在 Full 内分析已保存的文档](distribution/unified/BETA.md)
 
 ![重启后在系统内统计已保存文档](assets/paos-beta-stats.png)
 
-使用预标记的 QEMU 数据盘，按 **F8、W** 打开工作目录。保存短文档并关机，重启后按 **F8、W、S**。内置服务直接计算四项指标，无需导出正文。**F3** 根据来宾内存采样说明离线准入。仅接 USB 时仍用内存。Beta 处于开发阶段，实机安装和任意第三方包运行仍待建设。
+使用预标记的 QEMU 数据盘，按 **F8、W** 打开工作目录。保存短文档并关机，重启后按 **F8、W、S**。内置服务直接计算四项指标，无需导出正文。**F3** 根据来宾内存采样说明离线准入。仅接 USB 时仍用内存。实机安装和任意第三方包运行仍待建设。
 
 ## [第 141–150 批 · 独立虚拟电脑重启后打开文档](distribution/unified/INDEPENDENT.md)
 
 ![第二次启动后从本地盘重新打开文档](assets/paos-local-disk.png)
 
-Full 从只读 USB 镜像启动。接入专用虚拟数据盘后，无需配对服务器，F8 文档即可跨关机保存。只接 USB 时仍使用内存。关机后，Linux 台架可导入合成文档并单独授权声明式文本应用读取一次。实机安装和真实模型推理仍待验证。
+Full 从只读 USB 镜像启动。接入专用虚拟数据盘后，无需配对服务器，F8 文档即可跨关机保存。只接 USB 时仍使用内存。关机后，Linux 台架可导入合成文档并单独授权声明式文本应用读取一次。第 141–150 批未验证实机安装或真实模型推理。
 
 ## [第 131–140 批 · 创建文档与管理应用](distribution/unified/EXPERIENCE.md)
 
@@ -30,7 +38,7 @@ Full 从只读 USB 镜像启动。接入专用虚拟数据盘后，无需配对�
 
 在 Full 来宾按 **F2** 打开便签。看到保存控件后，按 **F6** 保存当前便签，确认出现 **Saved**。按 **F7** 可在本次会话中停用或恢复便签，保留已有内容。显示 **RAM only** 时，关机后编辑内容会丢失。按上方实验指南使用原登记卷重开已存便签。
 
-Linux 实验环境还支持离线暂存 Full 与 Edge 的替换凭据。切换中断后须先对账才能启动。独立的[宿主机推理试用入口](distribution/inference/TRIAL_SERVICE.md)默认只为一条公开样本离线报价，不读取桌面便签或报告。真实推理与计费仍未验证。
+Linux 实验环境还支持离线暂存 Full 与 Edge 的替换凭据。切换中断后须先对账才能启动。独立的[宿主机推理试用入口](distribution/inference/TRIAL_SERVICE.md)默认只为一条公开样本离线报价，不读取桌面便签或报告。第 121–130 批未验证真实推理或计费。
 
 ## [PAOS v0.7 Alpha · Full 交互桌面](distribution/unified/INTERACTIVE.md)
 

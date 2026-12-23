@@ -159,8 +159,9 @@ def _statistics(c, name, stats):
         c.rect(x, y, 240, 90, PAPER, 10)
         c.text(x+18, y+16, key.title(), MUTED)
         c.text(x+18, y+46, str(stats[key]), TEAL, 3)
-    c.text(220, 496, "Characters include spaces.", MUTED)
-    c.text(220, 548, "F7 Back to list", INK)
+    c.text(220, 486, "Counted by a separate app process.", TEAL)
+    c.text(220, 520, "Characters include spaces.", MUTED)
+    c.text(220, 562, "F7 Back to list", INK)
 
 
 def _documents(c, doc, ram_only, local_disk):
@@ -178,6 +179,14 @@ def _documents(c, doc, ram_only, local_disk):
         c.text(524, 82, "Folder /work" if work else "Folder /", MUTED)
         if mode == "stats":
             _statistics(c, names[index], doc["stats"])
+            return
+        if mode == "stats_error":
+            c.rect(212, 114, 560, 354, WHITE, 16)
+            c.text(244, 164, "Statistics unavailable", ALERT, 3)
+            c.text(244, 240, "The app process returned no valid result.", MUTED)
+            c.rect(244, 292, 496, 2, RULE)
+            c.text(244, 346, "Your document was not changed.", INK)
+            c.text(220, 514, "F7 Back to list", INK)
             return
     if mode == "edit":
         c.text(244, 147, names[index], TEAL, 3)

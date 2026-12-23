@@ -113,8 +113,9 @@ def _workspace(state, side, desk):
     if app != "notes" and desk["notes"] != notes.Notes().snapshot():
         raise ValueError("hidden notes")
     if app == "documents":
-        documents.validate(desk["documents"])
-        if "local_disk" not in state and desk["documents"].keys() & {"folder", "stats"}:
+        doc = desk["documents"]
+        documents.validate(doc)
+        if "local_disk" not in state and ("folder" in doc or doc["mode"] in ("stats", "stats_error")):
             raise ValueError("local disk required")
     elif app == "apps":
         catalog.validate(desk["apps"])

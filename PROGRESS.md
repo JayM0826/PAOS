@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-23 · v0.8 Alpha · [171–200](management/PLAN-171-200.md) · [Replay / 复验](distribution/unified/ALPHA.md)
+
+**Delivery candidate / 交付候选** · be145ec · manifest `38906d6eb5f5c1c1aeae00c35d955cbc42bb12eb21918e2c09d671f0ddaeb360` · Full USB SHA-256 `2103c4ce1225324128d0644f5805689e23a06cba1ef21284d519cabe21dd1925`. An additional archive exercise on 35744e1 under concurrent emulation reached the statistics error panel. The new child skips launcher-only imports. The three-second deadline is unchanged. See [#411](https://github.com/JayM0826/PAOS/issues/411) for candidate-specific results. Live trial and restart sequence refer to the earlier image below. Do not replay the paid request.
+
+35744e1 压缩包在并发仿真下复验时曾出现统计错误页。新候选子进程跳过仅父进程使用的模块，三秒限制不变。分版本结果见 #411。真实调用与重启序列对应下列先前镜像，不重放付费请求。
+
+Full, Edge, Micro · 35744e1 · manifest `042fd494c075a1f56f486689d51e445483ecb9a40fac50f4dddc7e0c50869f25`. Full USB SHA-256 `b87d3a4fb41b140b05999921a3551e523487d34b28dc08fcfa8e139dcb2df0fa`. Lab tools 8c26b3e. One shared build for gates 175, 180, 185, 190, 195 and 200. QEMU paired smoke verified five frames and two tasks. Edge and Micro retained their existing roles. No physical activation.
+
+六个检查点共用上述三规格候选，未独立构建六次。QEMU 配对冒烟通过 5 帧、2 项任务。Edge 与 Micro 保留既有职责。未激活实机。
+
+- **Documents / 文档** · First probe on a7583c9 reached the error panel. After removing the worker's dependency on opening /dev/null, two fresh boots took 67 s. Five frames, 20 + 6 keys, 8192 then 0 bytes written to the synthetic data disk, zero to USB. Child statistics for `hello 42` matched 8/2/1/2. Trusted worker shares UID. / 初测显示错误页。调整子进程的标准错误管道后，两次启动用时 67 秒。核对 5 帧、20 + 6 次按键，虚拟数据盘写入 8192、0 字节，USB 零写入。统计结果为 8 字符、2 词、1 行、2 数字。可信进程共享 UID。
+- **Network / 网络** · A mismatched leaf pin on a7583c9 blocked credential retrieval. The final offline TLS fixture used synthetic 48/1 counts. A separate one-shot live Paratera Qwen3.7-Plus call for “Show system storage status.” returned `system`, 71 input and 1 output token, price unknown. The guest checked temporary /state, reported `ready` and DONE, then powered off. No readings sent. No retry. Trusted host provides credential and transparent forwarding, no general Internet route. / 旧候选错指纹测试未读取凭据。最终隔离替身计数 48/1。另行授权的并行科技真实请求仅一次，输入 71、输出 1 个 token，费用未知。模型返回 system，来宾检查临时 /state 并报告 ready、DONE，正常关机。未外发读数或重试。依赖可信宿主提供凭据与透明转发，无通用公网路由。
+- **Review / 审核** · Eight initial assignments, two independent local reviews in place of unavailable Dot, 35 Cloud checks at 35744e1. Corrected delayed pipe EOF, late authorization and local cancellation mistaken for peer EOF. Linux rejected an early preflight, then an obsolete endurance run was stopped for a new build. Preserve both. See [#411](https://github.com/JayM0826/PAOS/issues/411) for final timings, sequence, CI and limitations. / 首轮分派八项，Dot 不可用，由本地交叉复审补位。Cloud 验证 35 项。已修复管道迟闭、迟发授权与取消误判。保留预检拒绝和被新版替代的旧序列。最终长测、CI、效能和限制见 #411。
+
 ## 2026-12-23 · v0.7 Beta · [151–170](management/PLAN-151-170.md) · [Replay / 复验](distribution/unified/BETA.md)
 
 [ADR-051](spec/adr/ADR-051-guest-services.md) · [Exact CI, final tests, timing and review / 最终测试、效能与审核 #359](https://github.com/JayM0826/PAOS/issues/359)

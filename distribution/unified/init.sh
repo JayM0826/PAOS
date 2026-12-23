@@ -14,7 +14,7 @@ shutdown() {
 
 fail() {
     echo "UNIFIED FAIL $1" >&2
-    if [ "$durable" = yes ]; then shutdown; fi
+    case "$durable" in yes|probe) shutdown ;; esac
     while :; do /busybox sleep 60; done
 }
 
@@ -85,6 +85,12 @@ select_mode() {
     if [ "$blocks" = 0 ] && [ "$role" = desktop ]; then
         set -- /sys/block/vd*
         [ "$#" = 1 ] && [ ! -e "$1" ] && [ ! -L "$1" ] || fail disk-count
+        # The MAC becomes visible only after loading the network driver.
+        # 加载网卡驱动后才能核对 MAC 地址。
+        if [ "$networks" = 1 ] && [ -r /sys/class/dmi/id/sys_vendor ] &&
+            [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ]; then
+            durable=probe
+        fi
         return 0
     fi
     [ "$blocks" = 1 ] || fail disk-count
@@ -94,6 +100,38 @@ select_mode() {
         return 0
     fi
     durable=yes
+}
+
+alpha_session() {
+    # This isolated path never opens a state volume or configures a gateway.
+    # 隔离实验路径不打开状态卷，不配置网关。
+    set -- /sys/block/vd*
+    [ "$#" = 1 ] && [ ! -e "$1" ] && [ ! -L "$1" ] || fail disk-count
+    set -- /sys/class/net/*
+    [ "$#" = 2 ] && [ -d /sys/class/net/lo ] && [ -d /sys/class/net/eth0 ] &&
+        [ "$(/busybox cat /sys/class/net/eth0/device/device)" = 0x0001 ] &&
+        [ "$(/busybox cat /sys/class/net/eth0/address)" = 52:54:00:08:01:71 ] || fail alpha-interface
+    if [ -d /proc/sys/net/ipv6 ]; then
+        echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6 || fail alpha-ipv6
+    fi
+    /busybox ip link set dev lo up || fail loopback
+    /busybox ip addr add 10.0.2.15/24 brd 10.0.2.255 dev eth0 || fail address
+    /busybox ip link set eth0 up || fail link
+    /busybox awk '
+        NR == 1 { next }
+        $1 == "eth0" && $2 == "0002000A" && $3 == "00000000" && $8 == "00FFFFFF" { count++; next }
+        { bad = 1 }
+        END { exit (bad || count != 1) }
+    ' /proc/net/route || fail alpha-route
+
+    cd / || fail directory
+    echo "PAOS INIT alpha 10.0.2.15"
+    /usr/bin/setpriv --reuid=1101 --regid=1101 --clear-groups --bounding-set=-all \
+        --no-new-privs /usr/bin/python3 -EsBu -m distribution.unified.alpha_guest
+    status=$?
+    echo "PAOS EXIT alpha $status"
+    [ "$status" = 0 ] || fail runtime
+    shutdown
 }
 
 check_volume() {
@@ -262,6 +300,10 @@ for list in /durable-load /load; do
         /busybox insmod "$module" || fail driver
     done < "$list" || fail list
 done
+if [ "$durable" = probe ]; then
+    alpha_session
+    fail alpha-return
+fi
 persist
 /busybox ip link set lo up || fail loopback
 /busybox ip addr add "$address/24" brd 10.77.0.255 dev eth0 || fail address

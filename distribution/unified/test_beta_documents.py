@@ -5,7 +5,7 @@ from tempfile import TemporaryFile
 import unittest
 from unittest.mock import Mock, patch
 
-from . import documents, text_service
+from . import documents, app_process
 
 
 class Folder:
@@ -42,7 +42,7 @@ class LocalDocuments(unittest.TestCase):
         initial = dict(mode="list", names=["demo", "other"], index=0,
                        name="", text="", cursor=0, status="ready")
         self.assertEqual(self.press(), initial)
-        with patch.object(text_service, "analyze") as analyze:
+        with patch.object(app_process, "analyze") as analyze:
             for store in (None, Folder(**self.root.files)):
                 self.docs = documents.Documents(store)
                 before = self.press()
@@ -64,7 +64,7 @@ class LocalDocuments(unittest.TestCase):
         self.assertEqual(self.press("s")["mode"], "list")
 
     def test_saved_selection_only_and_no_text_in_stats(self):
-        with patch.object(text_service, "analyze", wraps=text_service.analyze) as analyze:
+        with patch.object(app_process, "analyze", wraps=app_process.analyze) as analyze:
             self.press("down", "o", *"secret", "s", "w")
             analyze.assert_not_called()
             state = self.press("f7", "s")
@@ -86,7 +86,7 @@ class LocalDocuments(unittest.TestCase):
             self.assertNotIn("stats", self.press())
 
     def test_names_and_confirmations_are_not_shortcuts(self):
-        with patch.object(text_service, "analyze") as analyze:
+        with patch.object(app_process, "analyze") as analyze:
             self.assertEqual(self.press("n", "s", "w")["name"], "sw")
             self.assertEqual(self.press("f6", "w", "s", "f6", "d", "s", "w")["mode"], "delete")
             self.assertEqual(self.press("n", "r", "w", "s")["name"], "ws")
@@ -108,7 +108,7 @@ class LocalDocuments(unittest.TestCase):
             self.docs = documents.Documents(self.root)
             self.press("w")
             self.work.files = changed
-            with patch.object(text_service, "analyze") as analyze:
+            with patch.object(app_process, "analyze") as analyze:
                 state = self.press("s")
                 self.assertEqual(state["mode"], "error")
                 self.assertEqual(state["names"], [])
@@ -116,12 +116,14 @@ class LocalDocuments(unittest.TestCase):
                 analyze.assert_not_called()
 
     def test_failures_do_not_leak_or_retry(self):
-        with patch.object(text_service, "analyze", side_effect=ValueError("private")) as analyze:
-            state = self.press("s", "s", "f7", "w")
-            self.assertEqual(state["mode"], "error")
+        with patch.object(app_process, "analyze", side_effect=ValueError("private")) as analyze:
+            state = self.press("s", "s")
+            self.assertEqual(state["mode"], "stats_error")
+            self.assertEqual(self.press("f7", "w")["mode"], "list")
             self.assertNotIn("private", str(state))
             analyze.assert_called_once()
         self.docs = documents.Documents(self.root)
+        self.root.folder.reset_mock()
         self.root.folder.side_effect = OSError("private")
         self.assertEqual(self.press("w", "s", "w")["mode"], "error")
         self.root.folder.assert_called_once_with("work")
@@ -137,8 +139,8 @@ class LocalDocuments(unittest.TestCase):
                              ("characters", 91), ("words", -1), ("digits", "2")):
             bad = dict(stats, **{field: value})
             self.assertRaises(ValueError, documents.validate, dict(state, stats=bad))
-        with patch.object(text_service, "analyze", return_value=dict(stats, characters=9)):
-            self.assertEqual(self.press("f7", "s")["mode"], "error")
+        with patch.object(app_process, "analyze", return_value=dict(stats, characters=9)):
+            self.assertEqual(self.press("f7", "s")["mode"], "stats_error")
 
     @unittest.skipUnless(sys.platform == "linux", "Linux synthetic file")
     def test_saved_work_document_after_reopening(self):

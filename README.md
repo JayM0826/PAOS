@@ -4,19 +4,27 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
-[Verified model task](distribution/inference/TUNNEL_TRIAL.md) · A trusted host used an explicitly selected TLS tunnel for one successful Qwen3.7-Plus storage query. The model classified the fixed question. PAOS checked disk space locally. The offline image remains isolated.
+## v0.8 Alpha · [Guest networking and services](distribution/unified/ALPHA.md)
+
+Full called **Qwen3.7-Plus** once from the guest through a restricted transparent relay. The model classified a public question as `system`. PAOS checked its temporary storage locally and returned `ready`. The host supplied the credential and forwarded encrypted traffic. [Trial evidence](PROGRESS.md)
+
+The [Full guest trial](distribution/unified/alpha_guest.py) tests one fixed storage question in QEMU. The [restricted network](distribution/standalone/alpha_vm.py) provides two private channels for transparent TCP forwarding and control. The guest verifies the TLS server and checks available space in its own temporary storage. It has no default gateway or general Internet access. The [test double](distribution/standalone/alpha_fixture.py) supplies a canned classification. A live guest call requires separate approval for data transfer and spending.
+
+On a separate boot with a marked data disk, press **F8** and select a saved document. **S** starts a [trusted statistics process](distribution/unified/app_process.py). If it fails, the document stays unchanged. Press **F7** to return to the list. This trial covers one built-in app. Third-party app isolation remains unverified.
+
+[Earlier host trial](distribution/inference/TUNNEL_TRIAL.md) · A trusted host completed one Qwen3.7-Plus query through an explicitly selected TLS tunnel. The model classified the fixed question and PAOS checked disk space locally. That result applies only to the host.
 
 ## [v0.7 Beta · Analyze a saved document inside Full](distribution/unified/BETA.md)
 
 ![Guest statistics after reboot](assets/paos-beta-stats.png)
 
-On a marked QEMU disk press **F8**, **W** to open work. Save a short document, power off, then reboot and press **F8**, **W**, **S**. The built-in service computes four metrics without exporting the document. **F3** explains offline admission using the guest memory sample. USB alone stays volatile. Beta development is in progress. Physical installation and arbitrary package execution remain open.
+On a marked QEMU disk press **F8**, **W** to open work. Save a short document, power off, then reboot and press **F8**, **W**, **S**. The built-in service computes four metrics without exporting the document. **F3** explains offline admission using the guest memory sample. USB alone stays volatile. Physical installation and arbitrary package execution remain open.
 
 ## [141–150 · Reopen a document on a standalone virtual PC](distribution/unified/INDEPENDENT.md)
 
 ![A document reopened from the local disk after a second boot](assets/paos-local-disk.png)
 
-Full boots from a read-only USB image. With a dedicated virtual data disk it saves F8 documents across shutdowns without a paired server. USB alone still uses RAM. After shutdown the Linux lab can import the synthetic sample and grant a declarative text app a single read. Physical installation and live model inference remain unverified.
+Full boots from a read-only USB image. With a dedicated virtual data disk it saves F8 documents across shutdowns without a paired server. USB alone still uses RAM. After shutdown the Linux lab can import the synthetic sample and grant a declarative text app a single read. Batches 141–150 did not test physical installation or live model inference.
 
 ## [131–140 · Create a document and manage apps](distribution/unified/EXPERIENCE.md)
 
@@ -30,7 +38,7 @@ On the enrolled Full guest, press **F8**, then **N**. Type `demo` and press **F6
 
 In the Full guest, open Notes with **F2**. When the save controls appear, press **F6** to save the selected note and check for **Saved**. **F7** disables or restores Notes for the session without deleting the text. **RAM only** means edits disappear at shutdown. Use the linked lab procedure to reopen a saved note on the same enrolled volumes.
 
-The Linux lab also supports staging a replacement Full and Edge credential pair offline. An interrupted switch blocks launch pending reconciliation. The separate [host inference trial](distribution/inference/TRIAL_SERVICE.md) defaults to an offline quote for one public sample. It does not read desktop notes or reports. Real inference and billing remain unverified.
+The Linux lab also supports staging a replacement Full and Edge credential pair offline. An interrupted switch blocks launch pending reconciliation. The separate [host inference trial](distribution/inference/TRIAL_SERVICE.md) defaults to an offline quote for one public sample. It does not read desktop notes or reports. Batches 121–130 did not verify live inference or billing.
 
 ## [PAOS v0.7 Alpha · An interactive desktop for Full](distribution/unified/INTERACTIVE.md)
 

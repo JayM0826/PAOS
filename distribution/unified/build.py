@@ -49,11 +49,11 @@ REGISTRY = {
         "standalone-init", *modules("standalone", "__init__ guest panel disk"),
         *modules("fabric", "panel"), *modules("assistant", "keyboard panel"))),
     "planner": (("services",), (
-        *modules("inference", "fixture hardware provider ratings runtime schedule"),
+        *modules("inference", "fixture hardware provider ratings runtime schedule guest_status tunnel_trial"),
         *modules("assistant", "intelligence"), *modules("resident", "assistant guest indicator"))),
     "full": (("planner", "console"), (
         *modules("resident", "panel"), *modules("unified", "panel reports history desk notes "
-                                              "desk_keys raster workspace insights devices notestore filestore documents catalog text_service"))),
+                                              "desk_keys raster workspace insights devices notestore filestore documents catalog text_service app_process alpha_guest"))),
     "mps2-an385": ((), (ELF,)),
     "micro": (("mps2-an385",), ()),
 }
