@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PAOS · 一套系统，多种设备。</title><meta name="description" content="PAOS 是一个开源的 AI 原生操作系统原型。我们的目标是让电脑、边缘设备和微控制器各自独立启动，在你的授权下协作。"><link rel="stylesheet" href="style.css">
+<header><a href="https://github.com/JayM0826/PAOS"><img src="paos.png" alt="PAOS" width="126" height="42"></a><nav><a href="#lab">实测</a><a href="https://github.com/JayM0826/PAOS/discussions">讨论</a><a href="index.html">English</a></nav></header>
+<main><section class="hero"><div><small>PAOS / v0.8 ALPHA</small><h1>一套系统，<br>多种设备。</h1><p>PAOS 是一个开源的 AI 原生操作系统原型。我们的目标是让电脑、边缘设备和微控制器各自独立启动，在你的授权下协作。</p><a class="button" href="https://github.com/JayM0826/PAOS/blob/main/distribution/unified/README.md">从源码开始 ↗</a> <a href="https://github.com/JayM0826/PAOS/blob/main/docs/PAOS-BRIEF.md">技术白皮书</a></div>
+<figure><video controls playsinline preload="none" poster="paos-unified.png" aria-label="QEMU 实测截图集"><source src="paos-qemu.mp4" type="video/mp4"><track default kind="captions" srclang="zh-CN" label="zh-CN" src="zh-CN.vtt"></video><figcaption>20 秒 · 四次独立实验的 QEMU 截图集，非连续录屏。</figcaption><details><summary>画面说明</summary><ol><li>在 Full 桌面查看两项 Core 任务</li><li>重启后读取 Full 和 Edge 的内存对比</li><li>第二次启动时从本地盘重新打开文档</li><li>在系统内查看文档统计结果</li></ol></details></figure></section>
+<section><small>01 / CORE</small><h2>一套核心，三种运行规格</h2><div class="grid"><article><h3>Full</h3><p>在电脑上运行桌面、文件和 Core 任务。图形界面可以独立演进。</p></article><article><h3>Edge</h3><p>在资源受限的节点上提供服务，参与配对并报告设备状态。</p></article><article><h3>Micro</h3><p>在微控制器上裁剪到最小协议和执行逻辑，返回动作确认。</p></article></div></section>
+<section id="lab"><small>02 / QEMU</small><h2>系统中断后，权限会回来吗？</h2>
+<p>我们在 Full 的专用测试卷上保存了身份、应用声明、授权、任务和一份文本。提交前强制终止虚拟机，重启读到完整旧版本。撤权提交后再强制终止，任务仍已取消，授权没有恢复。</p>
+<div class="grid"><article><b>8</b>次 Full 启动 · 其中两次强制终止</article><article><b>21</b>次三规格回归启动 · 独立实验</article><article><b>0</b>次写入 USB 启动镜像 · 八次启动期间</article></div>
+<p>实验范围限于合成数据。未验证物理断电、整盘恢复或日用兼容性。当前仅建议在隔离仿真环境复验。</p>
+<a href="https://github.com/JayM0826/PAOS/blob/main/distribution/unified/RECOVERY-240.md">复现实验 ↗</a> · <a href="https://github.com/JayM0826/PAOS/issues/455">核对证据 ↗</a></section>
+<section><small>03 / AI</small><h2>模型负责理解，系统负责执行</h2><p>一次受限联网实验中，Full 通过主机转发访问 Qwen3.7-Plus。模型将问题归为系统查询，PAOS 在来宾系统内检查临时存储。日常设计优先线上推理，本地模型仅在硬件达标且用户选择时启用。</p><a href="https://github.com/JayM0826/PAOS/blob/main/distribution/unified/ALPHA.md">实验边界 ↗</a></section>
+<section><small>04 / COMMUNITY</small><h2>带着你的复验结果来讨论</h2><p>我们希望听到独立复验、设备适配和应用接口方面的反馈。分享时请注明提交版本和仿真环境，删去身份、密钥及个人文件。</p><a class="button" href="https://github.com/JayM0826/PAOS/discussions">GitHub Discussions ↗</a> <a href="https://github.com/JayM0826/PAOS/blob/main/CONTRIBUTING.md">贡献指南</a></section></main>
+<footer>PAOS · Apache-2.0 · <a href="https://github.com/JayM0826/PAOS">GitHub</a> · <a href="https://github.com/JayM0826/PAOS/blob/main/assets/film/lakeside.mp4">《湖畔》概念片 · 愿景演示</a></footer></html>
