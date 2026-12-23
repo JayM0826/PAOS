@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## 2026-12-23 · [131–140](PLAN-131-140.md) · [Evidence / 实测](../PROGRESS.md) · [Handover / 交接](HANDOVER.md)
+
+Full USB and enrolled file workflows exercised in QEMU. Real provider client tested in isolation only. [#335](https://github.com/JayM0826/PAOS/issues/335) tracks delivery. Stop after 140. / QEMU 已验证纯 USB 与已登记文件流程，线上客户端仅做隔离联验。交付记录见 #335。止于第 140 批。
+
 ## 2026-12-23 · [121–130](PLAN-121-130.md) · [Evidence / 证据](../PROGRESS.md) · [Resume / 交接](HANDOVER.md)
 
 Saved notes and offline paired renewal exercised on QEMU. Check [#324](https://github.com/JayM0826/PAOS/issues/324) for final status. Stop at 130. / 已在仿真验证便签留存与双端停机续期。最终核验见 #324。执行范围止于 130。

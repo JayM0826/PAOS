@@ -1,5 +1,29 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-23 UTC · 131–140 · USB workspace, documents and advice / USB 工作区、文档和建议
+
+[Plan / 计划](management/PLAN-131-140.md) · [Run / 复验](distribution/unified/EXPERIENCE.md) · [ADR-049](spec/adr/ADR-049-workspace-services.md) · [#335 · Final tests, review and timing / 最终测试、复核及效能](https://github.com/JayM0826/PAOS/issues/335)
+
+### 131–135 · Online client, offline verification / 线上客户端、隔离验证
+
+The trusted host at `13e87655025ee844a6068327ac4e98483e62eb44` verified a stopped pair after two boots, selected its first report and prepared a zero-call preview with synthetic rates. Only the normalized Edge memory flag entered the proposed user message. Three TLS loopback tests with a disposable issuer covered settlement, pre-send rejection, trust failure, interrupted replies and duplicate invocation. Linux inference suite 134/134. Real key access, external inference and spending were all zero. Availability, pricing and billing remain unverified.
+
+可信宿主核验两次启动后的停机双卷，选择第一份报告，用模拟费率生成零调用预览。拟发用户消息只含归一化 Edge 内存标志。三项 TLS 回环测试使用临时实验凭据，覆盖结算、发送前拒绝、信任失败、响应中断与重复调用。Linux 推理测试 134 项通过。未读取真实密钥、调用线上模型或产生费用，实际可用性、价格与账单待验。
+
+### 136–140 · Virtual system / 仿真系统
+
+Manifest / 清单 `fb1f94caef7678f12d19a455bff27341d680dc64dd0e90fcc812b64a33ed9f56` · Full USB SHA-256 / 镜像摘要 `13716f7076256f333fb72ba3c2ecff4d90546242f653ca63d53584e0bba7969c`. QEMU booted the verified 192 MiB image over removable USB under x86-64 UEFI. With a keyboard, 17 keys, 12 workspace events, 11 matched workspace frames, two Core samples and guest poweroff. Without a keyboard, zero samples and a host stop. Zero writes to USB in both cases. The first preflight attempt on an earlier build used the legacy mode and correctly stopped. The final probe selected unified mode explicitly.
+
+统一镜像经可移动 USB 在 QEMU 的 x86-64 UEFI 下启动。带键盘时 17 次按键、12 次工作区事件、11 帧工作区画面匹配、两次核心采样，来宾正常关机。无键盘时零采样，由宿主停止。两次均未写入 USB。早期制品误用旧模式被拒，最终显式使用统一模式验证。
+
+Enrolled Full and Edge with Micro passed five smoke frames and ten showcase frames. Two separate boots saved and reopened a synthetic document, tested disable and restore, compared seven frames and matched two reports with access off. App registration is session-only. The separate observation demo used doubles for provider and indicator, including revocation before delivery. No model controls devices. No physical or Secure Boot claims, production app installation, 24-hour result or formal CTS coverage.
+
+已登记 Full、Edge 与 Micro 通过五帧冒烟、十帧桌面演示。另两次启动保存并重开合成文档，验证停用和恢复，七帧画面与两份报告一致，访问权限关闭。应用登记仅当前会话有效。独立观测演示使用服务和指示替身，覆盖交付前撤权。模型不能控制设备。未验证实机、安全启动、生产级应用安装、24 小时连续运行或正式 CTS。
+
+Eight local specialties began around 05:15 UTC. First integration at 05:19. Cloud at 13e8765 passed 102 Python checks and seven light checks, portable Rust 183 passed, six ignored, paos-local excluded. Linux Rust on 0017aef passed 221 with six ignored. No Rust changes since. A busy lab lock deferred one build until release. See #335 for the final Linux sequence, independent Dot substitutes and exact CI.
+
+约 05:15 UTC 启动八项分工，05:19 首次集成。云端通过 102 项 Python、7 项轻测，便携 Rust 子集通过 183 项、忽略 6 项，未含 paos-local。Linux Rust 通过 221 项、忽略 6 项，其后 Rust 未变。一次构建等待台架锁释放后再启动。最终 Linux 序列、Dot 替补审核及 CI 见 #335。
+
 ## 2026-12-23 UTC · 121–130 · Save, renew, resume / 保存、续期、重开
 
 [Plan / 计划](management/PLAN-121-130.md) · [ADR-048](spec/adr/ADR-048-renewal.md) · [Run / 复验](distribution/unified/PERSISTENCE.md) · [#324 · Integration and final checks / 集成与最终核验](https://github.com/JayM0826/PAOS/issues/324)
