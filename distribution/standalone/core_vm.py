@@ -99,6 +99,13 @@ def _wait(vm, deadline, manifest):
             return trace(raw, manifest)
 
 
+def _closed(pipe):
+    # A writer inherited by another process must not extend the deadline.
+    # 拒绝残留写端，不让继承管道的进程延长等待。
+    os.set_blocking(pipe.fileno(), False)
+    require(pipe.read(1) == b"", "open or trailing serial output")
+
+
 def _launch(stack, fd, evidence, raw, pin, manifest):
     work = Path(stack.enter_context(TemporaryDirectory(dir="/tmp")))
     (work / "vars.fd").write_bytes(usb.boot.VARS.read_bytes())
@@ -128,7 +135,7 @@ def _launch(stack, fd, evidence, raw, pin, manifest):
     stats = usb.check_usb(vm)
     vm.qmp("quit")
     require(vm.process.wait(timeout=20) == 0, "emulator failed")
-    require(not vm.process.stdout.read(1), "unexpected trailing serial output")
+    _closed(vm.process.stdout)
     return result, stats
 
 

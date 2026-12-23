@@ -27,6 +27,20 @@ def serial(**changes):
     return HANDOFF + b"PAOS INIT core\r\nPAOS_CORE " + body + b"\r\nPAOS EXIT core 0\r\n"
 
 
+@unittest.skipUnless(sys.platform == "linux", "Linux pipe semantics")
+class Closure(unittest.TestCase):
+    def test_exit_requires_eof(self):
+        reader, writer = os.pipe()
+        with os.fdopen(reader, "rb") as stream:
+            with os.fdopen(writer, "wb", buffering=0) as other:
+                with self.assertRaises(vm.Failure):
+                    vm._closed(stream)
+                other.write(b"x")
+                with self.assertRaises(vm.Failure):
+                    vm._closed(stream)
+            vm._closed(stream)
+
+
 class Protocol(unittest.TestCase):
     def test_offline_usb_and_only_fixed_firmware_inputs(self):
         args = vm.command(9, Path("/tmp/work"))
