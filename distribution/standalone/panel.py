@@ -27,11 +27,13 @@ TILES = {
     "large": (28, 64, DIGITS), "small": (16, 36, DIGITS),
     "status": (218, 36, tuple(STATUS)), "core": (196, 36, (False, True)),
     "controls": (736, 60, (False, True)),
+    "disk": (352, 50, (True,)),
 }
 
 
 def _check(s):
-    if (type(s) is not dict or s.keys() != FIELDS
+    if (type(s) is not dict or s.keys() not in (FIELDS, FIELDS | {"local_disk"})
+            or ("local_disk" in s and s["local_disk"] is not True)
             or type(s["page"]) is not int or s["page"] not in (1, 2)
             or any(type(s[k]) is not int or not 0 <= s[k] < 10**10 for k in NUMBERS)
             or not s["total"] or not s["cpus"] or s["available"] > s["total"]
@@ -96,13 +98,17 @@ def _workspace(state, side, desk):
 
     if (not state["keyboard"] or type(desk) is not dict or type(desk.get("app")) is not str
             or desk["app"] not in ("home", *workspace.APPS)):
-        raise ValueError("invalid RAM application")
+        raise ValueError("invalid standalone application")
     app = desk["app"]
     fields = {"app", "notes", "offset"}
+    if "local_disk" in state:
+        if desk.get("local_disk") is not True:
+            raise ValueError("inconsistent disk state")
+        fields.add("local_disk")
     if app in ("documents", "apps"):
         fields.add(app)
     if desk.keys() != fields or type(desk["offset"]) is not int or desk["offset"] != 0:
-        raise ValueError("invalid RAM workspace")
+        raise ValueError("invalid standalone workspace")
     notes.validate(desk["notes"])
     if app != "notes" and desk["notes"] != notes.Notes().snapshot():
         raise ValueError("hidden notes")
@@ -110,7 +116,7 @@ def _workspace(state, side, desk):
         documents.validate(desk["documents"])
     elif app == "apps":
         catalog.validate(desk["apps"])
-    return workspace.render(side, desk, dict(state, ram_only=True), [])
+    return workspace.render(side, desk, dict(state, ram_only="local_disk" not in state), [])
 
 
 def pixels(state, side, *, desk=None):
@@ -146,6 +152,8 @@ def pixels(state, side, *, desk=None):
             put(size, x + n*TILES[size][0], y, digit)
 
     put("status", 542, 90, state["status"])
+    if "local_disk" in state:
+        put("disk", 172, 84, True)
     put("controls", 32, 516, state["keyboard"])
     if state["page"] == 1:
         number("available", 56, 192, "large")
@@ -198,7 +206,7 @@ def build(directory):
     for name, (width, height, entries) in TILES.items():
         cells = []
         for token in entries:
-            tile = Art(width, height, TILE if name != "controls" else NAVY)
+            tile = Art(width, height, NAVY if name in ("controls", "disk") else TILE)
             text, box = tile.label, tile.box
             if name in ("large", "small"):
                 size = 44 if name == "large" else 23
@@ -210,6 +218,9 @@ def build(directory):
             elif name == "core":
                 text(0, 18, 19, "运行中   Active" if token else "不可用   Offline",
                      TEAL if token else AMBER, limit=190)
+            elif name == "disk":
+                text(8, 13, 15, "F1 桌面   F8 文档存本地盘，其他仅内存", TEAL, limit=340)
+                text(8, 36, 14, "F1 Home   F8 Docs on disk   Others in RAM", MUTED, limit=340)
             elif token:
                 box(0, 3, 258, 54, TEAL, 12)
                 box(12, 12, 61, 36, NAVY, 7)

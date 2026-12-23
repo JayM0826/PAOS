@@ -151,6 +151,31 @@ class Display(unittest.TestCase):
             self.assertEqual(panel.pixels(self.state, 800), panel.pixels(self.state, 800, desk=None))
             render.assert_not_called()
 
+    def test_disk_dashboard_and_workspace_agree(self):
+        from ..unified.desk import Desk
+        state = dict(self.state, local_disk=True)
+        desk = Desk()
+        for side in panel.SIDES:
+            for page in (1, 2):
+                before = panel.pixels(dict(self.state, page=page), side)
+                after = panel.pixels(dict(state, page=page), side)
+                self.assertNotEqual(before, after)
+                self.assertEqual(before[side*side:], after[side*side:])
+            for key in ("f1", "f2", "f3", "f4", "f5", "f8", "f9"):
+                desk.handle(key)
+                view = dict(desk.snapshot([]), local_disk=True)
+                self.assertEqual(len(panel.pixels(state, side, desk=view)), 3*side*side)
+
+    def test_disk_marker_requires_matching_true(self):
+        from ..unified.desk import Desk
+        view = Desk().snapshot([])
+        state = dict(self.state, local_disk=True)
+        self.assertRaises(ValueError, panel.pixels, state, 800, desk=view)
+        self.assertRaises(ValueError, panel.pixels, self.state, 800, desk=dict(view, local_disk=True))
+        for bad in (False, None, 0, 1, "yes", {}):
+            self.assertRaises(ValueError, panel.pixels, dict(state, local_disk=bad), 800)
+            self.assertRaises(ValueError, panel.pixels, state, 800, desk=dict(view, local_disk=bad))
+
     def test_reject_mixed_or_hidden_workspace_data(self):
         from ..unified.desk import Desk
 

@@ -73,10 +73,14 @@ select_mode() {
     # virtio-pci is built in. No durable drivers run on the RAM path.
     # virtio-pci 编入内核，仅状态卷路径加载持久化驱动。
     blocks=0
+    networks=0
     for device in /sys/bus/virtio/devices/virtio*; do
         [ -d "$device" ] || continue
         read -r id < "$device/device" || fail controller
-        case "$id" in 0x0002) blocks=$((blocks + 1)) ;; esac
+        case "$id" in
+            0x0002) blocks=$((blocks + 1)) ;;
+            0x0001) networks=$((networks + 1)) ;;
+        esac
     done
     if [ "$blocks" = 0 ] && [ "$role" = desktop ]; then
         set -- /sys/block/vd*
@@ -84,6 +88,11 @@ select_mode() {
         return 0
     fi
     [ "$blocks" = 1 ] || fail disk-count
+    if [ "$role" = desktop ] && [ "$networks" = 0 ]; then
+        [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ] || fail virtual-machine
+        durable=local
+        return 0
+    fi
     durable=yes
 }
 
@@ -235,6 +244,8 @@ select_mode
 /busybox umount /sys || fail sys
 if [ "$durable" = no ]; then
     exec /standalone-init
+elif [ "$durable" = local ]; then
+    exec /standalone-init local-disk
 fi
 /busybox mount -t devtmpfs -o nosuid,noexec devtmpfs /dev || fail dev
 exec </dev/null >/dev/ttyS0 2>&1

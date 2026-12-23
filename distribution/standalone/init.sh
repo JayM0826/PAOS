@@ -6,6 +6,9 @@ set -u
 umask 077
 ulimit -c 0
 export PATH=/bin:/usr/bin HOME=/state TMPDIR=/dev/shm
+unset PAOS_LOCAL_DISK
+local_disk=no
+if [ "$#" = 1 ] && [ "$1" = local-disk ]; then local_disk=yes; fi
 
 idle() {
     while :; do /busybox sleep 60; done
@@ -22,6 +25,29 @@ fail() {
 grant() {
     [ -c "$2" ] && [ ! -L "$2" ] &&
         /busybox chmod "$1" "$2" && /busybox chown 1101:1101 "$2" || fail permissions
+}
+
+# No mount or formatting. Only the premarked QEMU fixture is eligible.
+# 不挂载、不格式化，仅接受预置标记的 QEMU 实验盘。
+local_volume() {
+    [ -f /standalone-init ] && [ "$(/busybox cat /role)" = desktop ] &&
+        [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ] || fail virtual-machine
+    /busybox insmod /drivers/virtio_blk.ko || fail local-driver
+    tries=0
+    until [ -b /dev/vda ]; do
+        tries=$((tries + 1))
+        [ "$tries" -le 50 ] || fail local-device
+        /busybox sleep 0.1
+    done
+    set -- /sys/block/vd*
+    [ "$#" = 1 ] && [ "$1" = /sys/block/vda ] && [ ! -L /dev/vda ] &&
+        [ "$(/busybox cat /sys/block/vda/device/device)" = 0x0002 ] &&
+        [ "$(/busybox cat /sys/block/vda/serial)" = paos-local-141 ] &&
+        [ "$(/busybox cat /sys/block/vda/size)" = 2048 ] &&
+        [ "$(/busybox cat /sys/block/vda/ro)" = 0 ] || fail local-identity
+    [ "$(/busybox head -c 15 /dev/vda)" = PAOS-LOCAL-141 ] || fail local-marker
+    /busybox chmod 0600 /dev/vda && /busybox chown 1101:1101 /dev/vda || fail local-owner
+    export PAOS_LOCAL_DISK=1
 }
 
 eligible() {
@@ -89,6 +115,7 @@ set -- /sys/class/net/*
 [ "$#" = 1 ] && [ "$1" = /sys/class/net/lo ] || fail network
 read -r flags < /sys/class/net/lo/flags && [ "$((flags & 1))" = 0 ] || fail network
 keyboard
+if [ "$local_disk" = yes ]; then local_volume; fi
 grant 0600 /dev/fb0
 cd / || fail directory
 echo "PAOS INIT standalone"
