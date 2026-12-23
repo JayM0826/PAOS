@@ -107,13 +107,45 @@ private=mode=0700,uid=1101,gid=1101,nosuid,nodev,noexec
 /busybox mount -t tmpfs -o size=64m,nr_inodes=1024,"$private" tmpfs /state || fail state
 /busybox mkdir -m 0700 /state/session &&
     /busybox chown 1101:1101 /state/session || fail session
+# Only the marked, offline Full lab admits the declaration transport.
+# 仅在明确标记的离线 Full 台架加载声明传输驱动。
+core_lab=no
+if [ -f /standalone-init ] && [ "$local_disk" = no ] &&
+    [ -r /sys/class/dmi/id/product_serial ] &&
+    [ "$(/busybox cat /sys/class/dmi/id/product_serial)" = PAOS-CORE-220 ] &&
+    [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ]; then
+    core_lab=yes
+fi
 while read -r module; do
+    if [ "$module" = /drivers/qemu_fw_cfg.ko ] && [ "$core_lab" != yes ]; then continue; fi
     /busybox insmod "$module" || fail driver
 done < /load || fail list
 
 set -- /sys/class/net/*
 [ "$#" = 1 ] && [ "$1" = /sys/class/net/lo ] || fail network
 read -r flags < /sys/class/net/lo/flags && [ "$((flags & 1))" = 0 ] || fail network
+if [ "$core_lab" = yes ]; then
+    cd / || fail directory
+    fw=/sys/firmware/qemu_fw_cfg/by_name/opt/paos
+    for name in app pin; do
+        size=$(/busybox cat "$fw/$name/size") || fail metadata
+        case "$name" in
+            pin) [ "$size" = 64 ] || fail digest ;;
+            app) [ "$size" -gt 0 ] && [ "$size" -le 1024 ] || fail size ;;
+        esac
+        /busybox cat "$fw/$name/raw" > "/state/$name" || fail transport
+        [ "$(/busybox stat -c %s "/state/$name")" = "$size" ] || fail length
+        /busybox chmod 0400 "/state/$name" && /busybox chown 1101:1101 "/state/$name" || fail permissions
+    done
+    /busybox mount -t tmpfs -o ro,mode=000,nosuid,nodev,noexec tmpfs /sys/firmware/qemu_fw_cfg || fail seal
+    echo "PAOS INIT core"
+    /usr/bin/setpriv --reuid=1101 --regid=1101 --clear-groups --bounding-set=-all \
+        --no-new-privs /usr/bin/python3 -EsBu -m distribution.unified.core_guest
+    status=$?
+    echo "PAOS EXIT core $status"
+    /busybox poweroff -f
+    idle
+fi
 keyboard
 if [ "$local_disk" = yes ]; then local_volume; fi
 grant 0600 /dev/fb0
