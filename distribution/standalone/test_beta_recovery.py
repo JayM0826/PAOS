@@ -52,10 +52,12 @@ class Recovery(TestCase):
                            initial_sha256=sha256(disk.seed()).hexdigest(), boots=boots,
                            physical_evidence="not_run", activation_allowed=False)
         self.put(self.root / "report.json", recovery._canonical(self.report))
+        self.report_pin = sha256((self.root / "report.json").read_bytes()).hexdigest()
 
     def call(self, code=1, args=None):
         if args is None:
-            args = [str(self.root), str(self.target), "--sha256", self.pin, "--approve-restore"]
+            args = [str(self.root), str(self.target), "--sha256", self.pin,
+                    "--report-sha256", self.report_pin, "--approve-restore"]
         with redirect_stderr(StringIO()) as err, redirect_stdout(StringIO()) as out:
             self.assertEqual(recovery.main(args), code)
         self.assertNotIn(str(self.base), err.getvalue()+out.getvalue())
@@ -69,7 +71,7 @@ class Recovery(TestCase):
         stamp = self.source.stat()
         result = self.call(0)
         self.assertEqual(result, dict(result="restored", bytes=disk.SIZE, disk_sha256=self.pin,
-                                      physical_evidence="not_run", activation_allowed=False))
+                                      report_sha256=self.report_pin, physical_evidence="not_run", activation_allowed=False))
         self.assertEqual(self.source.stat().st_atime_ns, stamp.st_atime_ns)
         self.assertEqual(self.source.stat().st_ctime_ns, stamp.st_ctime_ns)
         self.assertFalse(self.source.samefile(self.target))
@@ -82,8 +84,10 @@ class Recovery(TestCase):
     def test_explicit_approval_and_exact_pin(self):
         for pin, flag in ((self.pin, ""), ("a"*64, "--approve-restore"),
                           (self.pin.upper(), "--approve-restore")):
-            self.call(args=[str(self.root), str(self.target), "--sha256", pin, flag])
-        self.assertRaises(RuntimeError, recovery.restore, self.root, self.target, self.pin, approve=1)
+            self.call(args=[str(self.root), str(self.target), "--sha256", pin,
+                            "--report-sha256", self.report_pin, flag])
+        self.assertRaises(RuntimeError, recovery.restore, self.root, self.target, self.pin,
+                          self.report_pin, approve=1)
         self.assertFalse(self.target.exists())
 
     def test_even_pinned_wrong_or_torn_disks_fail(self):
@@ -117,6 +121,7 @@ class Recovery(TestCase):
             path.unlink()
         self.report["boots"][1]["disk_write_bytes"] = 1
         self.put(self.root / "report.json", recovery._canonical(self.report))
+        self.report_pin = sha256((self.root / "report.json").read_bytes()).hexdigest()
         self.put(self.root / "open/io.json", recovery._canonical(self.report["boots"][1]))
         self.call()
         self.assertFalse(self.target.exists())
@@ -137,7 +142,8 @@ class Recovery(TestCase):
 
     def test_deny_link_fifo_and_nested_destination(self):
         self.call(args=[str(self.root), str(self.root / "inside.img"),
-                        "--sha256", self.pin, "--approve-restore"])
+                        "--sha256", self.pin,
+                    "--report-sha256", self.report_pin, "--approve-restore"])
         self.assertFalse((self.root / "inside.img").exists())
         other = self.base / "other"
         self.source.rename(other)
@@ -218,3 +224,43 @@ class Recovery(TestCase):
         (self.root / "save/000-ready.png").symlink_to(self.source)
         self.call()
         self.assertFalse(self.target.exists())
+
+    def test_report_digest_is_mandatory(self):
+        base = [str(self.root), str(self.target), "--sha256", self.pin]
+        self.call(args=[*base, "--approve-restore"])
+        for value in ("", "a"*64, self.report_pin.upper(), self.pin):
+            self.call(args=[*base, "--report-sha256", value, "--approve-restore"])
+        self.assertFalse(self.target.exists())
+
+    def test_usb_digest_substitution_requires_new_approval(self):
+        self.report["sha256"] = "b"*64
+        self.put(self.root / "report.json", recovery._canonical(self.report))
+        self.call()
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.stage.exists())
+
+    def test_joint_counter_substitution_rejected_even_when_consistent(self):
+        self.report["boots"][0]["usb_read_bytes"] += 512
+        self.put(self.root / "report.json", recovery._canonical(self.report))
+        self.put(self.root / "save/io.json", recovery._canonical(self.report["boots"][0]))
+        self.call()
+        self.assertFalse(self.target.exists())
+        self.assertFalse(self.stage.exists())
+
+    def test_reserved_output_ancestors_and_image_names(self):
+        folder = self.base / "private"
+        folder.mkdir(mode=0o700)
+        self.target = folder / "snapshot.img"
+        for name in (recovery.pc.build.IMAGE, ".incomplete", "next", "cutover.json",
+                     "desktop.img", "edge.img"):
+            with self.subTest(name=name):
+                marker = self.base / name
+                marker.symlink_to("missing")
+                self.call()
+                self.assertFalse(self.target.exists())
+                self.assertEqual(list(folder.iterdir()), [])
+                marker.unlink()
+                if name.endswith(".img"):
+                    self.call(args=[str(self.root), str(folder / name), "--sha256", self.pin,
+                                    "--report-sha256", self.report_pin, "--approve-restore"])
+                    self.assertFalse((folder / name).exists())

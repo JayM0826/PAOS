@@ -1,5 +1,8 @@
 """Restore only the stopped synthetic work disk to a new private regular file.
+Only the independent disk and report digests and internal consistency are checked.
+No USB image or execution provenance is verified here.
 仅将已停机的合成 work 仿真盘恢复到新建私有普通文件。
+仅核对独立保管的磁盘与报告摘要和内部一致性，不核验 USB 镜像或运行来源。
 """
 from contextlib import ExitStack
 from hashlib import sha256
@@ -44,7 +47,7 @@ def _stable(checks):
         require(pc._stamp(path.lstat()) == pc._stamp(os.fstat(fd)) == stamp, "changed evidence")
 
 
-def _load(stack, root, pin, checks):
+def _load(stack, root, pin, report_pin, checks):
     folder = _source(stack, root, checks)
     required = {"local.img", "report.json", "save", "open"}
     with os.scandir(folder) as entries:
@@ -57,6 +60,7 @@ def _load(stack, root, pin, checks):
     require(disk.decode_folders(image) == {"root": {}, "work": {"demo": "hello 42"}},
             "unexpected disk contents")
     raw = _source(stack, root / "report.json", checks, 4096)
+    require(sha256(raw).hexdigest() == report_pin, "wrong report")
     report = json.loads(raw)
     require(type(report) is dict and pc._digest(report.get("sha256")), "invalid image digest")
     boots = []
@@ -124,18 +128,22 @@ def _publish(directory, name, raw, checks):
         os.close(fd)
 
 
-def restore(evidence, destination, pin, *, approve=False):
+def restore(evidence, destination, pin, report_pin, *, approve=False):
     """Requires trusted exclusive control of both directories. / 须由可信操作者独占两个目录。"""
-    require(approve is True and pc._digest(pin), "explicit approval and disk digest required")
+    require(approve is True and pc._digest(pin) and pc._digest(report_pin),
+            "explicit approval and both digests required")
     root = pc._root(evidence)
     target = Path(destination)
     require(str(target) == os.fspath(destination) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}\.img", target.name)
             and not target.is_relative_to(root) and not root.is_relative_to(pc.build.ROOT)
             and not target.is_relative_to(pc.build.ROOT), "independent destination required")
     parent = pc._root(target.parent)
-    require(not any(os.path.lexists(folder / name) for folder in target.parents for name in
-                    (".git", "manifest.json", "volumes", "checkpoint.json", ".paos-userfs",
-                     "pending", "failure.json", "report.json", "local.img")), "reserved destination")
+    reserved = (".git", "manifest.json", "volumes", "checkpoint.json", ".paos-userfs",
+                "pending", "failure.json", "report.json", "local.img", pc.build.IMAGE,
+                ".incomplete", "next", "cutover.json", "desktop.img", "edge.img")
+    require(target.name not in reserved and not any(
+        os.path.lexists(folder / name) for folder in target.parents for name in reserved),
+        "reserved destination")
     with ExitStack() as stack:
         import fcntl
         info = parent.lstat()
@@ -146,20 +154,21 @@ def restore(evidence, destination, pin, *, approve=False):
         require(os.path.samestat(info, os.fstat(directory)) and not os.path.lexists(target),
                 "new output required")
         checks = []
-        raw = _load(stack, root, pin, checks)
+        raw = _load(stack, root, pin, report_pin, checks)
         _publish(directory, target.name, raw, checks)
         require(os.path.samestat(info, parent.lstat()), "destination changed")
         _stable(checks)
-    return dict(result="restored", disk_sha256=pin, bytes=len(raw),
+    return dict(result="restored", disk_sha256=pin, report_sha256=report_pin, bytes=len(raw),
                 physical_evidence="not_run", activation_allowed=False)
 
 
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
     try:
-        require(len(args) == 5 and args[2] == "--sha256" and args[4] == "--approve-restore",
+        require(len(args) == 7 and args[2] == "--sha256" and args[4] == "--report-sha256"
+                and args[6] == "--approve-restore",
                 "invalid arguments")
-        report = restore(args[0], args[1], args[3], approve=True)
+        report = restore(args[0], args[1], args[3], args[5], approve=True)
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, OverflowError):
         print("Recovery stopped. Preserve evidence. / 恢复停止，请保留现场。", file=sys.stderr)
         return 1
