@@ -14,6 +14,7 @@ _STATUS = {
     "rename": ("ready", "exists", "invalid"),
     "edit": ("ready", "dirty"),
     "delete": ("ready",),
+    "stats": ("ready",),
     "error": ("error",),
 }
 
@@ -27,9 +28,34 @@ def _valid(name):
     return type(name) is str and len(name) <= NAME_LIMIT and _NAME.fullmatch(name) is not None
 
 
+def _validate_stats(stats):
+    _require(type(stats) is dict and stats.keys() == {"characters", "words", "lines", "digits"}
+             and all(type(n) is int and 0 <= n <= notes.LIMIT for n in stats.values()))
+    length, words, digits = stats["characters"], stats["words"], stats["digits"]
+    _require(stats["lines"] == int(length > 0) and words <= (length + 1) // 2
+             and (digits == 0 or (words > 0 and digits + words - 1 <= length)))
+
+
+def _load(store):
+    files = {} if store is None else store.load()
+    _require(type(files) is dict and len(files) <= MAX_FILES)
+    for name, text in files.items():
+        _require(_valid(name))
+        notes._validate_text(text)
+    return files.copy()
+
+
 def validate(data):
     """Only an editor may show content. / 只有编辑视图可显示正文。"""
-    _require(type(data) is dict and data.keys() == _FIELDS)
+    _require(type(data) is dict and _FIELDS <= data.keys())
+    fields = _FIELDS.copy()
+    if "folder" in data:
+        _require(type(data["folder"]) is str and data["folder"] == "work")
+        fields.add("folder")
+    if data["mode"] == "stats":
+        _validate_stats(data.get("stats"))
+        fields.add("stats")
+    _require(data.keys() == fields)
     mode, status = data["mode"], data["status"]
     _require(type(mode) is str and mode in _STATUS
              and type(status) is str and status in _STATUS[mode])
@@ -53,20 +79,17 @@ def validate(data):
 
 class Documents:
     def __init__(self, store):
-        self._store = store
+        self._root = self._store = store
+        self._work = False
         self._index = 0
         self._reset()
         try:
-            files = {} if store is None else store.load()
-            _require(type(files) is dict and len(files) <= MAX_FILES)
-            for name, text in files.items():
-                _require(_valid(name))
-                notes._validate_text(text)
-            self._files = files.copy()
-        except (RuntimeError, ValueError):
+            self._files = _load(store)
+        except (RuntimeError, ValueError, OSError):
             self._fail()
 
     def _reset(self, mode="list", status="ready"):
+        self._stats = None
         self._mode = mode
         self._status = status
         self._name = self._text = ""
@@ -78,12 +101,17 @@ class Documents:
         self._reset("error", "error")
 
     def snapshot(self):
-        return dict(mode=self._mode, names=sorted(self._files), index=self._index,
+        data = dict(mode=self._mode, names=sorted(self._files), index=self._index,
                     name=self._name, text=self._text, cursor=self._cursor, status=self._status)
+        if self._work:
+            data["folder"] = "work"
+        if self._stats is not None:
+            data["stats"] = self._stats.copy()
+        return data
 
     def cancel(self):
-        """Invalidate a pending delete on blur. / 失去焦点时撤销待确认的删除。"""
-        if self._mode == "delete":
+        """Drop pending deletion and statistics on blur. / 离开时取消待确认删除并清除统计。"""
+        if self._mode in ("delete", "stats"):
             self._reset()
 
     def handle(self, key):
@@ -109,12 +137,33 @@ class Documents:
                     del self._files[selected]
                     self._index = min(self._index, max(0, len(self._files) - 1))
                     self._reset(status="removed")
-        except (RuntimeError, ValueError):
+        except (RuntimeError, ValueError, OSError):
             # An uncertain write must not be repeated. / 写入结果未决时不得重试。
             self._fail()
 
     def _browse(self, key, selected):
-        if key == "n":
+        if key in ("w", "s") and callable(getattr(self._root, "folder", None)):
+            if key == "w":
+                target = self._root if self._work else self._root.folder("work")
+                _require(target is not None and (self._work or target is not self._root))
+                self._files = _load(target)
+                self._store = target
+                self._work = not self._work
+                self._index = 0
+                self._reset()
+            elif selected is not None:
+                # Revalidate the selected saved revision. Never pass the editor buffer.
+                # 复核选中的已保存版本，禁止传入编辑缓冲区。
+                from . import text_service
+
+                files = _load(self._store)
+                _require(files == self._files)
+                stats = text_service.analyze(files[selected])
+                _validate_stats(stats)
+                _require(stats["characters"] == len(files[selected]))
+                self._reset("stats")
+                self._stats = stats.copy()
+        elif key == "n":
             if len(self._files) == MAX_FILES:
                 self._status = "full"
             else:

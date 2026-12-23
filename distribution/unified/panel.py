@@ -45,6 +45,8 @@ def _validate(state):
         notes.validate(app["notes"])
         if app["app"] == "documents":
             documents.validate(app["documents"])
+            if app["documents"].keys() & {"folder", "stats"}:
+                raise ValueError("local disk required")
         elif app["app"] == "apps":
             catalog.validate(app["apps"])
         storage = app.get("storage")

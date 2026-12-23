@@ -114,6 +114,8 @@ def _workspace(state, side, desk):
         raise ValueError("hidden notes")
     if app == "documents":
         documents.validate(desk["documents"])
+        if "local_disk" not in state and desk["documents"].keys() & {"folder", "stats"}:
+            raise ValueError("local disk required")
     elif app == "apps":
         catalog.validate(desk["apps"])
     return workspace.render(side, desk, dict(state, ram_only="local_disk" not in state), [])

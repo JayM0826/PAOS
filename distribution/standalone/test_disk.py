@@ -1,4 +1,5 @@
 """Ordinary fixtures only, never open host block devices. / 仅普通样本，不打开宿主磁盘。"""
+from hashlib import sha256
 import os
 from pathlib import Path
 import subprocess
@@ -30,6 +31,89 @@ class LocalDisk(unittest.TestCase):
         for bad in (None, {1: "x"}, {"": "x"}, {"../": "x"}, {"a": "x"*91},
                     {"a": "x\n"}, {"name": True}, {**full, "z": ""}):
             self.assertRaises(disk.DiskError, disk.encode, bad)
+
+    def test_legacy_layout_and_strict_import(self):
+        data = b'{"demo":"q"}'
+        legacy = (b"PAOS-LOCAL-141\n".ljust(4096, b"\0") + sha256(data).digest() + data).ljust(1 << 20, b"\0")
+        root = {"demo": "q"}
+        self.assertEqual(disk.encode(root), legacy)
+        self.assertEqual(disk.encode(root, work={}), legacy)
+        self.assertEqual(disk.decode_folders(legacy), {"root": root, "work": {}})
+        raw = disk.encode(root, work=root)
+        self.assertEqual(raw[:8192], legacy[:8192])
+        self.assertEqual(raw[8192:8224], sha256(b"work\0" + data).digest())
+        self.assertEqual(disk.decode_folders(raw), {"root": root, "work": root})
+        self.assertRaises(disk.DiskError, disk.decode, raw)
+        for bad in (raw[:8192]+raw[4096:8192]+raw[12288:],
+                    raw[:4096]+raw[8192:12288]+raw[8192:],
+                    raw[:8224]+b"!"+raw[8225:], raw[:-1]+b"!"):
+            self.assertRaises(disk.DiskError, disk.decode_folders, bad)
+
+    def test_isolation_and_cold_reopen(self):
+        fd = self.volume()
+        root = disk._Store(fd)
+        for name in ("", "root", "Work", "work/", "../work", None, 1):
+            self.assertRaises(disk.DiskError, root.folder, name)
+        work = root.folder("work")
+        with patch.object(os, "pwrite", wraps=os.pwrite) as write:
+            work.save("demo", "hello 42")
+            before = os.pread(fd, disk.SIZE, 0)
+            root.save("demo", "q")
+            after = os.pread(fd, disk.SIZE, 0)
+            self.assertEqual(before[8192:], after[8192:])
+            work.rename("demo", "other")
+            self.assertEqual(os.pread(fd, 8192, 0), after[:8192])
+            self.assertEqual([(len(c.args[1]), c.args[2]) for c in write.call_args_list],
+                             [(4096, 8192), (4096, 4096), (4096, 8192)])
+        with patch.object(os, "pwrite", side_effect=AssertionError):
+            reopened = disk._Store(fd)
+            self.assertEqual(reopened.load(), {"demo": "q"})
+            self.assertEqual(reopened.folder("work").load(), {"other": "hello 42"})
+        reopened.folder("work").remove("other")
+        self.assertEqual(os.pread(fd, disk.SIZE, 0), disk.encode({"demo": "q"}))
+
+    def test_each_directory_has_eight_slots(self):
+        fd = self.volume()
+        root = disk._Store(fd)
+        work = root.folder("work")
+        for folder, text in ((root, "a"*90), (work, "b"*90)):
+            for i in range(8):
+                folder.save(str(i), text)
+            with patch.object(os, "pwrite", side_effect=AssertionError):
+                self.assertRaises(disk.DiskError, folder.save, "8", "")
+                self.assertRaises(disk.DiskError, folder.save, "0", text+"x")
+        self.assertEqual(root.load(), {str(i): "a"*90 for i in range(8)})
+        self.assertEqual(work.load(), {str(i): "b"*90 for i in range(8)})
+
+    def test_stats_and_switch_recheck_the_disk(self):
+        for key in ("s", "w"):
+            fd = self.volume()
+            root = disk._Store(fd)
+            root.save("a", "old")
+            editor = disk.documents.Documents(root)
+            if key == "w":
+                os.pwrite(fd, disk.encode({"a": "new"}), 0)
+                editor.handle(key)
+            else:
+                with patch.object(os, "pread", side_effect=PermissionError()):
+                    editor.handle(key)
+            self.assertEqual(editor.snapshot()["mode"], "error")
+            self.assertRaises(disk.DiskError, root.load)
+            self.assertRaises(disk.DiskError, root.folder("work").load)
+
+    def test_uncertain_and_stale_writes_block_both_directories(self):
+        fd = self.volume()
+        root, stale = disk._Store(fd), disk._Store(fd)
+        work = root.folder("work")
+        work.save("a", "text")
+        with patch.object(os, "pwrite", side_effect=AssertionError):
+            self.assertRaises(disk.DiskError, stale.save, "b", "x")
+        with patch.object(os, "pwrite", return_value=10):
+            self.assertRaises(disk.DiskError, work.remove, "a")
+        with patch.object(os, "pwrite", side_effect=AssertionError):
+            for folder in (root, work, stale.folder("work")):
+                self.assertRaises(disk.DiskError, folder.load)
+                self.assertRaises(disk.DiskError, folder.save, "a", "x")
 
     def test_cold_reopen_does_not_write_or_sample(self):
         fd = self.volume()

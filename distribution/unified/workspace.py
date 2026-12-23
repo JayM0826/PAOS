@@ -150,6 +150,19 @@ def _row(c, y, active, name):
     c.text(286, y, name, WHITE if active else INK)
 
 
+def _statistics(c, name, stats):
+    c.rect(212, 114, 560, 354, WHITE, 16)
+    c.text(244, 148, name, INK, 3)
+    c.text(244, 196, "Saved document statistics", MUTED)
+    for i, key in enumerate(("characters", "words", "lines", "digits")):
+        x, y = 244 + i%2*256, 238 + i//2*104
+        c.rect(x, y, 240, 90, PAPER, 10)
+        c.text(x+18, y+16, key.title(), MUTED)
+        c.text(x+18, y+46, str(stats[key]), TEAL, 3)
+    c.text(220, 496, "Characters include spaces.", MUTED)
+    c.text(220, 548, "F7 Back to list", INK)
+
+
 def _documents(c, doc, ram_only, local_disk):
     mode, status = doc["mode"], doc["status"]
     names, index = doc["names"], doc["index"]
@@ -160,6 +173,12 @@ def _documents(c, doc, ram_only, local_disk):
     if mode == "error":
         _details(c, ("Storage error", "Documents unavailable this session."))
         return
+    if local_disk:
+        work = doc.get("folder") == "work"
+        c.text(524, 82, "Folder /work" if work else "Folder /", MUTED)
+        if mode == "stats":
+            _statistics(c, names[index], doc["stats"])
+            return
     if mode == "edit":
         c.text(244, 147, names[index], TEAL, 3)
         dirty = status == "dirty"
@@ -184,6 +203,10 @@ def _documents(c, doc, ram_only, local_disk):
         if names:
             c.text(528, 490, "Up/Down Select", MUTED)
         c.text(220, 536, "N New   O Open   R Rename   D Delete" if names else "N New", INK)
+        if local_disk:
+            c.text(220, 570, "W Open root /" if work else "W Open /work", TEAL)
+            if names:
+                c.text(528, 570, "S Statistics", TEAL)
     elif mode == "delete":
         c.text(244, 156, "Delete this document?", ALERT, 3)
         c.text(244, 232, names[index], INK, 3)
@@ -293,6 +316,8 @@ def render(side, desk, state, rows):
         c.text(280, 48, app.title(), INK, 4)
         if app == "notes":
             _notes(c, desk["notes"], desk.get("storage"))
+        elif (ram_only or local_disk) and app == "insights" and not rows and "total" in state:
+            _details(c, insights.standalone_lines(state))
         elif (ram_only or local_disk) and app in ("files", "insights") and not rows:
             if local_disk:
                 _details(c, ("No comparison reports.", "F8 opens documents on the local disk."))

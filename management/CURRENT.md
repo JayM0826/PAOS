@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## v0.7 Beta · [151–170](PLAN-151-170.md) · [Results / 实测](../PROGRESS.md) · [Resume / 交接](HANDOVER.md)
+
+Guest-local text processing across boots, two fixed folders and stopped recovery. Stop at 170. / 两个固定目录，重启后系统内处理文本，停机恢复。止于第 170 批。
+
 ## 2026-12-23 · [141–150](PLAN-141-150.md) · [Results / 结果](../PROGRESS.md) · [Handover / 交接](HANDOVER.md)
 
 Full reopened a local document across virtual boots. Host file and app bridge verified on the synthetic sample. Provider outcome unresolved. Stop at 150. / Full 虚拟重启后重开文档，宿主文件与应用通过合成样本联验。外部推理结果未决。止于第 150 批。

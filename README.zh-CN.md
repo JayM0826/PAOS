@@ -6,6 +6,12 @@
 
 [真实模型任务验证](distribution/inference/TUNNEL_TRIAL.md) · 可信宿主经显式选择的 TLS 隧道完成了一次 Qwen3.7-Plus 存储查询。模型识别固定问题，PAOS 在本地检查磁盘空间。离线镜像仍保持隔离。
 
+## [v0.7 Beta · 在 Full 内分析已保存的文档](distribution/unified/BETA.md)
+
+![重启后在系统内统计已保存文档](assets/paos-beta-stats.png)
+
+使用预标记的 QEMU 数据盘，按 **F8、W** 打开工作目录。保存短文档并关机，重启后按 **F8、W、S**。内置服务直接计算四项指标，无需导出正文。**F3** 根据来宾内存采样说明离线准入。仅接 USB 时仍用内存。Beta 处于开发阶段，实机安装和任意第三方包运行仍待建设。
+
 ## [第 141–150 批 · 独立虚拟电脑重启后打开文档](distribution/unified/INDEPENDENT.md)
 
 ![第二次启动后从本地盘重新打开文档](assets/paos-local-disk.png)

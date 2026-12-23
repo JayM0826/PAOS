@@ -62,13 +62,17 @@ def _expect(vm, end, steps, previous, count):
 
 
 def _frame(frame, mode, status, text=""):
+    doc = dict(mode=mode, status=status, names=["demo"], index=0, name="",
+               text=text, cursor=len(text))
+    _compare_frame(frame, doc)
+
+
+def _compare_frame(frame, doc):
     width, height = frame.size
     require(width >= 800 and height >= 600, "workspace resolution")
     side = 1200 if width >= 1200 and height >= 900 else 800
     left, top = (width-side)//2, (height-side*3//4)//2
     actual = frame.crop((left, top, left+side, top+side*3//4)).tobytes()
-    doc = dict(mode=mode, status=status, names=["demo"], index=0, name="",
-               text=text, cursor=len(text))
     snapshot = dict(app="documents", documents=doc, local_disk=True)
     expected = render(side, snapshot, dict(ram_only=False, local_disk=True), [])
     require(all(actual[i::3] == expected[2-i::4] for i in range(3)), "document frame mismatch")
@@ -92,6 +96,10 @@ def exercise(usb, state, folder, saving):
     steps = SAVE if saving else OPEN
     views = ({8: ("edit", "dirty", "q"), 9: ("list", "saved")} if saving
              else {1: ("list", "ready"), 2: ("edit", "ready", "q")})
+    return _boot(usb, state, folder, saving, steps, views, _frame)
+
+
+def _boot(usb, state, folder, saving, steps, views, check_frame):
     folder.mkdir(mode=0o700)
     with ExitStack() as stack:
         work = Path(stack.enter_context(TemporaryDirectory())).resolve()
@@ -120,7 +128,7 @@ def exercise(usb, state, folder, saving):
             log.write(lines[-1] + b"\n")
             frame = vm.shot(f"{i:03d}-desk")
             if i in views:
-                _frame(frame, *views[i])
+                check_frame(frame, *views[i])
         vm.key("q")
         lines = _expect(vm, end, steps, lines, len(steps) + 4)
         log.write(b"\n".join(lines[-2:]) + b"\n")
@@ -133,29 +141,33 @@ def exercise(usb, state, folder, saving):
                     guest_poweroff=True, frames_checked=len(views), **io)
 
 
-def _read(fd, path, expected):
+def _read(fd, path, expected, decode):
     os.fsync(fd)
     info = os.fstat(fd)
     require(info.st_size == disk.SIZE and info.st_mode == stat.S_IFREG | 0o600
             and info.st_uid == os.geteuid() and info.st_nlink == 1
             and os.path.samestat(info, path.lstat()), "changed local file")
     data = os.pread(fd, disk.SIZE, 0)
-    require(len(data) == disk.SIZE and disk.decode(data) == expected, "disk state mismatch")
+    require(len(data) == disk.SIZE and decode(data) == expected, "disk state mismatch")
     return sha256(data).hexdigest()
 
 
 def _sessions(usb, evidence):
+    return _pair(usb, evidence, exercise, disk.decode, {"demo": "q"})
+
+
+def _pair(usb, evidence, launch, decode, expected):
     path = evidence / "local.img"
     with open(path, "x+b", opener=lambda p, f: os.open(p, f | os.O_NOFOLLOW, 0o600)) as stream:
         fd = stream.fileno()
         require(stream.write(disk.seed()) == disk.SIZE, "bad disk seed")
         stream.flush()
-        initial = _read(fd, path, {})
+        initial = _read(fd, path, {}, disk.decode)
         results = []
         previous = initial
         for name, saving in (("save", True), ("open", False)):
-            result = exercise(usb, fd, evidence / name, saving)
-            digest = _read(fd, path, {"demo": "q"})
+            result = launch(usb, fd, evidence / name, saving)
+            digest = _read(fd, path, expected, decode)
             require((digest != previous) == saving, "unexpected disk change")
             result.update(disk_sha256=digest)
             _write(evidence / name / "io.json", result)
@@ -172,6 +184,10 @@ def _write(path, obj):
 
 
 def verify(image, pin, evidence):
+    return _verify(image, pin, evidence, _sessions, "paos.standalone.persistent.v1")
+
+
+def _verify(image, pin, evidence, sessions, schema):
     from distribution.unified import pc_preflight as pc
 
     parent = pc._root(evidence.parent)
@@ -190,7 +206,7 @@ def verify(image, pin, evidence):
         evidence.mkdir(mode=0o700)
         local(evidence, directory=True)
         try:
-            initial, results = _sessions(usb, evidence)
+            initial, results = sessions(usb, evidence)
         except Exception as exc:
             # Only fixed diagnostics. Leave the disk, accepted events and captures in place.
             # 仅输出固定诊断，保留磁盘、已核验事件与画面。
@@ -198,7 +214,7 @@ def verify(image, pin, evidence):
             _write(evidence / "failure.json", dict(phase=phase, error=type(exc).__name__,
                                                   automatic_retry=False))
             raise
-        report = dict(schema="paos.standalone.persistent.v1", environment="qemu", sha256=pin,
+        report = dict(schema=schema, environment="qemu", sha256=pin,
                       initial_sha256=initial, boots=results, physical_evidence="not_run",
                       activation_allowed=False)
         _write(evidence / "report.json", report)
@@ -206,14 +222,18 @@ def verify(image, pin, evidence):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    _main(verify, __doc__)
+
+
+def _main(probe, description):
+    parser = argparse.ArgumentParser(description=description, allow_abbrev=False)
     parser.add_argument("image", type=Path)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--sha256", required=True)
     args = parser.parse_args()
     os.umask(0o077)
     try:
-        result = verify(args.image, args.sha256, args.evidence)
+        result = probe(args.image, args.sha256, args.evidence)
     except Exception as exc:
         fault = exc.__traceback__
         while fault.tb_next:

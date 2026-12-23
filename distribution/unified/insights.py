@@ -60,3 +60,32 @@ def lines(rows):
         else:
             advice = "Open Files to inspect each reading."
     return heading, reading("desktop"), reading("edge"), warning, advice
+
+
+def standalone_lines(state):
+    """Use the guest's latest displayed MiB sample, without requesting a new task.
+    仅用来宾最近一次显示的 MiB 采样，不发起新任务。
+    """
+    if (type(state) is not dict or type(state.get("core")) is not bool
+            or any(type(state.get(k)) is not int or not 0 <= state[k] < 10**10
+                   for k in ("total", "available", "tasks"))
+            or not state["total"] or state["available"] > state["total"]):
+        raise ValueError("invalid guest sample")
+
+    if not state["core"]:
+        sample = "Core unavailable - sample may be stale."
+        action = ("No comparison reports on this device." if state.get("local_disk") is True
+                  else "No comparison reports in RAM mode.")
+    else:
+        # Rounded MiB are the only inputs available on this screen. Do not
+        # infer a saved KiB alert or a comparison with an absent peer.
+        # 这里只能使用取整的 MiB，不能推断 KiB 告警或生成对端比较结果。
+        source = "Last Enter sample" if state["tasks"] else "Boot sample"
+        percent = state["available"] * 100 // state["total"]
+        sample = f"{source} - {percent}% available"
+        action = ("Low memory - check usage before work." if percent < 20
+                  else "At least 20% available - monitor usage.")
+
+    return (sample, action, "Offline - no model called.",
+            "Online needs transfer consent and budget.",
+            "Local needs capable hardware and opt-in.")
