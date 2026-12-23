@@ -1,5 +1,17 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-23 · v0.7 Beta · [151–170](management/PLAN-151-170.md) · [Replay / 复验](distribution/unified/BETA.md)
+
+[ADR-051](spec/adr/ADR-051-guest-services.md) · [Exact CI, final tests, timing and review / 最终测试、效能与审核 #359](https://github.com/JayM0826/PAOS/issues/359)
+
+3937351 built three profiles. Manifest `a6586c9c8c9294afe69c299251125ddc8d96e733ac5b60a12bc0e82974d1d5e2`. Full USB SHA-256 `714a45fa2674df2d25823e31fb368fdf4372cb6b8baeb5822858a0da0a2407e7`. QEMU x86-64 UEFI on a dedicated synthetic disk saved hello 42 in work/demo. After shutdown and a fresh boot the guest computed 8 characters, 2 words, 1 line and 2 digits. Five checked frames, 20 and 6 keys, local writes 8192 then 0 bytes, USB writes zero. A separate paired smoke matched five frames and completed both tasks. Host recovery from the stopped demo with two pinned digests produced a byte-identical new copy.
+
+三规格构建如上。独立 Full 从只读 USB 启动，在专用模拟盘 work/demo 保存 hello 42。关机后重新启动，来宾内计算八个字符、两个词、一行、两个数字。核验五帧，两次分别发送 20 和 6 键，数据盘先写 8192 字节、后零写入，USB 零写入。配对冒烟另验五帧与两个任务。宿主核对两份摘要后从停机演示盘恢复，副本逐字节一致。
+
+Review found stale reads, cross-mode snapshots, a missing report pin and protected target gaps. Fixed before integration. No live inference, physical boot, general file hierarchy, process isolation, raw UART attestation or formal CTS claimed.
+
+集成前修复缓存陈旧、跨模式快照、报告摘要及恢复目标保护问题。本轮未调用真实模型，未验证实机、通用文件层级、进程隔离、原始串口认证或正式 CTS。
+
 ## 2026-12-23 · [Verified tunnel task / 代理任务联验](distribution/inference/TUNNEL_TRIAL.md) · [#357](https://github.com/JayM0826/PAOS/issues/357)
 
 A direct lookup yielded a non-public address. The opt-in loopback tunnel verified TLS 1.3 and leaf continuity. Three separately initiated synthetic samples, no automatic retries. An initial Windows digest mismatch stopped before connection and was corrected by normalizing path separators. Low and normal memory responses did not pass the previous parser. No tasks ran for them. The normal reply matched the requested model and label and contained extra metadata. With bounded field projection the separate storage sample returned the exact Qwen3.7-Plus ID, system label and 71 input / 1 output tokens. PAOS checked the local evidence volume and recorded ready. No storage measurements were sent. Costs and earlier usage remain unknown. The old #346 result remains unresolved. The production monetary ledger and guest image were not exercised in this operator test.
