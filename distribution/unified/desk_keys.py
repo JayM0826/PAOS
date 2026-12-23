@@ -2,7 +2,8 @@
 from ..resident import panel
 
 
-_CONSOLE = {**panel.KEYS, 10: "9", 24: "o", 59: "f1", 60: "f2", 61: "f3", 62: "f4", 63: "f5"}
+_CONSOLE = {**panel.KEYS, 10: "9", 24: "o", 59: "f1", 60: "f2", 61: "f3", 62: "f4", 63: "f5",
+            66: "f8", 67: "f9"}
 # A typed y must never match the resident confirmation token.
 # 文本输入的 y 不得匹配常驻控制器的确认令牌。
 _TEXT_Y = object()

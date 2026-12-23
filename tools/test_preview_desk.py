@@ -60,8 +60,20 @@ class TestPreview(unittest.TestCase):
         self.press("Left")
         self.assertNotEqual(first, preview.frame(self.desk, 800))
 
+    def test_documents_and_app_controls(self):
+        self.press("F8", "n", *"test", "F6", *"paos", "F6", "d", "F9")
+        self.assertEqual(self.desk.snapshot([])["app"], "apps")
+        self.press(*(["Down"] * 4), "x", "y", "F8")
+        self.assertEqual(self.desk.snapshot([])["apps"]["states"][-1], "absent")
+        self.press("i", "F8", "y", "o")
+        self.assertEqual(self.desk.snapshot([])["documents"]["text"], "paos")
+        self.press("F7", "r", *"name", "F6")
+        self.assertEqual(self.desk.snapshot([])["documents"]["names"], ["name"])
+        for side in (800, 1200):
+            self.assertTrue(preview.frame(self.desk, side).startswith(b"P6"))
+
     def test_unmapped_keys(self):
-        for key in ("F6", "F12", "Return", "Control_L", "!", "a1", "eacute", "文", ""):
+        for key in ("F10", "F12", "Return", "Control_L", "!", "a1", "eacute", "文", ""):
             self.assertIsNone(preview.key_for(key))
 
 

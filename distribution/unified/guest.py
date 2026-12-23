@@ -12,7 +12,7 @@ def desktop(group, device, book):
     # No UI imports in the headless boot path.
     # 无屏引导路径不加载界面。
     from ..resident import assistant, guest
-    from . import desk, history, panel, reports, notestore
+    from . import desk, history, panel, reports, notestore, filestore
 
     user = reports.open_user(device, book)
     peer = group.start("discovery", lambda: network.Desktop(device, book), "core")
@@ -33,13 +33,13 @@ def desktop(group, device, book):
             # 文字输入不触发发现，空闲计时保持不变。
             if self.desk.active:
                 return panel.Keyboard.local_inputs
-            return ("9", "o", "n", "f1", "f2", "f3", "f4", "f5")
+            return ("9", "o", "n", "f1", "f2", "f3", "f4", "f5", "f8", "f9")
 
         def __init__(self, *args):
             super().__init__(*args)
             self.view = history.browse(user)
             self.display = None
-            self.desk = desk.Desk(notestore.NotesStore(device))
+            self.desk = desk.Desk(notestore.NotesStore(device), filestore.FileStore(device))
 
         def show(self, status, *record, approval=False):
             self.keys.local = self.desk.active
@@ -72,7 +72,7 @@ def desktop(group, device, book):
         def dispatch(self, key):
             # Local typing must never fall through to a system command.
             # 本地输入即使遇到显示故障也不得转为系统命令。
-            if self.desk.active or key in ("f1", "f2", "f3", "f4", "f5"):
+            if self.desk.active or key in ("f1", "f2", "f3", "f4", "f5", "f8", "f9"):
                 if not self.visible or not self.screen.alive or self.view is None:
                     if key == "esc" and self.desk.active:
                         self.desk.handle(key)

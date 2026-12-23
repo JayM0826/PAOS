@@ -22,7 +22,8 @@ def _state(fd, role):
     reports = (disk._tool(fd, "cat /users/reports.json", limit=524288)
                if role == "desktop" else b"")
     notes = disk._tool(fd, "cat /users/notes.json", limit=1024) if role == "desktop" else b""
-    return logical, raw, sha256(core).digest(), sha256(reports).digest(), sha256(notes).digest()
+    files = disk._tool(fd, "cat /users/files.json", limit=4096) if role == "desktop" else b""
+    return logical, raw, *(sha256(item).digest() for item in (core, reports, notes, files))
 
 
 def _replace(source, role, folder, logical, target):

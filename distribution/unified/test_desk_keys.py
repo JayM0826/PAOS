@@ -40,12 +40,12 @@ class Controls(unittest.TestCase):
     def test_local_mapping(self):
         self.keys.local = True
         for first, row in ((2, "1234567890"), (16, "qwertyuiop"), (30, "asdfghjkl"),
-                           (44, "zxcvbnm"), (59, ("f1", "f2", "f3", "f4", "f5", "f6", "f7"))):
+                           (44, "zxcvbnm"), (59, tuple(f"f{i}" for i in range(1, 10)))):
             for code, key in enumerate(row, first):
                 self.assertEqual(self.stroke(code), key)
         for code, key in ((1, "esc"), (14, "backspace"), (28, "enter"), (57, "space"),
                           (103, "up"), (105, "left"), (106, "right"), (108, "down"),
-                          (66, "invalid"), (42, "invalid")):
+                          (68, "invalid"), (42, "invalid")):
             self.assertEqual(self.stroke(code), key)
 
     def test_storage_keys_cannot_cross_focus_or_approve(self):
@@ -63,7 +63,7 @@ class Controls(unittest.TestCase):
             self.assertEqual(self.keys.read(True), "n")
 
     def test_exact_console_and_approval(self):
-        expected = {**panel.KEYS, 10: "9", 24: "o"}
+        expected = {**panel.KEYS, 10: "9", 24: "o", 66: "f8", 67: "f9"}
         expected.update(enumerate(("f1", "f2", "f3", "f4", "f5"), 59))
         self.keys.local = True
         self.keys.local = False

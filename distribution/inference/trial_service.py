@@ -30,6 +30,17 @@ def _local(path):
     return file.is_absolute() and ".." not in file.parts and ":" not in path[len(file.drive):]
 
 
+def validate_approval(approval, config, ceiling):
+    if (type(approval) is not Approval or approval.approve_transfer is not True
+            or approval.approve_spend is not True
+            or type(approval.calls) is not int or approval.calls != 1
+            or type(approval.cap) is not int or not ceiling <= approval.cap < 2**63
+            or type(approval.approve_config) is not str or approval.approve_config != config
+            or type(approval.invocation) is not str or approval.case != "single"
+            or not _local(approval.ledger) or not _local(approval.key_file)):
+        raise ValueError("invalid one-call grant")
+
+
 def run_trial(target: Target, approval: Approval | None = None) -> dict:
     """Quote unless a trusted host supplies a one-call grant. No user prompt.
     默认报价，可信宿主明确批准一次后才能评测。不接收用户提示词。
@@ -47,14 +58,7 @@ def run_trial(target: Target, approval: Approval | None = None) -> dict:
                  input_rate=target.input_rate, output_rate=target.output_rate)
     if approval is None:
         return dict(quote, scope="offline", calls=0, proposed_calls=1)
-    if (type(approval) is not Approval or approval.approve_transfer is not True
-            or approval.approve_spend is not True
-            or type(approval.calls) is not int or approval.calls != 1
-            or type(approval.cap) is not int or not target.ceiling <= approval.cap < 2**63
-            or type(approval.approve_config) is not str or approval.approve_config != target.config
-            or type(approval.invocation) is not str or approval.case != "single"
-            or not _local(approval.ledger) or not _local(approval.key_file)):
-        raise ValueError("invalid one-call grant")
+    validate_approval(approval, target.config, target.ceiling)
     # Share invocation suffix, ledger and credential handling with the original CLI.
     # 与原命令行共享调用编号后缀、账本及凭据读取流程。
     outcome = operator._trial(approval, target)
@@ -63,8 +67,14 @@ def run_trial(target: Target, approval: Approval | None = None) -> dict:
 
 
 def main(argv=None):
-    parser = operator._Parser(prog="python -m distribution.inference.trial_service",
-                              allow_abbrev=False)
+    return operator_cli(argv)
+
+
+def operator_cli(argv, *, report=None):
+    module = "trial_service" if report is None else "report_service"
+    parser = operator._Parser(prog="python -m distribution.inference." + module, allow_abbrev=False)
+    if report is not None:
+        parser.add_argument("--pressure", choices=("low", "normal"), required=True)
     for name in ("endpoint", "model", "revision"):
         parser.add_argument("--" + name, required=True)
     for name in ("input-rate", "output-rate"):
@@ -83,9 +93,13 @@ def main(argv=None):
         grant = {f.name: getattr(args, f.name) for f in fields(Approval) if f.init}
         if not args.online and any(v is not None for v in grant.values()):
             raise ValueError("unexpected approval")
-        data = run_trial(target, Approval(**grant) if args.online else None)
+        approval = Approval(**grant) if args.online else None
+        if report is None:
+            data = run_trial(target, approval)
+        else:
+            data = report(target, args.pressure, approval)
         print(json.dumps(data, sort_keys=True, allow_nan=False))
-        return int(args.online and data["result"]["state"] != "SETTLED")
+        return int(args.online and data.get("result", data)["state"] != "SETTLED")
     except Exception:
         print("Stopped. Check ledger before further action. / 已停止，请先核对账本。",
               file=sys.stderr)

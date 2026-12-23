@@ -156,6 +156,14 @@ class _Credentials(NamedTuple):
     issuer: str
 
 
+def _user_files(fd, users):
+    mode = "100600/1101/1101"
+    try:
+        return _optional(fd, "/users", users, "notes.json", mode)
+    except disk.InspectionError:
+        return _optional(fd, "/users", {**users, "files.json": mode}, "notes.json", mode)
+
+
 def _optional(fd, folder, required, name, mode):
     # Both alternatives are exact allowlists on the same sealed snapshot.
     # 同一密封快照只接受两种精确的目录结构。
@@ -233,8 +241,10 @@ def _check_disk(fd, role, fresh, *, renewal=False):
             users["reports.json"] = "100600/1101/1101"
     if fresh:
         disk._listing(fd, "/enroll", _ENROLL)
-    sizes = (_optional(fd, "/users", users, "notes.json", "100600/1101/1101")
+    sizes = (_user_files(fd, users)
              if "reports.json" in users else disk._listing(fd, "/users", users))
+    if "files.json" in sizes:
+        _require(0 < sizes["files.json"] <= 4096)
     if "notes.json" in sizes:
         _require(0 < sizes["notes.json"] <= 1024)
     if "reports.json" in sizes:

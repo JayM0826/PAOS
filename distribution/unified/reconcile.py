@@ -218,6 +218,7 @@ def _desk_checkpoint(root, folder, acquire, raw, pin, state, digests):
         return state, None
     # Reopen is possible only after a verified save on the previous boot.
     # 重开笔记必须先核对上次启动的保存证据。
+    kind = "note"
     for boot in ([boots] if workspace else range(1, boots + 1)):
         launch = acquire(folder, f"launch-{boot:02d}", directory=True)
         fd = acquire(launch, "evidence.json")
@@ -225,9 +226,14 @@ def _desk_checkpoint(root, folder, acquire, raw, pin, state, digests):
         _require(0 < size <= 4096)
         evidence = os.pread(fd, size + 1, 0)
         _require(len(evidence) == size)
+        if not workspace and boot == 1:
+            fields = json.loads(evidence)
+            _require(type(fields) is dict)
+            if fields.get("mode") == "save-file":
+                kind = "file"
         expected = current if workspace else dict(current, boots=boot, completed=boot)
         run._evidence(root, expected, workspace=workspace, raw=evidence,
-                      mode="save-note" if boot == 1 else "reopen-note")
+                      mode=("save-" if boot == 1 else "reopen-") + kind)
     return ("checkpoint_match" if current["pins"] == digests else "checkpoint_mismatch"), current
 
 

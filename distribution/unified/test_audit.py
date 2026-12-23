@@ -14,13 +14,27 @@ from ..assistant import core as pipe
 from ..fabric import enroll
 from ..resident import core, identity
 from ..resident.test_inspect_store import _pack, _stamp
-from . import audit, reports
+from . import audit, filestore, notestore, reports
 
 
 def _write(path, data, mode=0o600):
     with path.open("xb") as out:
         os.fchmod(out.fileno(), mode)
         out.write(data)
+
+
+def _documents(users, device, *, mixed=False, fault=None):
+    binding = (device.domain, device.enrollment, device.device)
+    if fault == "files-device":
+        foreign = "0" * 16 if device.device != "0" * 16 else "1" * 16
+        binding = (device.domain, device.enrollment, foreign)
+    raw = filestore._snapshot({"draft1": "Private sample", "empty": ""}, *binding)
+    if fault == "files-corrupt":
+        raw = raw.replace(b"Private", b"Changed")
+    _write(users / "files.json", raw)
+    if mixed:
+        raw = notestore._snapshot(["Note", "", ""], device.domain, device.enrollment, device.device)
+        _write(users / "notes.json", raw)
 
 
 def _build(folder, path, role, fault):
@@ -31,6 +45,9 @@ def _build(folder, path, role, fault):
         owners["/enroll/" + name] = 0
     if role == "desktop":
         owners["/users/reports.json"] = 0 if fault == "owner" else 1101
+    for name in ("files.json", "notes.json"):
+        if (folder / "users" / name).exists():
+            owners["/users/" + name] = 0 if fault == "files-owner" and name == "files.json" else 1101
     commands = "".join(f"set_inode_field {name} {field} {uid}\n"
                        for name, uid in owners.items() for field in ("uid", "gid"))
     with os.fdopen(os.memfd_create("unified-fixture"), "w+b") as disk:
@@ -53,7 +70,7 @@ class Audit(TestCase):
         self.root = self.base / "pair"
         self.root.mkdir(mode=0o700)
 
-    def pair(self, fault=None, count=2, revoke=False, reopen=0):
+    def pair(self, fault=None, count=2, revoke=False, reopen=0, documents=None):
         keys = self.base / "keys"
         enroll.provision(keys, approve=True)
         for role in ("desktop", "edge"):
@@ -94,6 +111,8 @@ class Audit(TestCase):
                     # 单独验算可通过，只有与原核心历史交叉核对才会发现差异。
                     reports.verify(raw, device.domain, profile, tuple(row[0] for row in rows))
                     _write(users / "reports.json", raw)
+                    if documents:
+                        _documents(users, device, mixed=documents == "mixed", fault=fault)
                     if fault == "event":
                         with closing(sqlite3.connect(session / "core.db")) as db, db:
                             self.assertEqual(db.execute("UPDATE events SET subject='call.2' "
@@ -102,6 +121,8 @@ class Audit(TestCase):
                         device.revoke()
                     if fault == "regrant":
                         device.allow()
+                elif fault == "edge-files":
+                    _documents(users, device)
                 elif fault == "boots":
                     os.environ["RESIDENT_FRESH"] = "0"
                     identity.boot(role)
@@ -126,6 +147,36 @@ class Audit(TestCase):
         self.assertEqual(audit.inspect_pair(self.root, self.cli),
                          dict(boots=1, completed=2, reports=2, allowed=True))
         self.assertTrue(_stamp(self.root) == before)
+
+    def test_files_without_notes_or_comparisons(self):
+        self.pair(count=0, documents="files")
+        before = _stamp(self.root)
+        self.assertEqual(audit.inspect_pair(self.root, self.cli),
+                         dict(boots=1, completed=0, reports=0, allowed=False))
+        self.assertTrue(_stamp(self.root) == before)
+
+    def test_files_with_notes_and_reports(self):
+        self.pair(count=1, revoke=True, reopen=1, documents="mixed")
+        before = _stamp(self.root)
+        self.assertEqual(audit.inspect_pair(self.root, self.cli),
+                         dict(boots=2, completed=1, reports=1, allowed=False))
+        self.assertTrue(_stamp(self.root) == before)
+
+    def test_files_wrong_device(self):
+        self.pair(count=0, documents="mixed", fault="files-device")
+        self.denied()
+
+    def test_files_corrupt(self):
+        self.pair(count=0, documents="files", fault="files-corrupt")
+        self.denied()
+
+    def test_files_wrong_owner(self):
+        self.pair(count=0, documents="mixed", fault="files-owner")
+        self.denied()
+
+    def test_files_rejected_on_edge(self):
+        self.pair(count=0, documents="files", fault="edge-files")
+        self.denied()
 
     def test_revoked_after_completion(self):
         self.pair(count=1, revoke=True)

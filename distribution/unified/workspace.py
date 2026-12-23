@@ -1,5 +1,5 @@
 """Keyboard workspace for the Full framebuffer. / Full 帧缓冲键盘桌面。"""
-from . import devices, insights
+from . import catalog, devices, insights
 from .raster import Canvas
 
 
@@ -11,7 +11,10 @@ APPS = {
     "insights": ("Memory trends", TEAL, 0xD6F5E9),
     "devices": ("Device status", 0x3157A8, 0xE2ECFF),
     "files": ("Recent reports", 0x6948A2, 0xEEE7FF),
+    "documents": ("Documents", 0x215B83, 0xD6EDFF),
+    "apps": ("Apps", 0x8C394C, 0xFFE1E7),
 }
+SHORTCUTS = (1, 2, 3, 4, 5, 8, 9)
 STORAGE = {
     "ready": "Ready to save",
     "saved": "Saved",
@@ -24,7 +27,16 @@ STORAGE = {
 def _icon(c, x, y, app):
     _, ink, tint = APPS[app]
     c.rect(x, y, 48, 48, tint, 12)
-    if app == "notes":
+    if app == "apps":
+        for i in range(4):
+            c.rect(x+11+i%2*15, y+11+i//2*15, 11, 11, ink, 3)
+    elif app == "documents":
+        c.rect(x+10, y+14, 22, 26, ink, 3)
+        c.rect(x+14, y+8, 26, 30, tint, 3)
+        c.rect(x+16, y+8, 22, 28, ink, 3)
+        for dy in (15, 21, 27):
+            c.rect(x+21, y+dy, 12, 2, tint)
+    elif app == "notes":
         c.rect(x+13, y+10, 22, 28, ink, 3)
         for dy, length in ((17, 14), (23, 14), (29, 9)):
             c.rect(x+17, y+dy, length, 2, tint)
@@ -50,12 +62,12 @@ def _rail(c, app):
         c.rect(23+i%2*15, 32+i//2*15, 12, 12, WHITE if i == 3 else MINT, 3)
     c.text(66, 35, "PAOS", WHITE, 3)
     c.text(24, 106, "WORKSPACE", MINT)
-    for i, name in enumerate(("home", *APPS), 1):
-        y = 92 + i*58
+    for i, name in enumerate(("home", *APPS)):
+        y = 150 + i*52
         active = app == name
         if active:
             c.rect(10, y-17, 164, 48, MINT, 10)
-        c.text(22, y, f"F{i}", INK if active else 0x94B9C6)
+        c.text(22, y, f"F{SHORTCUTS[i]}", INK if active else 0x94B9C6)
         c.text(62, y, name.title(), INK if active else WHITE)
     c.rect(22, 504, 140, 2, 0x345060)
     c.text(22, 529, "ESC", MINT)
@@ -75,7 +87,8 @@ def _home(c):
     for x, y in ((565, 84), (727, 53), (591, 56), (737, 104)):
         c.rect(x-4, y-1, 10, 2, WHITE)
         c.rect(x, y-5, 2, 10, WHITE)
-    for i, (app, (label, ink, tint)) in enumerate(APPS.items()):
+    for i, app in enumerate(("notes", "insights", "devices", "files")):
+        label, ink, tint = APPS[app]
         x, y = 212+i%2*288, 212+i//2*190
         c.rect(x, y, 272, 172, RULE, 16)
         c.rect(x, y, 272, 169, WHITE, 16)
@@ -106,20 +119,101 @@ def _notes(c, note, storage):
         c.rect(x, 126, 180, 56, TEAL if active else WHITE, 12)
         c.text(x+16, 147, f"Note {i+1}", WHITE if active else INK)
         c.text(x+140, 147, f"{count:2}", MINT if active else MUTED)
-    text = note["text"]
+    status = STORAGE[storage] if storage is not None else "RAM only"
+    _editor(c, note, status, storage == "dirty")
+    c.text(220, 489, "Up/Down  Switch note    Left/Right  Move", INK)
+    c.text(220, 528, "Letters, digits, space    Backspace  Erase", MUTED)
+
+
+def _editor(c, draft, status, warning):
+    text = draft["text"]
     c.rect(212, 198, 560, 260, WHITE, 16)
     for i in range(4):
         y = 226 + i*49
         c.rect(244, y+32, 496, 2, RULE)
         if i*24 < len(text):
             c.text(250, y, text[i*24:(i+1)*24], INK, 3)
-    row, col = divmod(note["cursor"], 24)
+    row, col = divmod(draft["cursor"], 24)
     c.rect(247+col*18, 222+row*49, 3, 29, TEAL)
-    status = STORAGE[storage] if storage is not None else "RAM only"
-    c.text(244, 421, status, ALERT if storage == "dirty" else TEAL)
+    c.text(244, 421, status, ALERT if warning else TEAL)
     c.text(642, 421, f"{len(text):2} / 90", ALERT if len(text) == 90 else TEAL)
-    c.text(220, 489, "Up/Down  Switch note    Left/Right  Move", INK)
-    c.text(220, 528, "Letters, digits, space    Backspace  Erase", MUTED)
+
+
+def _row(c, y, active, name):
+    if active:
+        c.rect(224, y-12, 536, 38, TEAL, 8)
+    c.text(286, y, name, WHITE if active else INK)
+
+
+def _documents(c, doc):
+    mode, status = doc["mode"], doc["status"]
+    names, index = doc["names"], doc["index"]
+    if mode == "error":
+        _details(c, ("Storage error", "Documents unavailable this session."))
+        return
+    if mode == "edit":
+        c.text(244, 147, names[index], TEAL, 3)
+        dirty = status == "dirty"
+        _editor(c, doc, "Unsaved changes" if dirty else "Editing", dirty)
+        c.text(220, 489, "F6 Save     F7 Cancel", INK)
+        c.text(220, 528, "Left/Right Move     Backspace Erase", MUTED)
+        return
+    c.rect(212, 114, 560, 354, WHITE, 16)
+    if mode == "list":
+        c.text(652, 55, f"{len(names)} / 8", MUTED)
+        for i, name in enumerate(names):
+            y = 143 + 42*i
+            _row(c, y, index == i, name)
+            c.text(244, y, str(i+1), MINT if index == i else MUTED)
+        if not names:
+            c.text(244, 156, "No documents yet", MUTED, 3)
+        feedback = {"ready": "", "saved": "Saved", "renamed": "Renamed",
+                    "removed": "Deleted", "full": "Storage full"}
+        c.text(220, 490, feedback[status], ALERT if status == "full" else TEAL)
+        if names:
+            c.text(528, 490, "Up/Down Select", MUTED)
+        c.text(220, 536, "N New   O Open   R Rename   D Delete" if names else "N New", INK)
+    elif mode == "delete":
+        c.text(244, 156, "Delete this document?", ALERT, 3)
+        c.text(244, 232, names[index], INK, 3)
+        c.text(244, 358, "Y Delete    N Keep", INK)
+    else:
+        creating = mode == "new"
+        title = "New document" if creating else "Rename " + names[index]
+        c.text(244, 156, title, INK, 3)
+        c.text(244, 214, "Name: 1-12 lowercase letters or digits", MUTED)
+        c.rect(244, 254, 496, 66, PAPER, 8)
+        c.text(264, 276, doc["name"], INK, 3)
+        c.rect(262+len(doc["name"])*18, 272, 3, 29, TEAL)
+        if status != "ready":
+            c.text(244, 346, "Name in use" if status == "exists" else "Enter a name", ALERT)
+        action = "Create" if creating else "Rename"
+        c.text(244, 410, f"F6 {action}    F7 Cancel", INK)
+
+
+def _apps(c, data):
+    index = data["index"]
+    c.text(544, 55, "This session only", MUTED)
+    c.rect(212, 114, 560, 314, WHITE, 16)
+    for i, app in enumerate(catalog.APPS):
+        y = 143 + i*48
+        _row(c, y, i == index, app.title())
+        color = MINT if i == index else MUTED
+        c.text(244, y, f"F{SHORTCUTS[i+1]}", color)
+        c.text(608, y, data["states"][i].title(), color)
+    selected = catalog.APPS[index]
+    c.rect(244, 374, 496, 2, RULE)
+    c.text(244, 394, catalog.CAPABILITIES[selected], MUTED)
+    if data["confirm"]:
+        c.text(220, 462, f"Uninstall {selected.title()}?", ALERT, 3)
+        c.text(220, 508, "Your data will be kept.", MUTED)
+        c.text(220, 552, "Y Uninstall     N Cancel", INK)
+    else:
+        c.text(220, 466, "Up/Down Select", MUTED)
+        action = {"enabled": "D Disable    X Uninstall",
+                  "disabled": "E Enable     X Uninstall",
+                  "absent": "I Reinstall"}
+        c.text(220, 520, action[data["states"][index]], INK)
 
 
 def _details(c, lines):
@@ -172,6 +266,11 @@ def render(side, desk, state, rows):
             _files(c, rows, desk["offset"])
         elif app == "insights":
             _details(c, insights.lines(rows))
+            c.text(468, 538, "AI unavailable offline", MUTED)
+        elif app == "documents":
+            _documents(c, desk["documents"])
+        elif app == "apps":
+            _apps(c, desk["apps"])
         else:
             _details(c, devices.lines(state))
     return c.image

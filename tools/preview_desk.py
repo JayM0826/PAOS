@@ -33,7 +33,7 @@ STATE = dict(generation=1, boots=1, completed=len(ROWS), remaining=6, credit=192
 def key_for(keysym):
     if keysym == "Escape":
         return "esc"
-    if keysym in ("F1", "F2", "F3", "F4", "F5", "Left", "Right", "Up", "Down",
+    if keysym in ("F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "Left", "Right", "Up", "Down",
                   "BackSpace", "space") or (
             len(keysym) == 1 and keysym.isascii() and keysym.isalnum()):
         return keysym.lower()
@@ -78,7 +78,7 @@ def show(desk, side):
              bg="#102737", fg="#7ae6ca", pady=8).pack(fill="x")
     panel = tk.Label(root, borderwidth=0, highlightthickness=0, padx=0, pady=0)
     panel.pack()
-    tk.Label(root, text="Dashboard unavailable. Esc on Home closes the preview. Notes stay in memory.",
+    tk.Label(root, text="Dashboard unavailable. Esc on Home closes the preview. Notes and documents stay in memory.",
              bg="#102737", fg="white", pady=8).pack(fill="x")
 
     def draw():

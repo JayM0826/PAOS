@@ -6,7 +6,7 @@ import sys
 import zlib
 
 from ..resident import panel as base
-from . import insights, notes, workspace
+from . import catalog, documents, insights, notes, workspace
 from .desk_keys import Keyboard
 
 ROOT = Path(__file__).resolve().parent
@@ -29,18 +29,26 @@ def _validate(state):
         app = original.pop("desk")
         rows = original.pop("rows", None)
         fields = {"app", "notes", "offset"}
-        if (type(app) is not dict or app.keys() not in (fields, fields | {"storage"})
-                or type(app["app"]) is not str
-                or app["app"] not in ("home", "notes", "insights", "devices", "files")
+        if (type(app) is not dict or type(app.get("app")) is not str
+                or app["app"] not in ("home", *workspace.APPS)):
+            raise ValueError("bad application")
+        if app["app"] in ("documents", "apps"):
+            fields.add(app["app"])
+        if app["app"] == "notes" and "storage" in app:
+            fields.add("storage")
+        if (app.keys() != fields
                 or type(rows) is not list or type(app["offset"]) is not int
                 or not 0 <= app["offset"] < max(1, len(rows))
                 or original.get("approval") is not False or original.get("report") is not None
                 or original.get("page") != 1 or original.get("status") == "pending"):
             raise ValueError("bad local desktop")
         notes.validate(app["notes"])
+        if app["app"] == "documents":
+            documents.validate(app["documents"])
+        elif app["app"] == "apps":
+            catalog.validate(app["apps"])
         storage = app.get("storage")
-        if "storage" in app and (app["app"] != "notes" or type(storage) is not str
-                                 or storage not in workspace.STORAGE):
+        if "storage" in app and (type(storage) is not str or storage not in workspace.STORAGE):
             raise ValueError("bad notes storage")
         hidden = app["app"] != "notes" or storage in ("disabled", "error")
         if hidden and app["notes"] != notes.Notes().snapshot():
