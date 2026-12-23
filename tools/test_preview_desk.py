@@ -10,6 +10,12 @@ else:
 
 
 class TestPreview(unittest.TestCase):
+    def test_screen_selection(self):
+        for value in ("", "localhost:10.0", "remote:0", ":0/extra"):
+            self.assertRaises(SystemExit, preview.local_screen, "linux", value)
+        self.assertEqual(preview.local_screen("linux", ":0.0"), ":0.0")
+        self.assertIsNone(preview.local_screen("win32", ""))
+
     def setUp(self):
         self.desk = preview.Desk()
         self.press("F1")

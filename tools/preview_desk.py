@@ -8,6 +8,8 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True
 
 import argparse
+import os
+import re
 from pathlib import Path
 
 if not __package__:
@@ -46,7 +48,16 @@ def frame(desk, side):
     return f"P6\n{side} {side*3//4}\n255\n".encode("ascii") + rgb
 
 
+def local_screen(platform, display):
+    if platform in ("win32", "darwin"):
+        return None
+    if not re.fullmatch(r":[0-9]{1,5}(?:[.][0-9]{1,2})?", display):
+        raise SystemExit("A local X11 display is required.")
+    return display
+
+
 def show(desk, side):
+    screen = local_screen(sys.platform, os.environ.get("DISPLAY", ""))
     try:
         import tkinter as tk
     except ImportError:
@@ -58,7 +69,7 @@ def show(desk, side):
             pass
 
     try:
-        root = Window()
+        root = Window(screenName=screen)
     except tk.TclError:
         raise SystemExit("A working graphical display and Tk are required.") from None
     root.title("PAOS | Offline host preview")
