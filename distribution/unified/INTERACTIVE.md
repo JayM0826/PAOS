@@ -1,12 +1,14 @@
 # Full desktop with Edge and Micro / Full 桌面与 Edge、Micro 联动
 
+[Resumable workspace, F6 and F7 / 可续开工作区及 F6、F7](PERSISTENCE.md) · A clean interactive exit with access off can resume in workspace mode. / 交互模式正常退出且授权关闭后可用工作区模式续开。
+
 For an offline **host preview** run `python -B tools/preview_desk.py` from the repository root with Python 3.11+ and Tk. It uses the same drawing code and synthetic reports. Home → Esc closes the preview. This shortcut has no OS boot, permission changes or live devices. Use `--check` for an in-memory rendering check.
 
 **本机离线预览**使用 Python 3.11 以上版本和 Tk，在仓库根目录执行 `python -B tools/preview_desk.py`。使用同一绘制代码和合成报告，主页按 Esc 退出。预览不启动系统，不授权或操作设备。`--check` 只在内存绘制。
 
-Use a trusted local Linux desktop as an ordinary user. Prepare the complete pinned bundle, Core reader and Bash `base` array in [Build once](README.md). Choose one authorized demo and a new private path outside the repository and bundle. Both modes require `--fresh`, separate enrollment and synthetic data only. Keep the directory private. It holds the enrolled volumes. Neither mode calls an external model.
+Use a trusted local Linux desktop as an ordinary user. Prepare the complete pinned bundle, Core reader and Bash `base` array in [Build once](README.md). Choose one authorized demo and a new private path outside the repository and bundle. Start each demo with `--fresh`, separate enrollment and synthetic data only. Keep the directory private. It holds the enrolled volumes. Neither mode calls an external model.
 
-以普通用户在可信的本地 Linux 桌面上操作。按[一次构建](README.md)准备完整且已固定摘要的制品、核心读取器及 Bash 数组 `base`。任选一项获准演示，在仓库与制品外使用新的私有路径。两种模式都要求 `--fresh`，各自独立登记，仅用合成数据。目录保有登记卷，请勿共享。两种模式均不调用外部模型。
+以普通用户在可信的本地 Linux 桌面上操作。按[一次构建](README.md)准备完整且已固定摘要的制品、核心读取器及 Bash 数组 `base`。任选一项获准演示，在仓库与制品外使用新的私有路径。两种模式首次启动使用 `--fresh`，各自独立登记，仅用合成数据。目录保有登记卷，请勿共享。两种模式均不调用外部模型。
 
 ## Local window / 本地窗口
 
@@ -40,6 +42,6 @@ A confirmation expires after at most 20 seconds. On page 9 with no reports, O an
 python3 -B -m distribution.unified.check_showcase "$D/showcase"
 ```
 
-Without Tk, the script enters `paos` in Notes, simulates consent and one comparison, visits Insights, Devices, Files, Notes and page 9, then quits. Inspect the 21 PPM frames under `launch-01`. Both modes require clean guest exits, live Micro and a matching stopped-volume audit before publishing `launch-01/evidence.json` and `demo-final.json`. Demo roots cannot be resumed. Preserve any `pending` marker for inspection and never replay an interrupted demo.
+Without Tk, the script enters `paos` in Notes, simulates consent and one comparison, visits Insights, Devices, Files, Notes and page 9, then quits. Inspect the 21 PPM frames under `launch-01`. Both modes require clean guest exits, live Micro and a matching stopped-volume audit before publishing `launch-01/evidence.json` and the final record. Showcase and still-authorized interactive exits are terminal. Use workspace mode for a revoked window checkpoint. Preserve any `pending` marker for inspection and never replay an interrupted demo.
 
-脚本无需 Tk，在便签输入 `paos`，模拟授权并执行一次比较，依次查看洞察、设备、文件、便签和第 9 页后退出。可检查 `launch-01` 下的 21 张 PPM 画面。两种模式都要求来宾正常退出、Micro 仍在运行且停机双卷核验一致，随后才发布 `launch-01/evidence.json` 和 `demo-final.json`。演示目录不可续跑。若留有 `pending` 标记，请保留供检查，禁止重放中断的演示。
+脚本无需 Tk，在便签输入 `paos`，模拟授权并执行一次比较，依次查看洞察、设备、文件、便签和第 9 页后退出。可检查 `launch-01` 下的 21 张 PPM 画面。两种模式都要求来宾正常退出、Micro 仍在运行且停机双卷核验一致，随后才发布 `launch-01/evidence.json` 和终态记录。脚本演示与未撤权的交互退出不可续跑，已撤权的窗口检查点可用工作区模式续开。若留有 `pending` 标记，请保留供检查，禁止重放中断的演示。

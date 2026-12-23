@@ -1,5 +1,7 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
+[Full desktop / 交互桌面](spec/adr/ADR-047-workspace.md) · [ADR-048 · Saved notes and paired renewal / 便签留存与双端续期](spec/adr/ADR-048-renewal.md) · [Optional inference trial / 可选推理联验](distribution/inference/TRIAL_SERVICE.md)
+
 [Continuity and recovery / 连续运行与恢复](management/INTEGRATION-101-110.md) · [Lab / 台架](distribution/unified/README.md) · [ADR-046](spec/adr/ADR-046-continuity.md)
 
 [Engineering verification / 研发验证](management/QA.md) · [ADR-045](spec/adr/ADR-045-verification.md)

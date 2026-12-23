@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from . import reports
+from . import notestore, reports
 
 
 DOMAIN = "a" * 64
@@ -69,7 +69,7 @@ class Storage(unittest.TestCase):
         self.root = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.enterContext(patch.multiple(reports, ROOT=self.root, UID=os.geteuid(), GID=os.getegid()))
         self.path = self.root / "reports.json"
-        self.device = SimpleNamespace(domain=DOMAIN, enrollment=ENROLLMENT, boots=1)
+        self.device = SimpleNamespace(domain=DOMAIN, enrollment=ENROLLMENT, device="c" * 16, boots=1)
         self.book = SimpleNamespace(role="desktop", history=())
         self.user = reports.open_user(self.device, self.book)
 
@@ -93,6 +93,92 @@ class Storage(unittest.TestCase):
         self.assertEqual(self.append(SECOND)["notification"], "both")
         self.assertEqual(self.reopen().latest, self.user.latest)
         self.assertEqual(list(self.root.iterdir()), [self.path])
+
+    def test_interleaved_reports_and_notes_survive_reopen(self):
+        self.append()
+        first = self.path.read_bytes()
+        store = notestore.NotesStore(self.device)
+        store.save(2, "middle")
+        self.assertEqual(self.path.read_bytes(), first)
+        self.user = self.reopen()
+        self.assertEqual(self.user.latest["winner"], "desktop")
+        sibling = self.root / "notes.json"
+        before = sibling.read_bytes()
+        self.append(SECOND)
+        self.assertEqual(sibling.read_bytes(), before)
+        store = notestore.NotesStore(self.device)
+        self.assertEqual(store.load(), ("", "middle", ""))
+        store.save(3, "last")
+        self.assertEqual(self.reopen().count, 2)
+        self.assertEqual(self.path.read_bytes(), reports.encode(DOMAIN, ENROLLMENT, (FIRST, SECOND)))
+        self.assertEqual(notestore.NotesStore(self.device).load(), ("", "middle", "last"))
+        self.assertEqual(set(self.root.iterdir()), {self.path, sibling})
+
+    def test_reject_unsafe_notes_sibling(self):
+        sibling = self.root / "notes.json"
+        before = self.path.read_bytes()
+        for size, mode in ((0, 0o600), (notestore.MAX_BYTES + 1, 0o600), (1, 0o644)):
+            with self.subTest(size=size, mode=mode):
+                sibling.write_bytes(b"x" * size)
+                sibling.chmod(mode)
+                self.assertRaises(reports.ReportError, self.reopen)
+        sibling.chmod(0o600)
+        with TemporaryDirectory() as folder:
+            alias = Path(folder) / "linked"
+            os.link(sibling, alias)
+            self.assertRaises(reports.ReportError, self.reopen)
+            sibling.unlink()
+            sibling.symlink_to(alias)
+            self.assertRaises(reports.ReportError, self.reopen)
+            sibling.unlink()
+        os.mkfifo(sibling, 0o600)
+        self.assertRaises(reports.ReportError, self.reopen)
+        self.assertRaises(reports.ReportError, self.append)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_notes_deny_invalid_report_metadata_before_load_or_save(self):
+        store = notestore.NotesStore(self.device)
+        store.save(1, "retain")
+        sibling = self.root / "notes.json"
+        before = sibling.read_bytes()
+
+        def denied():
+            self.assertRaises(notestore.StoreError, store.load)
+            self.assertRaises(notestore.StoreError, store.save, 1, "overwrite")
+            self.assertEqual(sibling.read_bytes(), before)
+
+        self.path.chmod(0o644)
+        denied()
+        self.path.chmod(0o600)
+        for size in (0, reports.MAX_BYTES + 1):
+            self.path.write_bytes(b"x" * size)
+            denied()
+        self.path.write_bytes(reports.encode(DOMAIN, ENROLLMENT, ()))
+        with TemporaryDirectory() as folder:
+            alias = Path(folder) / "linked"
+            os.link(self.path, alias)
+            denied()
+            self.path.unlink()
+            self.path.symlink_to(alias)
+            denied()
+            self.path.unlink()
+        os.mkfifo(self.path, 0o600)
+        denied()
+
+    def test_reject_unexpected_siblings_and_orphan_notes(self):
+        notestore.NotesStore(self.device).save(1, "retain")
+        sibling = self.root / "notes.json"
+        before = sibling.read_bytes()
+        for name in (".notes.next", ".reports.next", "extra"):
+            path = self.root / name
+            path.touch(mode=0o600)
+            self.assertRaises(reports.ReportError, self.reopen)
+            path.unlink()
+        self.path.unlink()
+        self.device.boots = 1
+        self.assertRaises(reports.ReportError, reports.open_user, self.device, self.book)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(sibling.read_bytes(), before)
 
     def test_desktop_only(self):
         with patch.object(self.book, "role", "edge"):

@@ -123,7 +123,7 @@ packages = {
     "assistant": ("__init__", "core"),
     "inference": ("__init__", "budget"),
     "resident": ("__init__", "core", "identity", "network"),
-    "unified": ("__init__", "guest", "network", "indicator", "services", "link_state"),
+    "unified": ("__init__", "guest", "network", "indicator", "services", "link_state", "anchor"),
 }
 if sys.argv[2] == "desktop":
     packages["fabric"] += ("panel",)
@@ -131,7 +131,7 @@ if sys.argv[2] == "desktop":
     packages["inference"] = image_pack.ASSISTANT["inference"]
     packages["resident"] += ("assistant", "panel", "guest", "indicator")
     packages["unified"] += ("reports", "panel", "history", "desk", "notes", "desk_keys",
-                            "raster", "workspace", "insights", "devices")
+                            "raster", "workspace", "insights", "devices", "notestore")
     packages["standalone"] = ("__init__", "guest", "panel")
 image_pack.ASSISTANT.clear()
 image_pack.ASSISTANT.update(packages)

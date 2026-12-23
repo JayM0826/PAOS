@@ -28,7 +28,9 @@ def _validate(state):
         original = state.copy()
         app = original.pop("desk")
         rows = original.pop("rows", None)
-        if (type(app) is not dict or app.keys() != {"app", "notes", "offset"}
+        fields = {"app", "notes", "offset"}
+        if (type(app) is not dict or app.keys() not in (fields, fields | {"storage"})
+                or type(app["app"]) is not str
                 or app["app"] not in ("home", "notes", "insights", "devices", "files")
                 or type(rows) is not list or type(app["offset"]) is not int
                 or not 0 <= app["offset"] < max(1, len(rows))
@@ -36,7 +38,12 @@ def _validate(state):
                 or original.get("page") != 1 or original.get("status") == "pending"):
             raise ValueError("bad local desktop")
         notes.validate(app["notes"])
-        if app["app"] != "notes" and app["notes"] != notes.Notes().snapshot():
+        storage = app.get("storage")
+        if "storage" in app and (app["app"] != "notes" or type(storage) is not str
+                                 or storage not in workspace.STORAGE):
+            raise ValueError("bad notes storage")
+        hidden = app["app"] != "notes" or storage in ("disabled", "error")
+        if hidden and app["notes"] != notes.Notes().snapshot():
             raise ValueError("hidden notes")
         insights.validate(rows)
         checked = _validate(original)

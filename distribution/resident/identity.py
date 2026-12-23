@@ -87,7 +87,13 @@ def _binding(role, *, verify=False):
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     domain = _digest(ca)
     binding = "|".join(("resident-v1", role, domain, _digest(leaf), _digest(manifest)))
-    return domain, _digest(binding.encode("ascii"))
+    transport = domain, _digest(binding.encode("ascii"))
+    # Only unified PID 1 copies this reference from the protected enrollment.
+    # 统一系统由 PID 1 从受保护的登记目录载入映射，首次配发仍使用原绑定。
+    if os.path.lexists(STATE / "anchor.json"):
+        from distribution.unified.anchor import resolve
+        return resolve(_load(STATE / "anchor.json"), role, *transport)
+    return transport
 
 
 @dataclass(frozen=True, slots=True)

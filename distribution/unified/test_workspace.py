@@ -40,6 +40,28 @@ class WorkspaceTest(unittest.TestCase):
                     start = ((92 + i*58)*side//800 * side + 16*side//800)*4
                     self.assertEqual(image[start:start+3], bytes.fromhex("cae67a"))
 
+    def test_note_storage_labels_and_controls(self):
+        for side in (800, 1200):
+            for storage, status in ((None, "RAM only"), ("ready", "Ready to save"),
+                                    ("dirty", "Unsaved changes"), ("saved", "Saved"),
+                                    ("disabled", "Notes disabled"), ("error", "Storage error")):
+                with self.subTest(side=side, storage=storage):
+                    if storage is not None:
+                        self.desk["storage"] = storage
+                    else:
+                        self.desk.pop("storage", None)
+                    self.assertEqual(len(self.frame("notes", side)), 3*side*side)
+                    with patch.object(workspace.Canvas, "text") as text:
+                        self.frame("notes", side)
+                    labels = [call.args[2] for call in text.call_args_list]
+                    editable = storage not in ("disabled", "error")
+                    self.assertIn(status, labels)
+                    self.assertEqual("RAM only" in labels, storage is None)
+                    self.assertEqual("Note 1" in labels, editable)
+                    self.assertEqual("F6 Save note" in labels, editable and storage is not None)
+                    self.assertEqual("F7 Disable" in labels, editable and storage is not None)
+                    self.assertEqual("F7  Restore notes" in labels, storage == "disabled")
+
     def test_cursor_wrap_and_end(self):
         note = self.desk["notes"]
         note.update(text="m"*90, counts=[90, 0, 0])

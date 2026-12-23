@@ -1,5 +1,31 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-23 UTC · 121–130 · Save, renew, resume / 保存、续期、重开
+
+[Plan / 计划](management/PLAN-121-130.md) · [ADR-048](spec/adr/ADR-048-renewal.md) · [Run / 复验](distribution/unified/PERSISTENCE.md) · [#324 · Integration and final checks / 集成与最终核验](https://github.com/JayM0826/PAOS/issues/324)
+
+### 121–125 · Full
+
+F6 commits one selected slot. F7 suspends or resumes Notes. A private Xvfb/Tk test on `3bdc916` saved and reopened synthetic text across two QEMU boots with two comparisons. Review found zero-task exits could strand data and scripted capture could read interactive notes. After separation in `e47f633`, a second two-boot test used 10 then 4 keys and matched the 800×600 frame with zero comparisons, grants or reports. Tests cover wrong identity, interrupted saves and simulated disk exhaustion. Storage is plaintext on private lab volumes. The host trial service only used isolated fixtures.
+
+F6 保存当前槽，F7 停用或恢复便签。私有虚拟显示器通过 Tk 自动输入，首次双启动含两次比较。评审发现零任务退出无法续开，脚本可能截取交互便签。隔离检查点后再测两次启动，先后输入 10 键和 4 键，800×600 画面一致，无比较、授权或报告。错配身份、保存中断与模拟满盘均有测试。私有实验卷明文存储。宿主推理服务只用隔离样本。
+
+### 126–130 · Paired renewal / 双端续期
+
+Guest and firmware / 来宾与固件 `9149deebc901afcfa9460c1336b6893dcdc0ac03` · manifest / 清单 `cb1e6a50a316d58d3bcf416e4ce51e8558beb8b81fb9dd89fc46faad4fcb9b00`. Host / 宿主 `5bf327304732876b7721785047cca7ef764fcf2b` verified this unchanged image and repeated save → approved offline rotation → restart with two stable device IDs, both pins replaced, two reports, access off and five matching frames. 386 Linux unified tests passed. A separate stopped-pair fault after retirement at host `3bdc916` blocked launch and recovered both histories with explicit confirmation. Synthetic OpenSSL checks rejected both old leaves under the replacement CA.
+
+宿主复核同一镜像后重跑保存、审批换证、重启。双端设备标识不变，两个卷摘要均更新，两份报告、授权关闭、五幅画面一致。Linux 统一系统测试 386 项通过。另在旧卷退役后注入中断，启动遭阻止，显式确认恢复双方历史。合成证书验证确认新 CA 拒绝两端旧证书。
+
+On `9149dee`, smoke passed five frames and showcase passed ten. 21 launches including 20 cold restarts yielded 21 reports. Separate reconnect yielded two pairings and two reports. Combined restart/reconnect wall time 27m43s. Micro cold replacement ran separately. No hardware, 24 h continuity, live provider or formal CTS claim. The earlier mixed-source build check correctly failed. A matched rebuild passed.
+
+同一来宾版本冒烟核对五帧、桌面演示十帧。21 次启动含 20 次冷重启，累计 21 份报告。独立重连两次配对、两份报告。重启和重连共 27 分 43 秒。Micro 冷替换另验。未验实机、24 小时连续性或线上推理，正式 CTS 仍未执行。早期源码与镜像混用被拒，统一构建后通过。
+
+A further independent check reproduced a granted timeout exiting without revocation. Host `d76ccd9` now requests revocation on dashboard timeout, close and quit. All 36 runner tests passed. / 独立审核另复现授权超时未撤权即退出。宿主已在仪表盘超时、关窗和退出时请求撤权，运行器 36 项通过。
+
+Eight workers assigned from 03:21 UTC, first integrated code at 03:28. Linux Rust 221 passed, six ignored. Cloud portable 183 passed, six ignored on `3bdc916`. First Cloud Python run had 91 passes, two failures and one error under a Git ancestor. Dot browser access unavailable. See #324 for independent substitutes, retests, CI and elapsed time.
+
+03:21 UTC 起派发八项并行工作，03:28 首次集成。Linux Rust 通过 221 项、忽略 6 项，云端便携子集通过 183 项、忽略 6 项。云端首轮 Python 因临时目录上级为 Git 仓库，通过 91 项、失败 2 项、错误 1 项。Dot 浏览器入口不可用。独立替补、复验、CI 和耗时见 #324。
+
 ## 2026-12-23 UTC · 111–120 · Interactive Full desktop / 可交互 Full 桌面
 
 [Eight workstreams / 分工](management/WORKSTREAMS.md) · [111–150 / 路线](management/ROAD-111-150.md) · [ADR-047](spec/adr/ADR-047-workspace.md) · [Reproduce / 复验](distribution/unified/INTERACTIVE.md) · [#313 · Final checks, CI and timing / 最终复核、CI 与耗时](https://github.com/JayM0826/PAOS/issues/313)

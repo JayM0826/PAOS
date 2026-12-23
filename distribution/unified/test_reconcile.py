@@ -137,6 +137,51 @@ class Files(unittest.TestCase):
         observed = r.diagnose(self.root, _BUILD)
         self.assertEqual(observed, dict(state=label, automatic_retry=False))
 
+    def desk(self, boot, mode, tasks=1):
+        data = dict(build=_BUILD, allowed=False, boots=boot, mode=mode, denials=0,
+                    completed=boot * tasks, reports=boot * tasks, health=1,
+                    pairings=tasks, tasks=tasks, offsets_ms=[0] * tasks, span_ms=0)
+        fields = {}
+        if mode == "workspace":
+            data["publication"] = "checkpoint.json"
+            fields["workspace"] = sha256(encoded(data)).hexdigest()
+        folder = self.root / f"launch-{boot:02d}"
+        folder.mkdir(mode=0o700)
+        evidence = self.file(folder / "evidence.json", encoded(data))
+        (self.root / "checkpoint.json").write_bytes(record(
+            boot, self.pins, allowed=False, completed=boot * tasks, **fields))
+        return evidence
+
+    def test_workspace_requires_matching_current_evidence(self):
+        path = self.desk(1, "workspace", 0)
+        os.utime(path, ns=(1_000_000_000, path.stat().st_mtime_ns))
+        self.expect("checkpoint_match")
+        self.assertEqual(path.stat().st_atime_ns, 1_000_000_000)
+        path.write_bytes(encoded(dict(json.loads(path.read_bytes()), health=2)))
+        self.expect("unavailable")
+
+    def test_notes_require_both_launches_in_order(self):
+        saved = self.desk(1, "save-note")
+        self.expect("checkpoint_match")
+        reopened = self.desk(2, "reopen-note")
+        self.expect("checkpoint_match")
+        original = reopened.read_bytes()
+        reopened.write_bytes(encoded(dict(json.loads(original), mode="save-note")))
+        self.expect("unavailable")
+        reopened.write_bytes(original)
+        saved.unlink()
+        self.expect("unavailable")
+
+    def test_desk_cannot_override_pending_or_retirement(self):
+        self.desk(1, "workspace", 4)
+        checkpoint = (self.root / "checkpoint.json").read_bytes()
+        for name in ("demo-final.json", "cutover.json", "retired-" + sha256(checkpoint).hexdigest()):
+            marker = self.file(name, b"")
+            self.expect("unavailable")
+            marker.unlink()
+        self.file("pending", encoded(dict(boot=1)))
+        self.expect("invalid_checkpoint")
+
     def test_no_writes_or_marker_clear(self):
         with patch.object(sys, "argv", ["reconcile", str(self.root), _BUILD]), redirect_stdout(io.StringIO()) as output:
             self.assertEqual(r.main(), 0)

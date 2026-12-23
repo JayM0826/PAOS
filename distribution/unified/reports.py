@@ -13,6 +13,8 @@ UID = GID = 1101
 MAX_BYTES = 512 * 1024
 MAX_REPORTS = 512
 _NAME = "reports.json"
+_NOTES = "notes.json"
+_NOTE_LIMIT = 1024
 _NEXT = ".reports.next"
 _WINNERS = {"desktop": "桌面", "edge": "边缘设备", "equal": "相同"}
 _ALERTS = {"none": "无", "desktop": "桌面", "edge": "边缘设备", "both": "两端"}
@@ -109,19 +111,32 @@ def _directory():
         os.close(fd)
 
 
-def _read(directory):
+def _entries(directory):
+    """Check both files without opening the sibling. / 只校验两个文件的元数据。"""
+    limits = {_NAME: MAX_BYTES, _NOTES: _NOTE_LIMIT}
+    entries = {}
     with os.scandir(directory) as files:
-        entry = next(files, None)
-        if entry is None:
-            return None
-        _require(entry.name == _NAME and next(files, None) is None)
+        for entry in files:
+            name = entry.name
+            _require(name in limits and name not in entries)
+            info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            _require(info.st_mode == stat.S_IFREG | 0o600 and info.st_nlink == 1
+                     and info.st_uid == UID and info.st_gid == GID
+                     and 0 < info.st_size <= limits[name])
+            entries[name] = info
+    return entries
+
+
+def _read(directory):
+    entries = _entries(directory)
+    if not entries:
+        return None
+    _require(_NAME in entries)
     fd = os.open(_NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY,
                  dir_fd=directory)
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(fd)
-        _require(info.st_mode == stat.S_IFREG | 0o600 and info.st_nlink == 1
-                 and info.st_uid == UID and info.st_gid == GID
-                 and 0 < info.st_size <= MAX_BYTES)
+        _require(info == entries[_NAME])
         raw = stream.read(MAX_BYTES + 1)
         _require(len(raw) == info.st_size)
         return raw

@@ -15,7 +15,7 @@ from typing import NamedTuple
 
 from ..fabric import enroll, trust
 from ..resident import inspect_store as disk
-from . import lifetime
+from . import anchor, lifetime
 
 
 ROLES = ("desktop", "edge")
@@ -153,14 +153,24 @@ class _Credentials(NamedTuple):
     binding: str
     pins: dict
     dates: dict
+    issuer: str
 
 
-def _credentials(fd, role, launch):
+def _optional(fd, folder, required, name, mode):
+    # Both alternatives are exact allowlists on the same sealed snapshot.
+    # 同一密封快照只接受两种精确的目录结构。
+    try:
+        return disk._listing(fd, folder, required)
+    except disk.InspectionError:
+        return disk._listing(fd, folder, {**required, name: mode})
+
+
+def _credentials(fd, role, launch, *, renewal=False):
     import fcntl
     required = fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL
     _require(role in ROLES and os.fstat(fd).st_size == SIZE
              and fcntl.fcntl(fd, fcntl.F_GET_SEALS) & required == required)
-    sizes = disk._listing(fd, "/enroll", _ENROLL)
+    sizes = _optional(fd, "/enroll", _ENROLL, "anchor.json", "100600/0/0")
     _require(_cat(fd, "/enroll/", sizes, "role") == (role + "\n").encode("ascii"))
     data = {key: _cat(fd, "/enroll/", sizes, key) for key in _FILES}
     with TemporaryDirectory(dir="/dev/shm") as tmp:
@@ -176,7 +186,7 @@ def _credentials(fd, role, launch):
         for name in ("ca.crt", "peer.crt"):
             der = ssl.PEM_cert_to_DER_cert(data[name].decode("ascii"))
             _require(ssl.DER_cert_to_PEM_cert(der).encode("ascii") == data[name])
-            if launch:
+            if launch and not renewal:
                 subprocess.run(["/usr/bin/openssl", "x509", "-in", name,
                                 "-checkend", str(lifetime.FLOOR_SECONDS), "-noout"], **opts)
         for purpose in ("sslclient", "sslserver"):
@@ -191,11 +201,11 @@ def _credentials(fd, role, launch):
                 dates[name] = lifetime.certificate_dates(result.stdout)
     # Match the guest's stable enrollment without rebinding its module globals.
     # 保持与来宾相同的登记编码，不更改来宾模块全局变量。
-    domain = sha256(data["ca.crt"]).hexdigest()
-    binding = "|".join(("resident-v1", role, domain, sha256(data["peer.crt"]).hexdigest(),
-                        sha256(data["pins.json"]).hexdigest()))
-    return _Credentials(domain, sha256(binding.encode("ascii")).hexdigest(),
-                        json.loads(data["pins.json"]), dates)
+    transport = anchor.wire(role, data)
+    logical = transport
+    if "anchor.json" in sizes:
+        logical = anchor.resolve(_cat(fd, "/enroll/", sizes, "anchor.json"), role, *transport)
+    return _Credentials(*logical, json.loads(data["pins.json"]), dates, transport[0])
 
 
 def enrollment(fd, role):
@@ -206,7 +216,7 @@ def enrollment(fd, role):
         return _credentials(fd, role, False)[:2]
 
 
-def _check_disk(fd, role, fresh):
+def _check_disk(fd, role, fresh, *, renewal=False):
     disk._tool(fd)
     expected = {**_ROOT, _MARKER: "100644/0/0"} if fresh else {**_ROOT, **disk._ROOT}
     root = disk._listing(fd, "/", expected)
@@ -221,10 +231,15 @@ def _check_disk(fd, role, fresh):
                  and 0 < session["core.db"] <= 8 << 20)
         if role == "desktop":
             users["reports.json"] = "100600/1101/1101"
-    sizes = disk._listing(fd, "/users", users)
+    if fresh:
+        disk._listing(fd, "/enroll", _ENROLL)
+    sizes = (_optional(fd, "/users", users, "notes.json", "100600/1101/1101")
+             if "reports.json" in users else disk._listing(fd, "/users", users))
+    if "notes.json" in sizes:
+        _require(0 < sizes["notes.json"] <= 1024)
     if "reports.json" in sizes:
         _require(0 < sizes["reports.json"] <= 524288)
-    return _credentials(fd, role, True)
+    return _credentials(fd, role, True, renewal=renewal)
 
 
 def _disk(path):
@@ -243,7 +258,8 @@ def _lock(stack, path, info, flags):
     return fd
 
 
-def _pair(stack, root, pins, fresh, writable, window):
+def _pair(stack, root, pins, fresh, writable, window, *, renewal=False):
+    _require(type(renewal) is bool and not (renewal and (fresh or writable)))
     _parent(root)
     _require(type(fresh) is bool and type(pins) is dict and pins.keys() == set(ROLES)
              and all(type(v) is str and re.fullmatch("[0-9a-f]{64}", v) for v in pins.values())
@@ -265,8 +281,10 @@ def _pair(stack, root, pins, fresh, writable, window):
               os.fdopen(os.memfd_create("unified-check", os.MFD_ALLOW_SEALING), "w+b") as snapshot):
             _require(os.path.samestat(info, os.fstat(source.fileno())))
             disk._image(source.fileno(), snapshot.fileno(), pins[role])
-            records[role] = _check_disk(snapshot.fileno(), role, fresh)
+            records[role] = (_check_disk(snapshot.fileno(), role, fresh, renewal=True) if renewal
+                             else _check_disk(snapshot.fileno(), role, fresh))
     ca = records["desktop"].dates["ca.crt"]
+    _require(records["desktop"].issuer == records["edge"].issuer)
     _require(records["desktop"].domain == records["edge"].domain and ca == records["edge"].dates["ca.crt"])
     validity = {"ca": ca}
     for role, peer in (("desktop", "edge"), ("edge", "desktop")):
@@ -280,7 +298,11 @@ def _pair(stack, root, pins, fresh, writable, window):
         # 跨次启动时，上次写卷的时间也构成下限。
         window._previous = max(window._previous, info.st_mtime_ns)
     _require(os.path.samestat(_directory(root), os.fstat(directory)))
-    window._check(validity)
+    try:
+        window._check(validity)
+    except lifetime.RenewalRequired:
+        if not renewal:
+            raise
     return files, validity
 
 
@@ -299,10 +321,11 @@ def open_pair(root: Path, pins, *, fresh=False, window=None):
             window._validity = None
 
 
-def validate(root: Path, pins, *, window=None):
-    """Verify an unused seed pair read-only. / 只读核验尚未启动的初始卷对。"""
+def validate(root: Path, pins, *, fresh=True, window=None, renewal=False):
+    """Read-only pair verification. / 停机核验。续期检查不授予启动权。"""
     with _guard(), ExitStack() as stack:
-        _pair(stack, root, pins, True, False, _begin(window))
+        _, validity = _pair(stack, root, pins, fresh, False, _begin(window), renewal=renewal)
+        return validity
 
 
 def create(root: Path, *, window=None):

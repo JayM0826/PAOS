@@ -1,5 +1,6 @@
 """Session note editing and snapshot checks. / 会话便签编辑与快照校验。"""
 import unittest
+from unittest.mock import Mock
 
 from .notes import Notes, validate
 
@@ -73,3 +74,25 @@ class NoteTests(unittest.TestCase):
                     validate({**good, field: value})
         with self.assertRaises(ValueError):
             validate(dict(good, text="x" * 91, counts=[0, 91, 0]))
+
+    def test_invalid_load_quarantines_even_unfocused_slots(self):
+        for loaded in (None, ["", "", ""], ("", ""), ("", "", "", ""),
+                       ("private", "", "a" * 91), ("private", 1, ""), ("", "", "!")):
+            with self.subTest(loaded=loaded):
+                store = Mock()
+                store.load.return_value = loaded
+                self.check_quarantine(store)
+
+    def test_load_failure_cannot_be_bypassed(self):
+        store = Mock()
+        store.load.side_effect = RuntimeError("private detail")
+        self.check_quarantine(store)
+
+    def check_quarantine(self, store):
+        notes = Notes(store)
+        for key in ("f7", "down", "x", "f6"):
+            notes.handle(key)
+            self.assertEqual(notes.storage, "error")
+            self.assertEqual(notes.snapshot(), Notes().snapshot())
+        store.load.assert_called_once_with()
+        store.save.assert_not_called()

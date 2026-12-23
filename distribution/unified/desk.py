@@ -9,8 +9,8 @@ _SHORTCUT = {"1": "notes", "2": "insights", "3": "devices", "4": "files"}
 class Desk:
     """Own local keystrokes until Home closes. / 主页关闭前独占本地按键。"""
 
-    def __init__(self):
-        self.notes = notes.Notes()
+    def __init__(self, store=None):
+        self.notes = notes.Notes(store)
         self._app = None
         self._offset = 0
         self._last = None
@@ -44,4 +44,12 @@ class Desk:
         """Keep only bounds, with zero at the newest report. / 只保留范围，最新报告偏移为零。"""
         self._last = max(0, len(rows) - 1)
         self._offset = min(self._offset, self._last)
-        return dict(app=self._app or "home", notes=self.notes.snapshot(), offset=self._offset)
+        state = dict(app=self._app or "home", offset=self._offset)
+        storage = self.notes.storage
+        if storage is not None and self._app != "notes":
+            state["notes"] = notes.Notes().snapshot()
+        else:
+            state["notes"] = self.notes.snapshot()
+            if storage is not None:
+                state["storage"] = storage
+        return state

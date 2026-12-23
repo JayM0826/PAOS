@@ -19,7 +19,10 @@ from ..constellation.machines import require, remaining, local, MIB
 from . import audit, lifetime, provision
 
 MODES = ("once", "smoke", "reconnect", "endurance")
-DEMO_MODES = ("interactive", "showcase")
+DEMO_MODES = ("showcase",)
+NOTE_MODES = ("save-note", "reopen-note")
+WINDOW_MODES = ("interactive", "workspace")
+DESK_MODES = WINDOW_MODES + DEMO_MODES + NOTE_MODES
 INTERACTIVE_TASKS = 100
 APPS = {"f1": "home", "f2": "notes", "f3": "insights", "f4": "devices", "f5": "files"}
 APP_KEYS = (*"abcdefghijklmnopqrstuvwxyz0123456789", "spc", "backspace",
@@ -27,12 +30,21 @@ APP_KEYS = (*"abcdefghijklmnopqrstuvwxyz0123456789", "spc", "backspace",
 SHOWCASE = ("f1", "1", "p", "a", "o", "s", "esc", "esc", "a", "y", "ret",
             "f3", "f4", "f5", "left", "right", "f2", "esc", "esc", "9", "q")
 SPAN, TASKS = 8 * 3600, 49
+TASK_COUNTS = {"once": 1, "endurance": TASKS, "smoke": 2, "reconnect": 2,
+               "showcase": 1, "save-note": 1, "reopen-note": 1}
 IMAGE = "paos-live-x86_64.img"
 
 
 def schedule(mode, allowed):
-    if mode in DEMO_MODES:
-        return SHOWCASE if mode == "showcase" else ()
+    if mode in WINDOW_MODES:
+        require(allowed is False, "workspace requires access off")
+        return ()
+    if mode == "showcase":
+        return SHOWCASE
+    if mode in NOTE_MODES:
+        require(allowed is False, "notes trial requires access off")
+        edit = (*"paos", "f6", "f7", "f7") if mode == "save-note" else ()
+        return ("f2", *edit, "esc", "esc", "a", "y", "ret", "r", "q")
     prefix = () if allowed else ("a", "y")
     if mode == "smoke":
         return (() if allowed else ("ret",)) + prefix + (
@@ -239,7 +251,7 @@ class Trial(lab.Trial):
 
     def result(self, event):
         if event.startswith("DESK "):
-            require(self.mode in DEMO_MODES and self.pending == event, "unexpected application")
+            require(self.mode in DESK_MODES and self.pending == event, "unexpected application")
             self.advance("DESK-" + self.app)
             return
         if event.startswith("HISTORY "):
@@ -251,9 +263,12 @@ class Trial(lab.Trial):
     def interactive_key(self, event):
         confirming = event == "CONFIRM"
         fallback = "n" if confirming else "esc" if self.app != "closed" else "q"
+        if fallback == "q" and self.allowed:
+            fallback = "r"
         # Stop before the worker's comparison reserve can run out. Keep DONE strict.
         # 在助理比较额度耗尽之前退出，仍严格校验 DONE 应答。
         if (self.closing or self.index >= 200 or self.completed - self.prior >= INTERACTIVE_TASKS
+                or (self.completed == 512 and self.allowed)
                 or remaining(self.deadline) <= lifetime.SHUTDOWN_SECONDS):
             self.closing = True
             return fallback
@@ -263,8 +278,12 @@ class Trial(lab.Trial):
             keys = ("y", "n")
         elif self.app != "closed":
             keys = (*APPS, *APP_KEYS)
+            if self.app == "notes":
+                keys += ("f6", "f7")
         else:
             keys = (*APPS, *"123456789arq", "ret", *(("o", "n") if self.page == 9 else ()))
+            if self.completed == 512:
+                keys = tuple(key for key in keys if key not in ("a", "ret"))
         # Reuse the validated QMP capture in private tmpfs only. / 仅在私有内存目录保存交互帧。
         saved, self.output = self.output, self.folder
         try:
@@ -280,12 +299,15 @@ class Trial(lab.Trial):
             self.closing = self.window.closing or not confirming
             return fallback
         require(key in keys, "unsupported key")
+        if key == "q" and self.app == "closed" and self.allowed:
+            self.closing = True
+            return "r"
         return key
 
     def demo_action(self, event):
         if event == "DONE":
             self.history_number = self.completed
-        if self.mode == "interactive":
+        if self.mode in WINDOW_MODES:
             key = self.interactive_key(event)
         else:
             require(self.index < len(self.keys), "unexpected demo action")
@@ -319,7 +341,7 @@ class Trial(lab.Trial):
 
     def advance(self, event):
         remaining(self.deadline)
-        if self.mode in DEMO_MODES:
+        if self.mode in DESK_MODES:
             self.demo_action(event)
             return
         if event in ("READY", "CONFIRM", "PAGE-9", "REVOKED", "DENIED", "WORKER", "PANEL", "HISTORY"):
@@ -358,12 +380,13 @@ class Trial(lab.Trial):
     def observe(self):
         self.collect(self.guests)
         require(self.micro is not None and self.micro.poll() is None, "Micro stopped")
-        require((self.mode == "interactive" or self.index == len(self.keys)) and all(stage in ("exit", "poweroff")
+        require((self.mode in WINDOW_MODES or self.index == len(self.keys)) and all(stage in ("exit", "poweroff")
                 for stage in self.stage.values()), "incomplete shutdown")
-        expected = {"once": 1, "smoke": 2, "reconnect": 2, "endurance": TASKS,
-                    "showcase": 1, "interactive": self.completed - self.prior}[self.mode]
+        expected = self.completed - self.prior if self.mode in WINDOW_MODES else TASK_COUNTS[self.mode]
         require(len(self.stamps) == expected and (0 < self.paired <= self.found if expected
                 else self.paired == 0), "missing joint receipt")
+        if self.mode in NOTE_MODES:
+            require(not self.allowed, "notes trial missing revocation")
         if self.mode == "reconnect":
             require(self.offline_errors == 1 and self.health > self.disconnect_health
                     and self.paired >= 2, "missing reconnection")
@@ -385,10 +408,13 @@ def digest(fd):
     return h.hexdigest()
 
 
+def _canonical(value):
+    return (json.dumps(value, sort_keys=True) + "\n").encode("ascii")
+
+
 def write(path, value):
-    with open(path, "x", encoding="ascii", opener=lambda p, f: os.open(p, f, 0o600)) as stream:
-        json.dump(value, stream, sort_keys=True)
-        stream.write("\n")
+    with open(path, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as stream:
+        stream.write(_canonical(value))
         stream.flush()
         os.fsync(stream.fileno())
 
@@ -417,6 +443,46 @@ def locked(root, fresh):
             os.close(fd)
 
 
+def _evidence(root, state, *, workspace, mode="save-note", raw=None):
+    if raw is None:
+        folder = root / f"launch-{state['boots']:02d}"
+        local(folder, directory=True)
+        info = folder.lstat()
+        require(info.st_mode == stat.S_IFDIR | 0o700 and info.st_uid == os.geteuid(), "launch owner")
+        path = folder / "evidence.json"
+        require(0 < local(path) <= 4096, "launch evidence")
+        info = path.lstat()
+        require(info.st_mode == stat.S_IFREG | 0o600 and info.st_uid == os.geteuid(), "evidence owner")
+        raw = path.read_bytes()
+    require(type(raw) is bytes and 0 < len(raw) <= 4096, "launch evidence")
+    data = json.loads(raw)
+    fields = {"allowed", "boots", "build", "completed", "denials", "health", "mode",
+              "offsets_ms", "pairings", "reports", "span_ms", "tasks"}
+    if workspace:
+        fields.add("publication")
+    require(type(data) is dict and data.keys() == fields
+            and raw == _canonical(data)
+            and data["build"] == state["build"] and data["allowed"] is False
+            and all(type(data[k]) is int and data[k] >= 0 for k in
+                    ("boots", "completed", "reports", "tasks", "denials", "health", "pairings", "span_ms"))
+            and data["boots"] == state["boots"] and data["reports"] == data["completed"] == state["completed"]
+            and data["tasks"] <= min(INTERACTIVE_TASKS, data["completed"])
+            and (data["boots"] > 1 or data["tasks"] == data["completed"])
+            and bool(data["pairings"]) == bool(data["tasks"])
+            and type(data["offsets_ms"]) is list and len(data["offsets_ms"]) == data["tasks"]
+            and all(type(n) is int and 0 <= n <= data["span_ms"] for n in data["offsets_ms"])
+            and data["offsets_ms"] == sorted(data["offsets_ms"])
+            and (data["offsets_ms"] or [0])[0] == 0
+            and (data["offsets_ms"] or [0])[-1] == data["span_ms"],
+            "inconsistent launch evidence")
+    if workspace:
+        require(data["mode"] in WINDOW_MODES and data["publication"] == "checkpoint.json"
+                and state["workspace"] == hashlib.sha256(raw).hexdigest(), "workspace evidence")
+    else:
+        require(mode in NOTE_MODES and data["mode"] == mode and data["tasks"] == 1 and data["denials"] == 0
+                and data["offsets_ms"] == [0] and data["span_ms"] == 0, "expected notes evidence")
+
+
 def prior(root, pin):
     path = root / "checkpoint.json"
     require(0 < local(path) <= 2048, "checkpoint")
@@ -424,8 +490,9 @@ def prior(root, pin):
     require(info.st_mode == stat.S_IFREG | 0o600 and info.st_uid == os.geteuid(), "checkpoint owner")
     raw = path.read_bytes()
     record = json.loads(raw)
-    require(type(record) is dict and record.keys() == {"build", "boots", "completed", "allowed",
-            "devices", "pins"} and raw == (json.dumps(record, sort_keys=True) + "\n").encode("ascii"),
+    fields = {"build", "boots", "completed", "allowed", "devices", "pins"}
+    require(type(record) is dict and record.keys() in (fields, fields | {"workspace"})
+            and raw == _canonical(record),
             "checkpoint shape")
     for name, length in (("devices", 16), ("pins", 64)):
         items = record[name]
@@ -435,9 +502,15 @@ def prior(root, pin):
                 "checkpoint binding")
     require(type(pin) is str and re.fullmatch("[a-f0-9]{64}", pin)
             and record["build"] == pin and type(record["boots"]) is int and 1 <= record["boots"] < 32
-            and type(record["completed"]) is int and record["boots"] <= record["completed"] <= 512
+            and type(record["completed"]) is int and 0 <= record["completed"] <= 512
             and type(record["allowed"]) is bool and record["devices"].keys() == lab.ROLES.keys(),
             "invalid checkpoint")
+    if "workspace" in record:
+        require(not record["allowed"] and type(record["workspace"]) is str
+                and re.fullmatch("[a-f0-9]{64}", record["workspace"]), "workspace checkpoint")
+        _evidence(root, record, workspace=True)
+    else:
+        require(record["boots"] <= record["completed"], "invalid checkpoint")
     return record
 
 
@@ -457,7 +530,7 @@ def check_reader(cli, bundle, artifacts):
 def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
     from . import pc_preflight
 
-    require(approve is True and mode in MODES + DEMO_MODES and type(fresh) is bool and os.geteuid() != 0,
+    require(approve is True and mode in MODES + DESK_MODES and type(fresh) is bool and os.geteuid() != 0,
             "explicit approval, non-root Linux")
     require(root.is_absolute() and bundle.is_absolute() and root.resolve() == root
             and bundle.resolve() == bundle and not root.is_relative_to(bundle)
@@ -465,22 +538,31 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
                 (p / ".git").exists() or (p / IMAGE).exists() or (p / "manifest.json").exists()
                 for p in root.parents), "private state outside artifact and source trees")
     require(pc_preflight.verify_complete(bundle, pin) == pin, "build verification")
-    require(mode not in ("endurance", *DEMO_MODES) or fresh, "fresh enrollment required")
+    require(mode not in ("endurance", "save-note", *DEMO_MODES) or fresh, "fresh enrollment required")
+    require(mode != "reopen-note" or not fresh, "existing notes checkpoint required")
     manifest = (bundle / "manifest.json").read_bytes()
     require(hashlib.sha256(manifest).hexdigest() == pin, "manifest changed")
     artifacts = json.loads(manifest)["artifacts"]
     check_reader(cli, bundle, artifacts)
     disks = root / "volumes"
     with ExitStack() as session:
-        display = DesktopWindow(session) if mode == "interactive" else None
+        display = DesktopWindow(session) if mode in WINDOW_MODES else None
         directory = session.enter_context(locked(root, fresh))
-        # Both demos share the short collection window. / 两种演示沿用短时采集时限。
-        window = provision.LaunchWindow("once" if mode in DEMO_MODES else mode)
+        from . import cutover
+        cutover.guard(root)
+        require(not os.path.lexists(root / "demo-final.json"), "finalized demo")
+        window = provision.LaunchWindow("once" if mode in DESK_MODES else mode)
         state = (dict(build=pin, completed=0, allowed=False, devices={}, boots=0,
                       pins=provision.create(disks, window=window))
                  if fresh else prior(root, pin))
-        count = {"once": 1, "endurance": TASKS, "smoke": 2, "reconnect": 2,
-                 "showcase": 1, "interactive": INTERACTIVE_TASKS}[mode]
+        if not fresh:
+            cutover.guard(root, state)
+            require(("workspace" in state) == (mode in WINDOW_MODES), "workspace mode mismatch")
+        if mode == "reopen-note":
+            require(state["boots"] == state["completed"] == 1 and not state["allowed"],
+                    "expected first revoked checkpoint")
+            _evidence(root, state, workspace=False)
+        count = 0 if mode in WINDOW_MODES else TASK_COUNTS[mode]
         require(state["completed"] + count <= 512, "insufficient task balance")
         dest = root / f"launch-{state['boots']+1:02d}"
         with provision.open_pair(disks, state["pins"], fresh=fresh, window=window) as volumes:
@@ -516,12 +598,25 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
         state.update(boots=state["boots"] + 1, completed=trial.completed, allowed=trial.allowed)
         require(observed == dict(boots=state["boots"], completed=trial.completed,
                                  reports=trial.completed, allowed=trial.allowed), "inconsistent volumes")
+        final = mode in DEMO_MODES or (mode in WINDOW_MODES and trial.allowed)
+        terminal = "demo-final.json" if final else "checkpoint.json"
         result.update(observed, build=pin)
+        if mode in WINDOW_MODES:
+            result["publication"] = terminal
         write(dest / "evidence.json", result)
+        if mode in WINDOW_MODES:
+            state.pop("workspace", None)
+            if not final:
+                # Bind the audited launch, keeping the binding stable across offline renewal.
+                # 绑定已核验的启动证据，离线续期时保持此绑定。
+                state["workspace"] = hashlib.sha256(_canonical(result)).hexdigest()
+                _evidence(root, state, workspace=True)
+                evidence_dir = os.open(dest, os.O_DIRECTORY | os.O_NOFOLLOW)
+                try:
+                    os.fsync(evidence_dir)
+                finally:
+                    os.close(evidence_dir)
         write(root / "next", state)
-        # A demo can end without a task and must never seed a scripted replay.
-        # 演示可以零任务结束，其终态不能用于脚本续跑。
-        terminal = "demo-final.json" if mode in DEMO_MODES else "checkpoint.json"
         os.replace(root / "next", root / terminal)
         os.fsync(directory)
         (root / "pending").unlink()
@@ -537,7 +632,7 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--approve", action="store_true", required=True)
     parser.add_argument("--fresh", action="store_true")
-    parser.add_argument("--mode", choices=MODES + DEMO_MODES, default="once")
+    parser.add_argument("--mode", choices=MODES + DESK_MODES, default="once")
     args = parser.parse_args()
     os.umask(0o077)
     try:

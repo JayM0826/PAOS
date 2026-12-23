@@ -1,5 +1,5 @@
 """Runner regression and deadline tests, no live model. / 启动器和计时回归，不调用真实模型。"""
-from contextlib import ExitStack, redirect_stderr
+from contextlib import ExitStack, nullcontext, redirect_stderr
 from io import StringIO
 from hashlib import sha256
 from pathlib import Path
@@ -56,9 +56,9 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaises((ValueError, RuntimeError)):
                 run.check_reader(cli, bundle, artifacts)
 
-    def trial(self, mode="endurance"):
+    def trial(self, mode="endurance", prior=0):
         obj = run.Trial(self.enterContext(ExitStack()), None, None, {}, mode,
-                        dict(boots=0, completed=0, allowed=False, devices={}))
+                        dict(boots=prior, completed=prior, allowed=False, devices={}))
         obj.stage.update(edge="ready", desktop="ready")
         obj.deadline = run.time.monotonic() + obj.COLLECT_SECONDS
         obj.micro = Mock()
@@ -246,6 +246,100 @@ class RunnerTests(unittest.TestCase):
             with self.assertRaises((ValueError, RuntimeError)):
                 trial.react(role, line)
 
+    def test_notes_scripted_round_trip(self):
+        for mode, prior, edit in (("save-note", 0, (*"paos", "f6", "f7", "f7")),
+                                  ("reopen-note", 1, ())):
+            with self.subTest(mode=mode), patch.object(run.lab, "press") as press:
+                self.assertRaises(RuntimeError, run.schedule, mode, True)
+                trial = self.trial(mode, prior)
+                trial.screen = Mock()
+                trial.advance("READY")
+                self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT DESK notes private")
+                self.assertEqual(press.call_count, 1)
+                for _ in range(1 + len(edit)):
+                    trial.react("desktop", "RESIDENT DESK notes")
+                self.assertEqual(trial.screen.call_count, 2 + len(edit))
+                for outcome in ("DESK home", "DESK closed", "CONFIRM", "ALLOWED",
+                                f"DONE {prior+1} equal", "REVOKED"):
+                    trial.react("desktop", "RESIDENT " + outcome)
+                self.assertEqual(tuple(c.args[1] for c in press.call_args_list),
+                                 ("f2", *edit, "esc", "esc", "a", "y", "ret", "r", "q"))
+                self.assertFalse(trial.allowed)
+                trial.react("edge", "UNIFIED PEER FOUND")
+                trial.react("edge", "UNIFIED PEER PAIRED")
+                trial.react("edge", "RESIDENT PEER DONE 1")
+                for role in ("desktop", "edge"):
+                    trial.react(role, "RESIDENT STOP")
+                    trial.react(role, f"PAOS EXIT {role} 0")
+                trial.collect = Mock()
+                self.assertEqual(trial.observe()["tasks"], 1)
+                trial.allowed = True
+                self.assertRaises(RuntimeError, trial.observe)
+
+    def test_notes_keys_only_in_notes(self):
+        trial = self.interactive_trial(["f2", "f6", "f7", "f7", "esc", "esc", "a", "n"])
+        with patch.object(run.lab, "press"):
+            trial.advance("READY")
+            for outcome in (*("DESK notes",)*4, "DESK home", "DESK closed", "CONFIRM"):
+                trial.react("desktop", "RESIDENT " + outcome)
+        for i, call in enumerate(trial.window.read.call_args_list):
+            for key in ("f6", "f7"):
+                self.assertEqual(key in call.args[1], 1 <= i <= 4)
+
+    def test_notes_require_correct_enrollment(self):
+        from . import pc_preflight
+
+        with TemporaryDirectory() as tmp, patch.object(pc_preflight, "verify_complete", return_value="pin"):
+            base = Path(tmp).resolve()
+            for mode, fresh in (("save-note", False), ("reopen-note", True)):
+                with self.assertRaisesRegex(RuntimeError, "enrollment|checkpoint"):
+                    run.run(base / "build", "pin", base / "cli", base / "state",
+                            approve=True, fresh=fresh, mode=mode)
+
+    def test_launch_refuses_cutover_and_bad_reopen_before_opening_volumes(self):
+        from . import cutover, pc_preflight
+
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root, bundle = base / "state", base / "bundle"
+            bundle.mkdir()
+            data = b'{"artifacts":{}}'
+            pin = sha256(data).hexdigest()
+            (bundle / "manifest.json").write_bytes(data)
+            with run.locked(root, True):
+                pass
+            with (patch.object(pc_preflight, "verify_complete", return_value=pin),
+                  patch.object(run, "check_reader"), patch.object(run, "prior") as prior,
+                  patch.object(run.provision, "open_pair", side_effect=AssertionError) as opened):
+                args = (bundle, pin, base / "cli", root)
+                final = root / "demo-final.json"
+                final.symlink_to("missing")
+                with self.assertRaisesRegex(RuntimeError, "finalized demo"):
+                    run.run(*args, approve=True)
+                prior.assert_not_called()
+                final.unlink()
+                marker = root / "cutover.json"
+                marker.symlink_to("missing")
+                with self.assertRaisesRegex(RuntimeError, "reconciliation"):
+                    run.run(*args, approve=True)
+                prior.assert_not_called()
+                marker.unlink()
+                for boots, completed, allowed in ((1, 1, True), (1, 2, False), (2, 2, False)):
+                    prior.return_value = dict(boots=boots, completed=completed, allowed=allowed)
+                    with self.assertRaisesRegex(RuntimeError, "revoked checkpoint"):
+                        run.run(*args, approve=True, mode="reopen-note")
+                with patch.object(run, "DesktopWindow"):
+                    prior.return_value = dict(boots=1, completed=1, allowed=False)
+                    with self.assertRaisesRegex(RuntimeError, "workspace mode"):
+                        run.run(*args, approve=True, mode="workspace")
+                    prior.return_value = dict(boots=1, completed=513, allowed=False, workspace="0"*64)
+                    with self.assertRaisesRegex(RuntimeError, "balance"):
+                        run.run(*args, approve=True, mode="workspace")
+                cutover._retired(root, prior.return_value).mkdir()
+                with self.assertRaisesRegex(RuntimeError, "retired checkpoint"):
+                    run.run(*args, approve=True)
+                opened.assert_not_called()
+
     def test_showcase_round_trip(self):
         trial = self.trial("showcase")
         self.assertEqual(trial.COLLECT_SECONDS, 900)
@@ -281,13 +375,130 @@ class RunnerTests(unittest.TestCase):
                     self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT DESK home")
                 press.assert_not_called()
 
-    def interactive_trial(self, keys):
-        trial = self.trial("interactive")
+    def interactive_trial(self, keys, mode="interactive", prior=0):
+        trial = self.trial(mode, prior)
         trial.window = Mock(closing=False)
         trial.window.read.side_effect = keys
         trial.folder = Path(self.enterContext(TemporaryDirectory()))
         trial.screen = lambda event: (trial.folder / f"{trial.index:03d}-{event.lower()}.ppm").touch()
         return trial
+
+    def test_workspace_only_uses_explicit_operator_inputs(self):
+        self.assertRaises(RuntimeError, run.schedule, "workspace", True)
+        for prior in (0, 2):
+            keys = ["a", "y", "ret", "r", "q"]
+            trial = self.interactive_trial(keys, "workspace", prior)
+            self.assertEqual(trial.keys, ())
+            with patch.object(run.lab, "press") as press:
+                trial.advance("READY")
+                for outcome in ("CONFIRM", "ALLOWED", f"DONE {prior+1} equal", "REVOKED"):
+                    trial.react("desktop", "RESIDENT " + outcome)
+                self.assertEqual([c.args[1] for c in press.call_args_list], keys)
+            self.assertFalse(trial.allowed)
+            trial.react("edge", "UNIFIED PEER FOUND")
+            trial.react("edge", "UNIFIED PEER PAIRED")
+            trial.react("edge", "RESIDENT PEER DONE 1")
+            for role in ("desktop", "edge"):
+                trial.react(role, "RESIDENT STOP")
+                trial.react(role, f"PAOS EXIT {role} 0")
+            trial.collect = Mock()
+            self.assertEqual(trial.observe()["tasks"], 1)
+            self.assertFalse(list(trial.folder.iterdir()))
+
+        trial = self.interactive_trial(["a", "", ""], "workspace", 2)
+        with patch.object(run.lab, "press") as press:
+            trial.advance("READY")
+            trial.react("desktop", "RESIDENT CONFIRM")
+            trial.react("desktop", "RESIDENT DENIED")
+            self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "n", "q"])
+            self.assertEqual(trial.completed, 2)
+
+    def test_reopen_requires_matching_save_note_evidence(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            dest = root / "launch-01"
+            dest.mkdir(mode=0o700)
+            state = dict(build="a"*64, allowed=False, boots=1, completed=1)
+            data = dict(state, mode="save-note", tasks=1, reports=1, offsets_ms=[0],
+                        pairings=1, denials=0, span_ms=0, health=2)
+            path = dest / "evidence.json"
+            for change in (dict(mode="workspace"), dict(mode="once"), dict(boots=True),
+                           dict(tasks=0), dict(build="b"*64), dict(allowed=True), dict(extra=1)):
+                run.write(path, dict(data, **change))
+                self.assertRaises(RuntimeError, run._evidence, root, state, workspace=False)
+                path.unlink()
+            run.write(path, data)
+            run._evidence(root, state, workspace=False)
+
+    def test_workspace_terminal_blocks_old_checkpoint(self):
+        from . import pc_preflight
+
+        with TemporaryDirectory() as tmp, ExitStack() as stack:
+            base = Path(tmp).resolve()
+            root, bundle = base / "state", base / "bundle"
+            bundle.mkdir()
+            artifacts = {role + "/" + run.IMAGE: {"sha256": "0"*64} for role in ("full", "edge")}
+            artifacts["micro/indicator.elf"] = {"sha256": sha256(b"test").hexdigest()}
+            data = run.json.dumps(dict(artifacts=artifacts)).encode()
+            pin = sha256(data).hexdigest()
+            (bundle / "manifest.json").write_bytes(data)
+            pins = dict(desktop="1"*64, edge="2"*64)
+
+            def fake(owner, name, **kwargs):
+                return stack.enter_context(patch.object(owner, name, **kwargs))
+
+            fake(pc_preflight, "verify_complete", return_value=pin)
+            fake(run, "check_reader")
+            fake(run, "DesktopWindow")
+            fake(run.provision, "LaunchWindow")
+            fake(run.provision, "create", return_value=pins)
+            volumes = {role: stack.enter_context((base / role).open("xb")).fileno() for role in pins}
+            opened = fake(run.provision, "open_pair", return_value=nullcontext(volumes))
+            fake(run.lab, "snapshot")
+            fake(run.lab, "firmware", return_value=b"test")
+            fake(run, "digest", side_effect=[n*64 for n in "3456789a"])
+            fake(run.Trial, "boot")
+            fake(run.audit, "inspect_pair", side_effect=[
+                dict(boots=n, completed=int(n >= 3), reports=int(n >= 3), allowed=n == 4)
+                for n in range(1, 5)])
+
+            def observe(trial):
+                trial.devices.update(desktop="1"*16, edge="2"*16)
+                trial.completed = int(trial.epoch >= 2)
+                trial.allowed = trial.epoch == 3
+                tasks = trial.completed - trial.prior
+                return dict(mode=trial.mode, tasks=tasks, offsets_ms=[0]*tasks,
+                            pairings=tasks, denials=0, span_ms=0, health=1)
+
+            fake(run.Trial, "observe", new=observe)
+            args = (bundle, pin, base / "cli", root)
+            for i, mode in enumerate(("workspace", "interactive", "workspace"), 1):
+                result = run.run(*args, approve=True, mode=mode, fresh=i == 1)
+                self.assertEqual(result["publication"], "checkpoint.json")
+                saved = run.prior(root, pin)
+                self.assertEqual(saved["boots"], i)
+                self.assertEqual(saved["completed"], int(i == 3))
+                if i == 1:
+                    # Offline renewal changes pins only. / 离线续期只变更卷摘要。
+                    renewed = dict(saved, pins=dict(desktop="a"*64, edge="b"*64))
+                    run.write(root / "renewed", renewed)
+                    (root / "renewed").replace(root / "checkpoint.json")
+                    self.assertEqual(run.prior(root, pin), renewed)
+                for script in ("once", "reopen-note", "smoke", "reconnect"):
+                    with self.assertRaisesRegex(RuntimeError, "workspace mode"):
+                        run.run(*args, approve=True, mode=script)
+                path = root / f"launch-{i:02d}" / "evidence.json"
+                data = path.read_bytes()
+                path.write_bytes(data.replace(b'"health": 1', b'"health": 2'))
+                self.assertRaises(RuntimeError, run.prior, root, pin)
+                path.write_bytes(data)
+            final = run.run(*args, approve=True, mode="workspace")
+            self.assertEqual(final["publication"], "demo-final.json")
+            self.assertEqual(saved, run.prior(root, pin))
+            for mode in ("once", "workspace"):
+                with self.assertRaisesRegex(RuntimeError, "finalized demo"):
+                    run.run(*args, approve=True, mode=mode)
+            self.assertEqual(opened.call_count, 4)
 
     def test_interactive_cancel_and_shutdown_without_task(self):
         trial = self.interactive_trial(["a", "", "f2", ""])
@@ -360,15 +571,46 @@ class RunnerTests(unittest.TestCase):
             for number in range(1, 101):
                 self.assertEqual(trial.pending, "DONE")
                 trial.react("desktop", f"RESIDENT DONE {number} equal")
-            self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "y"] + ["ret"] * 100 + ["q"])
+            self.assertEqual(trial.pending, "REVOKED")
+            trial.react("desktop", "RESIDENT REVOKED")
+            self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "y"] + ["ret"] * 100 + ["r", "q"])
             self.assertEqual(trial.pending, "STOP")
             self.assertEqual(trial.completed, 100)
             self.assertEqual(trial.denied, 0)
             self.assertEqual(len(trial.stamps), 100)
             self.assertFalse(list(trial.folder.iterdir()))
 
+    def test_workspace_timeout_close_or_quit_revokes_before_stop(self):
+        for reason in ("timeout", "close", "quit"):
+            trial = self.interactive_trial(["a", "y", "ret", "q" if reason == "quit" else ""], "workspace")
+            with self.subTest(reason=reason), patch.object(run.lab, "press") as press:
+                trial.advance("READY")
+                trial.react("desktop", "RESIDENT CONFIRM")
+                trial.react("desktop", "RESIDENT ALLOWED")
+                trial.window.closing = reason == "close"
+                trial.react("desktop", "RESIDENT DONE 1 equal")
+                self.assertEqual(trial.pending, "REVOKED")
+                trial.react("desktop", "RESIDENT REVOKED")
+                self.assertFalse(trial.allowed)
+                self.assertEqual(trial.pending, "STOP")
+                self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "y", "ret", "r", "q"])
+
+    def test_workspace_last_task_revokes_and_full_ledger_allows_notes(self):
+        trial = self.interactive_trial(["a", "y", "ret"], "workspace", 511)
+        with patch.object(run.lab, "press"):
+            trial.advance("READY")
+            trial.react("desktop", "RESIDENT CONFIRM")
+            trial.react("desktop", "RESIDENT ALLOWED")
+            trial.react("desktop", "RESIDENT DONE 512 equal")
+            self.assertEqual(trial.pending, "REVOKED")
+            trial.react("desktop", "RESIDENT REVOKED")
+            self.assertEqual(trial.pending, "STOP")
+        full = self.interactive_trial(["f2"], "workspace", 512)
+        self.assertEqual(full.interactive_key("READY"), "f2")
+        self.assertTrue({"a", "ret"}.isdisjoint(full.window.read.call_args.args[1]))
+
     def test_demo_never_counts_or_retries_unexpected_denial(self):
-        for mode in (*run.MODES, *run.DEMO_MODES):
+        for mode in (*run.MODES, *run.DESK_MODES):
             trial = self.trial(mode)
             trial.allowed, trial.pending = True, "DONE"
             with self.subTest(mode=mode), patch.object(run.lab, "press") as press:
