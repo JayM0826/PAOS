@@ -4,7 +4,7 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
-[简体中文](README.zh-CN.md) · [Project site](https://jaym0826.github.io/PAOS/) · [Technical brief](docs/PAOS-BRIEF.md) · [Discussions](https://github.com/JayM0826/PAOS/discussions)
+[简体中文](README.zh-CN.md) · [Project site](https://paos-project.wenzaiyin.chatgpt.site/) · [Technical brief](docs/PAOS-BRIEF.md) · [Discussions](https://github.com/JayM0826/PAOS/discussions)
 
 **One system. Many devices. Shared intelligence.** Our goal is for computers, edge nodes and microcontrollers to boot independently and share capabilities with your permission. Full, Edge and Micro are configurable profiles. The graphical interface is separate from Core. PAOS favors online models, with optional local inference on capable hardware.
 
@@ -17,7 +17,7 @@
 ### Three experiments to inspect
 
 - [Recovery](distribution/unified/RECOVERY-240.md)　Eight Full boots and two forced stops. Five synthetic records recovered together on a dedicated volume. Revocation survived a restart.
-- [Coordination](https://github.com/JayM0826/PAOS/issues/455)　A separate three-profile regression completed 21 boots and a reconnect.
+- [Coordination](https://github.com/JayM0826/PAOS/issues/455)　A three-profile regression completed 21 boots. A separate trial tested reconnection.
 - [Intelligence](distribution/unified/ALPHA.md)　In one restricted trial Full contacted Qwen3.7-Plus via a host relay and checked temporary storage inside the guest.
 
 <details><summary>Explore previous demonstrations, reproduction steps and limits</summary>

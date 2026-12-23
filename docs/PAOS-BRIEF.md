@@ -24,7 +24,7 @@ Full 面向通用计算，Edge 面向资源受限节点，Micro 只保留精简�
 ## Evidence and limits / 实验与边界
 
 1. [Recovery / 恢复](../spec/adr/ADR-054-recovery.md) — Two slots separate preparation from publication. In eight Full boots, forced stops on opposite sides of publication returned generation 1 and generation 2. A separate volume retained a completed result at generation 3. An uncertain outcome consumes authorization and blocks automatic replay. / 双槽隔离准备和发布。八次 Full 启动中，两次强制终止分别恢复第 1 代和第 2 代。另一块卷保留第 3 代完成结果。未决任务已消耗授权，禁止自动重放。
-2. [Coordination / 协同](https://github.com/JayM0826/PAOS/issues/455) — A distinct regression observed 21 boots, 20 restarts and two tasks across reconnect. The Full recovery experiment does not extend to Edge or Micro. / 独立回归完成 21 次启动、20 次重启，重连场景完成两项任务。Full 的恢复实验未覆盖 Edge 和 Micro。
+2. [Coordination / 协同](https://github.com/JayM0826/PAOS/issues/455) — A distinct regression observed 21 boots and 20 restarts. A separate reconnect trial completed two tasks. The Full recovery experiment does not extend to Edge or Micro. / 独立回归完成 21 次启动、20 次重启。另一次重连实验完成两项任务。Full 的恢复实验未覆盖 Edge 和 Micro。
 3. [Inference / 推理](../distribution/unified/ALPHA.md) — In one trial a host provided a credential and forwarded encrypted traffic. Qwen3.7-Plus classified a public question. Full checked its own temporary storage. No general Internet access was demonstrated. / 一次实验由主机提供凭据并转发加密流量。Qwen3.7-Plus 对公开问题分类，Full 自行检查临时存储。该实验未验证通用互联网接入。
 
 ## Independent replication / 独立复验

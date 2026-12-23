@@ -4,7 +4,7 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
-[English](README.md) · [项目主页](https://jaym0826.github.io/PAOS/zh.html) · [技术白皮书](docs/PAOS-BRIEF.md) · [讨论区](https://github.com/JayM0826/PAOS/discussions)
+[English](README.md) · [项目主页](https://paos-project.wenzaiyin.chatgpt.site/zh.html) · [技术白皮书](docs/PAOS-BRIEF.md) · [讨论区](https://github.com/JayM0826/PAOS/discussions)
 
 **一套系统，多种设备，共享智能。** 我们希望电脑、边缘节点和微控制器各自独立启动，在用户授权下共享能力。Full、Edge、Micro 是可裁剪的运行规格，图形界面与核心分离。PAOS 优先使用线上模型，硬件满足要求时可选择本地推理。
 
@@ -17,7 +17,7 @@
 ### 三个可核对的实验
 
 - [系统恢复](distribution/unified/RECOVERY-240.md)　八次 Full 启动、两次强制终止。专用卷上五类合成数据同代恢复，已撤销的权限没有回来。
-- [设备协同](https://github.com/JayM0826/PAOS/issues/455)　独立的三规格回归完成 21 次启动及断网重连。
+- [设备协同](https://github.com/JayM0826/PAOS/issues/455)　三规格回归完成 21 次启动，另一次实验验证断网重连。
 - [智能任务](distribution/unified/ALPHA.md)　一次受限网络实验中，Full 通过主机转发访问 Qwen3.7-Plus，系统自行检查临时存储。
 
 <details><summary>展开历次系统演示、复验步骤和限制</summary>
