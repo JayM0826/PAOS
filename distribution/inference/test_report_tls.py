@@ -19,7 +19,7 @@ from .runtime import Target
 _HOST = "api.example.org"
 
 
-def _contexts(authorities):
+def _contexts(authorities, leaves=None):
     server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     with TemporaryDirectory(dir="/dev/shm") as tmp:
@@ -44,6 +44,8 @@ def _contexts(authorities):
         ca = (root / "ca.crt").read_text(encoding="ascii")
         client.load_verify_locations(cadata=ca)
         authorities.append(ca)
+        if leaves is not None:
+            leaves.append(ssl.PEM_cert_to_DER_cert((root / "leaf.crt").read_text(encoding="ascii")))
     return server, client
 
 

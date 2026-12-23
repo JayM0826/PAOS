@@ -4,6 +4,8 @@
 
 **面向多种硬件、可独立启动的 AI 原生操作系统**
 
+[真实模型任务验证](distribution/inference/TUNNEL_TRIAL.md) · 可信宿主经显式选择的 TLS 隧道完成了一次 Qwen3.7-Plus 存储查询。模型识别固定问题，PAOS 在本地检查磁盘空间。离线镜像仍保持隔离。
+
 ## [第 141–150 批 · 独立虚拟电脑重启后打开文档](distribution/unified/INDEPENDENT.md)
 
 ![第二次启动后从本地盘重新打开文档](assets/paos-local-disk.png)

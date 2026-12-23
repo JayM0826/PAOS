@@ -1,5 +1,11 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-23 · [Verified tunnel task / 代理任务联验](distribution/inference/TUNNEL_TRIAL.md) · [#357](https://github.com/JayM0826/PAOS/issues/357)
+
+A direct lookup yielded a non-public address. The opt-in loopback tunnel verified TLS 1.3 and leaf continuity. Three separately initiated synthetic samples, no automatic retries. An initial Windows digest mismatch stopped before connection and was corrected by normalizing path separators. Low and normal memory responses did not pass the previous parser. No tasks ran for them. The normal reply matched the requested model and label and contained extra metadata. With bounded field projection the separate storage sample returned the exact Qwen3.7-Plus ID, system label and 71 input / 1 output tokens. PAOS checked the local evidence volume and recorded ready. No storage measurements were sent. Costs and earlier usage remain unknown. The old #346 result remains unresolved. The production monetary ledger and guest image were not exercised in this operator test.
+
+直连解析为非公网地址。显式本地代理验证了 TLS 1.3 和证书连续性。三个独立合成样本均未自动重试。最初 Windows 路径摘要不一致在连接前被拒，统一路径分隔符后修复。低内存、正常内存两次响应未通过当时的解析器，未执行任务。正常内存回复的模型和标签符合预期，含额外元数据。限定字段后，独立存储查询返回准确模型 ID 与 system 标签，输入 71、输出 1 个 token。PAOS 本地检查证据卷并记录就绪，未发送磁盘数据。费用和前两次用量未知。#346 原未决结果保持不变。本次操作者联验未覆盖生产计价账本和来宾镜像。
+
 ## 2026-12-23 · [141–150](management/PLAN-141-150.md) · [Independent boot / 独立启动](distribution/unified/INDEPENDENT.md)
 
 [ADR-050](spec/adr/ADR-050-independent-storage.md) · [Final CI, cross-review, restart evidence and timing / 最终 CI、交叉审核、重启证据与耗时 #346](https://github.com/JayM0826/PAOS/issues/346)
