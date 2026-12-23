@@ -1,5 +1,7 @@
 # Module map / 模块导航
 
+[ADR-052 · Full process and guest network boundaries / Full 进程与来宾网络边界](../spec/adr/ADR-052-guest-boundaries.md) · [Statistics / 统计进程](../distribution/unified/app_process.py) · [Guest classification / 来宾分类](../distribution/unified/alpha_guest.py)
+
 [151–170 · Guest services / 来宾服务](PLAN-151-170.md) · [ADR-051](../spec/adr/ADR-051-guest-services.md)
 
 [111–150](ROAD-111-150.md) · [Eight workstreams / 八条研发线](WORKSTREAMS.md) · [Full workspace / 交互桌面](../distribution/unified/INTERACTIVE.md) · [ADR-047](../spec/adr/ADR-047-workspace.md)

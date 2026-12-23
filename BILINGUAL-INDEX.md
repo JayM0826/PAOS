@@ -1,5 +1,7 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
+[v0.8 Alpha · Guest TLS and processes / 来宾 TLS 与应用进程](distribution/unified/ALPHA.md) · [ADR-052](spec/adr/ADR-052-guest-boundaries.md) · [171–200](management/PLAN-171-200.md)
+
 [v0.7 Beta · Guest execution / 系统内执行](distribution/unified/BETA.md) · [ADR-051](spec/adr/ADR-051-guest-services.md)
 
 [ADR-050 · Independent storage / 独立存储](spec/adr/ADR-050-independent-storage.md) · [Demo / 演示](distribution/unified/INDEPENDENT.md)

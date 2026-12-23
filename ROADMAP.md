@@ -5,12 +5,22 @@
 | Stage / 阶段 | Proposed batches / 规划批次 | Exit evidence / 晋级证据 |
 |---|---|---|
 | [v0.7 Beta](management/PLAN-151-170.md) | 151–170 | Save, reboot and analyze in Full without host file processing / Full 内保存、重启、分析，无宿主文件处理 |
-| v0.8 Alpha | 171–200 | Guest network, approved model task and isolated app runtime / 系统内联网、获准模型任务及应用隔离 |
+| [v0.8 Alpha](management/PLAN-171-200.md) | 171–200 | Validate restricted guest forwarding, a scoped model task and a built-in app process / 验证来宾受限转发、限定范围的模型任务与内置应用独立进程 |
 | v0.8 Beta | 201–230 | Usable desktop and supported reference hardware / 可用桌面与参考硬件 |
 | v0.9 | 231–270 | Device interoperability, recovery, updates and security / 设备互通、恢复、更新与安全 |
 | v1.0 | 271–300 | Formal acceptance, stable distribution and developer tooling / 正式验收、稳定发行及开发工具 |
 
-Only 151–170 are active in this plan. Later ranges are estimates. Independent installation, general storage and physical recovery still need evidence. / 本轮仅执行 151–170。后续区间为估计，独立安装、通用存储及实机救援仍须验证。
+## v0.8 Alpha · [Virtual validation / 虚拟验收](distribution/unified/ALPHA.md)
+
+One live guest request passed. [Results](PROGRESS.md) / 一次来宾真实请求通过。[实测](PROGRESS.md)
+
+The [QEMU trial](distribution/standalone/alpha_vm.py) uses restricted transparent TCP forwarding and a separate control channel. The guest has no default gateway or general Internet access. Verify the fixed storage query with a [TLS test double](distribution/standalone/alpha_fixture.py). Record any separately approved live guest call independently from the [earlier host result](distribution/inference/TUNNEL_TRIAL.md).
+
+[QEMU 联验](distribution/standalone/alpha_vm.py)使用受限透明 TCP 转发和单独的控制通道。来宾没有默认网关，仍不支持通用联网。先用 [TLS 测试替身](distribution/standalone/alpha_fixture.py)验证固定存储查询。若另获授权进行来宾真实调用，证据须与[此前的宿主结果](distribution/inference/TUNNEL_TRIAL.md)分开记录。
+
+Separately verify that the [built-in statistics process](distribution/unified/app_process.py) can fail without changing a saved document. Later ranges are estimates. Third-party app isolation, independent installation, general storage and physical recovery still need evidence.
+
+另行验证[内置统计进程](distribution/unified/app_process.py)失败时已保存的文档保持不变。后续区间为估计，第三方应用隔离、独立安装、通用存储及实机救援仍须验证。
 
 ## v0.7 Alpha · [141–150 · Standalone virtual storage / 独立虚拟存储](management/PLAN-141-150.md)
 
