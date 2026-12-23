@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-23
 Branch / 分支 · `native/persistence-121-130`
-Baseline / 基线 · `5bf327304732876b7721785047cca7ef764fcf2b`
+Baseline / 基线 · `d76ccd956bca1c2926440c260f43e9817633992c`
 
 ## Scope / 范围
 

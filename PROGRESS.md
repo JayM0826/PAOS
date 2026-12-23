@@ -20,6 +20,8 @@ On `9149dee`, smoke passed five frames and showcase passed ten. 21 launches incl
 
 同一来宾版本冒烟核对五帧、桌面演示十帧。21 次启动含 20 次冷重启，累计 21 份报告。独立重连两次配对、两份报告。重启和重连共 27 分 43 秒。Micro 冷替换另验。未验实机、24 小时连续性或线上推理，正式 CTS 仍未执行。早期源码与镜像混用被拒，统一构建后通过。
 
+A further independent check reproduced a granted timeout exiting without revocation. Host `d76ccd9` now requests revocation on dashboard timeout, close and quit. All 36 runner tests passed. / 独立审核另复现授权超时未撤权即退出。宿主已在仪表盘超时、关窗和退出时请求撤权，运行器 36 项通过。
+
 Eight workers assigned from 03:21 UTC, first integrated code at 03:28. Linux Rust 221 passed, six ignored. Cloud portable 183 passed, six ignored on `3bdc916`. First Cloud Python run had 91 passes, two failures and one error under a Git ancestor. Dot browser access unavailable. See #324 for independent substitutes, retests, CI and elapsed time.
 
 03:21 UTC 起派发八项并行工作，03:28 首次集成。Linux Rust 通过 221 项、忽略 6 项，云端便携子集通过 183 项、忽略 6 项。云端首轮 Python 因临时目录上级为 Git 仓库，通过 91 项、失败 2 项、错误 1 项。Dot 浏览器入口不可用。独立替补、复验、CI 和耗时见 #324。
