@@ -10,8 +10,8 @@ import stat
 from . import notes, reports
 
 
-MAX_BYTES = 1024
-_NAME = "notes.json"
+MAX_BYTES = reports._NOTE_LIMIT
+_NAME = reports._NOTES
 _NEXT = ".notes.next"
 
 
@@ -77,13 +77,7 @@ def _read_file(directory, name):
 
 
 def _load(directory, identity):
-    found = False
-    with os.scandir(directory) as entries:
-        for entry in entries:
-            _require(entry.name in (_NAME, "reports.json"))
-            if entry.name == _NAME:
-                found = True
-    if not found:
+    if _NAME not in reports._entries(directory):
         return ("",) * notes.SLOTS
     return verify(_read_file(directory, _NAME), *identity)
 

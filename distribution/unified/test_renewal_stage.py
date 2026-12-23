@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
@@ -46,6 +47,32 @@ class RenewalStage(unittest.TestCase):
                 _write(tree / "users/reports.json", b"synthetic history")
             _build(tree, self.old / (role + ".img"), role, None)
         return {Path(name).stem: digest.hex() for name, (_, digest) in _stamp(self.old).items()}
+
+    def test_rotated_ca_rejects_old_leaves(self):
+        pins = self.pair()
+        time.sleep(1.05)
+        updated = renewal.stage(self.old, pins, self.new)
+        for role in p.ROLES:
+            with ExitStack() as stack:
+                certs = Path(stack.enter_context(TemporaryDirectory(dir="/dev/shm")))
+                for root, hashes in ((self.old, pins), (self.new, updated)):
+                    fd, _ = audit._snapshot(stack, root / (role + ".img"), hashes[role])
+                    for item in ("ca.crt", "peer.crt"):
+                        _write(certs / (root.name + "-" + item),
+                               renewal.disk._tool(fd, "cat /enroll/" + item))
+                # The rejected old leaf must still pass under its own CA.
+                # 要求被拒的旧证书仍可在原 CA 下通过校验。
+                for purpose in ("sslclient", "sslserver"):
+                    for ca, leaf, expected in (("old", "old", 0), ("new", "new", 0), ("new", "old", 2)):
+                        with self.subTest(role=role, purpose=purpose, ca=ca, leaf=leaf):
+                            result = subprocess.run(
+                                ["/usr/bin/openssl", "verify", "-no-CApath", "-no-CAstore",
+                                 "-CAfile", ca + "-ca.crt", "-x509_strict", "-check_ss_sig",
+                                 "-purpose", purpose, "-verify_hostname", role + ".paos.invalid",
+                                 leaf + "-peer.crt"], cwd=certs, timeout=10,
+                                env={"OPENSSL_CONF": "/dev/null"}, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                            self.assertEqual(result.returncode, expected)
 
     def test_repeated_rotation(self):
         pins = self.pair()
