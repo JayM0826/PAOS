@@ -4,6 +4,10 @@
 
 [Coordinator, Dot, Cloud and Linux / 主进程、Dot、云端与 Linux](QA.md) · [Review / 评审](../tools/qa_review.py) · [Cloud / 云端](../tools/qa_cloud.sh) · [Lab / 台架](../tools/qa_linux.sh)
 
+## [131–140 · Documents, report advice and USB candidate / 文档、报告建议与 USB 候选文件](PLAN-131-140.md)
+
+[Documents / 文档](../distribution/unified/documents.py) · [Private store / 私有存储](../distribution/unified/filestore.py) · [Apps / 应用](../distribution/unified/APP_CATALOG.md) · [Reboot frames / 重启画面](../distribution/unified/check_documents.py) · [Host preview / 宿主预览](../distribution/inference/REPORT_SERVICE.md) · [Simulated review / 模拟复核](../distribution/unified/ADVICE.md) · [Full USB file / Full USB 文件](../distribution/unified/USB_CANDIDATE.md) · [ADR-049](../spec/adr/ADR-049-workspace-services.md)
+
 ## [121–130 · Save notes and renew a stopped pair / 便签保存与停机卷对续期](PLAN-121-130.md)
 
 [Editor / 编辑](../distribution/unified/notes.py) · [Storage / 存储](../distribution/unified/notestore.py) · [Reboot frames / 重启画面](../distribution/unified/check_saved.py) · [Lifetime and consent / 期限与确认](../distribution/unified/renewal_consent.py) · [Identity / 身份](../distribution/unified/anchor.py) · [Staging / 暂存](../distribution/unified/renewal_stage.py) · [Recovery / 恢复](../distribution/unified/cutover.py) · [Offline trial checks / 离线联验检查](../distribution/inference/TRIAL_SERVICE.md)

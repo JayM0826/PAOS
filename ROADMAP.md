@@ -1,14 +1,24 @@
 # PAOS engineering roadmap
 
+## v0.7 Alpha · [131–140 · Documents and built-in apps / 文档与内置应用](distribution/unified/EXPERIENCE.md)
+
+[#335](https://github.com/JayM0826/PAOS/issues/335) covers the enrolled Full workspace. Save a document with F8 and F6, disable and restore access through F9, then verify its contents after restart. Check that session removal keeps user data. Review the [USB candidate file](distribution/unified/USB_CANDIDATE.md) separately. A USB-only virtual boot without a state controller opens the RAM dashboard with F1 workspace access.
+
+在已登记的 Full 工作区按 F8 打开文档，用 F6 保存，经 F9 停用并恢复访问，再核对重启后的正文。验证会话内移除应用后仍保留用户数据。单独核对 [USB 候选镜像文件](distribution/unified/USB_CANDIDATE.md)。仅从虚拟 U 盘启动且无状态卷控制器时，系统显示独立的内存仪表盘，按 F1 可进入易失工作区。
+
+Keep the optional [host report CLI](distribution/inference/REPORT_SERVICE.md) and [offline cooperation demo](distribution/unified/ADVICE.md) separate from guest acceptance. Preview only a normalized memory flag and check simulated advice, independent approval and revocation. Real transfers, billing and hardware operation remain outside this scope. Batches 141–150 remain proposals.
+
+可选的[宿主机报告命令行工具](distribution/inference/REPORT_SERVICE.md)和[离线协作演示](distribution/unified/ADVICE.md)与来宾验收分开记录。预览仅使用归一化的内存标志，核对模拟建议、独立批准和撤销。本轮不含真实外发、计费和硬件操作。第 141–150 批仍属提案。
+
 ## v0.7 Alpha · [121–130 · Persistent notes and pair renewal / 便签保存与配对续期](distribution/unified/PERSISTENCE.md)
 
 [#324](https://github.com/JayM0826/PAOS/issues/324) adds explicit saves to Full and an offline renewal path for disposable Full and Edge volumes. Check saved text after reboot, retained data on write failure, refusal to launch during incomplete replacement and fresh peer authentication. Keep automated virtual runs separate from physical evidence and longer trials.
 
 第 121–130 批为 Full 增加主动保存，并为可丢弃的 Full 与 Edge 实验卷提供离线续期流程。复验重启后的便签、写入失败后的数据保留、替换未完成时的启动阻断和对端重新认证。自动仿真、实机证据与长测分别记录。
 
-The optional [host trial](distribution/inference/TRIAL_SERVICE.md) previews one fixed public request offline. The guest stays offline. Report-based inference and batches 131–150 remain proposals.
+The optional [host trial](distribution/inference/TRIAL_SERVICE.md) previews one fixed public request offline. The guest stays offline.
 
-可选的[宿主机试用入口](distribution/inference/TRIAL_SERVICE.md)可离线预览一次固定公开请求。来宾保持离线。基于报告的推理与第 131–150 批仍属提案。
+可选的[宿主机试用入口](distribution/inference/TRIAL_SERVICE.md)可离线预览一次固定公开请求。来宾保持离线。
 
 ## v0.7 Alpha · [111–120 · Interactive desktop / 交互桌面](distribution/unified/INTERACTIVE.md)
 
