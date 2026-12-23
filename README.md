@@ -20,6 +20,12 @@
 - [Coordination](https://github.com/JayM0826/PAOS/issues/455)　A three-profile regression completed 21 boots. A separate trial tested reconnection.
 - [Intelligence](distribution/unified/ALPHA.md)　In one restricted trial Full contacted Qwen3.7-Plus via a host relay and checked temporary storage inside the guest.
 
+### One permission across a reboot
+
+[Try Meter in Full QEMU](distribution/unified/METER-245.md) · [Standalone Linux sample](examples/meter245/README.md) · [241–260 plan](management/PLAN-241-260.md)
+
+Install Meter from F9 and try to run it. The first attempt is denied. Grant one reading, reboot and run it through Core. In a separate trial revoke the unused grant before a forced stop. After restart the app still cannot read memory. This opt-in experiment requires one reviewed declaration and a dedicated virtual disk. Regular desktop boots keep the built-in catalog.
+
 <details><summary>Explore previous demonstrations, reproduction steps and limits</summary>
 
 ## [Recovery after interruption](distribution/unified/RECOVERY-240.md) · Batches 221–240

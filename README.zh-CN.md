@@ -20,6 +20,12 @@
 - [设备协同](https://github.com/JayM0826/PAOS/issues/455)　三规格回归完成 21 次启动，另一次实验验证断网重连。
 - [智能任务](distribution/unified/ALPHA.md)　一次受限网络实验中，Full 通过主机转发访问 Qwen3.7-Plus，系统自行检查临时存储。
 
+### 重启之后，一次授权还有效吗？
+
+[在 Full QEMU 体验 Meter](distribution/unified/METER-245.md) · [独立 Linux 样例](examples/meter245/README.md) · [第 241–260 批路线](management/PLAN-241-260.md)
+
+在 F9 安装 Meter 后直接运行，系统会拒绝。授权一次，重启后就能通过 Core 读取可用内存。另一次实验在使用前撤权并强停虚拟机，重启后应用仍不能读取内存。这项可选实验需要一份已审核声明和专用虚拟盘。普通桌面保留内置应用目录。
+
 <details><summary>展开历次系统演示、复验步骤和限制</summary>
 
 ## [中断后恢复](distribution/unified/RECOVERY-240.md) · 第 221–240 批
