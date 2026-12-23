@@ -78,6 +78,7 @@ class ProcessTests(unittest.TestCase):
         script = "import sys; sys.stdin.buffer.read(); sys.stdout.buffer.write(b'TS1\\x03\\x01\\x01\\x00')"
         self.assertEqual(self.child(script + "; sys.exit(7)"), 7)
         self.assertEqual(self.child(script + "; sys.stdout.buffer.write(b'x')"), 0)
+        self.assertEqual(self.child(script + "; sys.stderr.buffer.write(b'x')"), 0)
 
     def test_late_writer_never_counts_as_eof(self):
         # Retain the writer as a descendant would. A watchdog closes it even

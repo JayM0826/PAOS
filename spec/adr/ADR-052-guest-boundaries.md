@@ -14,9 +14,9 @@ This supersedes the in-process statistics choice in ADR-051. In the offline loca
 
 本决策替代 ADR-051 中的同进程统计方案。在离线本地盘编辑器中按 S，先复核已保存的选中项，再启动一次固定的 Python 模块。标准输入只传一个长度字节及最多 90 个 ASCII 英文字母、数字或空格，不传文件名、路径、草稿、代码或包选择参数。子进程执行已审查的内嵌定义。父进程要求退出码为零，响应恰为七个字节，包括 TS1 标记和四个有界计数。父进程核对长度与计数一致性，这些检查不能证明计算正确。
 
-The Linux child starts with an empty environment and closed unrelated descriptors. Its stderr is discarded. The parent waits up to three seconds for exit, kills and reaps a timed-out worker and shows a service failure without retry or in-process fallback. A failed disk check still blocks storage. The worker shares the guest UID and filesystem privileges. It can reopen resources allowed to that UID. Process separation limits failure propagation but provides no authority to execute untrusted code. A persistent worker or third-party executable would require separate review of identity, privileges and IPC.
+The Linux child starts with an empty environment and closed unrelated descriptors. The reply pipe also receives stderr. Extra bytes invalidate the reply and are never displayed. The parent waits up to three seconds for exit, kills and reaps a timed-out worker and shows a service failure without retry or in-process fallback. A failed disk check still blocks storage. The worker shares the guest UID and filesystem privileges. It can reopen resources allowed to that UID. Process separation limits failure propagation but provides no authority to execute untrusted code. A persistent worker or third-party executable would require separate review of identity, privileges and IPC.
 
-Linux 子进程以空环境启动，关闭无关文件描述符，丢弃标准错误。父进程最多等待三秒，超时后终止并回收子进程，显示服务失败，不重试、不回退到进程内执行。磁盘复核失败仍会封锁存储。子进程与来宾编辑器共享用户身份和文件系统权限，仍可重新打开该身份有权访问的资源。独立进程可限制故障传播，不授权执行不可信代码。常驻进程或第三方可执行文件需另行审核身份、权限与进程间通信。
+Linux 子进程以空环境启动，关闭无关文件描述符，标准错误并入响应管道，多余字节使响应失效且不会显示。父进程最多等待三秒，超时后终止并回收子进程，显示服务失败，不重试、不回退到进程内执行。磁盘复核失败仍会封锁存储。子进程与来宾编辑器共享用户身份和文件系统权限，仍可重新打开该身份有权访问的资源。独立进程可限制故障传播，不授权执行不可信代码。常驻进程或第三方可执行文件需另行审核身份、权限与进程间通信。
 
 ## One network trial / 单次网络实验
 
