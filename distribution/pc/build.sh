@@ -131,7 +131,7 @@ if sys.argv[2] == "desktop":
     packages["inference"] = image_pack.ASSISTANT["inference"]
     packages["resident"] += ("assistant", "panel", "guest", "indicator")
     packages["unified"] += ("reports", "panel", "history", "desk", "notes", "desk_keys",
-                            "raster", "workspace", "insights", "devices", "notestore", "filestore", "documents", "catalog")
+                            "raster", "workspace", "insights", "devices", "notestore", "filestore", "documents", "catalog", "text_service")
     packages["standalone"] = ("__init__", "guest", "panel", "disk")
 image_pack.ASSISTANT.clear()
 image_pack.ASSISTANT.update(packages)
