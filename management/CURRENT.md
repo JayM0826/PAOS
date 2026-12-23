@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [221–240](PLAN-221-240.md) · [Results / 实测](../PROGRESS.md) · [Resume / 交接](HANDOVER.md)
+
+Stop at 240. Keep the synthetic recovery disks separate from real installations. / 止于 240，合成恢复卷与真实安装隔离。
+
 ## [201–220](PLAN-201-250.md) · [Results / 实测](../PROGRESS.md) · [Resume / 交接](HANDOVER.md)
 
 Stop at 220. Reuse the shared memory path. / 止于 220，复用统一内存任务路径。

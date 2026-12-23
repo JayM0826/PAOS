@@ -1,5 +1,13 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-23 · [221–240](management/PLAN-221-240.md) · [Recovery / 一致恢复](distribution/unified/RECOVERY-240.md)
+
+[ADR-054](spec/adr/ADR-054-recovery.md) · [#455 final tests, review, timing and CI / 最终复验、评审、效能与 CI](https://github.com/JayM0826/PAOS/issues/455). CTS-019/049 supporting evidence only. All 118 formal CTS remain not_run. No G0–G7 or V0–V4 promotion. / 仅为 CTS-019/049 提供辅助证据，118 项正式 CTS 均未运行，G、V 等级不变。
+
+- **Full L3** · Guest `398c712` · USB SHA-256 `a502917823dc2aaaaec90994cf722611284d12fcce3ec2ad9884e566e6e9c1d5` · Runner `9be2b2e` passed eight QEMU boots in 386 s. Two forced stops recovered generation 1 before publication and generation 2 after durable revocation. A second disk preserved the completed Core result at generation 3. / 八次启动共 386 秒，两次强制终止分别恢复发布前第 1 代和撤权持久化后第 2 代，另一块盘保留第 3 代 Core 任务结果。
+- **Host L2** · Review led to a high-water record, stricter marker handling, a separate byte decoder and a final live-VM check. Runner `e7510d4` passed 14 verifier tests including a clean archive extraction. / 评审后补充高水位、损坏标记拒绝、独立字节解析及终止前存活检查。解压交付包后复跑 14 项验证工具测试通过。
+- **Edge / Micro** · Five frames and two tasks passed in three-profile smoke. New recovery path limited to Full. No device authentication, general filesystem recovery, hardware power test or live inference. / 三规格冒烟通过五帧、两任务。新增恢复仅限 Full，未验证设备认证、通用文件系统恢复、物理断电或线上推理。
+
 ## 2026-12-23 · Core [201–220](management/PLAN-201-250.md) · [Replay / 复验](distribution/unified/CORE-APPS.md)
 
 [ADR-053](spec/adr/ADR-053-core-apps.md) · [#433 final review, CI and run metrics / 审核、CI 与效能](https://github.com/JayM0826/PAOS/issues/433). REQ-010, REQ-038. Partial supporting evidence only for CTS-003/013/049/115. No G0–G7 or V0–V4 promotion. All 118 formal CTS remain not_run.
