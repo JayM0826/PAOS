@@ -4,6 +4,10 @@
 
 **An AI-native operating system designed to boot directly on a range of hardware**
 
+## [Recovery after interruption](distribution/unified/RECOVERY-240.md) · Batches 221–240
+
+**Eight Full boots passed in QEMU, including two forced stops.** The QEMU exercise uses a dedicated 1 MiB synthetic disk. After an interrupted update, check that the app declaration, delegation, task, identity and `demo` text all match one committed generation. An uncertain task must stay blocked against replay. This exercise covers those five items only. Whole-disk recovery and physical power loss remain untested.
+
 ## v0.8 Alpha · [Core applications](distribution/unified/CORE-APPS.md) · Batches 201–220
 
 **Both external declarations completed a Full boot.** The desktop and these apps now share the Core memory task and receipt checks. [Evidence](PROGRESS.md) · Start with the separate PAOS-Meter source archive, delivered locally. Choose `meter.json` for available memory or `total.json` for total memory in MiB. Each file declares one `memory.read` view. Review the exact file bytes against an independently approved SHA-256 digest before installation.

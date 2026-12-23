@@ -1,5 +1,9 @@
 # Module map / 模块导航
 
+## [221–240 · Consistent recovery / 一致恢复](PLAN-221-240.md)
+
+[ADR-054 · Same-generation recovery / 同代恢复](../spec/adr/ADR-054-recovery.md) · [Journal / 双槽日志](../distribution/unified/journal.py) · [Checkpoint / 检查点](../distribution/unified/checkpoint.py) · [Transaction / 事务](../distribution/unified/transaction.py) · [Guest / 来宾](../distribution/unified/recovery_guest.py) · [Lab / 台架](../distribution/unified/RECOVERY-240.md)
+
 ## [201–220 · Core and declarative applications / Core 与声明式应用](PLAN-201-250.md)
 
 [ADR-053 · Admission, isolation and rollback / 准入、隔离与回退](../spec/adr/ADR-053-core-apps.md) · [Manifest / 声明](../distribution/unified/app_manifest.py) · [Registry / 注册表](../distribution/unified/app_registry.py) · [Linux CLI / Linux 命令行](../distribution/unified/app_tool.py) · [Runtime / 运行时](../distribution/unified/app_runtime.py) · [Broker / 代理](../distribution/unified/app_broker.py) · [Shared memory service / 共用内存读取服务](../distribution/standalone/guest.py)
