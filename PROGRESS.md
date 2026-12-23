@@ -1,5 +1,40 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-23 UTC · 111–120 · Interactive Full desktop / 可交互 Full 桌面
+
+[Eight workstreams / 分工](management/WORKSTREAMS.md) · [111–150 / 路线](management/ROAD-111-150.md) · [ADR-047](spec/adr/ADR-047-workspace.md) · [Reproduce / 复验](distribution/unified/INTERACTIVE.md) · [#313 · Final checks, CI and timing / 最终复核、CI 与耗时](https://github.com/JayM0826/PAOS/issues/313)
+
+Virtual guest revision / 来宾受测提交 `eca630b21ed7227812e4f003629bfb300fb5f572` · manifest / 清单 `1c0b0555cb8a177f0c5c949861f0e36305ab9b7eb912290fd36cc0d902d77676`.
+Later changes cover the host preview, CI frame checker and records. The guest, firmware, builder and launch code remain unchanged. / 后续仅涉及宿主预览、CI 画面检查与记录，来宾、固件、构建器及启动代码未变。
+
+### 111–115 · 5/5 virtual deliveries / 五项仿真交付
+
+[#314–318](https://github.com/JayM0826/PAOS/issues/314) · Full launches a keyboard workspace. Focus consumes typing, including command letters. Three RAM notes preserve cursor positions during navigation. The original dashboard remains available. Automated tests cover boundaries, panel loss and both display sizes. No arbitrary user files, installation or cross-reboot note persistence.
+
+Full 可通过键盘打开桌面，应用截获文字输入及命令字母。三槽内存便签切换时保留光标，退出回原仪表盘。自动测试覆盖边界、显示丢失和两种画面尺寸。尚不提供任意文件访问、安装或跨重启便签留存。
+
+### 116–120 · 5/5 virtual deliveries / 五项仿真交付
+
+[#319–322](https://github.com/JayM0826/PAOS/issues/319) · #313 · Read recent reports, deterministic trends and device status. Discovery alone cannot establish trust. Micro has no direct live status in the UI. QEMU exercises all three profiles with pre-enrolled pairs, simulated keyboard input and an isolated classifier. No human or physical boot, no new long-duration claim, no live model. Formal CTS 0/118 executed, 0 physical devices tested at both checkpoints.
+
+近期报告、规则趋势和设备观测已接入。发现不表示授信，界面没有 Micro 实时遥测。QEMU 三规格使用预登记配对、自动按键和隔离分类器。两组均未进行真人操作、实机启动、真实推理或新的耐久时长验收，正式 CTS 执行 0/118，实测设备 0 台。
+
+| Debian 13 Linux / Linux 台架 | Result / 实测 |
+| --- | --- |
+| Smoke / 冒烟 | 145.938 s including build, 2 reports and 5 frame checks / 含构建，2 份报告、5 帧核验 |
+| Showcase / 脚本演示 | 61.987 s, 1 task, 1 report, 21 captured frames. Checked 10 including exact Home, each typed prefix and the returned note / 1 项任务、1 份报告，采集 21 帧，核对其中 10 帧，含主页、逐字输入和返回后的便签 |
+| Interactive / 模拟窗口输入 | Tk 8.6.16 on Xvfb, 91.228 s, 34 keys, 1 result, 2 denials, grant off at exit. The first harness reused timestamp zero on Esc and stopped. Preserved pending pair. New timestamps and fresh pair passed / 虚拟显示中自动输入 34 键，1 份结果、2 次拒绝，退出时已撤权。首次连续 Esc 时间戳相同被拦截，未决卷保留，改用独立时间戳与新配对通过 |
+| Unified / 统一系统 | Python 3.13.5, 319/319 in 136.990 s. Rust full workspace 221 passed, 6 ignored, 0 failed. Formatting, locked build, Clippy, three TCG probes passed / 统一回归零跳过，Rust 工作区有 6 项忽略，三架构预检通过 |
+| Private Cloud / 私有云 | Initial 9d60e8c portable 39.073 s, 183 Rust passed, 6 ignored, paos-local excluded. Python 64/64 in 0.515 s. Coverage overlaps Linux / 首轮短测部分覆盖，与 Linux 不累加 |
+
+Dot browser state timed out twice. Independent replacement reviews found display loss, mixed snapshots, interactive budget exhaustion and forwarded X11 risks. Fixed and retested, with the local window limited to 100 comparisons and 200 inputs. Review results and the independent restart series are tracked on #313. / Dot 浏览器两次超时，由独立专项替补。已修复显示故障退出、混合快照、余额耗尽和 X11 转发风险，窗口限制 100 次比较及 200 次输入。复核、独立重启序列和主线结果见 #313。
+
+### Assignment samples / 派工统计
+
+Eight specialists assigned, maximum eight at once. Six first assignments with complete self-reported UTC endpoints (launcher 01:08:22–01:15:59, apps 01:09:12–01:11:03, visual 01:09:56–01:13:08, graphics 01:09:58–01:14:53, insights 01:10:09–01:12:27, devices 01:10:26–01:12:21) totaled 1308 assignment-seconds over 457 s. Average 2.86, six overlapped for 37 s and at least two for 341 s in this sample. Excludes notes, keyboard, subsequent reviews, Cloud and CI. No complete whole-cycle concurrency, CPU, memory peak, token or cache ratio data. Reused Cargo target. Follow-up work included independent review, display tests, roadmap and host preview.
+
+上限八名，首轮分派八个专项。仅统计有完整自报起止的六项，457 秒内合计 1308 专项秒，平均 2.86 项在办，六项重叠 37 秒，至少两项重叠 341 秒。未计便签、键盘、后续复核、云端和 CI，不能外推全周期并发。复用 Cargo 目录，未完整采集 CPU、内存峰值、额度及缓存命中率。补派内容含独立审核、窗口验证、路线与本机预览。
+
 ## 2026-12-23 UTC · 106/110 · Fragmented fault regression / 分段故障应答回归
 
 On `01814cf` both PR suites passed, but [push CI](https://github.com/JayM0826/PAOS/actions/runs/51201813307/job/158146497313) caught a split Micro FAULT reply during mismatched CPU test cleanup. Forced single-byte reads reproduced the failure. [Test fix](https://github.com/JayM0826/PAOS/commit/15a42589348e7bdd4b1ed223eb3d207be0d747a4) checks the exact suffix on the test tap and retains the surplus-byte check. 25 normal plus 25 fragmented cases passed in 8.677 s. Linux discovery initially skipped 17 without the CLI. With the tested CLI all 263 passed in 101.284 s, zero skips. Three CTS helper tests passed. No formal case ran. Relative to the long-run revision only one test and three records changed. Independent review confirmed unchanged image inputs, runtime and measurement tools.
