@@ -20,7 +20,7 @@ import time
 
 from distribution.constellation.machines import Failure, reap, remaining, require
 from distribution.unified import checkpoint, journal
-from . import core_vm, persistent, run as usb
+from . import recovery_oracle, core_vm, persistent, run as usb
 
 
 _PIN = "aeac766f337a1d57ab41f247b0eeb1d87cff9c2cd7ca4c3cf305170dc5bac635"
@@ -109,7 +109,14 @@ def _boot(fd, disk, evidence, mode):
             usb.check_power(vm, deadline)
         stats = persistent._io(vm, mode != "check")
         if mode in _CUT:
-            require(vm.qmp("query-status").get("running") is True, "guest not at cut")
+            status = vm.qmp("query-status")
+            # Examine events through this reply, including those queued during the cut.
+            # 核对截至此次应答的事件，包括断点期间已排队的事件。
+            interrupted = ("SHUTDOWN", "RESET", "STOP", "SUSPEND", "GUEST_PANICKED", "BLOCK_IO_ERROR")
+            require(type(status) is dict and status.get("status") == "running"
+                    and status.get("running") is True
+                    and all(event["event"] not in interrupted for event in vm.events),
+                    "guest not at cut")
             vm.process.kill()
             require(vm.process.wait(timeout=20) == -signal.SIGKILL, "missing hard stop")
         else:
@@ -182,6 +189,12 @@ def _sessions(fd, evidence):
                 require(_read(disk.fileno(), path) == (before, previous), "replaced or rolled back disk")
                 payload, stats = _boot(fd, disk.fileno(), evidence, mode)
                 after, state = _read(disk.fileno(), path)
+                if mode != "check":
+                    phase = {"seed": "seed", "prepare": "prepared", "commit": "committed", "execute": "done"}[mode]
+                    try:
+                        recovery_oracle.verify(after, phase)
+                    except ValueError:
+                        raise Failure("invalid independent disk evidence") from None
                 require(_expected(mode, previous, state, before) == (after, state), "unexpected disk state")
                 receipt = _receipt(state)
                 if mode == "seed":

@@ -106,7 +106,8 @@ class Sessions(unittest.TestCase):
 
         process.kill.side_effect = kill
         process.wait.side_effect = lambda timeout: process.poll.return_value
-        self.machine.events = [dict(event="SHUTDOWN", data=dict(guest=True, reason="guest-shutdown"))]
+        cut = mode in vm._CUT
+        self.machine.events = [] if cut else [dict(event="SHUTDOWN", data=dict(guest=True, reason="guest-shutdown"))]
         drives = [dict(device="usb", inserted=dict(ro=True)), dict(device="local", inserted=dict(ro=False, drv="raw"))]
         stats = [dict(device="usb", stats=dict(rd_bytes=4096, wr_bytes=512 if self.issue == "usb" else 0)),
                  dict(device="local", stats=dict(rd_bytes=4096, wr_bytes=0 if mode == "check"
@@ -115,7 +116,12 @@ class Sessions(unittest.TestCase):
         def qmp(action):
             if action == "quit":
                 process.poll.return_value = 0
-            return {"query-status": dict(status="shutdown", running=mode in vm._CUT),
+            if cut and action == "query-status":
+                if self.issue and self.issue.startswith("event-"):
+                    self.machine.events.append(dict(event=self.issue[6:]))
+                return dict(status="shutdown" if self.issue == "shutdown" else "running",
+                            running=self.issue != "stopped")
+            return {"query-status": dict(status="shutdown", running=False),
                     "query-block": drives, "query-blockstats": stats}.get(action)
 
         self.machine.qmp.side_effect = qmp
@@ -170,6 +176,15 @@ class Sessions(unittest.TestCase):
             self.evidence = self.root / self.issue
             with self.subTest(self.issue), self.assertRaises(vm.Failure):
                 self.simulate()
+            self.assertEqual((self.evidence / "recovery_vm.json").read_bytes(), b"")
+
+    def test_reject_inconsistent_cut_status_and_late_events(self):
+        for self.issue in ("shutdown", "stopped", "event-SHUTDOWN", "event-RESET",
+                           "event-STOP", "event-SUSPEND", "event-GUEST_PANICKED", "event-BLOCK_IO_ERROR"):
+            self.evidence = self.root / self.issue
+            with self.subTest(self.issue), self.assertRaisesRegex(vm.Failure, "guest not at cut"):
+                self.simulate()
+            self.assertEqual(self.started[-1], "prepare")
             self.assertEqual((self.evidence / "recovery_vm.json").read_bytes(), b"")
 
     def test_reject_reused_identity(self):
