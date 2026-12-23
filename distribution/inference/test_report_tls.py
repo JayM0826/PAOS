@@ -19,7 +19,7 @@ from .runtime import Target
 _HOST = "api.example.org"
 
 
-def _contexts():
+def _contexts(authorities):
     server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     client = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     with TemporaryDirectory(dir="/dev/shm") as tmp:
@@ -40,7 +40,10 @@ def _contexts():
                 cwd=root, env={"OPENSSL_CONF": "lab.cnf"}, check=True, timeout=10, umask=0o077,
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         server.load_cert_chain(root / "leaf.crt", root / "leaf.key", password=b"")
-        client.load_verify_locations(cafile=root / "ca.crt")
+        # A managed runtime can preinstall other roots. / 托管环境可能预装其他根证书。
+        ca = (root / "ca.crt").read_text(encoding="ascii")
+        client.load_verify_locations(cadata=ca)
+        authorities.append(ca)
     return server, client
 
 
@@ -50,7 +53,8 @@ class ReportTLS(unittest.TestCase):
         self.root = Path(self.enterContext(TemporaryDirectory(dir="/dev/shm"))).resolve()
         self.dns = self.enterContext(patch.object(socket, "getaddrinfo", side_effect=AssertionError))
         self.addCleanup(self.dns.assert_not_called)
-        with patch.object(fixture, "_contexts", _contexts):
+        authorities = []
+        with patch.object(fixture, "_contexts", lambda: _contexts(authorities)):
             self.lab = self.enterContext(fixture.Fixture())
         # Only the network address changes. Retain the hostname in SNI, TLS and HTTP.
         # 仅替换底层地址，SNI、证书校验和 HTTP 均保留原主机名。
@@ -70,7 +74,7 @@ class ReportTLS(unittest.TestCase):
         self.addCleanup(self.assertEqual, attempts, [address])
         self.route = self.enterContext(patch.object(provider, "_public_address",
                                                     return_value=(socket.AF_INET, address)))
-        ca, = self.lab.context.get_ca_certs(binary_form=True)
+        ca, = authorities
 
         def trust_lab(context):
             context.load_verify_locations(cadata=ca)
