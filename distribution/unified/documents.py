@@ -15,6 +15,7 @@ _STATUS = {
     "edit": ("ready", "dirty"),
     "delete": ("ready",),
     "stats": ("ready",),
+    "stats_error": ("stats_error",),
     "error": ("error",),
 }
 
@@ -63,8 +64,10 @@ def validate(data):
     _require(type(names) is list and len(names) <= MAX_FILES and all(map(_valid, names))
              and names == sorted(set(names)))
     _require(type(index) is int and 0 <= index < max(1, len(names)))
-    _require(names or (mode in ("list", "new", "error") and status not in ("saved", "renamed")))
-    _require(mode != "error" or not names)
+    if mode in ("error", "stats_error"):
+        _require(not names)
+    else:
+        _require(names or (mode in ("list", "new") and status not in ("saved", "renamed")))
     _require(mode != "new" or len(names) < MAX_FILES)
     _require(status != "full" or len(names) == MAX_FILES)
     name = data["name"]
@@ -101,7 +104,9 @@ class Documents:
         self._reset("error", "error")
 
     def snapshot(self):
-        data = dict(mode=self._mode, names=sorted(self._files), index=self._index,
+        hidden = self._mode == "stats_error"
+        data = dict(mode=self._mode, names=[] if hidden else sorted(self._files),
+                    index=0 if hidden else self._index,
                     name=self._name, text=self._text, cursor=self._cursor, status=self._status)
         if self._work:
             data["folder"] = "work"
@@ -111,7 +116,7 @@ class Documents:
 
     def cancel(self):
         """Drop pending deletion and statistics on blur. / 离开时取消待确认删除并清除统计。"""
-        if self._mode in ("delete", "stats"):
+        if self._mode in ("delete", "stats", "stats_error"):
             self._reset()
 
     def handle(self, key):
@@ -154,15 +159,9 @@ class Documents:
             elif selected is not None:
                 # Revalidate the selected saved revision. Never pass the editor buffer.
                 # 复核选中的已保存版本，禁止传入编辑缓冲区。
-                from . import text_service
-
                 files = _load(self._store)
                 _require(files == self._files)
-                stats = text_service.analyze(files[selected])
-                _validate_stats(stats)
-                _require(stats["characters"] == len(files[selected]))
-                self._reset("stats")
-                self._stats = stats.copy()
+                self._analyze(files[selected])
         elif key == "n":
             if len(self._files) == MAX_FILES:
                 self._status = "full"
@@ -177,6 +176,21 @@ class Documents:
                 self._open(selected)
             elif key in ("r", "d"):
                 self._reset("rename" if key == "r" else "delete")
+
+    def _analyze(self, text):
+        # Process errors leave the verified selection intact. No retry or fallback.
+        # 进程失败保留已核验的选择，不重试也不回退。
+        try:
+            from . import app_process
+
+            stats = app_process.analyze(text)
+            _validate_stats(stats)
+            _require(stats["characters"] == len(text))
+        except (ImportError, RuntimeError, ValueError, OSError):
+            self._reset("stats_error", "stats_error")
+            return
+        self._reset("stats")
+        self._stats = stats.copy()
 
     def _open(self, selected):
         self._reset("edit")

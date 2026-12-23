@@ -44,8 +44,9 @@ def _validate(state):
             raise ValueError("bad local desktop")
         notes.validate(app["notes"])
         if app["app"] == "documents":
-            documents.validate(app["documents"])
-            if app["documents"].keys() & {"folder", "stats"}:
+            doc = app["documents"]
+            documents.validate(doc)
+            if "folder" in doc or doc["mode"] in ("stats", "stats_error"):
                 raise ValueError("local disk required")
         elif app["app"] == "apps":
             catalog.validate(app["apps"])

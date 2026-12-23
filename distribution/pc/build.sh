@@ -128,10 +128,10 @@ packages = {
 if sys.argv[2] == "desktop":
     packages["fabric"] += ("panel",)
     packages["assistant"] += ("intelligence", "keyboard", "panel")
-    packages["inference"] = image_pack.ASSISTANT["inference"]
+    packages["inference"] = image_pack.ASSISTANT["inference"] + ("guest_status", "tunnel_trial")
     packages["resident"] += ("assistant", "panel", "guest", "indicator")
     packages["unified"] += ("reports", "panel", "history", "desk", "notes", "desk_keys",
-                            "raster", "workspace", "insights", "devices", "notestore", "filestore", "documents", "catalog", "text_service")
+                            "raster", "workspace", "insights", "devices", "notestore", "filestore", "documents", "catalog", "text_service", "app_process", "alpha_guest")
     packages["standalone"] = ("__init__", "guest", "panel", "disk")
 image_pack.ASSISTANT.clear()
 image_pack.ASSISTANT.update(packages)
