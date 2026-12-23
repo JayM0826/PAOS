@@ -64,4 +64,7 @@ timeout -k 10s 900s python3 -B -m distribution.unified.build --profile all --tar
     --out "$job/images" --verify "$pin" >> "$job/build.log" 2>&1
 python3 -B -m distribution.unified.run "$job/images" "$pin" "$job/paos" "$job/pair" \
     --fresh --approve --mode "$mode" > "$job/results.jsonl" 2> "$job/run.log"
+if [[ "$mode" == smoke ]]; then
+    python3 -B -m distribution.unified.test_panel "$job/pair" --history
+fi
 python3 -I -B tools/qa_finish.py "$job" "$2" "$pin" "$mode"

@@ -67,11 +67,13 @@ class ReportPage(unittest.TestCase):
             panel.base._read.cache_clear()
             restored = panel.pixels(dict(STATE, boots=2, report=reopen()), side)
             self.assertEqual(sha256(saved).digest(), sha256(restored).digest())
-            self.assertTrue(saved != panel.pixels(dict(STATE, report=None), side))
+            unavailable = panel.pixels(dict(STATE, report=None), side)
+            empty = panel.pixels(dict(STATE, completed=0, report=None), side)
+            self.assertTrue(saved != empty and saved != unavailable and empty != unavailable)
 
     def test_fields_winner_alerts_and_revoke(self):
         first = panel.pixels(self.state, 800)
-        for changes in (dict(number=2), dict(desktop_mib=323), dict(edge_mib=18),
+        for changes in (dict(desktop_mib=323), dict(edge_mib=18),
                         dict(edge_low=False), dict(desktop_low=True)):
             row = dict(reopen(), **changes)
             self.assertTrue(first != panel.pixels(dict(STATE, report=row), 800))
@@ -83,6 +85,35 @@ class ReportPage(unittest.TestCase):
             row = dict(reopen(), desktop_mib=19, winner=winner)
             rendered.add(sha256(panel.pixels(dict(STATE, report=row), 800)).digest())
         self.assertEqual(len(rendered), 3)
+
+    def test_number_and_count_are_separate_and_bounded(self):
+        for size in ((1280, 800), (1200, 900)):
+            for number in (1, 32, 512):
+                state = dict(STATE, report=dict(reopen(), number=number), completed=512)
+                image = _frame(state, *size)
+                self.assertEqual(_verify(image, "saved", count=512)["number"], number)
+                with self.assertRaises(ValueError):
+                    _verify(image, "saved", count=511)
+            _verify(_frame(dict(STATE, completed=0, report=None), *size), "empty")
+        for count in (0, 513, True):
+            with self.assertRaises(ValueError):
+                panel._validate(dict(self.state, completed=count))
+
+    def test_history_capture_order_and_readings(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        older = dict(self.state, completed=2)
+        newer = dict(older, report=dict(reopen(), number=2, desktop_mib=350))
+        for name, state in (("005-page-9", self.state), ("009-page-9", newer),
+                            ("010-history", older), ("011-history", newer), ("012-history", newer)):
+            _frame(state, 1280, 800).save(root / (name + ".ppm"))
+        self.assertEqual(_history(root), 5)
+        path = root / "010-history.ppm"
+        _frame(dict(older, report=dict(reopen(), desktop_mib=333)), 1280, 800).save(path)
+        with self.assertRaises(ValueError):
+            _history(root)
+        path.unlink()
+        with self.assertRaises(ValueError):
+            _history(root)
 
     def test_visible_shortcut_and_approval_boundary(self):
         for page in range(1, 9):
@@ -109,7 +140,7 @@ class ReportPage(unittest.TestCase):
         self.assertIsNone(_verify(_frame(approval, 1280, 800), "confirm"))
 
     def test_exact_fields_and_bounded_ipc(self):
-        for bad in (dict(number=True), dict(number=0), dict(number=513),
+        for bad in (dict(number=True), dict(number=0), dict(number=2), dict(number=513),
                     dict(edge_mib=-1), dict(edge_mib=769), dict(desktop_mib=True),
                     dict(desktop_low=1), dict(winner="edge"), dict(private="hidden")):
             with self.assertRaises(ValueError):
@@ -135,11 +166,12 @@ class Controls(unittest.TestCase):
         kb = panel.base.kb
         with (patch.object(kb, "_open_keyboard", return_value=99),
               patch.object(kb, "_arm", return_value=100), patch.object(kb, "_neutral"),
-              patch.object(kb, "_stroke", side_effect=(10, 10, 19, 10)),
+              patch.object(kb, "_stroke", side_effect=(10, 10, 19, 24, 49, 24, 49, 10)),
               patch.object(panel.base.select, "select", return_value=([99], [], [])),
               patch.object(panel.base.os, "close")):
             keys = panel.Keyboard()
-            for approval, expected in ((False, "9"), (True, "n"), (False, "r")):
+            for approval, expected in ((False, "9"), (True, "n"), (False, "r"),
+                                       (False, "o"), (False, "n"), (True, "n"), (True, "n")):
                 keys.arm()
                 self.assertEqual(keys.read(approval=approval), expected)
             keys.close()
@@ -178,7 +210,7 @@ def _frame(state, width, height):
     return result
 
 
-def _verify(image, mode):
+def _verify(image, mode, *, count=1, require_access=False):
     """Match exact glyphs, then reconstruct the entire frame including margins.
     逐个匹配字形后重绘并核对整帧及留白。
     """
@@ -209,20 +241,34 @@ def _verify(image, mode):
 
     row = None
     if mode == "saved":
-        row = dict(number=decode("number", 410, 408, True),
+        row = dict(number=decode("number", 344, 408, True),
                    winner=decode("winner", 230, 136))
         for x, role in ((230, "desktop"), (522, "edge")):
             row[role+"_mib"] = decode("memory", x, 270, True)
             row[role+"_low"] = decode("alert", x, 344)
     consent = mode == "confirm"
     allowed = False if consent else decode("access", 542, 408)
+    _require(not require_access or allowed)
     state = dict(STATE, report=row, allowed=allowed, remaining=512, credit=9700,
-                 approval=consent)
+                 approval=consent, completed=count if row else 0)
     _require(_frame(state, width, height).tobytes() == image.tobytes())
     return row
 
 
-def audit(root, *, empty=False, confirm=False):
+def _history(first):
+    """Fresh smoke run, two tasks followed by O, N, N. / 全新冒烟测试，两次任务后按 O、N、N。"""
+    pages = sorted(first.glob("*-page-9.ppm"))
+    steps = sorted(first.glob("*-history.ppm"))
+    _require([p.name for p in pages] == ["005-page-9.ppm", "009-page-9.ppm"])
+    _require([p.name for p in steps] == [f"{n:03d}-history.ppm" for n in (10, 11, 12)])
+    old, new, previous, current, end = (
+        _verify(_capture(path), "saved", count=count, require_access=True)
+        for path, count in zip(pages + steps, (1, 2, 2, 2, 2), strict=True))
+    _require(old["number"] == 1 and new["number"] == 2 and old == previous and new == current == end)
+    return 5
+
+
+def audit(root, *, empty=False, confirm=False, history=False):
     with TemporaryDirectory() as tmp, patch.object(panel, "ROOT", Path(tmp)/"unified"), \
             patch.object(panel.base, "ROOT", Path(tmp)/"resident"):
         for module in (panel, panel.base):
@@ -231,6 +277,9 @@ def audit(root, *, empty=False, confirm=False):
         panel.base._read.cache_clear()
         try:
             first, second = root / "launch-01", root / "launch-02"
+            if history:
+                _require(not empty and not confirm)
+                return _history(first)
             before = sorted(first.glob("*-page-9.ppm"))
             after = sorted(second.glob("*-page-9.ppm"))
             _require(len(before) >= 2 and after)
@@ -254,4 +303,5 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("--empty", action="store_true")
     parser.add_argument("--confirm", action="store_true")
+    parser.add_argument("--history", action="store_true")
     print("PASS", audit(**vars(parser.parse_args())), "reports / 帧")

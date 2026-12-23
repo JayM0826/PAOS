@@ -15,8 +15,8 @@ import tempfile
 import time
 
 from ..resident import run as lab
-from ..constellation.machines import require, local, MIB
-from . import audit, provision
+from ..constellation.machines import require, remaining, local, MIB
+from . import audit, lifetime, provision
 
 MODES = ("once", "smoke", "reconnect", "endurance")
 SPAN, TASKS = 8 * 3600, 49
@@ -26,7 +26,8 @@ IMAGE = "paos-live-x86_64.img"
 def schedule(mode, allowed):
     prefix = () if allowed else ("a", "y")
     if mode == "smoke":
-        return (() if allowed else ("ret",)) + prefix + ("ret", "9", "p", "w", "ret", "9", "r", "ret", "q")
+        return (() if allowed else ("ret",)) + prefix + (
+            "ret", "9", "p", "w", "ret", "9", "o", "n", "n", "r", "ret", "q")
     if mode == "endurance":
         return prefix + ("ret",) * TASKS + ("9", "q")
     if mode == "reconnect":
@@ -51,8 +52,28 @@ def native_args(args, role):
     return result
 
 
+# Only these worker failures can occur before Desktop readiness.
+# 仅接收桌面就绪前可能发生的工作进程故障。
+_STARTUP_CODES = {
+    "RuntimeError": None,  # Original guest had no detailed code. / 旧来宾无细分码。
+    "LaunchFailure": "ASSISTANT_LAUNCH",
+    "ReadyTimeout": "ASSISTANT_READY_TIMEOUT",
+    "WorkerExited": "ASSISTANT_EXIT",
+    "BookExit": "ASSISTANT_EXIT_BOOK",
+    "FixtureExit": "ASSISTANT_EXIT_FIXTURE",
+    "RatingExit": "ASSISTANT_EXIT_RATING",
+    "ReceiptMismatch": "ASSISTANT_RECEIPT",
+    "WorkerIOFailure": "ASSISTANT_IO",
+    "BalanceFailure": "ASSISTANT_IO",
+}
+
+
 class AssistantStartupError(RuntimeError):
     """Startup failed before the first claim. / 首次领取前助理启动失败。"""
+
+    def __init__(self, code=None):
+        super().__init__()
+        self.code = code if code == "ASSISTANT_UNKNOWN" or code in _STARTUP_CODES.values() else None
 
 
 class Trial(lab.Trial):
@@ -61,11 +82,31 @@ class Trial(lab.Trial):
         super().__init__(stack, folder, dest, volumes, "smoke", before["boots"], before["devices"])
         self.completed, self.allowed = self.prior, before["allowed"]
         self.mode, self.keys = mode, schedule(mode, self.allowed)
-        self.COLLECT_SECONDS = 900 + (SPAN if mode == "endurance" else 0)
+        self.COLLECT_SECONDS = lifetime.COLLECT_MARGIN_SECONDS + (SPAN if mode == "endurance" else 0)
+        self.deadline = None
         self.health = self.found = self.paired = 0
         self.disconnect_health = None
 
+    def boot(self, usb, elf):
+        self.deadline = time.monotonic() + lifetime.STARTUP_SECONDS
+        super().boot(usb, elf)
+        remaining(self.deadline)
+
+    def open_control(self, host):
+        return lab.fabric.Control(self.stack, host, deadline=self.deadline)
+
+    def collect(self, guests):
+        # The collector, all QMP channels and the scheduler share one deadline.
+        # 采集器、各 QMP 通道和调度器共用一个截止时间。
+        start = time.monotonic()
+        require(self.deadline is None or start < self.deadline, "startup deadline expired")
+        self.deadline = start + self.COLLECT_SECONDS
+        for control in self.control.values():
+            control.deadline = self.deadline
+        super().collect(guests, deadline=self.deadline)
+
     def launch_guest(self, role, args, root, fds):
+        remaining(self.deadline)
         if role == "edge":
             source = "/proc/self/fd/" + str(fds[0])
             args = [s.removesuffix(source) + f"/proc/self/fd/{self.edge}" if s.endswith("=" + source)
@@ -89,9 +130,14 @@ class Trial(lab.Trial):
     def react(self, role, line):
         # Classify only known pre-ready failures. Do not print guest text.
         # 只区分就绪前的已知故障，禁止输出原始来宾内容。
-        if (role == "desktop" and self.stage[role] == "init"
-                and re.fullmatch(r"RESIDENT FAIL assistant-[0-9]{1,6} RuntimeError", line)):
-            raise AssistantStartupError()
+        if role == "desktop" and self.stage[role] == "init":
+            match = re.fullmatch(r"RESIDENT FAIL assistant-[0-9]{1,6} ([A-Za-z]{1,32})", line)
+            if match and match[1] in _STARTUP_CODES:
+                raise AssistantStartupError(_STARTUP_CODES[match[1]])
+            if line.startswith("RESIDENT FAIL "):
+                code = line.removeprefix("RESIDENT FAIL ")
+                if code == "ASSISTANT_UNKNOWN" or code in _STARTUP_CODES.values():
+                    raise AssistantStartupError(code)
         if line.startswith("UNIFIED "):
             require(role == "edge" and self.stage[role] == "ready", "health stage")
             if line == "UNIFIED PEER FOUND":
@@ -110,33 +156,47 @@ class Trial(lab.Trial):
             line = f"RESIDENT PEER DONE {self.completed-self.epoch}"
         super().react(role, line)
 
+    def result(self, event):
+        if event.startswith("HISTORY "):
+            require(self.pending == event, "unexpected history position")
+            self.advance("HISTORY")
+            return
+        super().result(event)
+
     def advance(self, event):
-        if event in ("READY", "CONFIRM", "PAGE-9", "REVOKED", "DENIED", "WORKER", "PANEL"):
+        remaining(self.deadline)
+        if event in ("READY", "CONFIRM", "PAGE-9", "REVOKED", "DENIED", "WORKER", "PANEL", "HISTORY"):
             self.screen(event)
         require(self.index < len(self.keys), "unexpected action")
         key = self.keys[self.index]
         self.pending = {"a": "CONFIRM", "y": "ALLOWED", "r": "REVOKED", "9": "PAGE 9",
                         "w": "WORKER", "p": "PANEL", "q": "STOP",
+                        "o": f"HISTORY {self.completed-1} {self.completed}",
+                        "n": f"HISTORY {self.completed} {self.completed}",
                         "ret": "DONE" if self.allowed else "DENIED"}[key]
         count = self.completed - self.prior
         if self.mode == "endurance" and event == "DONE":
             print(json.dumps({"task": count, "offset_ms": self.span_ms}), flush=True)
             if key == "ret":
                 due = self.first + SPAN * count / (TASKS - 1)
+                require(due < self.deadline, "task outside collection window")
                 while (delay := due - time.monotonic()) > 0:
                     require(self.micro.poll() is None and all(p.poll() is None
                             for p in self.guests.values()), "guest stopped while idle")
-                    time.sleep(min(delay, 5))
+                    time.sleep(min(delay, 5, remaining(self.deadline)))
         if self.mode == "reconnect" and count == 1:
             require(event in ("DONE", "ERROR") and key == "ret", "unexpected reconnect")
             restore = event == "ERROR"
             if not restore:
                 self.disconnect_health = self.health
                 self.pending = "ERROR"
+            remaining(self.deadline)
             self.control["edge"].execute("set_link", name="lan", up=restore)
-            time.sleep(5 if restore else 10)
+            time.sleep(min(5 if restore else 10, remaining(self.deadline)))
+        remaining(self.deadline)
         self.index += 1
         lab.press(self.control["desktop"], key)
+        remaining(self.deadline)
 
     def observe(self):
         self.collect(self.guests)
@@ -236,7 +296,7 @@ def check_reader(cli, bundle, artifacts):
 
 
 def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
-    from . import build
+    from . import pc_preflight
 
     require(approve is True and mode in MODES and type(fresh) is bool and os.geteuid() != 0,
             "explicit approval, non-root Linux")
@@ -245,7 +305,7 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
             and not bundle.is_relative_to(root) and not any(
                 (p / ".git").exists() or (p / IMAGE).exists() or (p / "manifest.json").exists()
                 for p in root.parents), "private state outside artifact and source trees")
-    require(build.verify(bundle, pin) == pin, "build verification")
+    require(pc_preflight.verify_complete(bundle, pin) == pin, "build verification")
     require(mode != "endurance" or fresh, "endurance needs fresh enrollment")
     manifest = (bundle / "manifest.json").read_bytes()
     require(hashlib.sha256(manifest).hexdigest() == pin, "manifest changed")
@@ -253,13 +313,14 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
     check_reader(cli, bundle, artifacts)
     disks = root / "volumes"
     with locked(root, fresh) as directory:
-        state = (dict(build=pin, completed=0, allowed=False, devices={}, boots=0, pins=provision.create(disks))
+        window = provision.LaunchWindow(mode)
+        state = (dict(build=pin, completed=0, allowed=False, devices={}, boots=0,
+                      pins=provision.create(disks, window=window))
                  if fresh else prior(root, pin))
         count = {"once": 1, "endurance": TASKS, "smoke": 2, "reconnect": 2}[mode]
         require(state["completed"] + count <= 512, "insufficient task balance")
         dest = root / f"launch-{state['boots']+1:02d}"
-        dest.mkdir(mode=0o700)
-        with provision.open_pair(disks, state["pins"], fresh=fresh) as volumes:
+        with provision.open_pair(disks, state["pins"], fresh=fresh, window=window) as volumes:
             with ExitStack() as stack:
                 usb = lab.snapshot(stack, bundle / "full" / IMAGE, 192 * MIB,
                                    artifacts["full/" + IMAGE]["sha256"])
@@ -276,8 +337,11 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
                     (folder / role).mkdir(mode=0o700)
                 trial = Trial(stack, folder, dest, volumes, mode, state)
                 trial.edge = edge
+                window.recheck()
+                dest.mkdir(mode=0o700)
                 write(root / "pending", {"boot": state["boots"]+1})
                 os.fsync(directory)
+                window.recheck()
                 trial.boot(usb, micro.fileno())
                 result = trial.observe()
             for fd in volumes.values():
@@ -288,7 +352,7 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
         state.update(boots=state["boots"] + 1, completed=trial.completed, allowed=trial.allowed)
         require(observed == dict(boots=state["boots"], completed=trial.completed,
                                  reports=trial.completed, allowed=trial.allowed), "inconsistent volumes")
-        result.update(observed)
+        result.update(observed, build=pin)
         write(dest / "evidence.json", result)
         write(root / "next", state)
         os.replace(root / "next", root / "checkpoint.json")
@@ -315,8 +379,9 @@ def main():
         fault = exc.__traceback__
         while fault.tb_next:
             fault = fault.tb_next
+        detail = (exc.code,) if type(exc) is AssistantStartupError and exc.code else ()
         print("UNIFIED STOP", type(exc).__name__, Path(fault.tb_frame.f_code.co_filename).name,
-              fault.tb_lineno, "inspect before retry / 先核验再操作", file=sys.stderr)
+              fault.tb_lineno, *detail, "inspect before retry / 先核验再操作", file=sys.stderr)
         return 1
     print(json.dumps(result, sort_keys=True))
     return 0

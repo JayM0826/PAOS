@@ -83,23 +83,36 @@ def pair(stack):
 class Control:
     """QMP over an inherited socketpair. / QMP 仅走继承的本地套接字。"""
 
-    def __init__(self, stack, sock):
+    def __init__(self, stack, sock, *, deadline=None):
         self.sock = sock
         self.stream = stack.enter_context(sock.makefile("rb"))
-        self.sock.settimeout(8)
+        self.deadline = deadline
+        self._buffer = bytearray()
         require("QMP" in self.read(), "missing QMP greeting")
         self.execute("qmp_capabilities")
 
+    def _bound(self):
+        self.sock.settimeout(8 if self.deadline is None else min(8, remaining(self.deadline)))
+
     def read(self):
-        line = self.stream.readline(65536)
-        require(line.endswith(b"\n"), "QMP unavailable")
+        # Recheck absolute time on fragmented input, including buffered events.
+        # 分片及已缓存事件都要复核绝对截止时间。
+        while b"\n" not in self._buffer:
+            self._bound()
+            part = self.stream.read1(65536 - len(self._buffer))
+            require(part, "QMP unavailable")
+            self._buffer.extend(part)
+        self._bound()
+        line, _, self._buffer = self._buffer.partition(b"\n")
         packet = json.loads(line)
         require(isinstance(packet, dict), "bad QMP response")
         return packet
 
     def execute(self, op, **params):
         request = dict(execute=op, arguments=params, id=op)
-        self.sock.sendall(json.dumps(request).encode() + b"\r\n")
+        payload = json.dumps(request).encode() + b"\r\n"
+        self._bound()
+        self.sock.sendall(payload)
         for _ in range(64):
             packet = self.read()
             if "event" not in packet:
@@ -209,8 +222,8 @@ class Lab:
     def check_exit(self, role, code, done):
         require(code == 0 and done, role + " stopped before success")
 
-    def collect(self, guests):
-        end = time.monotonic() + self.COLLECT_SECONDS
+    def collect(self, guests, *, deadline=None):
+        end = time.monotonic() + self.COLLECT_SECONDS if deadline is None else deadline
         ports = {p.stdout: role for role, p in guests.items()}
         logs = {r: self.stack.enter_context((self.output / (r + ".log")).open("xb", buffering=0))
                 for r in guests}
@@ -222,7 +235,7 @@ class Lab:
                 role = ports[port]
                 part = port.read(8192)
                 if not part:
-                    self.check_exit(role, guests[role].wait(timeout=5), role in done)
+                    self.check_exit(role, guests[role].wait(timeout=min(5, remaining(end))), role in done)
                     del ports[port]
                     continue
                 require(logs[role].tell() + len(part) <= MIB, role + " log limit")
@@ -233,8 +246,10 @@ class Lab:
                     line = line.rstrip(b"\r").decode("ascii", "replace")
                     if line == "FABRIC DONE " + role:
                         done.add(role)
+                    remaining(end)
                     self.react(role, line)
                 require(len(buffers[role]) < 65536, role + " line limit")
+        remaining(end)
 
     def observe(self):
         self.collect(self.guests)

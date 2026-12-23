@@ -1,5 +1,7 @@
 # PAOS 完整双语研发包 | Complete bilingual developer package
 
+[Continuity and recovery / 连续运行与恢复](management/INTEGRATION-101-110.md) · [Lab / 台架](distribution/unified/README.md) · [ADR-046](spec/adr/ADR-046-continuity.md)
+
 [Engineering verification / 研发验证](management/QA.md) · [ADR-045](spec/adr/ADR-045-verification.md)
 
 [Identity / 身份](docs/IDENTITY.md) · [Linux lab / 联验](distribution/continuity/README.md) · [Upgrade / 升级](docs/CORE-UPGRADE.md) · [Recovery / 恢复](docs/RESTART.md) · [ADR-038](spec/adr/ADR-038-continuity.md)

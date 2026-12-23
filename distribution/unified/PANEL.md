@@ -2,9 +2,21 @@
 
 ## 查看与授权 / Controls
 
-在 Full 桌面的任一常规页面按 **9**，查看已保存的报告数和最近一份报告。首次没有记录时，页面明确显示空状态。按 **A** 阅读持续授权说明，单独按 **Y** 确认或按 **N** 取消，再按 **Enter** 比较可用内存。确认页会提示本机将保存双方读数和告警，并通知 Micro。用 **R** 撤销后，已有报告仍可查看，新的比较需要重新授权。切换页面和重启界面都不会触发采样。沿用[其余桌面按键](../resident/PANEL.md)。
+在配有持久卷的 Full 来宾桌面按 **9** 查看[报告历史](HISTORY.md)。每次按 **9** 都回到最新报告。报告页底部显示“序号 / 总数”，例如 `1 / 2` 表示两份中的第一份，`0 / 0` 表示暂无记录。无状态的本机内存桌面、Edge 和 Micro 不提供此视图。
 
-Press **9** from any normal Full page for the saved count and latest report. An empty view appears before the first result. Press **A** to review standing permission, **Y** alone to allow or **N** to cancel, then **Enter** to compare available memory. The review explains local storage of readings and alerts and notification to Micro. **R** revokes future access. Saved reports remain readable and further comparisons need authorization. Page changes and panel restarts do not trigger measurements. [Other controls](../resident/PANEL.md) remain available.
+Press **9** on the persistent Full guest desktop to open [report history](HISTORY.md). Each press of **9** selects the latest report. The footer shows the report number and total. For example, `1 / 2` means the first of two reports and `0 / 0` means no reports yet. The standalone RAM desktop, Edge and Micro lack this view.
+
+| 按键 / Key | 中文 | English |
+| --- | --- | --- |
+| **O**, **N** | 在报告页查看较旧、较新的记录。到两端后停在原处。 | Move older or newer on the report page. Stop at either end. |
+| **P** | 重启界面，保留当前选择。来宾重启后重新校验，默认选择最新报告。 | Restart the panel and keep the selection. A guest reboot revalidates and selects the latest report. |
+| **A**, **Y**, **N** | 未授权时按 **A** 阅读持续授权提示。单独按 **Y** 确认，**N** 取消。 | With access off, press **A** to review standing permission. **Y** alone confirms and **N** cancels. |
+| **Enter** | 请求一次新比较，需核验授权和预算。成功后保存双方读数和告警，选中新报告。比较过程中通知 Micro。 | Request a new comparison subject to permission and budget checks. The comparison notifies Micro. Success saves the readings and flags and selects the new report. |
+| **R**, **Q** | **R** 撤销后仍能浏览已有报告，发起新比较须重新授权。**Q** 退出。 | **R** revokes access. Existing reports stay readable and new comparisons require permission again. **Q** quits. |
+
+翻页不会发起推理、采样、报告写入或 Micro 通知。后台设备发现仍按时运行。参见[其余桌面按键](../resident/PANEL.md)。
+
+Navigation triggers no inference, sampling, report writes or Micro notifications. Scheduled discovery continues independently. See [other desktop controls](../resident/PANEL.md).
 
 ## 模拟费用 / Simulated charges
 
@@ -14,9 +26,9 @@ Each comparison reserves 320 micro-USD and settles 50 on success. Assistant star
 
 ## 数据与边界 / Data and limits
 
-[报告服务](reports.py)在启动时核对本地用户数据与 Core 历史。Full 显示的是上次保存的读数。可用内存向下取整到 MiB，比较使用 KiB，所以显示数字相同时仍可能选出一台设备。各端可用内存严格低于本机总量的 20% 时，页面用琥珀色标注该端。告警仅在本机显示。授权状态反映当前权限，与历史结果分开。
+[报告服务](REPORTS.md)在启动时核对本地用户数据与 Core 历史。Full 显示选中报告的已保存读数。可用内存向下取整到 MiB，比较使用 KiB，所以显示数字相同时仍可能选出一台设备。各端可用内存严格低于本机总量的 20% 时，页面用琥珀色标注该端。翻页时复用最近一次显示的授权状态，发起新比较前重新核验实际权限和余额。
 
-The [report service](reports.py) checks local user records against Core history at boot. Full shows the last saved measurements. The comparison uses KiB before rounding down to MiB, so equal displayed numbers may still have a winner. An amber label identifies each device below 20% available memory relative to its own total. Alerts stay local. The grant indicator shows current access independently of the saved result.
+The [report service](REPORTS.md) checks local user records against Core history at boot. Full shows the selected report's saved readings. The comparison uses KiB before rounding down to MiB, so equal displayed numbers may still have a winner. An amber label identifies each device below 20% available memory relative to its own total. Navigation reuses the last displayed grant status. New comparisons check live permission and funds.
 
 只有报告页向界面进程传递报告编号、比较结果、两个 MiB 数值和两个告警标志，不传递摘要原文。界面不直接打开用户存储。查看报告的按键不能确认授权。独立的界面进程与控制器共用系统账号。
 
@@ -24,11 +36,20 @@ Only the report view receives the report number, comparison outcome, two MiB rea
 
 ## 核验 / Verification
 
+第一条命令使用合成输入。后两条命令分别读取两个独立私有目录里的本地 QMP 截图。核验端需使用与构建端相同版本的 Pillow 和文泉驿微米黑。
+
+The first command uses synthetic inputs. The other two read local QMP captures from separate private roots. Match the build host's Pillow and WenQuanYi Micro Hei versions.
+
 ```sh
 python3 -B -m unittest distribution.unified.test_panel distribution.resident.test_panel
-python3 -B -m distribution.unified.test_panel "$root" --empty --confirm
+python3 -B -m distribution.unified.test_panel "$once_root" --empty --confirm
+python3 -B -m distribution.unified.test_panel "$smoke_root" --history
 ```
 
-第二条命令适用于同一工作目录下首次连续两次 `once` 启动的本地 QMP 截图。构建机需使用同版 Pillow 和文泉驿微米黑。它核对首次空页面、首次授权页、第一次启动最后一张报告页及第二次启动第一张报告页。若未采集授权页则省略 `--confirm`。核验器反读固定字形，逐像素复原整帧，再比较两次的保存内容，允许当前授权状态独立变化。报告数须为一。核验结果不打印内存读数，也不能单独证明持久化或人工同意，需结合[存储核查](audit.py)和启动记录。
+连续两次 `once` 的核验覆盖首次空页面、授权页、第一轮最后一张报告页和第二轮第一张报告页。两次显示的第一份报告须相同，授权状态可不同。未采集授权页时省略 `--confirm`。
 
-The second command checks local QMP captures for the first two consecutive `once` launches under one root. Use the build host's Pillow and WenQuanYi Micro Hei versions. It checks the empty page, initial consent, the last report view from launch one and the first report view from launch two. Omit `--confirm` if consent was not captured. The checker decodes fixed glyphs, reconstructs each complete frame pixel for pixel, then compares saved fields while allowing current access to differ. Exactly one saved report is required. The output omits memory readings. Combine this with the [storage audit](audit.py) and boot logs to assess persistence. Screenshots alone cannot establish persistence or human consent.
+For two consecutive `once` launches, check the initial empty page, consent prompt, last report frame from launch one and first report frame from launch two. Both views of the single saved report must match. Access may differ. Omit `--confirm` if consent was not captured.
+
+另用新卷对首次 `smoke` 的 `launch-01` 截图单独核验 `--history`。两次比较后按 **O N N**，五帧依次显示 `1 / 1 → 2 / 2 → 1 / 2 → 2 / 2 → 2 / 2`，授权均开启。核验器逐像素复原各帧，对照前两帧检查翻页内容。结果不打印读数。结合启动日志和[卷审计](AUDIT.md)确认只有两项任务。模拟按键和截图不能独立证明人工同意或持久化。
+
+Run `--history` separately on the first `smoke` launch of a fresh pair. In `launch-01`, two comparison captures followed by **O N N** must show `1 / 1 → 2 / 2 → 1 / 2 → 2 / 2 → 2 / 2`, all with access on. The checker reconstructs complete frames pixel for pixel and compares the three navigation results with the first two reports. It omits readings from its output. Use boot logs and the [volume audit](AUDIT.md) to confirm only two tasks completed. Simulated keys and screenshots alone cannot establish human consent or persistence.

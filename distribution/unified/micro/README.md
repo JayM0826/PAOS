@@ -45,6 +45,20 @@ Only repeat the update, readback and confirmation trio. The firmware checks CPU 
 
 仅重复更新、回读和复核三步。固件检查 CPU 实现厂商和部件号、串口控制、溢出标志、分频值与显示状态。硬件检查失败时回复 FAULT 并停机。无效请求丢弃到换行并返回 DENIED。每次 SHOW 前 Edge 复核权限。异常应答、短写或超时会关闭连接，结果未明时禁止重试。三次应答全部匹配后才向网络层返回成功确认。
 
+## Restart and uncertain output / 重启与未决输出
+
+The [Edge listener](../LINK_STATE.md) checks the idle port before sending network `READY` and after receiving a valid `COMPARE`, before claiming. Unexpected input or a port error retires that session and ends the desktop request. After closing TLS, Edge may attempt [one rebind](../MICRO_RECOVERY.md) if the link is `OFFLINE` and no display is uncertain. The v3 handshake requires a fresh label and `BLANK OK`. It sends no `SHOW`. Another display requires a new authenticated request and grant, with both ledgers permitting it.
+
+[Edge 监听器](../LINK_STATE.md)在发出网络 `READY` 前，以及收到有效 `COMPARE` 后、领取任务前，检查空闲串口。异常输入或端口错误会使旧会话失效，并终止本次桌面请求。关闭 TLS 后，仅当连接处于 `OFFLINE` 且无未决显示时，Edge 才可尝试[一次重绑](../MICRO_RECOVERY.md)。v3 握手要求新标签和 `BLANK OK`，不发送 `SHOW`。下一次显示需要新请求、重新认证和授权，且双端账本均允许继续。
+
+Each Edge boot reserves at most 512 distinct labels, including the first handshake and failed negotiations. At capacity the client refuses another handshake before generating a label or opening the port. A clean rebind resets the firmware counter to zero and preserves the Edge ordinal. For example, after one committed display and a Micro restart, the next display has Edge ordinal 2 and firmware counter 1.
+
+Edge 每次启动最多保留 512 个不同标签，包含首次握手和失败协商。达到上限后，客户端在生成新标签或打开端口前即拒绝再次握手。正常重绑会把固件计数归零，保留 Edge 序号。例如首次显示已提交且 Micro 重启后，下一次显示的 Edge 序号为 2，固件计数为 1。
+
+Immediately after the one-use authorization hook succeeds, Edge polls the UART again without waiting. Pending input or a port error stops `SHOW` and closes the port. Because the hook was consumed, the client conservatively records `last_uncertain` and blocks rebind, replay and skipping ahead. Denial by the hook leaves the ordinal unchanged. Either failure leaves the Core claim blocked. This final poll and the write are separate operations. A silent failure can still surface later.
+
+一次性授权回调通过后，Edge 立即零等待复查串口。发现待收数据或端口异常时，停止发送 `SHOW` 并关闭端口。由于回调已经消耗，客户端保守记录 `last_uncertain`，禁止重绑、重发或跳号。若回调本身拒绝授权，序号保持不变。两种失败均保留 Core 的任务阻断。最后一次轮询和写入分步进行，静默故障仍可能稍后才暴露。
+
 ## Idle behavior and limits / 空闲行为与边界
 
 UART0 uses [RX IRQ0](https://github.com/qemu/qemu/blob/master/hw/arm/mps2.c) to wake a waiting core. With PRIMASK set, the loop clears stale pending flags, rechecks RX and executes WFI only when idle. It consumes the received byte outside an interrupt handler. There is no session idle expiry. The next command rechecks [UART registers](https://github.com/qemu/qemu/blob/master/hw/char/cmsdk-apb-uart.c) and [CPU identity](https://github.com/qemu/qemu/blob/master/target/arm/tcg/cpu-v7m.c).

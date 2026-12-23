@@ -10,7 +10,16 @@
 
 卷内首次启动标记为 `/PAOS-ASSIST-60`。根用户独占的 `/enroll` 为 0700，内含五个 0600 文件。分别为带换行的 `role`、`ca.crt`、`peer.crt`、`peer.key` 与 `pins.json`。`/users` 初始为空，属主和属组均为 1101，权限 0700。再启动时检查 `/PAOS-RESIDENT-90`、`/.resident-role`、`/session` 及用户目录。仅 Desktop 有 `/users/reports.json`。
 
-沿用 [fabric](../fabric/enroll.py) 的一天期实验凭据，在私有内存目录中配发。只持久化本端私钥，Desktop 保留既有协议的 Server 公共指纹。校验双方 CA 一致、对端指纹互指、密钥与证书匹配、双向用途、角色主机名及证书链。每次启动前要求 CA 和本端证书至少还有 8 小时有效期。卷含明文密钥，禁止上传或记录内容。本实验未提供自动续期、抵御恶意宿主或整组回滚的保障。下列测试仅使用普通文件和匿名文件，不证明断电恢复或实机启动。
+沿用 [fabric](../fabric/enroll.py) 的一天期实验凭据，在私有内存目录中配发。每卷只持久化本端私钥，Desktop 另保留既有协议的 Server 公共指纹。核验密钥与证书匹配、双向用途、角色主机名、证书链和互指的对端指纹。卷含明文密钥，禁止上传或记录内容。
+
+### 启动期限
+
+[启动器](run.py)在运行目录持锁时创建一个 `LaunchWindow(mode)`，通过 `window=` 传给首次配发的 `create` 和每次启动的 `open_pair`。`create` 将它传给 `validate`。独立调用这些接口时，省略该参数按 `once` 核验。保留 OpenSSL 的 8 小时检查，再从已核验的密封快照读取 UTC 起止时间，要求两卷的 CA 摘要和期限一致。共同 CA、Desktop 与 Edge 证书必须都已生效，最早到期时间须严格晚于[启动预算](LIFETIME.md)终点。
+
+- `once`、`smoke` 和 `reconnect` 须剩余 **超过 28,800 秒**。
+- `endurance` 只允许全新配发，须剩余 **超过 29,880 秒**，含 120 秒启动、28,800 秒任务跨度、900 秒采集余量和 60 秒关机。
+
+宿主 UTC 采样不得早于本次已有采样或两卷最近写入时间。持双卷锁时，在创建启动目录前、同步 `pending` 后即将启动来宾时分别复核。任一失败即停，保留已有目录、卷和标记，按[中断处理](FAULTS.md)进行[只读诊断](RECONCILE.md)。离线审计仍检查现有证书，不要求覆盖下一次启动。这里不续签、轮换或自动补发凭据，无法防御恶意宿主或整组回滚。文件测试不证明断电恢复或实机启动。
 
 ## English
 
@@ -22,10 +31,19 @@ The [launcher](run.py) acquires its exclusive run lock before using [provision.p
 
 The first-boot marker is `/PAOS-ASSIST-60`. Root-only `/enroll` (0700) contains five 0600 files, a newline-terminated `role`, `ca.crt`, `peer.crt`, `peer.key` and `pins.json`. Initially empty `/users` has UID and GID 1101 and mode 0700. Resumption checks `/PAOS-RESIDENT-90`, `/.resident-role`, `/session` and user storage. Only Desktop has `/users/reports.json`.
 
-The existing [fabric issuer](../fabric/enroll.py) creates one-day lab credentials in private memory-backed staging. Each image retains only its own private key. Desktop keeps the protocol's public Server pin. Checks include matching CAs, reciprocal peer pins, certificate and key pairing, both TLS purposes, role hostname and certification chain. Launch requires at least eight hours remaining on CA and leaf certificates. Images contain plaintext secrets. Never upload or log them. Automatic renewal, hostile-host protection and whole-set rollback detection remain open. The tests use regular and anonymous files only. They establish no physical boot or power-loss result.
+The existing [fabric issuer](../fabric/enroll.py) creates one-day lab credentials in private memory-backed staging. Each image retains only its own private key. Desktop keeps the protocol's public Server pin. Checks include certificate and key pairing, both TLS purposes, role hostname, certification chain and reciprocal peer pins. Images contain plaintext secrets. Never upload or log them.
+
+### Launch lifetime
+
+Under the run lock the [launcher](run.py) creates one `LaunchWindow(mode)` and passes it via `window=` to `create` on first use and `open_pair` on every launch. The initial `create` passes it to `validate`. Standalone calls without this argument use `once`. The host keeps the eight-hour OpenSSL check and reads UTC intervals from the verified sealed snapshots. Both CA digests and intervals must agree. The shared CA and both Desktop and Edge certificates must already be valid. The earliest expiry must be strictly later than the [budget deadline](LIFETIME.md).
+
+- `once`, `smoke` and `reconnect` require **more than 28,800 seconds** remaining.
+- `endurance` requires fresh provisioning and **more than 29,880 seconds** remaining, including 120 seconds for startup, 28,800 for scheduled work, 900 for collector margin and 60 for shutdown.
+
+Host UTC samples must never precede earlier samples in this run or the latest write to either image. With both volumes locked, recheck before creating the launch directory and again after syncing `pending`, immediately before boot. On failure stop, preserve all existing directories, volumes and markers, and follow [interruption handling](FAULTS.md) for [read-only diagnosis](RECONCILE.md). Offline audit still checks current credentials without requiring coverage for another launch. The launcher never renews, rotates or automatically reissues credentials. A hostile host and whole-set rollback remain outside its protection. File tests establish no physical boot or power-loss result.
 
 ## 测试 / Tests
 
 ```sh
-python3 -B -W error -m unittest -v distribution.unified.test_provision
+python3 -B -W error -m unittest -v distribution.unified.test_lifetime distribution.unified.test_provision
 ```

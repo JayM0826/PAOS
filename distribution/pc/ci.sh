@@ -470,8 +470,11 @@ mkdir -m 0700 -- "$work/unified"
 pin=$(sha256sum "$work/unified/images/manifest.json" | cut -d' ' -f1)
 cp "$work/unified/images/manifest.json" "$lab/unified-manifest.json"
 "${unified[@]}" --mount "type=bind,source=$work/unified,target=/candidate,readonly" "$builder" \
-    python3 -B -m distribution.unified.run /candidate/images "$pin" /inputs/paos /tmp/private \
-    --fresh --approve --mode smoke | tee "$lab/unified-smoke.json"
+    bash -euc '
+        python3 -B -m distribution.unified.run /candidate/images "$1" /inputs/paos /tmp/private \
+            --fresh --approve --mode smoke
+        python3 -B -m distribution.unified.test_panel /tmp/private --history >&2
+    ' smoke "$pin" | tee "$lab/unified-smoke.json"
 # Opt in on one push, or use a manual CI run. Never collect private volumes.
 # 在指定推送或手动 CI 验证长序列，禁止收集私有状态卷。
 if [[ ${GITHUB_EVENT_NAME:-} == workflow_dispatch || ${PAOS_UNIFIED_EXTENDED:-} == 1 ||

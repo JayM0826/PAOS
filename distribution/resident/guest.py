@@ -24,6 +24,8 @@ class Console:
     """One dispatcher owns the keyboard and both local worker handles.
     单一分发器持有键盘和两个本地工作进程句柄。
     """
+    local_keys = ()
+
     def __init__(self, device, book, peer, worker, screen, keys):
         self.device, self.book, self.peer = device, book, peer
         self.worker, self.screen, self.keys = worker, screen, keys
@@ -132,9 +134,16 @@ class Console:
         while not self.online and time.monotonic() < deadline:
             self.online = self.peer.tick(.1)
         self.show("ready", "READY", *boot_record(self.device, self.book))
+        discovery_due = time.monotonic() + 2
         while True:
-            key = self.keys.read(timeout=2)
-            previous, self.online = self.online, self.peer.tick(.01)
+            # Local redraws neither request discovery nor postpone its idle deadline.
+            # 本地翻页不触发发现，也不推迟独立的空闲维护时间。
+            wait = max(0, discovery_due - time.monotonic()) if self.local_keys else 2
+            key = self.keys.read(timeout=wait)
+            previous = self.online
+            if key not in self.local_keys or time.monotonic() >= discovery_due:
+                self.online = self.peer.tick(.01)
+                discovery_due = time.monotonic() + 2
             if key is None:
                 if previous != self.online and self.visible:
                     self.show("ready")

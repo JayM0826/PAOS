@@ -105,12 +105,12 @@ class Transport(unittest.TestCase):
         self.right = SimpleNamespace(allowed=True)
         self.desktop, self.edge = Book(self.left), Book(self.right)
         self.wire = Mock(usable=True)
+        self.wire.needs_recovery.return_value = False
         self.wire.show.side_effect = self.indicate
         self.decide = Mock(return_value="compare")
         transport = network.resident
         self.enterContext(patch.object(socket.socket, "connect"))
         self.enterContext(patch.object(transport, "endpoint", listener.endpoint))
-        self.enterContext(patch.object(transport, "print", create=True))
         self.log = self.enterContext(patch.object(network, "print", create=True))
         self.enterContext(patch.object(discovery, "_open"))
         self.connected = Event()
@@ -142,6 +142,9 @@ class Transport(unittest.TestCase):
     def stop(self):
         self.peer.shutdown()
         self.assertIsNone(self.service.result(timeout=5))
+        self.assertEqual(self.log.call_args_list[0], call("RESIDENT PEER READY", flush=True))
+        self.assertEqual(self.log.call_args_list[-1],
+                         call(f"RESIDENT PEER DONE {self.edge.completed - 8}", flush=True))
 
     def test_exact_pair_without_resampling_or_rounded_tie(self):
         self.assertIsNone(self.peer.samples)
@@ -156,7 +159,7 @@ class Transport(unittest.TestCase):
         self.stop()
         self.assertEqual(self.sample.call_count, 4)
         self.assertEqual(self.wire.show.call_count, 2)
-        self.assertEqual(self.log.call_args_list, [
+        self.assertEqual(self.log.call_args_list[1:-1], [
             call("UNIFIED PEER FOUND", flush=True), call("UNIFIED PEER PAIRED", flush=True)])
 
     def test_revoke_clears_previous_readings_on_denial(self):
@@ -190,7 +193,7 @@ class Transport(unittest.TestCase):
         self.connected.set()
         self.assertEqual(self.peer.run(self.decide), "equal")
         self.stop()
-        self.assertEqual(self.log.call_args_list, [
+        self.assertEqual(self.log.call_args_list[1:-1], [
             call("UNIFIED PEER FOUND", flush=True), call("UNIFIED PEER PAIRED", flush=True),
             call("UNIFIED EDGE HEALTH", 1, "LOW", flush=True),
             call("UNIFIED PEER FOUND", flush=True), call("UNIFIED PEER PAIRED", flush=True)])
@@ -203,7 +206,7 @@ class Transport(unittest.TestCase):
             with self.assertRaises((OSError, EOFError)):
                 self.peer.run(self.decide)
         self.stop()
-        self.log.assert_called_once_with("UNIFIED PEER FOUND", flush=True)
+        self.assertEqual(self.log.call_args_list[1:-1], [call("UNIFIED PEER FOUND", flush=True)])
         self.sample.assert_not_called()
         self.wire.show.assert_not_called()
         self.assertIsNone(self.peer.samples)
@@ -222,7 +225,7 @@ class Transport(unittest.TestCase):
         self.assertTrue(self.desktop.blocked)
         self.assertIsNone(self.peer.samples or self.peer.low)
         self.wire.show.assert_called_once()
-        self.log.assert_called_once_with("UNIFIED PEER FOUND", flush=True)
+        self.assertEqual(self.log.call_args_list[1:-1], [call("UNIFIED PEER FOUND", flush=True)])
 
     def test_local_finish_failure_exposes_nothing(self):
         def execute(callback):
@@ -234,3 +237,149 @@ class Transport(unittest.TestCase):
             self.peer.run(self.decide)
         self.assertIsNone(self.peer.samples or self.peer.low)
         self.stop()
+
+    def test_fresh_authentication_after_interrupted_open(self):
+        with self.peer._connect(1) as channel:
+            network.resident._send(channel, "OPEN 9")
+            self.assertEqual(network.resident.receive(channel), "READY 9")
+        with patch.object(self.peer, "trust", self.other):
+            with self.assertRaises((OSError, EOFError)):
+                self.peer.shutdown()
+        self.assertFalse(self.edge.blocked)
+        self.assertEqual(self.edge.remaining, 504)
+        self.assertEqual(self.peer.run(self.decide), "equal")
+        self.stop()
+        self.wire.show.assert_called_once()
+        self.assertEqual(self.wire.show.call_args.args, (1, "NORMAL"))
+
+    def test_premature_accept_in_same_tls_record_denied_before_claim(self):
+        with self.peer._connect(1) as channel:
+            network.resident._send(channel, "OPEN 9")
+            self.assertEqual(network.resident.receive(channel), "READY 9")
+            frame = network.resident.frame
+            channel.sendall(frame("COMPARE 9 10000 2000") + frame("ACCEPT 9"))
+            with self.assertRaises((EOFError, OSError)):
+                network.resident.receive(channel)
+        self.stop()
+        self.assertFalse(self.edge.blocked)
+        self.sample.assert_not_called()
+        self.wire.show.assert_not_called()
+
+    def test_tls_loss_after_authorization_denies_write_and_replay(self):
+        waiting, closed = Event(), Event()
+        writes = []
+
+        def delayed(seq, status, *, before_write):
+            waiting.set()
+            self.assertTrue(closed.wait(3))
+            before_write()
+            writes.append(seq)
+            return f"ACK {seq} {status}"
+
+        self.wire.show.side_effect = delayed
+        try:
+            with self.peer._connect(1) as channel:
+                network.resident._send(channel, "OPEN 9")
+                self.assertEqual(network.resident.receive(channel), "READY 9")
+                network.resident._send(channel, "COMPARE 9 10000 2000")
+                self.assertTrue(waiting.wait(3))
+        finally:
+            closed.set()
+        with self.assertRaises((EOFError, OSError)):
+            self.peer.run(self.decide)
+        self.stop()
+        self.assertEqual(writes, [])
+        self.assertTrue(self.edge.blocked)
+        self.assertEqual((self.edge.completed, self.edge.remaining), (8, 503))
+        self.wire.show.assert_called_once()
+        self.wire.rebind.assert_not_called()
+        self.decide.assert_not_called()
+
+    def test_permission_rechecked_inside_write_hook(self):
+        def revoke(seq, status, *, before_write):
+            self.right.allowed = False
+            before_write()
+            self.fail("revoked action permitted")
+
+        self.wire.show.side_effect = revoke
+        with self.assertRaises((EOFError, OSError)):
+            self.peer.run(self.decide)
+        self.stop()
+        self.assertTrue(self.edge.blocked and self.desktop.blocked)
+        self.assertEqual(self.edge.completed, 8)
+        self.wire.show.assert_called_once()
+
+    def test_ack_without_hook_cannot_commit(self):
+        self.wire.show.side_effect = None
+        self.wire.show.return_value = "ACK 1 NORMAL"
+        with self.assertRaises((EOFError, OSError)):
+            self.peer.run(self.decide)
+        self.stop()
+        self.assertTrue(self.edge.blocked)
+        self.assertEqual(self.edge.completed, 8)
+        self.wire.show.assert_called_once()
+
+    def test_lost_ack_keeps_gate_blocked_after_reconnect(self):
+        def lose_ack(seq, status, *, before_write):
+            before_write()
+            raise TimeoutError
+
+        self.wire.show.side_effect = lose_ack
+        with self.assertRaises((EOFError, OSError)):
+            self.peer.run(self.decide)
+        # Offline diagnostics continue without spending another credit.
+        # 未决期间离线诊断仍可运行，不再扣除额度。
+        sampled = Event()
+
+        def local_only():
+            sampled.set()
+            return "SAMPLE 1 10000 1000"
+
+        self.sample.side_effect = local_only
+        self.connected.clear()
+        self.assertTrue(sampled.wait(3))
+        self.assertTrue(self.edge.blocked)
+        self.assertEqual(self.edge.remaining, 503)
+        self.connected.set()
+        # Fresh TLS cannot revive the claim even if a faulty adapter clears its flag.
+        # 即使账本适配器误清标记，新连接也不能复活未决任务。
+        self.edge.blocked = False
+        self.wire.needs_recovery.return_value = True
+        with self.peer._connect(1) as channel:
+            network.resident._send(channel, "OPEN 9")
+            with self.assertRaises((EOFError, OSError)):
+                network.resident.receive(channel)
+        self.stop()
+        self.wire.rebind.assert_not_called()
+        self.wire.show.assert_called_once()
+        self.assertEqual(self.edge.completed, 8)
+
+    def test_micro_rebind_requires_another_open_and_new_grant(self):
+        phases = []
+        self.wire.rebind.side_effect = lambda link: phases.append(link.state)
+        self.wire.needs_recovery.side_effect = [True, False, False]
+        with self.assertRaises((EOFError, OSError)):
+            self.peer.run(self.decide)
+        self.assertFalse(self.edge.blocked or self.desktop.blocked)
+        self.decide.assert_not_called()
+        self.sample.assert_not_called()
+        self.assertEqual(self.peer.run(self.decide), "equal")
+        self.stop()
+        self.assertEqual(phases, [network.State.OFFLINE])
+        self.wire.show.assert_called_once()
+        self.assertEqual(self.wire.show.call_args.args, (1, "NORMAL"))
+        self.assertEqual((self.edge.completed, self.desktop.completed), (9, 9))
+
+    def test_micro_loss_after_ready_cannot_resume_claimed_desktop_task(self):
+        self.wire.needs_recovery.side_effect = [False, True]
+        self.wire.rebind.side_effect = TimeoutError
+        with self.assertRaises((EOFError, OSError)):
+            self.peer.run(self.decide)
+        with self.assertRaises(PermissionError):
+            self.peer.run(self.decide)
+        self.stop()
+        self.assertFalse(self.edge.blocked)
+        self.assertTrue(self.desktop.blocked)
+        self.wire.rebind.assert_called_once()
+        self.wire.show.assert_not_called()
+        self.assertEqual((self.edge.remaining, self.desktop.remaining), (504, 503))

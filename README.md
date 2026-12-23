@@ -6,13 +6,15 @@
 
 ## [PAOS v0.7 Alpha · One system across three profiles](distribution/unified/README.md)
 
-Start Full with no state disk to inspect the PC offline. Attach the prepared virtual disks to Full and Edge and the same desktop can compare available memory across the pair. Confirm access, press **Enter** to sample, then reboot and press **9** to read the saved report. Press **R** to revoke access.
+Start Full without a state disk to inspect the PC offline. With the prepared virtual disks attached, Full and Edge can compare available memory. Confirm access, then press **Enter** twice for two comparisons. Open **9** and use **O** for an older report or **N** for a newer one. Browsing neither samples the devices again nor spends inference budget. **R** revokes access.
+
+After a connection loss, Edge keeps checking its own health. A new action requires fresh authentication and authorization. When the result of a previous action is unknown, the system blocks replay and preserves both volumes for [offline inspection](distribution/unified/RECONCILE.md).
 
 ![PAOS after a cold restart. The saved report compares 523 MiB on Full with 555 MiB on Edge.](assets/paos-unified.png)
 
 One build produces two x86-64 UEFI images and a Cortex-M3 firmware image. Edge runs without a display. Micro negotiates its indicator capability and confirms the output over a dedicated serial link. These unsigned candidates run in isolated QEMU with pre-enrolled virtual devices. The readings come from both guest kernels. Intent classification uses an HTTPS test double. Real hardware and online inference require separate validation.
 
-[Build and run](distribution/unified/README.md) · [Design](spec/adr/ADR-044-unified.md) · [Batches 96–100](management/INTEGRATION-96-100.md) · [Evidence and limits](PROGRESS.md) · [简体中文](README.zh-CN.md)
+[Build and run](distribution/unified/README.md) · [Design](spec/adr/ADR-046-continuity.md) · [Batches 101–110](management/INTEGRATION-101-110.md) · [Evidence and limits](PROGRESS.md) · [简体中文](README.zh-CN.md)
 
 ### Previous standalone prototype
 

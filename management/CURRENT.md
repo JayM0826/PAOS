@@ -1,5 +1,15 @@
 # Current priorities / 当前优先级
 
+2026-12-23 UTC · [Micro regression / Micro 回归](../PROGRESS.md) · Retain the original virtual run and the subsequent test-only fix separately. / 分开记录原始仿真与后续测试修复。
+
+## 2026-12-22 · [101–110 integration / 集成](INTEGRATION-101-110.md)
+
+[Evidence / 证据](../PROGRESS.md) · [PR #303](https://github.com/JayM0826/PAOS/pull/303) · [Resume / 交接](HANDOVER.md)
+
+Full, Edge and Micro share a tested virtual bundle. 21 cold launches and a separate 49-task eight-hour trial matched offline. Preserve the interrupted pair. Verify merged main and CI before starting any new work. First proposed dependency for 111 is a recoverable credential transition on disposable pairs. Await a new mandate.
+
+三规格共用同一组已测仿真制品。21 次冷启动和独立八小时 49 项任务的离线核对一致。保留中断卷。后续先核对合并主线及 CI。建议第 111 批先在一次性卷对验证可恢复的凭据切换，尚未授权启动。
+
 ## 2026-12-22 · [Independent verification / 独立验证](QA.md)
 
 [#300](https://github.com/JayM0826/PAOS/issues/300) · Check the tested SHA and environment before reusing evidence. Keep 101–110 separate until revalidated. / 复用证据前核对提交与运行环境。第 101–110 批预研保持隔离，复验后集成。

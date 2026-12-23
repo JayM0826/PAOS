@@ -2,6 +2,10 @@
 
 [Coordinator, Dot, Cloud and Linux / 主进程、Dot、云端与 Linux](QA.md) · [Review / 评审](../tools/qa_review.py) · [Cloud / 云端](../tools/qa_cloud.sh) · [Lab / 台架](../tools/qa_linux.sh)
 
+## [101–110 · Continuity and recovery / 连续运行与恢复](INTEGRATION-101-110.md)
+
+[Start / 启动](../distribution/unified/STARTUP.md) · [History / 历史](../distribution/unified/HISTORY.md) · [Edge](../distribution/unified/LINK_STATE.md) · [Micro](../distribution/unified/MICRO_RECOVERY.md) · [Lifetime / 时限](../distribution/unified/LIFETIME.md) · [PC](../distribution/unified/PC_PREFLIGHT.md) · [Stopped pair / 停机卷](../distribution/unified/RECONCILE.md) · [Continuity / 连续性](../cts/CONTINUITY.md) · [Joint checks / 联验](../distribution/unified/AGREEMENT.md)
+
 ## [96–100 · Unified system / 统一系统](INTEGRATION-96-100.md)
 
 [Build / 构建](../distribution/unified/BUILD.md) · [Boot / 启动](../distribution/unified/IMAGE.md) · [Desktop / 桌面](../distribution/unified/PANEL.md) · [Volumes / 卷](../distribution/unified/PROVISION.md) · [Network / 组网](../distribution/unified/NETWORK.md) · [Reports / 报告](../distribution/unified/REPORTS.md) · [Micro](../distribution/unified/micro/README.md) · [Audit / 核验](../distribution/unified/AUDIT.md)

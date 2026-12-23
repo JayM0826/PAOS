@@ -12,26 +12,55 @@ def desktop(group, device, book):
     # No UI imports in the headless boot path.
     # 无屏引导路径不加载界面。
     from ..resident import assistant, guest
-    from . import panel, reports
+    from . import history, panel, reports
 
     user = reports.open_user(device, book)
     peer = group.start("discovery", lambda: network.Desktop(device, book), "core")
-    worker = group.start("assistant", assistant.Worker, "core")
+    try:
+        worker = group.start("assistant", assistant.Worker, "core")
+    except Exception as exc:
+        print("RESIDENT FAIL", assistant.startup_code(exc), flush=True)
+        raise SystemExit(1) from None
     rated = services.RatedWorker(worker)
     health = services.Health()
     keys = group.start("keyboard", lambda: closing(panel.Keyboard()), "core")
     screen = group.start("panel", lambda: closing(panel.Panel()), "keyboard")
 
     class Desktop(guest.Console):
-        failed_save = False
+        local_keys = ("9", "o", "n")
+
+        def __init__(self, *args):
+            super().__init__(*args)
+            self.view = history.browse(user)
+            self.display = None
 
         def snapshot(self, status, approval):
-            return dict(super().snapshot(status, approval), report=user.latest)
+            # Reuse display metadata only. Actions always check live grants and funds.
+            # 翻页只复用显示字段，实际操作始终重新核验权限和余额。
+            reading = self.page == 9 and not approval
+            if reading and status == "ready" and self.display is not None:
+                data = dict(self.display, page=9, status=status, edge=self.online)
+            else:
+                data = super().snapshot(status, approval)
+                if not approval:
+                    self.display = data
+            report = self.view.current if reading and self.view is not None else None
+            return dict(data, report=report)
 
         def dispatch(self, key):
-            if key == "9" and self.visible and self.screen.alive:
+            if (key in self.local_keys and (key == "9" or self.page == 9)
+                    and self.visible and self.screen.alive):
                 self.page = 9
-                self.show("ready", "PAGE", 9)
+                if self.view is None:
+                    self.show("error", "ERROR")
+                elif key == "9":
+                    if self.view.count:
+                        self.view = self.view.go(1)
+                    self.show("ready", "PAGE", 9)
+                else:
+                    self.view = self.view.older() if key == "o" else self.view.newer()
+                    row = self.view.current
+                    self.show("ready", "HISTORY", row["number"] if row else 0, self.view.count)
                 return True
             if key == "w" and health.restarts["assistant"] >= 3:
                 self.show("denied", "DENIED")
@@ -51,7 +80,7 @@ def desktop(group, device, book):
                 self.show("error", "ERROR")
 
         def compare(self):
-            if (self.failed_save or not self.visible or not self.device.allowed or self.book.blocked
+            if (self.view is None or not self.visible or not self.device.allowed or self.book.blocked
                     or self.worker.pid is None or self.worker.remaining < 320):
                 self.show("denied", "DENIED")
                 return
@@ -61,10 +90,14 @@ def desktop(group, device, book):
                     self.show("denied", "DENIED")
                     return
                 result = self.peer.run(lambda: self.worker.decide(guest.QUERY))
-                self.failed_save = True
+                # A failed publication or verification invalidates the previous view.
+                # 发布或复验失败后禁止再显示旧记录或派发任务。
+                self.view = None
                 user.publish(self.book.completed, result, *self.peer.samples, low=self.peer.low)
-                self.failed_save = False
+                self.view = history.browse(user)
             except (ValueError, OSError, EOFError, RuntimeError, core.CoreError):
+                if self.view is not None and self.view.count != self.book.completed:
+                    self.view = None
                 self.show("error", "ERROR")
                 return
             self.show("done", "DONE", self.book.completed, result)

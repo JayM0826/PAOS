@@ -66,6 +66,9 @@ class Trial(fabric.Lab):
         self.stamps = []
         self.offline_errors = 0
 
+    def open_control(self, host):
+        return fabric.Control(self.stack, host)
+
     def boot(self, usb, elf):
         self.elf = elf
         desktop, edge = fabric.pair(self.stack)
@@ -86,7 +89,7 @@ class Trial(fabric.Lab):
             wire.close()
             if role == "edge":
                 uart.close()
-            self.control[role] = fabric.Control(self.stack, host)
+            self.control[role] = self.open_control(host)
 
     def check_exit(self, role, code, done):
         require(code == 0 and self.stage[role] in ("exit", "poweroff"), role + " stopped before success")

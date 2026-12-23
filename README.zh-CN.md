@@ -6,13 +6,15 @@
 
 ## [PAOS v0.7 Alpha · 三种运行规格，一套系统](distribution/unified/README.md)
 
-不接状态盘，Full 可以离线查看本机信息。为 Full 和 Edge 接上预先配发的虚拟盘，同一份桌面镜像就能比较两台设备的可用内存。确认授权后按 **Enter** 采样，重启后按 **9** 查看上次报告，按 **R** 撤销授权。
+不接状态盘时，Full 可以离线查看本机信息。为 Full 和 Edge 接上预先配发的虚拟盘，确认授权后按两次 **Enter**，就能得到两份可用内存对比报告。按 **9** 打开历史，按 **O** 查看更早的报告，按 **N** 查看更新的报告。翻页不会重新采样，也不消耗推理预算。按 **R** 可撤销授权。
+
+失联后，Edge 继续检查本机状态。执行新动作前，系统会重新认证并核对权限。若上一项动作结果未明，系统会阻止重放，保留两端状态卷供[离线检查](distribution/unified/RECONCILE.md)。
 
 ![PAOS 冷重启后读取已保存的报告，Full 可用内存为 523 MiB，Edge 为 555 MiB。](assets/paos-unified.png)
 
 一次构建生成两份 x86-64 UEFI 镜像和一份 Cortex-M3 固件。Edge 无屏运行，Micro 经专用串口协商指示能力并回读确认。当前候选制品未签名，在隔离的 QEMU 环境中使用预登记设备。内存读数来自两端来宾内核，意图分类使用 HTTPS 测试替身。实机与线上模型另行验证。
 
-[构建与运行](distribution/unified/README.md) · [架构决策](spec/adr/ADR-044-unified.md) · [第 96–100 批](management/INTEGRATION-96-100.md) · [证据与边界](PROGRESS.md) · [English](README.md)
+[构建与运行](distribution/unified/README.md) · [架构决策](spec/adr/ADR-046-continuity.md) · [第 101–110 批](management/INTEGRATION-101-110.md) · [证据与边界](PROGRESS.md) · [English](README.md)
 
 ### 前期独立启动原型
 

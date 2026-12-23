@@ -14,6 +14,22 @@ Every request opens a fresh, pinned, mutually authenticated TLS 1.3 channel. Bot
 
 每次请求均新建双向认证且固定对端证书的 TLS 1.3 连接。双方核对角色和登记信息。执行比较还需要任务序号一致、双端准入和预算充足。Edge 在向 Micro 写入前再次检查授权。撤销比较权限后，固定的生命周期停止操作仍须桌面端通过认证。失败或结果未明的任务不会自动重试。
 
+## Interrupted comparisons / 比较中断
+
+The [listener](network.py) keeps one [EdgeLink](LINK_STATE.md) per boot. Closing a connection invalidates its admission and one-use write hook. Each new connection requires a live discovery candidate and fresh TLS. Between `COMPARE` and `RESULT`, Edge rejects observable disconnects, socket errors and premature input, including data buffered in TLS. It checks peer admission and Core permission when issuing the hook, when consuming it and before sending the result.
+
+[监听器](network.py)在每次启动期间共用一个 [EdgeLink](LINK_STATE.md)。连接关闭时，该连接的准入和一次性写前回调随之失效。新连接须核验有效的发现候选并重新完成 TLS 握手。从 `COMPARE` 到 `RESULT`，Edge 拒绝已能检测到的断线、套接字异常及提前输入，包括 TLS 缓冲数据。签发和执行回调时，以及发送结果前，均复核对端准入与 Core 授权。
+
+| Micro loss detected / 发现 Micro 失联的时点 | Outcome / 处理 |
+|---|---|
+| Before `READY` / 发出 `READY` 前 | Neither ledger has claimed. After recovery the user can start a new request. / 双端均未领取，恢复后用户可另行请求。 |
+| After `COMPARE`, before Edge claims / 已收到 `COMPARE`，Edge 尚未领取 | Full has claimed and stays blocked on failure. Preserve the volume pair for inspection even if Edge rebinds. / Full 已领取，失败后保持阻断。即使 Edge 重绑成功，也须保留卷对核验。 |
+| During an Edge claim / Edge 已领取 | An interrupted claim blocks further dispatch. Local health sampling can continue during desktop absence. / 领取后中断会阻断后续派发。桌面端离线时仍可继续本机健康采样。 |
+
+For either pre-claim probe, [Micro recovery](MICRO_RECOVERY.md) first discards the request and closes TLS. Rebinding requires an offline, unblocked link and no uncertain display. The handshake sends no `SHOW`. Each Edge boot allows 512 distinct labels including initial and failed negotiations. A final UART poll follows authorization. Neither socket nor UART polling can rule out a failure between the last check and the write.
+
+若 Edge 领取前的任一次探测发现失联，[Micro 恢复流程](MICRO_RECOVERY.md)先放弃该请求并关闭 TLS。重绑要求连接已离线、派发未阻断且没有未决显示。握手不发送 `SHOW`。Edge 每次启动最多分配 512 个不同标签，包含初次握手和失败协商。授权通过后还会最后轮询一次串口。套接字和串口轮询均无法排除最后一次检查与写入之间发生故障。
+
 ## Report contract / 报告接口
 
 `Desktop(device, book).run(decide)` returns the winner computed from the original available KiB. Both samples come from the same authenticated operation. Only after Edge acknowledges its commit and the desktop ledger finishes does the caller receive the following fields. Starting another attempt clears both fields, including on denial.

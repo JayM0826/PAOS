@@ -6,7 +6,7 @@ import socket
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 from ..inference import hardware, provider, ratings, runtime
 from ..inference.budget import Ledger
@@ -15,6 +15,204 @@ from . import assistant
 
 
 QUERY = "compare device memory"
+
+
+class Supervision(unittest.TestCase):
+    """Synthetic pipe and process faults. / 仅模拟管道和进程故障。"""
+
+    def setUp(self):
+        self.worker = assistant.Worker()
+        self.worker._book = Mock(path="private")
+        self.worker._book.remaining.side_effect = [10000, 9700, 9700, 9650]
+        self.spawn = self.enterContext(patch.object(assistant.subprocess, "Popen"))
+        self.proc = self.spawn.return_value
+        self.proc.poll.return_value = None
+        self.proc.wait.return_value = 0
+        self.proc.stdin.write.return_value = 1
+        self.proc.stdout.read.side_effect = [b"R", b"C"]
+        self.ready = ([self.proc.stdout], [], [])
+        self.timeout = ([], [], [])
+        self.select = self.enterContext(patch.object(assistant.select, "select", return_value=self.ready))
+
+    def fault(self, expected, action, *args):
+        with self.assertRaises(assistant.AssistantError) as raised:
+            action(*args)
+        self.assertEqual(assistant.failure_code(raised.exception), "ASSISTANT_" + expected)
+        self.assertEqual(raised.exception.args, ())
+        self.assertIsNone(raised.exception.__context__)
+        self.assertIsNone(self.worker.pid)
+        self.spawn.assert_called_once()
+
+    def test_startup_code_whitelist_uses_exact_types_without_formatting(self):
+        class Foreign(assistant.RatingExit):
+            def __str__(self):
+                raise AssertionError("do not stringify")
+
+        for error in (Foreign("private"), assistant.DecisionTimeout(), assistant.DecisionExit(),
+                      RuntimeError("private"), type("RatingExit", (Exception,), {})("private")):
+            self.assertEqual(assistant.startup_code(error), "ASSISTANT_UNKNOWN")
+        self.assertEqual(assistant.startup_code(assistant.RatingExit("private")),
+                         "ASSISTANT_EXIT_RATING")
+
+    def test_session_creation_failures_do_not_escape_or_launch(self):
+        with (patch.object(assistant.sys, "platform", "linux"),
+              patch.object(os, "geteuid", return_value=1101, create=True),
+              patch.object(assistant.Path, "resolve", return_value=Path("private")),
+              patch.object(assistant.tempfile, "TemporaryDirectory") as folder,
+              patch.object(assistant, "Ledger") as ledger):
+            folder.return_value.name = "private"
+            folder.side_effect = [OSError("private"), folder.return_value]
+            ledger.side_effect = ValueError("private")
+            for _ in range(2):
+                with self.assertRaises(assistant.WorkerIOFailure) as raised:
+                    with assistant.Worker():
+                        self.fail("failed setup admitted a session")
+                self.assertIsNone(raised.exception.__context__)
+                self.assertEqual(raised.exception.args, ())
+                self.assertEqual(assistant.startup_code(raised.exception), "ASSISTANT_IO")
+            folder.return_value.cleanup.assert_called_once_with()
+            ledger.assert_called_once()
+            self.spawn.assert_not_called()
+
+    def test_cleanup_error_retains_folder_but_denies_restart(self):
+        folder = self.worker._folder = Mock()
+        folder.cleanup.side_effect = [OSError("private"), None]
+        with self.assertRaises(assistant.WorkerIOFailure) as raised:
+            self.worker.close()
+        self.assertIsNone(raised.exception.__context__)
+        self.assertEqual(raised.exception.args, ())
+        self.assertIs(self.worker._folder, folder)
+        with self.assertRaises(assistant.BalanceFailure):
+            self.worker.restart()
+        self.spawn.assert_not_called()
+        self.worker.close()
+        self.assertIsNone(self.worker._folder)
+
+    def test_balance_read_failure_blocks_restart_before_spawn(self):
+        for error in (ValueError("private"), OSError("private")):
+            with self.subTest(error=type(error)):
+                self.worker._book.remaining.side_effect = error
+                with self.assertRaises(ValueError) as raised:
+                    self.worker.restart()
+                self.assertIsInstance(raised.exception, assistant.WorkerIOFailure)
+                self.assertEqual(assistant.failure_code(raised.exception), "ASSISTANT_IO")
+                self.assertIsNone(raised.exception.__context__)
+                self.assertEqual(raised.exception.args, ())
+                self.assertEqual(self.worker._generation, 0)
+                self.spawn.assert_not_called()
+
+    def test_invalid_balance_cannot_start_generation(self):
+        for invalid in (True, None, "private", -1, 10001):
+            with self.subTest(invalid=invalid):
+                self.worker._book.remaining.side_effect = [invalid]
+                with self.assertRaises(assistant.BalanceFailure):
+                    self.worker.restart()
+                self.spawn.assert_not_called()
+
+    def test_balance_failure_before_dispatch_sends_nothing(self):
+        self.worker.restart()
+        self.worker._book.remaining.side_effect = OSError("private")
+        self.fault("IO", self.worker.decide, QUERY)
+        self.proc.stdin.write.assert_not_called()
+
+    def test_launch_failure_without_exception_data(self):
+        self.spawn.side_effect = OSError("private")
+        self.fault("LAUNCH", self.worker.restart)
+        self.select.assert_not_called()
+        self.proc.stdin.write.assert_not_called()
+
+        class Foreign(assistant.LaunchFailure):
+            def __str__(self):
+                raise AssertionError("do not stringify")
+
+        self.assertEqual(assistant.failure_code(Foreign("private")), "ASSISTANT_UNKNOWN")
+
+    def test_ready_timeout_remains_timeout_after_kill(self):
+        self.select.return_value = self.timeout
+        self.proc.wait.side_effect = [assistant.subprocess.TimeoutExpired("private", 2), -9]
+        self.fault("READY_TIMEOUT", self.worker.restart)
+        self.select.assert_called_once_with([self.proc.stdout], [], [], 90)
+        self.assertEqual(self.proc.wait.call_args_list, [call(timeout=2), call(timeout=5)])
+        self.proc.kill.assert_called_once_with()
+        self.proc.stdin.write.assert_not_called()
+
+    def test_eof_collects_child_exit_stage(self):
+        self.proc.stdout.read.side_effect = [b""]
+        self.proc.wait.return_value = 22
+        self.fault("EXIT_RATING", self.worker.restart)
+        self.proc.wait.assert_called_once_with(timeout=2)
+
+    def test_exit_observed_at_deadline(self):
+        self.select.return_value = self.timeout
+        self.proc.poll.return_value = self.proc.wait.return_value = -9
+        self.fault("EXIT", self.worker.restart)
+
+    def test_cleanup_failure_suppresses_private_command(self):
+        self.worker.restart()
+        self.select.return_value = self.timeout
+        self.proc.wait.side_effect = [assistant.subprocess.TimeoutExpired("private", 2),
+                                      assistant.subprocess.TimeoutExpired("private", 5)]
+        with self.assertRaises(assistant.WorkerIOFailure) as raised:
+            self.worker.decide(QUERY)
+        self.assertIsNone(self.worker.pid)
+        self.assertIsNone(raised.exception.__context__)
+        self.assertEqual(raised.exception.args, ())
+        self.proc.wait.side_effect = None
+        self.fault("EXIT", self.worker.decide, QUERY)
+        self.proc.stdin.write.assert_called_once_with(b"C")
+
+    def test_receipt_wrong_token(self):
+        self.proc.stdout.read.side_effect = [b"C"]
+        self.fault("RECEIPT", self.worker.restart)
+
+    def test_receipt_wrong_balance(self):
+        self.worker._book.remaining.side_effect = [10000, 9700, 9700, 9700]
+        self.worker.restart()
+        self.fault("RECEIPT", self.worker.decide, QUERY)
+        self.proc.stdin.write.assert_called_once_with(b"C")
+
+    def test_decision_timeout_never_resubmits(self):
+        self.select.side_effect = [self.ready, self.timeout]
+        self.worker.restart()
+        self.fault("DECISION_TIMEOUT", self.worker.decide, QUERY)
+        self.select.assert_called_with([self.proc.stdout], [], [], 35)
+        self.fault("EXIT", self.worker.decide, QUERY)
+        self.proc.stdin.write.assert_called_once_with(b"C")
+        self.worker._book.reserve.assert_not_called()
+
+    def test_broken_pipe_does_not_resend(self):
+        self.proc.stdin.write.side_effect = BrokenPipeError("private")
+        self.worker.restart()
+        self.fault("EXIT", self.worker.decide, QUERY)
+        self.proc.stdin.write.assert_called_once_with(b"C")
+
+    def test_read_error_is_not_a_timeout(self):
+        self.select.side_effect = OSError("private")
+        self.fault("IO", self.worker.restart)
+
+    def test_denial_and_fixed_success_contract(self):
+        self.worker.restart()
+        with self.assertRaisesRegex(ValueError, "^resident inference denied$"):
+            self.worker.decide(QUERY + " ")
+        self.proc.stdin.write.assert_not_called()
+        self.assertEqual(self.worker.decide(QUERY), "compare")
+        self.proc.stdin.write.assert_called_once_with(b"C")
+        self.assertEqual(self.proc.stdout.read.call_args_list, [call(1), call(1)])
+        self.worker.close()
+
+    def test_child_reports_phase_without_text(self):
+        for stage in ("BOOK", "FIXTURE", "RATING", "DECISION"):
+            with self.subTest(stage=stage), patch.object(assistant, "_open_book") as book, \
+                    patch.object(assistant, "Fixture") as lab, patch.object(assistant, "_Classifier") as rate, \
+                    patch.object(sys, "argv", ["worker", "private", "1"]), \
+                    patch.object(os, "write") as write, patch.object(os, "read", side_effect=[b"C", b""]):
+                target = {"BOOK": book, "FIXTURE": lab, "RATING": rate,
+                          "DECISION": rate.return_value.compare}[stage]
+                target.side_effect = ValueError("private")
+                status = assistant._serve()
+                exc = assistant._EXITS[status]()
+                self.assertEqual(assistant.failure_code(exc), "ASSISTANT_EXIT_" + stage)
+                self.assertEqual(write.call_args_list, [call(1, b"R")] if stage == "DECISION" else [])
 
 
 @unittest.skipUnless(sys.platform == "linux" and os.geteuid() != 0, "unprivileged Linux")
