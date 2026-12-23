@@ -21,7 +21,8 @@ from . import audit, lifetime, provision
 MODES = ("once", "smoke", "reconnect", "endurance")
 DEMO_MODES = ("interactive", "showcase")
 NOTE_MODES = ("save-note", "reopen-note")
-DESK_MODES = DEMO_MODES + NOTE_MODES
+WINDOW_MODES = ("interactive", "workspace")
+DESK_MODES = WINDOW_MODES + ("showcase",) + NOTE_MODES
 INTERACTIVE_TASKS = 100
 APPS = {"f1": "home", "f2": "notes", "f3": "insights", "f4": "devices", "f5": "files"}
 APP_KEYS = (*"abcdefghijklmnopqrstuvwxyz0123456789", "spc", "backspace",
@@ -35,8 +36,11 @@ IMAGE = "paos-live-x86_64.img"
 
 
 def schedule(mode, allowed):
-    if mode in DEMO_MODES:
-        return SHOWCASE if mode == "showcase" else ()
+    if mode in WINDOW_MODES:
+        require(mode != "workspace" or allowed is False, "workspace requires access off")
+        return ()
+    if mode == "showcase":
+        return SHOWCASE
     if mode in NOTE_MODES:
         require(allowed is False, "notes trial requires access off")
         edit = (*"paos", "f6", "f7", "f7") if mode == "save-note" else ()
@@ -295,7 +299,7 @@ class Trial(lab.Trial):
     def demo_action(self, event):
         if event == "DONE":
             self.history_number = self.completed
-        if self.mode == "interactive":
+        if self.mode in WINDOW_MODES:
             key = self.interactive_key(event)
         else:
             require(self.index < len(self.keys), "unexpected demo action")
@@ -368,9 +372,9 @@ class Trial(lab.Trial):
     def observe(self):
         self.collect(self.guests)
         require(self.micro is not None and self.micro.poll() is None, "Micro stopped")
-        require((self.mode == "interactive" or self.index == len(self.keys)) and all(stage in ("exit", "poweroff")
+        require((self.mode in WINDOW_MODES or self.index == len(self.keys)) and all(stage in ("exit", "poweroff")
                 for stage in self.stage.values()), "incomplete shutdown")
-        expected = self.completed - self.prior if self.mode == "interactive" else TASK_COUNTS[self.mode]
+        expected = self.completed - self.prior if self.mode in WINDOW_MODES else TASK_COUNTS[self.mode]
         require(len(self.stamps) == expected and (0 < self.paired <= self.found if expected
                 else self.paired == 0), "missing joint receipt")
         if self.mode in NOTE_MODES:
@@ -465,6 +469,18 @@ def check_reader(cli, bundle, artifacts):
                 and data.decode("utf-8").splitlines().count(expected) == 1, "wrong Core reader")
 
 
+def _terminal(mode, state, previous):
+    if mode in DEMO_MODES:
+        return "demo-final.json"
+    if mode == "workspace":
+        # Extra tasks from earlier boots cannot stand in for a new comparison.
+        # 以前启动时多做的任务不能替代本次比较。
+        if (state["allowed"] is not False or state["completed"] <= previous
+                or state["completed"] < state["boots"]):
+            return "demo-final.json"
+    return "checkpoint.json"
+
+
 def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
     from . import pc_preflight
 
@@ -484,20 +500,23 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
     check_reader(cli, bundle, artifacts)
     disks = root / "volumes"
     with ExitStack() as session:
-        display = DesktopWindow(session) if mode == "interactive" else None
+        display = DesktopWindow(session) if mode in WINDOW_MODES else None
         directory = session.enter_context(locked(root, fresh))
         from . import cutover
         cutover.guard(root)
+        require(not os.path.lexists(root / "demo-final.json"), "finalized demo")
         window = provision.LaunchWindow("once" if mode in DESK_MODES else mode)
         state = (dict(build=pin, completed=0, allowed=False, devices={}, boots=0,
                       pins=provision.create(disks, window=window))
                  if fresh else prior(root, pin))
         if not fresh:
             cutover.guard(root, state)
+        if mode == "workspace":
+            require(not state["allowed"], "workspace requires access off")
         if mode == "reopen-note":
             require(state["boots"] == state["completed"] == 1 and not state["allowed"],
                     "expected first revoked checkpoint")
-        count = INTERACTIVE_TASKS if mode == "interactive" else TASK_COUNTS[mode]
+        count = INTERACTIVE_TASKS if mode in WINDOW_MODES else TASK_COUNTS[mode]
         require(state["completed"] + count <= 512, "insufficient task balance")
         dest = root / f"launch-{state['boots']+1:02d}"
         with provision.open_pair(disks, state["pins"], fresh=fresh, window=window) as volumes:
@@ -533,12 +552,12 @@ def run(bundle, pin, cli, root, *, approve, fresh=False, mode="once"):
         state.update(boots=state["boots"] + 1, completed=trial.completed, allowed=trial.allowed)
         require(observed == dict(boots=state["boots"], completed=trial.completed,
                                  reports=trial.completed, allowed=trial.allowed), "inconsistent volumes")
+        terminal = _terminal(mode, state, trial.prior)
         result.update(observed, build=pin)
+        if mode == "workspace":
+            result["publication"] = terminal
         write(dest / "evidence.json", result)
         write(root / "next", state)
-        # A demo can end without a task and must never seed a scripted replay.
-        # 演示可以零任务结束，其终态不能用于脚本续跑。
-        terminal = "demo-final.json" if mode in DEMO_MODES else "checkpoint.json"
         os.replace(root / "next", root / terminal)
         os.fsync(directory)
         (root / "pending").unlink()

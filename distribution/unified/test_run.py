@@ -1,5 +1,5 @@
 """Runner regression and deadline tests, no live model. / 启动器和计时回归，不调用真实模型。"""
-from contextlib import ExitStack, redirect_stderr
+from contextlib import ExitStack, nullcontext, redirect_stderr
 from io import StringIO
 from hashlib import sha256
 from pathlib import Path
@@ -312,6 +312,12 @@ class RunnerTests(unittest.TestCase):
                   patch.object(run, "check_reader"), patch.object(run, "prior") as prior,
                   patch.object(run.provision, "open_pair", side_effect=AssertionError) as opened):
                 args = (bundle, pin, base / "cli", root)
+                final = root / "demo-final.json"
+                final.symlink_to("missing")
+                with self.assertRaisesRegex(RuntimeError, "finalized demo"):
+                    run.run(*args, approve=True)
+                prior.assert_not_called()
+                final.unlink()
                 marker = root / "cutover.json"
                 marker.symlink_to("missing")
                 with self.assertRaisesRegex(RuntimeError, "reconciliation"):
@@ -322,6 +328,11 @@ class RunnerTests(unittest.TestCase):
                     prior.return_value = dict(boots=boots, completed=completed, allowed=allowed)
                     with self.assertRaisesRegex(RuntimeError, "revoked checkpoint"):
                         run.run(*args, approve=True, mode="reopen-note")
+                with patch.object(run, "DesktopWindow"):
+                    for completed, allowed, reason in ((1, True, "access off"), (413, False, "balance")):
+                        prior.return_value = dict(boots=1, completed=completed, allowed=allowed)
+                        with self.assertRaisesRegex(RuntimeError, reason):
+                            run.run(*args, approve=True, mode="workspace")
                 cutover._retired(root, prior.return_value).mkdir()
                 with self.assertRaisesRegex(RuntimeError, "retired checkpoint"):
                     run.run(*args, approve=True)
@@ -362,13 +373,102 @@ class RunnerTests(unittest.TestCase):
                     self.assertRaises(RuntimeError, trial.react, "desktop", "RESIDENT DESK home")
                 press.assert_not_called()
 
-    def interactive_trial(self, keys):
-        trial = self.trial("interactive")
+    def interactive_trial(self, keys, mode="interactive", prior=0):
+        trial = self.trial(mode, prior)
         trial.window = Mock(closing=False)
         trial.window.read.side_effect = keys
         trial.folder = Path(self.enterContext(TemporaryDirectory()))
         trial.screen = lambda event: (trial.folder / f"{trial.index:03d}-{event.lower()}.ppm").touch()
         return trial
+
+    def test_workspace_only_uses_explicit_operator_inputs(self):
+        self.assertRaises(RuntimeError, run.schedule, "workspace", True)
+        for prior in (0, 2):
+            keys = ["a", "y", "ret", "r", "q"]
+            trial = self.interactive_trial(keys, "workspace", prior)
+            self.assertEqual(trial.keys, ())
+            with patch.object(run.lab, "press") as press:
+                trial.advance("READY")
+                for outcome in ("CONFIRM", "ALLOWED", f"DONE {prior+1} equal", "REVOKED"):
+                    trial.react("desktop", "RESIDENT " + outcome)
+                self.assertEqual([c.args[1] for c in press.call_args_list], keys)
+            self.assertFalse(trial.allowed)
+            trial.react("edge", "UNIFIED PEER FOUND")
+            trial.react("edge", "UNIFIED PEER PAIRED")
+            trial.react("edge", "RESIDENT PEER DONE 1")
+            for role in ("desktop", "edge"):
+                trial.react(role, "RESIDENT STOP")
+                trial.react(role, f"PAOS EXIT {role} 0")
+            trial.collect = Mock()
+            self.assertEqual(trial.observe()["tasks"], 1)
+            self.assertFalse(list(trial.folder.iterdir()))
+
+        trial = self.interactive_trial(["a", "", ""], "workspace", 2)
+        with patch.object(run.lab, "press") as press:
+            trial.advance("READY")
+            trial.react("desktop", "RESIDENT CONFIRM")
+            trial.react("desktop", "RESIDENT DENIED")
+            self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "n", "q"])
+            self.assertEqual(trial.completed, 2)
+
+    def test_workspace_publication_requires_new_work_and_revocation(self):
+        for previous, completed, boots, allowed, checkpoint in (
+                (0, 0, 1, False, False), (0, 1, 1, False, True), (1, 2, 2, False, True),
+                (3, 3, 2, False, False), (2, 3, 3, True, False), (0, 1, 2, False, False)):
+            state = dict(boots=boots, completed=completed, allowed=allowed)
+            self.assertEqual(run._terminal("workspace", state, previous),
+                             "checkpoint.json" if checkpoint else "demo-final.json")
+            for mode in run.DEMO_MODES:
+                self.assertEqual(run._terminal(mode, state, previous), "demo-final.json")
+
+    def test_workspace_terminal_blocks_old_checkpoint(self):
+        from . import pc_preflight
+
+        with TemporaryDirectory() as tmp, ExitStack() as stack:
+            base = Path(tmp).resolve()
+            root, bundle = base / "state", base / "bundle"
+            bundle.mkdir()
+            artifacts = {role + "/" + run.IMAGE: {"sha256": "0"*64} for role in ("full", "edge")}
+            artifacts["micro/indicator.elf"] = {"sha256": sha256(b"test").hexdigest()}
+            data = run.json.dumps(dict(artifacts=artifacts)).encode()
+            pin = sha256(data).hexdigest()
+            (bundle / "manifest.json").write_bytes(data)
+            pins = dict(desktop="1"*64, edge="2"*64)
+
+            def fake(owner, name, **kwargs):
+                return stack.enter_context(patch.object(owner, name, **kwargs))
+
+            fake(pc_preflight, "verify_complete", return_value=pin)
+            fake(run, "check_reader")
+            fake(run, "DesktopWindow")
+            fake(run.provision, "LaunchWindow")
+            fake(run.provision, "create", return_value=pins)
+            volumes = {role: stack.enter_context((base / role).open("xb")).fileno() for role in pins}
+            opened = fake(run.provision, "open_pair", return_value=nullcontext(volumes))
+            fake(run.lab, "snapshot")
+            fake(run.lab, "firmware", return_value=b"test")
+            fake(run, "digest", side_effect=["3"*64, "4"*64, "5"*64, "6"*64])
+            fake(run.Trial, "boot")
+            fake(run.audit, "inspect_pair", side_effect=[
+                dict(boots=n, completed=1, reports=1, allowed=False) for n in (1, 2)])
+
+            def observe(trial):
+                trial.devices.update(desktop="1"*16, edge="2"*16)
+                trial.completed = 1
+                return dict(mode=trial.mode, tasks=1-trial.prior)
+
+            fake(run.Trial, "observe", new=observe)
+            args = (bundle, pin, base / "cli", root)
+            first = run.run(*args, approve=True, mode="workspace", fresh=True)
+            self.assertEqual(first["publication"], "checkpoint.json")
+            saved = run.prior(root, pin)
+            second = run.run(*args, approve=True, mode="workspace")
+            self.assertEqual(second["publication"], "demo-final.json")
+            self.assertEqual(saved, run.prior(root, pin))
+            for mode in ("once", "workspace"):
+                with self.assertRaisesRegex(RuntimeError, "finalized demo"):
+                    run.run(*args, approve=True, mode=mode)
+            self.assertEqual(opened.call_count, 2)
 
     def test_interactive_cancel_and_shutdown_without_task(self):
         trial = self.interactive_trial(["a", "", "f2", ""])
