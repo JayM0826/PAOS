@@ -580,6 +580,21 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(len(trial.stamps), 100)
             self.assertFalse(list(trial.folder.iterdir()))
 
+    def test_workspace_timeout_close_or_quit_revokes_before_stop(self):
+        for reason in ("timeout", "close", "quit"):
+            trial = self.interactive_trial(["a", "y", "ret", "q" if reason == "quit" else ""], "workspace")
+            with self.subTest(reason=reason), patch.object(run.lab, "press") as press:
+                trial.advance("READY")
+                trial.react("desktop", "RESIDENT CONFIRM")
+                trial.react("desktop", "RESIDENT ALLOWED")
+                trial.window.closing = reason == "close"
+                trial.react("desktop", "RESIDENT DONE 1 equal")
+                self.assertEqual(trial.pending, "REVOKED")
+                trial.react("desktop", "RESIDENT REVOKED")
+                self.assertFalse(trial.allowed)
+                self.assertEqual(trial.pending, "STOP")
+                self.assertEqual([c.args[1] for c in press.call_args_list], ["a", "y", "ret", "r", "q"])
+
     def test_workspace_last_task_revokes_and_full_ledger_allows_notes(self):
         trial = self.interactive_trial(["a", "y", "ret"], "workspace", 511)
         with patch.object(run.lab, "press"):

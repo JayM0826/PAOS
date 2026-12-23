@@ -263,13 +263,15 @@ class Trial(lab.Trial):
     def interactive_key(self, event):
         confirming = event == "CONFIRM"
         fallback = "n" if confirming else "esc" if self.app != "closed" else "q"
+        if fallback == "q" and self.allowed:
+            fallback = "r"
         # Stop before the worker's comparison reserve can run out. Keep DONE strict.
         # 在助理比较额度耗尽之前退出，仍严格校验 DONE 应答。
         if (self.closing or self.index >= 200 or self.completed - self.prior >= INTERACTIVE_TASKS
                 or (self.completed == 512 and self.allowed)
                 or remaining(self.deadline) <= lifetime.SHUTDOWN_SECONDS):
             self.closing = True
-            return "r" if fallback == "q" and self.allowed else fallback
+            return fallback
         until = min(self.deadline - lifetime.SHUTDOWN_SECONDS,
                     time.monotonic() + (20 if confirming else 120))
         if confirming:
@@ -297,6 +299,9 @@ class Trial(lab.Trial):
             self.closing = self.window.closing or not confirming
             return fallback
         require(key in keys, "unsupported key")
+        if key == "q" and self.app == "closed" and self.allowed:
+            self.closing = True
+            return "r"
         return key
 
     def demo_action(self, event):
