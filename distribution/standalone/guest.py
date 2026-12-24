@@ -188,15 +188,17 @@ def console(session, show, keys, desk=None):
             try:
                 # Rearm after the notification frame to discard old confirmations.
                 # 通知帧绘制后才重新接收按键，丢弃此前的确认。
-                try:
-                    keys.arm()
-                except PermissionError:
-                    # A press may have begun while painting an unsolicited notice.
-                    # Wait once for release, then drain again. Never accept that press.
-                    # 通知绘制中可能已按键。仅等一次释放并重新清空，不接受该次按键。
-                    if notice is None or not select.select([keys.fd], [], [], 5)[0]:
-                        raise
-                    keys.arm()
+                while True:
+                    try:
+                        keys.arm()
+                        break
+                    except PermissionError:
+                        # Autorepeat is not release. Sleep until the next keyboard
+                        # event and drain again until all keys are neutral.
+                        # 自动重复不是释放。等待下一次键盘事件，再清空至无按键状态。
+                        if notice is None:
+                            raise
+                        select.select([keys.fd], [], [])
             except (OSError, ValueError):
                 idle()
         if notice is not None:

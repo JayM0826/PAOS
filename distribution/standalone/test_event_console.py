@@ -66,6 +66,12 @@ class EventConsole(unittest.TestCase):
         self.session.measure.assert_not_called()
         self.assertEqual(self.service.snapshot()["status"], "classified")
 
+    def test_autorepeat_waits_for_release_without_confirming(self):
+        self.keys.arm.side_effect = [None] * 5 + [PermissionError()] * 4 + [None] * 4
+        self.drive([], [[8]] + [[7]] * 4)
+        self.session.measure.assert_not_called()
+        self.assertEqual(self.emit.call_args_list.count(call("NOTICE", "classified")), 1)
+
     def test_cancel_beats_pending_reply(self):
         self.drive(["x"], [[8, 7]])
         self.process.cancel.assert_called_once_with()
