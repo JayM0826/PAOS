@@ -1,6 +1,6 @@
 #!/busybox sh
-# Local removable boot. No disk mounts, enrollment or link configuration.
-# 本地可移动启动。不挂载磁盘、不登记、不配置网络。
+# Local removable boot. No disk mounts or enrollment. Only the 270 lab enables a link.
+# 本地可移动启动。不挂载磁盘、不登记，仅 270 台架启用网络。
 set -u
 [ "$$" = 1 ] || exit 1
 umask 077
@@ -55,6 +55,11 @@ local_volume() {
                 marker=PAOS-JOURNAL-V1
                 export PAOS_SHARED=1
                 if [ "$tag" = PAOS-SHARED-250-cut ]; then export PAOS_SHARED_CUT=1; fi ;;
+            PAOS-AI-270)
+                [ "$core_lab" = yes ] || fail local-identity
+                serial=paos-ai-270
+                marker=PAOS-JOURNAL-V1
+                export PAOS_AI=270 ;;
             PAOS-AI-260)
                 [ "$core_lab" = yes ] || fail local-identity
                 serial=paos-ai-260
@@ -78,7 +83,7 @@ local_volume() {
     mode=0600
     if [ "${PAOS_RECOVERY:-}" = check ]; then mode=0400; fi
     /busybox chmod "$mode" /dev/vda && /busybox chown 1101:1101 /dev/vda || fail local-owner
-    if [ "${PAOS_METER:-}" != 1 ] && [ "${PAOS_SHARED:-}" != 1 ] && [ "${PAOS_AI:-}" != 1 ]; then
+    if [ "${PAOS_METER:-}" != 1 ] && [ "${PAOS_SHARED:-}" != 1 ] && [ -z "${PAOS_AI:-}" ]; then
         export PAOS_LOCAL_DISK=1
     fi
 }
@@ -140,14 +145,14 @@ private=mode=0700,uid=1101,gid=1101,nosuid,nodev,noexec
 /busybox mount -t tmpfs -o size=64m,nr_inodes=1024,"$private" tmpfs /state || fail state
 /busybox mkdir -m 0700 /state/session &&
     /busybox chown 1101:1101 /state/session || fail session
-# Only the marked, offline Full lab admits the declaration transport.
-# 仅在明确标记的离线 Full 台架加载声明传输驱动。
+# Only the marked Full lab admits the declaration transport.
+# 仅在明确标记的 Full 台架加载声明传输驱动。
 core_lab=no
 if [ -f /standalone-init ] &&
     [ -r /sys/class/dmi/id/product_serial ] &&
     [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ]; then
     case "$local_disk:$(/busybox cat /sys/class/dmi/id/product_serial)" in
-        no:PAOS-CORE-220|yes:PAOS-METER-245|yes:PAOS-SHARED-250|yes:PAOS-SHARED-250-cut|yes:PAOS-AI-260) core_lab=yes ;;
+        no:PAOS-CORE-220|yes:PAOS-METER-245|yes:PAOS-SHARED-250|yes:PAOS-SHARED-250-cut|yes:PAOS-AI-260|yes:PAOS-AI-270) core_lab=yes ;;
         *:PAOS-METER-*|*:PAOS-SHARED-*|*:PAOS-AI-*) fail local-identity ;;
     esac
 fi
@@ -184,6 +189,35 @@ if [ "$core_lab" = yes ] && [ "$local_disk" = no ]; then
     idle
 fi
 if [ "$local_disk" = yes ]; then local_volume; fi
+# Enable only the reviewed virtio interface after disk admission. QEMU restricts
+# the link to the two relay endpoints. Do not configure a gateway or DNS.
+# 盘准入后才启用核准的虚拟网卡。QEMU 限定两个中继端点，不设网关和 DNS。
+resident_link() {
+    while read -r module; do
+        case "$module" in
+            /drivers/failover.ko|/drivers/net_failover.ko|/drivers/virtio_net.ko)
+                /busybox insmod "$module" || fail ai-driver ;;
+        esac
+    done < /durable-load || fail ai-list
+    set -- /sys/class/net/*
+    [ "$#" = 2 ] && [ -d /sys/class/net/lo ] && [ -d /sys/class/net/eth0 ] &&
+        [ "$(/busybox cat /sys/class/net/eth0/device/device)" = 0x0001 ] &&
+        [ "$(/busybox cat /sys/class/net/eth0/address)" = 52:54:00:08:01:71 ] || fail ai-interface
+    if [ -d /proc/sys/net/ipv6 ]; then
+        /busybox mount -o remount,rw,nosuid,nodev,noexec proc /proc || fail ai-proc
+        echo 1 > /proc/sys/net/ipv6/conf/all/disable_ipv6 || fail ai-ipv6
+        /busybox mount -o remount,ro,nosuid,nodev,noexec proc /proc || fail ai-proc
+    fi
+    /busybox ip addr add 10.0.2.15/24 brd 10.0.2.255 dev eth0 || fail ai-address
+    /busybox ip link set eth0 up || fail ai-link
+    /busybox awk '
+        NR == 1 { next }
+        $1 == "eth0" && $2 == "0002000A" && $3 == "00000000" && $4 == "0001" && $8 == "00FFFFFF" { count++; next }
+        { bad = 1 }
+        END { exit (bad || count != 1) }
+    ' /proc/net/route || fail ai-route
+}
+if [ "${PAOS_AI:-}" = 270 ]; then resident_link; fi
 if [ -n "${PAOS_RECOVERY:-}" ]; then
     cd / || fail directory
     echo "PAOS INIT recovery"

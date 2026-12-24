@@ -150,6 +150,8 @@ def _workspace(state, side, desk):
     if app == "apps" and "meter" in desk and ("local_disk" not in state or state.get("shared") is True):
         fields.add("meter")
     if app == "documents" and state.get("shared") is True:
+        if desk.get("resident") is True:
+            fields.add("resident")
         if "ai" in desk:
             fields.add("ai")
             _check_ai(desk["ai"])

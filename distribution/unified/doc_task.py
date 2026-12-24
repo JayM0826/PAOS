@@ -55,8 +55,8 @@ def _advance(pages, previous, status, **receipt):
 
 
 def dispatch(pages, query):
-    """Operator only, after guest shutdown. Never re-send an uncertain call.
-    仅供操作员在来宾关机后调用。未决请求绝不重发。
+    """Exclusive journal owner only, on the guest or after shutdown. Never re-send an uncertain call.
+    仅由来宾内或关机后的日志独占者调用。未决请求绝不重发。
     """
     from ..inference.provider import Reply
 

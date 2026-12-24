@@ -245,8 +245,14 @@ def run():
                     if ai:
                         # A classified document may request just one local measurement.
                         # 完成分类的文档只能请求一次本机内存采样。
-                        from ..unified.doc_task import Service
-                        intelligence = Service(files._pages, lambda: session.measure()[1])
+                        if os.environ["PAOS_AI"] == "270":
+                            from ..unified import resident_query, resident_task
+                            intelligence = stack.enter_context(resident_task.Service(
+                                files._pages, lambda: session.measure()[1], resident_query.query))
+                        else:
+                            require(os.environ["PAOS_AI"] == "1")
+                            from ..unified.doc_task import Service
+                            intelligence = Service(files._pages, lambda: session.measure()[1])
                     console(session, show, keys, desk=_workspace(files, meter, intelligence))
             requested_stop = True
     except (CoreError, OSError):

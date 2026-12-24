@@ -1,5 +1,5 @@
-"""Offline desktop meter on a single premarked QEMU disk.
-离线桌面内存应用，仅使用一块预标记的 QEMU 虚拟盘。
+"""Desktop meter on a single premarked QEMU disk.
+桌面内存应用，仅使用一块预标记的 QEMU 虚拟盘。
 """
 from contextlib import contextmanager
 import os
@@ -26,7 +26,7 @@ def _identity(shared=False, intelligence=False):
     _require(type(shared) is bool and type(intelligence) is bool and (not intelligence or shared))
     profile = "PAOS_AI" if intelligence else "PAOS_SHARED" if shared else "PAOS_METER"
     _require(sys.platform == "linux" and os.geteuid() == os.getegid() == 1101
-             and os.environ.get(profile) == "1"
+             and os.environ.get(profile) in (("1", "270") if intelligence else ("1",))
              and os.environ.keys() & {"PAOS_AI", "PAOS_SHARED", "PAOS_METER"} == {profile}
              and ("PAOS_SHARED_CUT" not in os.environ
                   or profile == "PAOS_SHARED" and os.environ["PAOS_SHARED_CUT"] == "1")
@@ -39,6 +39,8 @@ def _admit():
     serial = b"paos-shared-250" if os.environ.get("PAOS_SHARED") == "1" else b"paos-meter-245"
     if os.environ.get("PAOS_AI") == "1":
         serial = b"paos-ai-260"
+    elif os.environ.get("PAOS_AI") == "270":
+        serial = b"paos-ai-270"
     _require(Path("/standalone-init").is_file() and Path("/role").read_bytes() == b"desktop\n"
              and Path("/sys/class/dmi/id/sys_vendor").read_bytes() == b"QEMU\n")
     info = _DISK.lstat()
