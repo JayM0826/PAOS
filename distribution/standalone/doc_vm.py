@@ -34,7 +34,7 @@ def command(fd, disk, work, *, cut=False):
                    "-device", "virtio-blk-pci,drive=local,serial=paos-ai-260"]
 
 
-def _frame(frame, state, phase, receipt, *, resident=False):
+def _frame(frame, state, phase, receipt, *, resident=False, action=None):
     width, height = frame.size
     require(width >= 800 and height >= 600, "workspace resolution")
     side = 1200 if width >= 1200 and height >= 900 else 800
@@ -46,11 +46,13 @@ def _frame(frame, state, phase, receipt, *, resident=False):
                 app="documents", documents=doc, ai=receipt)
     if resident:
         desk["resident"] = True
+    if action is not None:
+        desk["action"] = action
     expected = panel.pixels(state, side, desk=desk)
     require(all(actual[i::3] == expected[2-i::4] for i in range(3)), "document task frame mismatch")
 
 
-def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False):
+def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False, profile=None):
     log.write(b"\n".join(lines) + b"\n")
     total, available, _ = map(int, usb.READY.fullmatch(lines[1]).groups())
     state = dict(page=1, total=total, available=available, cpus=1, tasks=0,
@@ -64,7 +66,8 @@ def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False):
         time.sleep(.15)
         return meter_vm._read(vm, deadline, count)
 
-    for key in (_CREATE if phase == "queue" else ("f8",)):
+    create = profile.CREATE if profile else _CREATE
+    for key in (create if phase == "queue" else ("f8",)):
         require(send(key) == [_FILES], "unexpected document event")
         log.write(_FILES + b"\n")
     plan = _PLAN[phase]
@@ -72,10 +75,28 @@ def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False):
         # Same live desktop through classification and execution.
         # 分类与执行在同一次桌面会话中完成。
         plan = plan[:-1] + (("r", "classified", False), ("r", "done", False))
-    for key, status, denied in plan:
+    action = profile.ACTION if profile else None
+    if profile and phase == "queue":
+        plan = profile.PLAN
+    pending = list(plan)
+    polls = 0
+    while pending:
+        key, status, denied = pending.pop(0)
+        if key == "f7":
+            require(send(key) == [_FILES], "cannot leave pending panel")
+            log.write(_FILES + b"\n")
+            continue
         reply = send(key, 2)
         require(reply[0].startswith(_PREFIX) and reply[1] == _FILES, "missing AI receipt")
         payload = reply[0][len(_PREFIX):]
+        if key == "p":
+            # Poll without resubmitting. A pending reply is checked like any other frame.
+            # 轮询不重发请求。等待中的回执也要核对画面。
+            polls += 1
+            if json.loads(payload.decode("ascii"))["status"] == "pending":
+                require(polls < profile.MAX_POLLS, "poll limit")
+                pending.insert(0, (key, status, denied))
+                status = "pending"
         receipt = dict(previous, status=status, denied=denied)
         if resident and phase == "queue" and status == "classified":
             usage = json.loads(payload.decode("ascii"))
@@ -87,10 +108,13 @@ def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False):
         if status == "done" and phase != "restore":
             value = json.loads(payload.decode("ascii"))["result"]
             require(type(value) is int and 0 <= value <= total, "invalid memory result")
+            if action == "total":
+                require(value == total, "wrong memory measurement")
             receipt["result"] = value
         require(payload == json.dumps(receipt, sort_keys=True).encode("ascii"), "unexpected AI receipt")
         log.write(b"\n".join(reply) + b"\n")
-        _frame(vm.shot(f"{len(keys):03d}-{status}"), state, phase, receipt, resident=resident)
+        _frame(vm.shot(f"{len(keys):03d}-{status}"), state, phase, receipt,
+               resident=resident, action=action)
         receipts.append(receipt)
 
     for key, expected in (("f7", [_FILES]), ("esc", [b"STANDALONE DESK home"]),

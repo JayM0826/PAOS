@@ -112,13 +112,15 @@ def _check_meter(data):
         raise ValueError("invalid meter state")
 
 
-def _check_ai(data):
+def _check_ai(data, *, asynchronous=False):
     if type(data) is not dict or data.keys() != {"status", "denied", "result", "input_tokens", "output_tokens"}:
         raise ValueError("invalid document task fields")
     status, result = data["status"], data["result"]
     used, generated = data["input_tokens"], data["output_tokens"]
-    if (type(status) is not str or status not in ("absent", "approved", "queued", "uncertain",
-                                                 "classified", "executing", "done", "revoked")
+    states = ("absent", "approved", "queued", "uncertain", "classified", "executing", "done", "revoked")
+    if asynchronous:
+        states += ("pending",)
+    if (type(status) is not str or status not in states
             or type(data["denied"]) is not bool
             or (result is not None) != (status == "done")
             or (result is not None and (type(result) is not int or not 0 <= result <= 1536))
@@ -152,9 +154,15 @@ def _workspace(state, side, desk):
     if app == "documents" and state.get("shared") is True:
         if desk.get("resident") is True:
             fields.add("resident")
+            if "ai" in desk:
+                action = desk.get("action")
+                if type(action) is str and action in ("available", "total", "used"):
+                    fields.add("action")
+            elif desk.get("asynchronous") is True:
+                fields.add("asynchronous")
         if "ai" in desk:
             fields.add("ai")
-            _check_ai(desk["ai"])
+            _check_ai(desk["ai"], asynchronous="action" in fields)
         elif desk.get("ai_ready") is True:
             fields.add("ai_ready")
             if desk.get("ai_locked") is True:

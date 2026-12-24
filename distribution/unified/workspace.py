@@ -202,7 +202,7 @@ def _document_task(c, data):
     c.text(220, 556, "F7 Back to list", TEAL)
 
 
-def _resident_task(c, data):
+def _resident_task(c, data, action=None):
     # The label authorizes no actions. Explain each separate user decision.
     # 分类本身不授予权限，分别说明用户需要确认的操作。
     status = data["status"]
@@ -210,8 +210,14 @@ def _resident_task(c, data):
     c.rect(212, 114, 560, 332, WHITE, 16)
     c.text(238, 140, "/demo", INK, 3)
     c.text(504, 140, status.title(), ALERT if status in ("uncertain", "executing") else TEAL, 3)
-    c.text(238, 193, 'Public sample: "show memory"', INK)
-    c.text(238, 229, "Live target: Paratera / Qwen3.7-Plus", MUTED)
+    if action:
+        # Name the local action separately from the sole public request.
+        # 区分本地动作与唯一允许外发的公开查询。
+        c.text(238, 184, f"Local task: {action} memory", INK)
+        c.text(238, 209, 'Only query sent: "show memory"', TEAL)
+    else:
+        c.text(238, 193, 'Public sample: "show memory"', INK)
+    c.text(238, 236 if action else 229, "Live target: Paratera / Qwen3.7-Plus", MUTED)
     c.text(238, 261, "1 request / up to 32 output tokens", MUTED)
     c.rect(238, 302, 508, 2, RULE)
     if data["output_tokens"]:
@@ -219,13 +225,15 @@ def _resident_task(c, data):
     else:
         c.text(238, 328, "Core reads memory only if you confirm.", MUTED)
     if status == "done":
-        c.text(238, 381, f"Saved reading: {data['result']} MiB", INK, 3)
+        label = "Saved " + action if action else "Saved reading"
+        c.text(238, 381, f"{label}: {data['result']} MiB", INK, 3)
     else:
         prompt = {
             "absent": "Approval locks the sample permanently.",
             "approved": "Ready to classify. No request sent yet.",
             "queued": "Interrupted before sending. No replay.",
             "uncertain": "Request outcome unknown. No retry.",
+            "pending": "You can leave and check back later.",
             "classified": "System request. Check memory now?",
             "executing": "Core outcome unknown. No retry.",
             "revoked": "Permission revoked. Sample stays locked.",
@@ -236,7 +244,8 @@ def _resident_task(c, data):
     actions = {
         "absent": "G Approve once    B Test zero budget",
         "approved": "R Send sample    X Revoke",
-        "classified": "R Read available memory    X Revoke",
+        "pending": "P Check status    X Cancel locally",
+        "classified": f"R Read {action or 'available'} memory    X Revoke",
         "queued": "X Revoke",
     }
     if status in actions:
@@ -244,7 +253,8 @@ def _resident_task(c, data):
     c.text(220, 556, "F7 Back to documents", MUTED)
 
 
-def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, resident=False):
+def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, resident=False,
+               asynchronous=False):
     mode, status = doc["mode"], doc["status"]
     names, index = doc["names"], doc["index"]
     if local_disk:
@@ -288,8 +298,13 @@ def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, re
             if resident and not work:
                 c.text(244, 234, "Try a memory check", TEAL, 3)
                 c.text(244, 296, "N  Name the document demo and press F6.", INK)
-                c.text(244, 336, "Type show memory and press F6 to save.", INK)
-                c.text(244, 376, "A  Review the request before sending.", INK)
+                if asynchronous:
+                    c.text(244, 327, "Try how much memory is free,", INK)
+                    c.text(244, 358, "show total memory or show used memory.", INK)
+                    c.text(244, 400, "F6 Save    A Review before sending", TEAL)
+                else:
+                    c.text(244, 336, "Type show memory and press F6 to save.", INK)
+                    c.text(244, 376, "A  Review the request before sending.", INK)
         saved = "Saved to disk" if local_disk else "Saved to RAM" if ram_only else "Saved"
         feedback = {"ready": "", "saved": saved, "renamed": "Renamed",
                     "removed": "Deleted", "full": "8 document limit reached"}
@@ -452,12 +467,13 @@ def render(side, desk, state, rows):
         elif app == "documents":
             if "ai" in desk:
                 if desk.get("resident"):
-                    _resident_task(c, desk["ai"])
+                    _resident_task(c, desk["ai"], desk.get("action"))
                 else:
                     _document_task(c, desk["ai"])
             else:
                 _documents(c, desk["documents"], ram_only, local_disk,
-                           desk.get("ai_ready"), desk.get("ai_locked"), desk.get("resident"))
+                           desk.get("ai_ready"), desk.get("ai_locked"), desk.get("resident"),
+                           desk.get("asynchronous"))
         elif app == "apps" and "meter" in desk:
             _meter(c, desk["meter"])
         elif app == "apps":

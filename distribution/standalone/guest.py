@@ -102,6 +102,14 @@ class Session:
         return total, available
 
 
+def _reading(session, action):
+    # The model cannot supply a command. Select one local projection before admission.
+    # 模型不能提供命令。准入前仅选择一种本地读数。
+    require(action in ("available", "total", "used"))
+    total, available = session.measure()
+    return {"total": total, "available": available, "used": total - available}[action]
+
+
 def event(*parts):
     print("STANDALONE", *parts, flush=True)
 
@@ -245,7 +253,12 @@ def run():
                     if ai:
                         # A classified document may request just one local measurement.
                         # 完成分类的文档只能请求一次本机内存采样。
-                        if os.environ["PAOS_AI"] == "270":
+                        if os.environ["PAOS_AI"] == "280":
+                            from ..unified import async_task, query_process
+                            intelligence = stack.enter_context(async_task.Service(
+                                files._pages, lambda action: _reading(session, action),
+                                query_process.Process()))
+                        elif os.environ["PAOS_AI"] == "270":
                             from ..unified import resident_query, resident_task
                             intelligence = stack.enter_context(resident_task.Service(
                                 files._pages, lambda: session.measure()[1], resident_query.query))
