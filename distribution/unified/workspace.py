@@ -167,7 +167,7 @@ def _statistics(c, name, stats):
 def _document_task(c, data):
     # Only the public sample is shown. / 仅显示固定公开样本。
     status = data["status"]
-    c.text(550, 55, "F7  Back to list", TEAL)
+    c.text(550, 55, "AI task", TEAL)
     c.rect(212, 114, 560, 332, WHITE, 16)
     c.text(238, 140, "/demo", INK, 3)
     c.text(504, 140, status.title(), ALERT if status in ("uncertain", "executing") else TEAL, 3)

@@ -61,7 +61,7 @@ def dispatch(pages, query):
     from ..inference.provider import Reply
 
     snapshot = pages._verified()
-    record = snapshot["ai"]
+    record = snapshot.get("ai")
     if record is None or record["status"] != "queued" or not callable(query):
         return False
     intent = _advance(pages, record, "uncertain")

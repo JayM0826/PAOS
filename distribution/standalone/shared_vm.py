@@ -118,7 +118,7 @@ def _exercise(vm, deadline, phase, value, log, lines):
                 forced_kill=cut, guest_poweroff=not cut, **stats)
 
 
-def _boot(fd, disk, folder, phase, value, raw, pin):
+def _boot(fd, disk, folder, phase, value, raw, pin, *, machine=command, exercise=_exercise):
     with ExitStack() as stack:
         work = Path(stack.enter_context(TemporaryDirectory(dir="/tmp")))
         (work / "vars.fd").write_bytes(usb.boot.VARS.read_bytes())
@@ -128,7 +128,7 @@ def _boot(fd, disk, folder, phase, value, raw, pin):
         vm = usb.boot.VM(None, folder)
         vm.tmp = work
         vm.process = subprocess.Popen(
-            command(fd, disk, work, cut=phase == "cut"), cwd=work, env={"PATH": os.defpath, "LC_ALL": "C"},
+            machine(fd, disk, work, cut=phase == "cut"), cwd=work, env={"PATH": os.defpath, "LC_ALL": "C"},
             pass_fds=(fd, disk), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         stack.callback(vm.process.stdin.close)
         stack.callback(vm.process.stdout.close)
@@ -141,7 +141,7 @@ def _boot(fd, disk, folder, phase, value, raw, pin):
         vm.channel = stack.enter_context(vm.sock.makefile("rb"))
         require("QMP" in vm._read(), "missing QMP greeting")
         vm.qmp("qmp_capabilities")
-        return _exercise(vm, deadline, phase, value, log, lines)
+        return exercise(vm, deadline, phase, value, log, lines)
 
 
 def _prepared(before, after, saved):
@@ -190,7 +190,7 @@ def _sessions(fd, evidence, raw, pin):
     return initial, boots
 
 
-def run(image, sha, evidence, raw, pin):
+def _image(stack, image, sha, evidence, raw, pin):
     app_manifest.parse(raw, pin)
     require(raw == recovery_guest._METER and pin == recovery_guest._PIN
             and type(sha) is str and re.fullmatch("[0-9a-f]{64}", sha), "unexpected pins")
@@ -199,13 +199,18 @@ def run(image, sha, evidence, raw, pin):
             and not any(os.path.lexists(p / name) for p in evidence.parents for name in
                         (".git", "manifest.json", "volumes", "checkpoint.json", pc.build.IMAGE)),
             "private evidence directory required")
+    fd = usb.snapshot(stack, image, 192 * usb.boot.LIMIT, sha)
+    with mmap.mmap(fd, 0, access=mmap.ACCESS_READ) as data:
+        usb.check_mode(data, unified=True)
+    with os.fdopen(os.dup(fd), "rb") as stream:
+        usb.disk.verify_gpt(stream)
+    os.lseek(fd, 0, os.SEEK_SET)
+    return fd
+
+
+def run(image, sha, evidence, raw, pin):
     with ExitStack() as stack:
-        fd = usb.snapshot(stack, image, 192 * usb.boot.LIMIT, sha)
-        with mmap.mmap(fd, 0, access=mmap.ACCESS_READ) as data:
-            usb.check_mode(data, unified=True)
-        with os.fdopen(os.dup(fd), "rb") as stream:
-            usb.disk.verify_gpt(stream)
-        os.lseek(fd, 0, os.SEEK_SET)
+        fd = _image(stack, image, sha, evidence, raw, pin)
         evidence.mkdir(mode=0o700)
         core_vm._private(evidence)
         try:
