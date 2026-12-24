@@ -34,6 +34,11 @@ def command(fd, disk, work, *, cut=False):
                    "-device", "virtio-blk-pci,drive=local,serial=paos-ai-260"]
 
 
+def _history(status):
+    number = int(status != "absent")
+    return dict(id=number, count=number, folder="root", name="demo")
+
+
 def _frame(frame, state, phase, receipt, *, resident=False, action=None, events=False, banner=False):
     width, height = frame.size
     require(width >= 800 and height >= 600, "workspace resolution")
@@ -49,10 +54,12 @@ def _frame(frame, state, phase, receipt, *, resident=False, action=None, events=
     if action is not None:
         desk["action"] = action
     if events:
-        desk["events"] = True
+        desk.update(events=True, home=True)
+        if not banner:
+            desk["history"] = _history(receipt["status"])
     if banner:
         del desk["ai"]
-        desk.update(notice="classified", asynchronous=True, ai_ready=True, ai_locked=True)
+        desk.update(notice="classified", asynchronous=True, ai_ready=True, ai_locked=True, task_count=1)
     expected = panel.pixels(state, side, desk=desk)
     require(all(actual[i::3] == expected[2-i::4] for i in range(3)), "document task frame mismatch")
 
@@ -103,7 +110,12 @@ def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False, prof
                        resident=True, events=True, banner=True)
                 notices.append("classified")
             continue
-        reply = send(key, 2)
+        reply = send(key, 3 if events else 2)
+        if events:
+            history = reply.pop(0)
+            require(history == b"PAOS_HISTORY " + json.dumps(_history(status), sort_keys=True).encode("ascii"),
+                    "unexpected task history")
+            log.write(history + b"\n")
         require(reply[0].startswith(_PREFIX) and reply[1] == _FILES, "missing AI receipt")
         payload = reply[0][len(_PREFIX):]
         if key == "p":

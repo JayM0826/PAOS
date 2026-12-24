@@ -62,6 +62,10 @@ class DesktopProbe:
                     if self.corrupt and phase == "restore":
                         view["ai"]["result"] += 1
                     lines.insert(0, b"PAOS_AI " + json.dumps(view["ai"], sort_keys=True).encode("ascii"))
+                if "history" in view:
+                    if getattr(self, "bad_history", False):
+                        view["history"]["id"] += 1
+                    lines.insert(0, b"PAOS_HISTORY " + json.dumps(view["history"], sort_keys=True).encode("ascii"))
                 replies.append(lines)
 
         def shot(name):

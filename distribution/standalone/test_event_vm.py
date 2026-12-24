@@ -10,8 +10,8 @@ from unittest.mock import Mock, patch
 
 from distribution.constellation.machines import Failure
 from distribution.inference.provider import Reply
-from distribution.unified import event_task, recovery_guest, shared_store
-from . import event_lab, event_vm as a, shared_vm
+from distribution.unified import recovery_guest, task_queue, task_store
+from . import count_lab, event_lab, event_vm as a, shared_vm
 from .test_doc_vm import DesktopProbe
 
 
@@ -34,8 +34,8 @@ class Sessions(DesktopProbe, unittest.TestCase):
         self.assertEqual("guestfwd" in " ".join(args), phase == "queue")
         self.assertIn("type=1,serial=PAOS-AI-290", args)
         self.assertIn("virtio-blk-pci,drive=local,serial=paos-ai-290", args)
-        pages = shared_store.Pages(fd, raw, pin, self.fail, intelligence=True, extended=True, events=True)
-        with event_task.Service(pages, self.runner, self.process) as service:
+        pages = task_store.Pages(fd, raw, pin, self.fail)
+        with task_queue.Service(pages, self.runner, self.process) as service:
             return self.desktop(pages, service, phase, value, exercise)
 
     def probe(self):
@@ -73,6 +73,28 @@ class Sessions(DesktopProbe, unittest.TestCase):
         self.runner.assert_called_once_with("total")
         self.process.start.assert_called_once_with()
         self.process.poll.assert_called_once_with()
+
+    def test_wrong_history(self):
+        self.bad_history = True
+        with self.assertRaisesRegex(Failure, "unexpected task history"):
+            self.probe()
+        self.process.start.assert_not_called()
+
+    def test_local_counts(self):
+        def boot(usb, fd, folder, phase, value, raw, pin, *, machine, exercise):
+            self.assertNotIn("guestfwd", " ".join(machine(usb, fd, folder)))
+            pages = task_store.Pages(fd, raw, pin, self.fail)
+            with task_queue.Service(pages, self.runner, self.process) as service:
+                return self.desktop(pages, service, phase, value, exercise)
+
+        self.runner.side_effect = {"files": 1, "apps": 5, "cpus": 1}.__getitem__
+        with patch.object(shared_vm, "_boot", side_effect=boot), \
+                patch.object(shared_vm, "_image", return_value=9), \
+                patch.object(count_lab, "os") as account:
+            account.geteuid.return_value = 1000
+            count_lab.run(None, "a"*64, self.root / "counts")
+        self.process.start.assert_not_called()
+        self.assertEqual(self.runner.call_count, 3)
 
     def test_wrong_metric(self):
         self.runner.return_value = 1200

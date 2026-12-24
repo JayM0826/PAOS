@@ -7,7 +7,7 @@ import sys
 from types import SimpleNamespace
 
 from distribution.constellation.machines import require
-from distribution.unified import journal, recovery_guest, shared_store
+from distribution.unified import journal, recovery_guest
 from . import core_vm, doc_vm, event_vm, persistent, shared_vm
 
 
@@ -34,15 +34,9 @@ def run(image, sha, evidence):
                 result = shared_vm._boot(fd, disk.fileno(), folder, "queue", initial, raw, pin,
                                          machine=event_vm.command,
                                          exercise=partial(doc_vm._exercise, resident=True, profile=profile))
-                pages = shared_store.Pages(disk.fileno(), raw, pin, doc_vm._never,
-                                           intelligence=True, extended=True, events=True)
-                state = pages._verified()
-                ai = state["ai"]
-                require(state["root"] == {"demo": text} and not state["work"]
-                        and ai["action"] == action and ai["result"] == value and ai["status"] == "done"
-                        and ai["calls"] == ai["input_tokens"] == ai["output_tokens"] == 0
-                        and ai["model"] is None and not result["notices"]
-                        and result["ai"][-1] == dict(initial, status="done", result=value),
+                _, receipt = event_vm.inspect(disk.fileno(), raw, pin, 5, "done", text=text, action=action)
+                require(not result["notices"]
+                        and receipt == result["ai"][-1] == dict(initial, status="done", result=value),
                         "local task mismatch")
                 persistent._write(folder / "io.json", dict(result, sha256=sha, action=action))
                 print(action, value, flush=True)
