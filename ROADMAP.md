@@ -21,19 +21,28 @@
 | [Full · Service identity / 服务身份](management/PLAN-281-290.md) | 281–285 | Separate desktop and classifier identities, bind credential release to the service process and keep simple counts local. / 分离桌面与分类器身份，凭据供应绑定服务进程，简单计数留在本地。 |
 | [Full · Desktop events / 桌面事件](management/PLAN-281-290.md) | 286–290 | Deliver a classification notice without polling. Require confirmation and verify recovery without replay. / 无需手动刷新即可接收分类通知，确认后才执行，恢复时拒绝重放。 |
 | [v0.8 Beta · Home](management/PLAN-291-320.md) | 291–320 | Open Full normally. Keep documents, Meter and multiple tasks on one optional volume. Inspect history after restart and run a new task. / 正常启动 Full，在同一可选数据卷上保留文档、Meter 和多个任务。重启后回看历史并执行新任务。 |
-| v0.9 Alpha | 321–350 | Qualify named hardware and demonstrate approved cross-device work on a real LAN. / 核验具名硬件，在真实局域网演示经授权的跨设备任务。 |
-| v0.9 Beta | 351–380 | Demonstrate a third-party SDK and sandbox, intelligence ratings, multi-device services, data migration and OTA recovery. / 演示第三方 SDK 与沙箱、智能评级、多设备服务、数据迁移和在线升级恢复。 |
+| [v0.8 Beta · Delegation / 委托](management/PLAN-321-380.md) | 321–330 | Run two scoped reads offline through a resident Core. Verify receipts and revocation after restart. / 经常驻 Core 离线执行两种受限读取，重启核对回执与撤权。 |
+| v0.8 Beta review / 复核 | 331–340 | Migrate Home safely. Verify authenticated local clients, concurrent tasks and service recovery. / 安全迁移 Home，验证本地客户端认证、并发任务与服务恢复。 |
+| External development / 开放开发 | 341–350 | Package outside the checkout and run two independent applications under isolation. / 仓库外打包，隔离运行两个独立应用。 |
+| v0.9 Alpha review / 复核 | 351–360 | Qualify a named PC and boot Edge and Micro independently. Retain the real LAN gate until verified. / 验证具名 PC、Edge 和 Micro 独立启动，真实局域网条件保留至验证通过。 |
+| v0.9 Beta review / 复核 | 361–380 | Exercise trusted LAN delegation, intelligence ratings, budgeted routing, updates, OTA recovery and endurance. / 验证可信局域网委托、智能评级、预算调度、升级、在线更新恢复和长测。 |
 | v1.0 | 381+ | Require formal CTS verdicts, target hardware qualification, security review, long-run evidence and a declared support lifecycle. / 要求正式 CTS 裁决、目标硬件验证、安全评审、长期运行证据及明确的支持周期。 |
+
+## [321–330 · Delegated tasks / 委托任务](management/PLAN-321-380.md)
+
+Start with a trusted local serial console in Full. Use an independent volume to select a file version, grant a single inspection or memory reading, run it once and recover the receipt. A second unused approval can be revoked. The optional task panel shares this state and leaves Home intact. The [six AI-native principles](management/PLAN-321-380.md) guide future public interfaces, durable and cross-device delegation. SDK portability and Edge/Micro resource checks have separate evidence.
+
+先在 Full 可信本机串口上使用独立卷，选择文件版本，单次授权文件检查或内存指标读取，执行后恢复回执。另一份未用授权可撤销。可选任务面板共享状态，保留 Home。后续开放接口、长期与跨设备委托遵循[六项 AI 原生原则](management/PLAN-321-380.md)。SDK 可移植性及 Edge、Micro 资源检查分别取证。
 
 ## [291–320 · Home](management/PLAN-291-320.md)
 
-**What can an ordinary user do in PAOS today that they could not do in the previous version?** The [290 experiment](distribution/unified/EVENT-290.md) demonstrated a single classified task in a special configuration. The next target is a normal Full desktop where a user can save files, explicitly schedule more than one task and inspect results after restarting with the same data volume. Check RAM-only use separately. Keep online transport opt-in and attribute each result to its tested path.
+**What can an ordinary user do in PAOS today that they could not do in the previous version?** The [290 experiment](distribution/unified/EVENT-290.md) demonstrated a single classified task in a special configuration. The Home target is a normal Full desktop where a user can save files, explicitly schedule more than one task and inspect results after restarting with the same data volume. Check RAM-only use separately. Keep online transport opt-in and attribute each result to its tested path.
 
-**今天的 PAOS，普通用户能够比上一版本多做什么事情？** [第 290 批实验](distribution/unified/EVENT-290.md)在专用配置下演示了单次分类任务。下一目标是让用户在正常启动的 Full 桌面上保存文件、显式安排多个任务，使用同一数据卷重启后查看结果。纯内存体验另测。线上传输仍需显式选择，分别注明每项结果的实际验证路径。
+**今天的 PAOS，普通用户能够比上一版本多做什么事情？** [第 290 批实验](distribution/unified/EVENT-290.md)在专用配置下演示了单次分类任务。Home 的目标是让用户在正常启动的 Full 桌面上保存文件、显式安排多个任务，使用同一数据卷重启后查看结果。纯内存体验另测。线上传输仍需显式选择，分别注明每项结果的实际验证路径。
 
-These are evidence targets. A batch number cannot promote a version or set a release date. Work beyond 320 remains proposed. A passing Full emulator run cannot establish real-device support or LAN interoperability.
+These are evidence targets. A batch number cannot promote a version or set a release date. Work beyond 330 remains proposed. A passing Full emulator run cannot establish real-device support or LAN interoperability.
 
-以上为验证目标，批次编号不决定版本晋级或发布日期。第 320 批以后的工作仅作规划。Full 仿真通过不能证明实机支持或真实局域网互操作。
+以上为验证目标，批次编号不决定版本晋级或发布日期。第 330 批以后的工作仅作规划。Full 仿真通过不能证明实机支持或真实局域网互操作。
 
 ## [201–250 · PAOS Core](management/PLAN-201-250.md)
 

@@ -1,5 +1,11 @@
 # Developer SDK and bindings
 
+## Python client preview / Python 客户端预览
+
+[Copy the client and run an offline example](python/README.md) with Python 3.11+ and the standard library. A trusted caller supplies the transport and the host enforces permissions. This preview provides no public endpoint or application installer.
+
+使用 Python 3.11 及以上版本和标准库即可[复制客户端并运行离线示例](python/README.md)。可信调用方提供传输函数，宿主负责权限校验。预览版不提供公共端点或应用安装器。
+
 ## Micro temperature conversion in the C SDK (WP-020)
 
 The shared [C SDK](c/micro_temperature.h) normalizes a BME280 driver reading for both [RTOS benches](../profiles/micro/bench/README.md). The [WP-020 review](https://github.com/JayM0826/PAOS/issues/105) defines the local C conversion for [REQ-072](../spec/en/PAOS-Architecture-v0.5-en.md#s33). The wire protocol, device authentication and cross-language compatibility remain open.

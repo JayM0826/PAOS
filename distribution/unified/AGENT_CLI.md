@@ -1,0 +1,76 @@
+# PAOS task console / PAOS 任务控制台
+
+Use the operator console attached to the running service. The optional `paos` prefix belongs to this line protocol. The Rust development CLI that takes a database path has a separate interface. Application callers use the [Python SDK](../../sdk/python/README.md). A request never supplies its own identity or approval.
+
+请在已连接常驻服务的操作员控制台中输入命令。可选的 `paos` 前缀属于本逐行协议。接受数据库路径的 Rust 开发工具使用独立接口。应用通过 [Python SDK](../../sdk/python/README.md) 调用服务。请求不能自行声明身份或批准权限。
+
+## Try it offline / 离线试用
+
+On an empty test volume, create a sample and inspect it. Read the task ID from the create reply. Replace `1` below with that ID. Check the selected task before approval. If `demo` already exists, choose a new name to avoid replacing it.
+
+在空测试卷上创建并检查示例。先读取创建响应中的任务编号，用实际编号替换下文的 `1`。批准前核对任务。如果已有 `demo`，请换用新名称以免覆盖。
+
+```text
+paos system status
+service list
+file put demo Hello PAOS
+file list
+task create file.inspect demo
+task show 1
+task approve 1
+task run 1
+task receipt 1
+```
+
+## Commands / 命令
+
+| Console / 控制台 | Python Client | Purpose / 用途 |
+| --- | --- | --- |
+| `help` | — | Bilingual command guide / 中英文帮助 |
+| `system status` | `system_status()` | System status / 系统状态 |
+| `service list` | `service_list()` | Available services / 可用服务 |
+| `file list` | `file_list()` | Documents in the bounded volume / 受限卷文档 |
+| `file put NAME TEXT` | — | Create or overwrite a document / 创建或覆盖文档 |
+| `task create file.inspect NAME` | `task_create("file.inspect", name)` | Request a document inspection / 申请检查文档 |
+| `task create memory.read` | `task_create("memory.read")` | Request a memory reading / 申请读取内存指标 |
+| `task list` | `task_list()` | Task history / 任务历史 |
+| `task show ID` | `task_show(id)` | Inspect a task / 查看任务 |
+| `task approve ID` | — | Operator approval / 操作员批准 |
+| `task run ID` | `task_run(id)` | Run an approved task / 执行已批准任务 |
+| `task revoke ID` | — | Revoke permission / 撤权 |
+| `task receipt ID` | `task_receipt(id)` | Read a receipt / 查看回执 |
+| `desktop` | — | Open optional graphical client / 打开可选图形客户端 |
+| `quit` | — | Leave this client / 退出本客户端 |
+
+One command per line, up to 128 printable ASCII characters excluding LF or CRLF. Use lowercase commands, ordinary spaces and a decimal ID from 1 through 128 without leading zeros. NAME matches `[a-z][a-z0-9]{0,11}`. TEXT contains 1–80 printable ASCII characters. Every character after the first space following NAME is literal, including quotes and further spaces. No shell expansion. The console processes one line at a time and flushes one JSON reply per line. Blank or oversized lines produce one error each. EOF and `quit` return control to the caller without closing the service.
+
+每行一条命令，最多 128 个可打印 ASCII 字符，不含 LF 或 CRLF。命令使用小写和普通空格，编号为 1 至 128 的十进制整数，不能有前导零。NAME 须匹配 `[a-z][a-z0-9]{0,11}`。TEXT 为 1 至 80 个可打印 ASCII 字符。NAME 后首个空格之后的内容原样保存，包括引号和后续空格，不展开脚本。每行输入立即回复一行 JSON。空行、过长行各返回一次错误。EOF 与 `quit` 将控制权交回调用者，保留服务。
+
+## Task states and desktop / 任务状态与桌面
+
+A new task is `draft`. The operator may approve it once (`approved`) or revoke it before execution (`revoked`). Writing a document again invalidates its drafts and approvals even if the bytes are identical. The volume holds up to 32 files and 128 tasks. A `done` receipt gives the document size (1–80 bytes) or the available memory in MiB (including zero). After `uncertain`, reboot with the same volume and check `task show ID`. Only completed tasks have receipts.
+
+新任务为 `draft`。操作员可批准一次（`approved`），也可在执行前撤销（`revoked`）。重写文档会使其草稿与已有授权失效，即使内容相同。卷最多容纳 32 个文档和 128 项任务。`done` 回执记录文档大小（1 至 80 字节）或可用内存（MiB，可为零）。遇到 `uncertain` 请使用原卷重启，再用 `task show ID` 核对，只有已完成任务才有回执。
+
+On a supported guest, `desktop` opens the same task list. Select with the arrow keys. Press G to approve, X to revoke or R to run. Esc or 120 seconds without input returns to the serial console. Missing display or keyboard returns `unavailable`. The SDK uses a caller-supplied transport. Only the operator can list files. The service denies `file.list` to the Agent. In this single-principal system the Agent can still see document names associated with tasks in the shared task history.
+
+在支持图形界面的来宾中，输入 `desktop` 即可打开同一任务列表。方向键选择，G 批准，X 撤销，R 执行。按 Esc 或 120 秒无输入后返回串口。缺少显示设备或键盘时返回 `unavailable`。SDK 使用调用方提供的传输函数。仅操作员可以列举文件，服务拒绝代理的 `file.list` 请求。在当前单主体系统中，代理仍能通过共享任务历史看到任务关联的文件名。
+
+## Replies and recovery / 响应与恢复
+
+Successful replies have `ok` set to `true` and a JSON `data` value. A successful create does not authorize execution. Errors such as `{"ok":false,"error":"denied"}` use the following codes.
+
+成功响应包含 `ok` 值 `true` 和 JSON 格式的 `data`。创建成功不授予执行权限。错误响应示例为 `{"ok":false,"error":"denied"}`，错误码如下。
+
+| Code / 错误码 | Action / 处理方式 |
+| --- | --- |
+| `invalid` | Check syntax, name and ID / 检查语法、名称与编号 |
+| `denied` | Check authority and task state / 核对权限和任务状态 |
+| `unavailable` | Check service and device availability / 检查服务及设备可用性 |
+| `timeout` | Check the Agent channel and task state / 检查代理通道及任务状态 |
+| `full` | Check capacity before creating more tasks or files / 新增任务或文件前核查容量 |
+| `uncertain` | Reboot with the same volume and inspect task history. Never replay automatically / 使用原卷重启后核对任务历史，禁止自动重放 |
+
+If dispatch or reply encoding fails, the console reports `uncertain`. A broken output stream can leave the operator without a reply even after a state change. Check the existing task before taking further action. The SDK raises `ValueError` for bad arguments and `ProtocolError` for malformed responses. Transport exceptions propagate. Neither client retries.
+
+派发异常或响应编码失败时，控制台报告 `uncertain`。输出中断时，即使未收到回包，状态也可能已经改变。先核对原任务再决定后续操作。SDK 参数非法时抛出 `ValueError`，响应格式异常时抛出 `ProtocolError`，传输异常向上传递。两种客户端均不重试。

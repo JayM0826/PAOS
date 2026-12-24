@@ -109,6 +109,20 @@ Intelligence is a system resource. Services declare needs per operation. PAOS co
 Non-goals: v0.2 does not build a new CPU or kernel, claim compatibility with all Android/iOS apps, require identical binaries on every device, transparently pool physical memory, place LLMs in hard-real-time loops, enable generic automated payments/locks/vehicle control, or promise fully decentralized consensus and instantaneous revocation during arbitrary partitions. This is a design draft, not production security certification, legal compliance certification or a description of an existing product.
 
 
+<a id="ai-principals"></a>
+### Six principles for AI-native architecture
+
+These principles apply §§2, 6–10, 16, 27 and 41–44 together. The AI principal is the agent entrusted with work on a user's behalf. Models supply inferences, Core decides authority and the executor verifies it again.
+
+1. **AI is a first-class PAOS principal with its own identity, permissions, tasks and resource quotas.** Record the delegator, agent, device, harness and executing service separately. Model output cannot issue a grant.
+2. **In principle, any system resource may be exposed to AI within the user's authority to delegate and the actual grant.** Expose each resource through a controlled capability. Deny by default and enforce owner, domain, device safety and resource limits.
+3. **Every system service must publish machine-readable capability declarations for automatic discovery and dynamic invocation by AI.** Discovery reveals only visible operations and constraints. Check arguments, versions, grants and budgets separately before invocation.
+4. **AI and humans share one capability system to avoid duplicating functionality for AI.** All interfaces use the same service, task, execution and receipt semantics. Authorize each principal separately and keep trusted consent independent of ordinary interaction.
+5. **Support autonomous one-time, standing and cross-device delegation without repeated prompts inside the authorized scope.** Recheck each execution. Proceed directly only when the active grant covers the actual action and mandatory confirmation rules are satisfied. Stop using the grant on material changes, expiry or revocation.
+6. **Users retain final control through revocable grants, auditable execution and independent controls on sensitive data transfers.** Read access excludes permission to send data to a model. Users can inspect tasks, revoke future authority and investigate uncertain outcomes.
+
+[ADR-061](../adr/ADR-061-agent-authority.md) limits the initial implementation. A trusted local single-user session uses a device principal as an agent proxy with one-time grants per task for `file.inspect` and `memory.read` only. The dedicated volume records unconsumed task approvals. This local experiment rebinds them to a fresh session only after state validation. Durable identity, standing grants and cross-device delegation remain planned.
+
 ### Product strategy and openness
 
 The first product turns an existing compatible device into a personal assistant alongside the user’s phone. Real tasks, total cost, reliability and user experience determine value. Measurements across hardware ports guide PAOS ONE, an open reference device. The mobile product line aims to offer an independent alternative to Android and iOS. Other ports follow their own Profiles and hardware tests. See §§25, 29–30 and 36–40.

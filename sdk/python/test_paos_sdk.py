@@ -1,0 +1,104 @@
+"""Offline contract tests. / 离线契约测试。"""
+
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from shutil import copyfile
+from unittest.mock import Mock
+
+from paos_sdk import Client, ProtocolError
+
+
+class ClientTests(unittest.TestCase):
+    def test_requests(self):
+        transport = Mock(return_value={"ok": True, "data": None})
+        client = Client(transport)
+        client.system_status()
+        client.service_list()
+        client.file_list()
+        client.task_list()
+        client.task_create("file.inspect", name="demo")
+        client.task_create("memory.read")
+        client.task_show(id=1)
+        client.task_run(2)
+        client.task_receipt(128)
+        self.assertEqual([call.args[0] for call in transport.call_args_list], [
+            {"op": "system.status"}, {"op": "service.list"},
+            {"op": "file.list"}, {"op": "task.list"},
+            {"op": "task.create", "cap": "file.inspect", "name": "demo"},
+            {"op": "task.create", "cap": "memory.read"},
+            {"op": "task.show", "id": 1}, {"op": "task.run", "id": 2},
+            {"op": "task.receipt", "id": 128},
+        ])
+
+    def test_no_self_approval(self):
+        denied = {"ok": False, "error": "denied"}
+        transport = Mock(return_value=denied)
+        client = Client(transport)
+        self.assertEqual({name for name in dir(Client) if not name.startswith("_")}, {
+            "system_status", "service_list", "file_list", "task_list",
+            "task_create", "task_show", "task_run", "task_receipt",
+        })
+        with self.assertRaises(TypeError):
+            client.task_create("memory.read", approve=True)
+        with self.assertRaises(TypeError):
+            client.task_run(1, actor="owner")
+        self.assertEqual(client.task_run(1), denied)
+        transport.assert_called_once_with({"op": "task.run", "id": 1})
+
+    def test_invalid_arguments_never_dispatched(self):
+        with self.assertRaises(TypeError):
+            Client(None)
+        transport = Mock()
+        client = Client(transport)
+        for method in (client.task_show, client.task_run, client.task_receipt):
+            for bad in (True, False, 0, -1, 129, 1.0, "1", None, {}):
+                with self.assertRaises(ValueError):
+                    method(bad)
+        for args in (("task.approve",), (None,), ("memory.read", "demo"),
+                     ("file.inspect",), ("file.inspect", 1), ("file.inspect", "../demo"),
+                     ("file.inspect", "9demo"), ("file.inspect", "Demo"),
+                     ("file.inspect", "b" * 13), ("file.inspect", "demo\n")):
+            with self.assertRaises(ValueError):
+                client.task_create(*args)
+        transport.assert_not_called()
+
+    def test_detached_reply(self):
+        reply = {"ok": True, "data": {"values": [None, True, "查文件", 1, 0.5]}}
+        result = Client(lambda request: reply).task_list()
+        self.assertEqual(result, reply)
+        result["data"]["values"].clear()
+        self.assertEqual(len(reply["data"]["values"]), 5)
+
+    def test_malformed_reply_never_retried(self):
+        cycle = []
+        cycle.append(cycle)
+        for reply in (None, {}, {"ok": 1, "data": 3}, {"ok": True},
+                      {"ok": False, "error": ""}, {"ok": False, "error": 1},
+                      {"ok": False, "error": "denied", "data": {}},
+                      {"ok": True, "data": {1: 0}}, {"ok": True, "data": (1,)},
+                      {"ok": True, "data": cycle}, {"ok": True, "data": float("nan")}):
+            transport = Mock(return_value=reply)
+            with self.assertRaises(ProtocolError):
+                Client(transport).task_run(7)
+            transport.assert_called_once_with({"op": "task.run", "id": 7})
+
+    def test_unknown_outcome_never_retried(self):
+        transport = Mock(side_effect=TimeoutError)
+        with self.assertRaises(TimeoutError):
+            Client(transport).task_create("memory.read")
+        transport.assert_called_once_with({"op": "task.create", "cap": "memory.read"})
+
+    def test_consumer_outside_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("paos_sdk.py", "example.py"):
+                copyfile(Path(__file__).with_name(name), Path(tmp, name))
+            result = subprocess.run([sys.executable, "-E", "-S", "-B", "example.py"],
+                                    cwd=tmp, check=True, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.stdout.splitlines(), ["task 1", "denied"])
+
+
+if __name__ == "__main__":
+    unittest.main()

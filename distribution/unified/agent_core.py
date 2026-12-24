@@ -1,0 +1,127 @@
+"""One private Rust Core per boot. / 每次启动独立创建常驻 Rust 核心。"""
+
+from contextlib import ExitStack, contextmanager
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Lock
+
+from ..assistant import core
+
+
+_CAPS = ("memory.read", "file.inspect")
+
+
+def _require(ok):
+    if not ok:
+        raise core.CoreError("invalid agent Core receipt")
+
+
+class Runtime:
+    """Only the trusted host calls this API. The callback is local, never IPC input.
+    仅限可信宿主调用。回调由宿主提供，不接受 IPC 传入的代码。
+    """
+
+    def __init__(self, directory):
+        self._root = Path(directory).absolute()
+        self._api = None
+        self._ready = False
+        self._lock = Lock()
+        self._grants = {}
+        self._stack = ExitStack()
+
+    @property
+    def healthy(self):
+        return self._ready and self._api.proc.poll() is None
+
+    def _write(self, op, **fields):
+        reply = self._api.call(op, **fields)
+        _require(type(reply) is dict and not reply)
+
+    def __enter__(self):
+        _require(self._api is None)
+        with ExitStack() as stack:
+            tmp = stack.enter_context(TemporaryDirectory(dir=self._root))
+            self._api = stack.enter_context(core.Client(
+                str(Path(tmp) / "core.db"), os.urandom(32).hex()))
+            # Session bindings only, not device certificates. / 临时会话绑定，不证明硬件身份。
+            self._bindings = dict(user_epoch=1, device_epoch=1)
+            for principal, kind in (("operator", "user"), ("agent", "device")):
+                fingerprint = os.urandom(32).hex()
+                self._bindings[kind + "_fingerprint"] = fingerprint
+                self._write("enroll", id=principal, kind=kind)
+                self._write("bind_identity", id=principal, fingerprint=fingerprint)
+            for cap in _CAPS:
+                self._write("register", id="agent." + cap, device="agent", capability=cap)
+                self._write("start_service", id="agent." + cap)
+            self._stack = stack.pop_all()
+        self._ready = True
+        return self
+
+    def __exit__(self, *args):
+        self._ready = False
+        self._grants.clear()
+        return self._stack.__exit__(*args)
+
+    @contextmanager
+    def _operation(self, n, cap):
+        if (type(n) is not int or not 0 < n < 2**63 or type(cap) is not str
+                or cap not in _CAPS or not self._lock.acquire(blocking=False)):
+            yield False
+            return
+        try:
+            yield self.healthy
+        except (core.CoreError, OSError):
+            # Never reuse a disputed pipe. / 回执不确定时封锁整个会话。
+            self._ready = False
+        finally:
+            self._lock.release()
+
+    def approve(self, n, cap):
+        with self._operation(n, cap) as active:
+            if active and n not in self._grants:
+                self._write("trusted_grant", id=f"permit.{n}", actor="operator",
+                            task=f"task.{n}", service="agent." + cap, **self._bindings)
+                self._grants[n] = cap
+                return True
+        return False
+
+    def revoke(self, n, cap):
+        with self._operation(n, cap) as active:
+            if active and self._grants.get(n) == cap:
+                self._grants[n] = None
+                self._write("revoke", id=f"permit.{n}")
+                return True
+        return False
+
+    def execute(self, n, cap, callback):
+        with self._operation(n, cap) as active:
+            if active and self._grants.get(n) == cap and callable(callback):
+                self._grants[n] = None
+                return self._dispatch(n, cap, callback)
+        return None
+
+    def _dispatch(self, n, cap, callback):
+        task, service = f"task.{n}", "agent." + cap
+        self._write("submit", id=task, actor="operator", priority=1,
+                    steps=[dict(service=service, grant=f"permit.{n}")])
+        claim = self._api.call("claim", id=task)
+        _require(type(claim) is dict and claim == dict(service=service, index=0)
+                 and type(claim["index"]) is int)
+        self._write("check", id=task, index=0)
+        try:
+            value = callback()
+        except Exception:
+            value = None
+        low, high = (0, 2**63 - 1) if cap == "memory.read" else (1, 80)
+        if type(value) is not int or not low <= value <= high:
+            self._write("interrupt", id=task, index=0)
+            return None
+        result = str(value)
+        self._write("finish", id=task, index=0, result=result)
+        receipt = self._api.call("inspect", id=task, receipts=True)
+        expected = dict(state="DONE", next=1, result=result,
+                        steps=[dict(index=0, service=service, result=result)])
+        _require(type(receipt) is dict and receipt == expected
+                 and type(receipt["next"]) is int and type(receipt["steps"][0]["index"]) is int)
+        return value
