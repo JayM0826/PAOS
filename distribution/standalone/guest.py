@@ -107,12 +107,13 @@ def event(*parts):
 
 
 def _workspace(files=None, meter=None):
-    # Only unified Full ships the desk. The optional meter has a separate disk.
-    # 仅统一 Full 包含桌面，可选内存应用使用单独的盘。
+    # Only unified Full ships the desk. Shared mode provides both adapters.
+    # 仅统一 Full 包含桌面，共享模式同时提供两个适配器。
     if Path("/standalone-init").is_file():
         from ..unified.desk import Desk
         desk = Desk(files=files, meter=meter)
         desk.local_disk = files is not None
+        desk.shared = files is not None and meter is not None
         return desk
     require(files is None and meter is None)
     return None
@@ -127,6 +128,8 @@ def console(session, show, keys, desk=None):
 
     if getattr(desk, "local_disk", False) is True:
         state["local_disk"] = True
+    if getattr(desk, "shared", False) is True:
+        state["shared"] = True
 
     def idle():
         if state["keyboard"]:
@@ -208,13 +211,17 @@ def run():
     requested_stop = False
     try:
         with ExitStack() as stack:
-            files = None
-            if "PAOS_LOCAL_DISK" in os.environ:
+            files = meter = None
+            modes = ("PAOS_LOCAL_DISK", "PAOS_METER", "PAOS_SHARED")
+            require(sum(name in os.environ for name in modes) <= 1)
+            require("PAOS_SHARED_CUT" not in os.environ or "PAOS_SHARED" in os.environ)
+            if "PAOS_SHARED" in os.environ:
+                from ..unified.meter_guest import open_shared
+                files, meter = stack.enter_context(open_shared())
+            elif "PAOS_LOCAL_DISK" in os.environ:
                 from .disk import volume
                 files = stack.enter_context(volume())
-            meter = None
-            if "PAOS_METER" in os.environ:
-                require(files is None and os.environ["PAOS_METER"] == "1")
+            elif "PAOS_METER" in os.environ:
                 from ..unified.meter_guest import open_meter
                 meter = stack.enter_context(open_meter())
             api = stack.enter_context(Client(ROOT / "core.db", os.urandom(32).hex()))

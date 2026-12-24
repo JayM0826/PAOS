@@ -70,6 +70,15 @@ class MeterUI(unittest.TestCase):
                 self.assertIn(f"{value} MiB", labels)
                 self.assertIn("Action denied", labels)
 
+    def test_shared_volume_requires_explicit_context(self):
+        view = dict(self.press("i"), local_disk=True)
+        state = dict(self.state, local_disk=True, shared=True)
+        self.assertTrue(panel.pixels(state, 800, desk=view))
+        for bad in (dict(self.state, shared=True), dict(state, shared=1),
+                    dict(state, shared=False), dict(self.state, local_disk=True)):
+            self.assertRaises(ValueError, panel.pixels, bad, 800, desk=view)
+        self.assertRaises(ValueError, panel.pixels, state, 800, desk=self.press())
+
     def test_invalid_snapshots_never_reach_raster(self):
         view = self.press("i", "g", "r")
         meter = view["meter"]

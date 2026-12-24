@@ -32,7 +32,8 @@ TILES = {
 
 
 def _check(s):
-    if (type(s) is not dict or s.keys() not in (FIELDS, FIELDS | {"local_disk"})
+    if (type(s) is not dict or s.keys() not in (FIELDS, FIELDS | {"local_disk"}, FIELDS | {"local_disk", "shared"})
+            or ("shared" in s and s["shared"] is not True)
             or ("local_disk" in s and s["local_disk"] is not True)
             or type(s["page"]) is not int or s["page"] not in (1, 2)
             or any(type(s[k]) is not int or not 0 <= s[k] < 10**10 for k in NUMBERS)
@@ -126,7 +127,7 @@ def _workspace(state, side, desk):
         fields.add("local_disk")
     if app in ("documents", "apps"):
         fields.add(app)
-    if app == "apps" and "meter" in desk and "local_disk" not in state:
+    if app == "apps" and "meter" in desk and ("local_disk" not in state or state.get("shared") is True):
         fields.add("meter")
     if desk.keys() != fields or type(desk["offset"]) is not int or desk["offset"] != 0:
         raise ValueError("invalid standalone workspace")

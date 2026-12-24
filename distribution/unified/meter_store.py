@@ -44,17 +44,22 @@ def _restore(fd, raw, pin):
         state = json.loads(data)
     except (ValueError, RecursionError):
         raise ValueError("invalid meter record") from None
+    _validate_state(state, generation, raw, pin)
+    _require(_encode(state) == data)
+    return state
+
+
+def _validate_state(state, generation, raw, pin):
     _require(type(state) is dict and state.keys() == {
         "generation", "status", "result", "identity", "app", "pin"})
     _require(type(state["generation"]) is int and state["generation"] == generation
              and type(state["identity"]) is str and re.fullmatch("[0-9a-f]{64}", state["identity"])
-             and state["app"] == raw.decode("ascii") and state["pin"] == pin)
+             and type(state["app"]) is str and state["app"] == raw.decode("ascii")
+             and type(state["pin"]) is str and state["pin"] == pin)
     result = state["result"]
     _require(result is None or _valid(result))
     reachable = _EMPTY if result is None else _COMPLETED
-    _require(type(state["status"]) is str and generation in reachable.get(state["status"], ())
-             and _encode(state) == data)
-    return state
+    _require(type(state["status"]) is str and generation in reachable.get(state["status"], ()))
 
 
 class Store:

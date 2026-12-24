@@ -55,7 +55,8 @@ REGISTRY = {
         *modules("resident", "panel"), *modules("unified", "panel reports history desk notes "
                                               "desk_keys raster workspace insights devices notestore filestore documents catalog text_service app_process alpha_guest "
                                               "app_manifest app_registry app_broker app_runtime core_guest "
-                                              "checkpoint journal transaction recovery_guest meter_store meter_guest"))),
+                                              "checkpoint journal transaction recovery_guest meter_store meter_guest "
+                                              "shared_codec shared_store"))),
     "mps2-an385": ((), (ELF,)),
     "micro": (("mps2-an385",), ()),
 }

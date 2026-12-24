@@ -75,12 +75,12 @@ def _rail(c, app):
     c.text(22, 557, "Dashboard" if app == "home" else "Home", WHITE)
 
 
-def _home(c, local_disk):
+def _home(c, local_disk, shared=False):
     c.rect(212, 28, 560, 164, 0x10494E, 18)
     c.text(242, 66, "Desktop", WHITE, 5)
     if local_disk:
         c.text(242, 126, "F8 Documents on local disk", MINT)
-        c.text(242, 158, "Other apps in RAM only", WHITE)
+        c.text(242, 158, "F9 Meter on same disk" if shared else "Other apps in RAM only", WHITE)
     else:
         c.text(242, 132, "Press 1 to 4 to open", MINT)
     # Pixel sunset over water. / 像素风水面落日。
@@ -317,6 +317,8 @@ def _files(c, rows, offset):
 
 def _local_devices(state, local_disk):
     storage = "Documents on disk" if local_disk else "Docs in RAM"
+    if state.get("shared") is True:
+        storage = "F8 + F9 on disk"
     if "total" not in state:
         return (storage, "Device readings unavailable in preview.")
     core = "ready" if state["core"] else "unavailable"
@@ -338,7 +340,7 @@ def render(side, desk, state, rows):
     c = Canvas(side, PAPER)
     _rail(c, app)
     if app == "home":
-        _home(c, local_disk)
+        _home(c, local_disk, state.get("shared") is True)
         if ram_only:
             c.text(242, 162, "Documents in RAM only", WHITE)
     else:

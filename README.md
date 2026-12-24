@@ -20,6 +20,12 @@
 - [Coordination](https://github.com/JayM0826/PAOS/issues/455)　A three-profile regression completed 21 boots. A separate trial tested reconnection.
 - [Intelligence](distribution/unified/ALPHA.md)　In one restricted trial Full contacted Qwen3.7-Plus via a host relay and checked temporary storage inside the guest.
 
+### What survives an interrupted save?
+
+[Run the four-boot experiment](distribution/unified/SHARED-250.md) · [Storage design](spec/adr/ADR-055-shared-volume.md) · [Results](PROGRESS.md)
+
+In the optional Full QEMU lab, F8 documents and F9 Meter now share a journal. Edit a saved document and stop the VM before the change commits. On reboot, check the original text and the unused permission together. Run Meter, remove it and reopen the document. The dedicated virtual disk uses synthetic data. Existing volumes stay separate.
+
 ### One permission across a reboot
 
 [Try Meter in Full QEMU](distribution/unified/METER-245.md) · [Standalone Linux sample](examples/meter245/README.md) · [241–260 plan](management/PLAN-241-260.md)
