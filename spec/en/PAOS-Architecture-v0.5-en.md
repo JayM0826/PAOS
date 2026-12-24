@@ -125,6 +125,8 @@ These principles apply §§2, 6–10, 16, 27 and 41–44 together. The AI princi
 
 [ADR-062](../adr/ADR-062-local-domain.md) defines the `domain.1` experiment. Two local agents retain distinct identities across boots and map to separate session devices in one Rust Core. The owner controls rotation and bounded grants. Execution rechecks authority after queueing. Offline import retains history without transferring authority. Hardware identity and cross-device delegation still require separate evidence.
 
+[ADR-063](../adr/ADR-063-app-sdk.md) defines the Full preview application package. For each run the owner selects a reviewed package and authorizes one local reading through Core. An optional bounded WebAssembly expression receives only the integer reading. Removal prevents future starts and preserves history. The package digest identifies reviewed bytes and does not authenticate the publisher.
+
 ### Product strategy and openness
 
 The first product turns an existing compatible device into a personal assistant alongside the user’s phone. Real tasks, total cost, reliability and user experience determine value. Measurements across hardware ports guide PAOS ONE, an open reference device. The mobile product line aims to offer an independent alternative to Android and iOS. Other ports follow their own Profiles and hardware tests. See §§25, 29–30 and 36–40.

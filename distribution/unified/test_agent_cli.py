@@ -161,6 +161,86 @@ class DomainCommands(unittest.TestCase):
                 self.assertEqual(reply, truncated)
 
 
+class PackageCommands(unittest.TestCase):
+    pin = "ab01" * 16
+    app = "org.demo.stat"
+
+    def test_operator_only_commands(self):
+        target = f"{self.app} {self.pin}"
+        table = {
+            "pkg history 1": {"op": "pkg.history", "n": 1},
+            "pkg history 128": {"op": "pkg.history", "n": 128},
+            "pkg begin " + self.pin: {"op": "pkg.begin", "pin": self.pin},
+            "pkg chunk 00": {"op": "pkg.chunk", "hex": "00"},
+            "pkg chunk " + "fa" * 48: {"op": "pkg.chunk", "hex": "fa" * 48},
+            "pkg remove " + target: {"op": "pkg.remove", "id": self.app, "pin": self.pin},
+            "pkg run " + target: {"op": "pkg.run", "id": self.app, "pin": self.pin},
+            "pkg run " + target + " file1": {"op": "pkg.run", "id": self.app,
+                                            "pin": self.pin, "name": "file1"},
+        }
+        for verb in ("list", "history", "commit", "abort"):
+            table["pkg " + verb] = {"op": "pkg." + verb}
+        for command, request in table.items():
+            with self.subTest(command=command):
+                self.assertEqual(agent_cli.parse("paos " + command, domain=True), request)
+                with self.assertRaises(ValueError):
+                    agent_cli.parse(command)
+                with self.assertRaises(ValueError):
+                    agent_cli.parse("as alpha " + command, domain=True)
+
+    def test_history_by_sequence_returns_one_record_without_rerun(self):
+        recent = [dict(n=n, status="done") for n in range(113, 129)]
+        earlier = dict(n=1, status="uncertain", reading=None, result=None)
+        dispatch = Mock(side_effect=[dict(ok=True, data=recent), dict(ok=True, data=earlier)])
+        sink = io.StringIO()
+        agent_cli.console(dispatch, io.StringIO("help\npkg history\npaos pkg history 1\n"), sink, domain=True)
+        guide, latest, record = map(json.loads, sink.getvalue().splitlines())
+        self.assertIn("pkg history N", guide["data"]["commands"])
+        self.assertEqual(latest["data"], recent)
+        self.assertEqual(record["data"], earlier)
+        self.assertEqual(dispatch.call_args_list, [call({"op": "pkg.history"}),
+                                                   call({"op": "pkg.history", "n": 1})])
+
+    def test_longest_run_fits_without_prefix(self):
+        app = ".".join(["a" * 12] * 3)
+        name = "z" * 12
+        command = f"pkg run {app} {self.pin} {name}"
+        self.assertEqual(len(command), 124)
+        expected = {"op": "pkg.run", "id": app, "pin": self.pin, "name": name}
+        self.assertEqual(agent_cli.parse(command + "    \r\n", domain=True), expected)
+        with self.assertRaises(ValueError):
+            agent_cli.parse("paos " + command, domain=True)
+
+    def test_bad_package_fields(self):
+        bad = ["pkg", "pkg begin", "pkg chunk", "pkg run", "pkg remove", "pkg list all",
+               "pkg history 0", "pkg history 129", "pkg history 01", "pkg history +1", "pkg history 1 2",
+               "pkg commit x", "pkg abort x", "pkg chunk ab cd", "pkg exec",
+               f"pkg remove {self.app} {self.pin} x", f"pkg run {self.app} {self.pin} x y"]
+        for chunk in ("f", "f" * 95, "ff" * 49, "0A", "gg", "00ff;quit", "００"):
+            bad.append("pkg chunk " + chunk)
+        for pin in (self.pin[:-1], self.pin + "1", self.pin.upper(), "g" * 64, "0x" + self.pin[2:]):
+            bad.extend([f"pkg begin {pin}", f"pkg run {self.app} {pin}", f"pkg remove {self.app} {pin}"])
+        for app in ("a.b", "a.b.c.d", "a..b", "a/b/c", "1.b.c", "a.b.C", "a.-.c", "a.b." + "c" * 13):
+            bad.extend([f"pkg run {app} {self.pin}", f"pkg remove {app} {self.pin}"])
+        for name in ("A", "../x", "3", "x" * 13):
+            bad.append(f"pkg run {self.app} {self.pin} {name}")
+        for command in bad:
+            with self.subTest(command=command), self.assertRaises(ValueError):
+                agent_cli.parse(command, domain=True)
+
+    def test_chunk_order_no_commit_on_truncated_input(self):
+        dispatch = Mock(return_value={"ok": True, "data": True})
+        source = io.StringIO(f"help\npkg begin {self.pin}\npkg chunk 00\npkg chunk ab\npkg commit")
+        sink = io.StringIO()
+        agent_cli.console(dispatch, source, sink, domain=True)
+        replies = list(map(json.loads, sink.getvalue().splitlines()))
+        self.assertIn("pkg begin PIN", replies[0]["data"]["commands"])
+        self.assertEqual(replies[-1], {"ok": False, "error": "invalid"})
+        self.assertEqual(dispatch.call_args_list, [call({"op": "pkg.begin", "pin": self.pin}),
+                                                   call({"op": "pkg.chunk", "hex": "00"}),
+                                                   call({"op": "pkg.chunk", "hex": "ab"})])
+
+
 class Console(unittest.TestCase):
     def session(self, text, dispatch):
         source = io.StringIO(text)
