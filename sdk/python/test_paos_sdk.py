@@ -35,6 +35,32 @@ class ClientTests(unittest.TestCase):
             {"op": "task.receipt", "id": 128},
         ])
 
+    def test_delegated_run_uses_reference_only(self):
+        denied = {"ok": False, "error": "denied"}
+        legacy = Mock(return_value=denied)
+        self.assertEqual(Client(legacy).task_run(1, grant=None), denied)
+        legacy.assert_called_once_with({"op": "task.run", "id": 1})
+        for grant in (1, 32):
+            transport = Mock(return_value=denied)
+            self.assertEqual(Client(transport).task_run(128, grant=grant), denied)
+            transport.assert_called_once_with({"op": "task.run", "id": 128, "grant": grant})
+        transport = Mock()
+        client = Client(transport)
+        for bad in (True, 0, -1, 129):
+            with self.assertRaises(ValueError):
+                client.task_run(bad, grant=1)
+        for bad in (True, False, -1, 0, 33, 1.0, "1", {}, {"actor": "alpha"}):
+            with self.assertRaises(ValueError):
+                client.task_run(3, grant=bad)
+        for field in ("actor", "owner", "approve", "uses"):
+            with self.assertRaises(TypeError):
+                client.task_run(3, grant=1, **{field: "alpha"})
+        transport.assert_not_called()
+        transport.side_effect = TimeoutError
+        with self.assertRaises(TimeoutError):
+            client.task_run(3, grant=1)
+        transport.assert_called_once_with({"op": "task.run", "id": 3, "grant": 1})
+
     def test_no_self_approval(self):
         denied = {"ok": False, "error": "denied"}
         transport = Mock(return_value=denied)

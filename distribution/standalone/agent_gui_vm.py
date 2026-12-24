@@ -65,18 +65,36 @@ def _exercise(vm, deadline):
             frames.append(label)
         press("esc")
 
+    def reopen():
+        # Re-enter from the same serial session without creating or running tasks.
+        # 同一串口会话重新进入面板，不新建或再次执行任务。
+        for index in (0, 1):
+            if index:
+                press("down")
+            label = f"{len(frames)+1:03d}-reopen-task{index+1}"
+            _wait_frame(vm, deadline, label, tasks, index)
+            frames.append(label)
+        press("esc")
+
+    def verify_console():
+        ask("system status", dict(ok=True, data=dict(core="ready", tasks=len(tasks))))
+        ask("task list", dict(ok=True, data=tasks))
+        ask("task receipt 1", dict(ok=True, data=tasks[0]))
+        ask("task show 2", dict(ok=True, data=tasks[1]))
+
     ask("file put demo hello world", dict(ok=True, data=dict(name="demo", version=1)))
     ask("task create file.inspect demo", dict(ok=True, data=tasks[0]))
     ask("task create memory.read", dict(ok=True, data=tasks[1]))
     ask("desktop", dict(ok=True, data=True), interact=panel)
-    ask("task list", dict(ok=True, data=tasks))
-    ask("task receipt 1", dict(ok=True, data=tasks[0]))
-    ask("task show 2", dict(ok=True, data=tasks[1]))
+    verify_console()
+    ask("desktop", dict(ok=True, data=True), interact=reopen)
+    verify_console()
     ask("task run 1", agent_vm._DENIED)
     ask("task run 2", agent_vm._DENIED)
     ask("quit", dict(ok=True, data=dict(quit=True)))
     require(agent_vm._line(vm.process, deadline) == b"PAOS EXIT agent 0", "missing console exit")
-    return dict(commands=commands, keys=keys, frames=frames, tasks=tasks,
+    return dict(commands=commands, keys=keys, frames=frames, tasks=tasks, panel_reopened=True,
+                core_ready_after_reopen=True,
                 repeat_denied=True, revoked_run_denied=True)
 
 
@@ -96,7 +114,7 @@ def run(image, sha, evidence):
         after = meter_vm._disk(disk.fileno(), path)
         with agent_store.Store(path) as store:
             saved = store.load()
-        require(agent_vm._equal(saved.get("tasks"), result["tasks"]), "task journal mismatch")
+        require(agent_vm._equal(agent_vm._saved_tasks(saved), result["tasks"]), "task journal mismatch")
         report = dict(schema="paos.standalone.agent_gui_vm.v1", sha256=sha,
                       disk_sha256=sha256(after).hexdigest(), environment="qemu",
                       activation_allowed=False, physical_evidence="not_run", **result)

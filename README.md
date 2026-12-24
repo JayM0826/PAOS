@@ -10,11 +10,25 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
-### Delegate a task from the console · v0.8 Beta development
+### Does a grant survive a reboot? · Batches 331–340
+
+The Full prototype now has a local domain for one owner and two fixed agents, `alpha` and `beta`. The owner can limit a grant to a document version, a number of uses and an expiry time. **Two QEMU boots verified the remaining use and the first receipt.** [Evidence and limits](https://github.com/JayM0826/PAOS/issues/484). This offline QEMU experiment uses a private `domain.1` volume. It does not verify hardware identity, multi-user isolation or online inference.
+
+1. Follow the [console tutorial](distribution/unified/AGENT_CLI.md) to prepare a reviewed domain image and a new session. Check `identity list`. Give `alpha` two inspections of a synthetic document.
+2. Try the grant as `beta`. Expect denial with both uses intact. Run once as `alpha`, then quit and reopen the same session. Check the first receipt and the one remaining use.
+3. To run the [automated two-boot check](distribution/standalone/domain_vm.py) separately, use the tutorial’s image and digest with a fresh evidence path. It also checks exhaustion, identity rotation and jobs from both agents.
+
+~~~sh
+python3 -B -m distribution.standalone.domain_vm "$image" "$lab/domain" --sha256 "$pin"
+~~~
+
+[331–340 plan and gates](management/PLAN-331-340.md) · [Local authority model](spec/adr/ADR-062-local-domain.md) · [Import from a read-only copy](distribution/unified/MIGRATE.md)
+
+### Delegate a task from the console · Batches 321–330
 
 Boot the Full image in the private QEMU lab with a dedicated Agent volume. Use the serial console without a desktop or network. Ask the built-in Agent to inspect a document, protect a version against overwrites or read available memory. Approve one request, inspect its receipt and revoke another after restart. The optional graphical task panel shares that session. Only the operator can remove protection.
 
-This is a single-owner experiment with a fixed local worker. The original Home volume stays separate. No online model, public RPC, persistent Agent identity or general filesystem access is required or demonstrated here.
+The original console is a single-owner experiment with a fixed local worker. The original Home volume stays separate. No online model, public RPC, persistent Agent identity or general filesystem access is required or demonstrated here.
 
 [Start the console](distribution/unified/AGENT_CLI.md) · [Python SDK preview](sdk/python/README.md) · [Six principles](spec/en/PAOS-Architecture-v0.5-en.md#ai-principals) · [321–380 roadmap](management/PLAN-321-380.md) · [Evidence](PROGRESS.md)
 

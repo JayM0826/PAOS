@@ -59,7 +59,8 @@ REGISTRY = {
                                               "shared_codec shared_store doc_task resident_task resident_query "
                                               "async_task query_process credential "
                                               "event_task event_process service_launch native_transport home_text task_store task_queue "
-                                              "agent_core agent_channel agent_service agent_store agent_cli agent_desktop"))),
+                                              "agent_core agent_channel agent_service agent_store agent_cli agent_desktop "
+                                              "domain_service domain_identity domain_peer domain_jobs domain_migrate"))),
     "mps2-an385": ((), (ELF,)),
     "micro": (("mps2-an385",), ()),
 }

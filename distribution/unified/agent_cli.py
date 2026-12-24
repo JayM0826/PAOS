@@ -25,7 +25,92 @@ _HELP = {
 }
 
 
-def parse(line: str) -> dict:
+_DOMAIN_SIMPLE = {"identity list": "identity.list", "grant list": "grant.list",
+                  "job list": "job.list", "legacy status": "legacy.status"}
+_DOMAIN_HELP = {
+    "commands": [*_HELP["commands"], *_DOMAIN_SIMPLE, "identity rotate ACTOR",
+                 "grant issue ACTOR file.inspect NAME USES SECONDS",
+                 "grant issue ACTOR file.protect NAME USES SECONDS",
+                 "grant issue ACTOR memory.read USES SECONDS", "grant revoke G",
+                 "as ACTOR service list", "as ACTOR task create file.inspect NAME",
+                 "as ACTOR task create file.protect NAME", "as ACTOR task create memory.read",
+                 "as ACTOR task show ID", "as ACTOR task receipt ID", "as ACTOR task run ID [grant G]",
+                 "job submit ACTOR ID [grant G]", "job cancel J", "task cancel ID", "task access ID"],
+    "en": "Optional paos prefix. NAME [a-z][a-z0-9]{0,11}. TEXT 1-80 printable ASCII characters. "
+          "Task IDs 1-128. Operator only: check task access ID before approval. "
+          "Use manual approval or a matching grant. Only the operator may unlock. "
+          "Reboot to check uncertain results, never retry. Actors alpha/beta. "
+          "USES and G 1-32, SECONDS 1-86400, J 1-128.",
+    "zh": "可加 paos 前缀。NAME 匹配 [a-z][a-z0-9]{0,11}，TEXT 为 1 至 80 个可打印 ASCII 字符。"
+          "任务号为 1 至 128。仅操作员可人工批准，请先用 task access ID 核对授权对象。"
+          "可使用人工批准或匹配的授权。只有操作员可解锁。结果未决时重启核查，不重试。代理为 alpha 或 beta。"
+          "USES 和 G 为 1 至 32，SECONDS 为 1 至 86400，J 为 1 至 128。",
+}
+
+
+def _number(token, limit=128):
+    if not re.fullmatch("[1-9][0-9]{0,4}", token) or int(token) > limit:
+        raise ValueError("invalid number")
+    return int(token)
+
+
+def _target(words):
+    if words == ["memory.read"]:
+        return {"cap": "memory.read"}
+    if (len(words) == 2 and words[0] in ("file.inspect", "file.protect")
+            and re.fullmatch(_NAME, words[1])):
+        return {"cap": words[0], "name": words[1]}
+    raise ValueError("invalid capability")
+
+
+def _with_grant(words):
+    if len(words) == 1:
+        return {"id": _number(words[0])}
+    if len(words) == 3 and words[1] == "grant":
+        return {"id": _number(words[0]), "grant": _number(words[2], 32)}
+    raise ValueError("invalid grant")
+
+
+def _agent_request(words):
+    # This allowlist deliberately excludes operator commands and nested identities.
+    # 代理请求不接受操作员指令或嵌套身份。
+    if words == ["service", "list"]:
+        return {"op": "service.list"}
+    if words[:2] == ["task", "create"]:
+        return {"op": "task.create", **_target(words[2:])}
+    if words[:2] == ["task", "run"]:
+        return {"op": "task.run", **_with_grant(words[2:])}
+    if len(words) == 3 and words[0] == "task" and words[1] in ("show", "receipt"):
+        return {"op": "task." + words[1], "id": _number(words[2])}
+    raise ValueError("invalid agent command")
+
+
+def _domain_command(words):
+    simple = _DOMAIN_SIMPLE.get(" ".join(words))
+    if simple:
+        return {"op": simple}
+    match words:
+        case ["identity", "rotate", ("alpha" | "beta") as actor]:
+            return {"op": "identity.rotate", "actor": actor}
+        case ["grant", "issue", ("alpha" | "beta") as actor, *target, uses, seconds]:
+            return {"op": "grant.issue", "actor": actor, **_target(target),
+                    "uses": _number(uses, 32), "seconds": _number(seconds, 86400)}
+        case ["grant", "revoke", grant]:
+            return {"op": "grant.revoke", "id": _number(grant, 32)}
+        case ["as", ("alpha" | "beta") as actor, *request]:
+            return {"op": "agent.request", "actor": actor, "request": _agent_request(request)}
+        case ["job", "submit", ("alpha" | "beta") as actor, *args]:
+            return {"op": "job.submit", "actor": actor, **_with_grant(args)}
+        case ["job", "cancel", job]:
+            return {"op": "job.cancel", "id": _number(job)}
+        case ["task", "access", task]:
+            return {"op": "task.access", "id": _number(task)}
+        case ["task", "cancel", task]:
+            return {"op": "task.revoke", "id": _number(task)}
+    raise ValueError("invalid command")
+
+
+def parse(line: str, *, domain=False) -> dict:
     """Parse one complete command without evaluating shell syntax. / 单条指令，不执行脚本。"""
     if type(line) is not str or len(line) > _LIMIT + 2:
         raise ValueError("invalid command")
@@ -43,22 +128,20 @@ def parse(line: str) -> dict:
     simple = _SIMPLE.get(" ".join(words))
     if simple:
         return {"op": simple}
-    if words == ["task", "create", "memory.read"]:
-        return {"op": "task.create", "cap": "memory.read"}
+    if words[:2] == ["task", "create"]:
+        return {"op": "task.create", **_target(words[2:])}
     if len(words) == 3 and words[:2] == ["file", "unprotect"] and re.fullmatch(_NAME, words[2]):
         return {"op": "file.unprotect", "name": words[2]}
-    if (len(words) == 4 and words[:2] == ["task", "create"]
-            and words[2] in ("file.inspect", "file.protect") and re.fullmatch(_NAME, words[3])):
-        return {"op": "task.create", "cap": words[2], "name": words[3]}
-    if (len(words) == 3 and words[0] == "task" and words[1] in _BY_ID
-            and re.fullmatch("[1-9][0-9]{0,2}", words[2]) and int(words[2]) <= 128):
-        return {"op": "task." + words[1], "id": int(words[2])}
+    if len(words) == 3 and words[0] == "task" and words[1] in _BY_ID:
+        return {"op": "task." + words[1], "id": _number(words[2])}
+    if domain is True:
+        return _domain_command(words)
     raise ValueError("invalid command")
 
 
-def _response(dispatch, request):
+def _response(dispatch, request, domain):
     if request["op"] == "help":
-        return {"ok": True, "data": _HELP}
+        return {"ok": True, "data": _DOMAIN_HELP if domain is True else _HELP}
     if request["op"] == "quit":
         return {"ok": True, "data": {"quit": True}}
     reply = dispatch(request)
@@ -77,7 +160,7 @@ def _response(dispatch, request):
     return {"ok": False, "error": "uncertain"}
 
 
-def console(dispatch, input_stream, output_stream):
+def console(dispatch, input_stream, output_stream, *, domain=False):
     """Caller owns the service and both text streams. / 调用方持有服务和两个文本流。"""
     while True:
         line = input_stream.readline(_LIMIT + 2)
@@ -94,13 +177,13 @@ def console(dispatch, input_stream, output_stream):
             # A truncated task number can target another task. / 截断的编号可能指向另一项任务。
             if not line.endswith("\n"):
                 raise ValueError("incomplete command")
-            request = parse(line)
+            request = parse(line, domain=domain)
         except ValueError:
             encoded = '{"ok":false,"error":"invalid"}'
         else:
             quitting = request["op"] == "quit"
             try:
-                reply = _response(dispatch, request)
+                reply = _response(dispatch, request, domain)
                 encoded = json.dumps(reply, allow_nan=False, separators=(",", ":"))
             except Exception:
                 # A failed reply can follow a durable transition. Never echo details or replay.

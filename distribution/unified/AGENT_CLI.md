@@ -21,9 +21,9 @@ python3 -B -m distribution.standalone.agent_vm "$image" "$lab/serial" --sha256 "
 python3 -B -m distribution.standalone.agent_gui_vm "$image" "$lab/panel" --sha256 "$pin"
 ~~~
 
-`play_agent` is headless. The separate panel probe uses an emulated keyboard and checks the framebuffer. A new 1 MiB volume is labeled `paos-agent`. It accepts up to 32 short ASCII files and 128 tasks. Never reuse Home or an earlier populated `agent.1` volume. The new format is `agent.2`. Preserve interrupted volumes and investigate them without reissuing the request. Volume checks detect corruption but cannot establish authenticity or prevent rollback.
+`play_agent` is headless. The separate panel probe uses an emulated keyboard and checks the framebuffer. A new 1 MiB volume is labeled `paos-agent`. It accepts up to 32 short ASCII files and 128 tasks. Never reuse Home or an earlier populated `agent.1` volume. The original console uses `agent.2`. Use a separate session for a domain image. Preserve interrupted volumes and investigate them without reissuing the request. Volume checks detect corruption but cannot establish authenticity or prevent rollback.
 
-`play_agent` 不启用图形界面。独立面板验证使用仿真键盘并核对帧缓冲。新建 1 MiB 的 `paos-agent` 卷，最多 32 份 ASCII 短文档和 128 项任务。当前格式为 `agent.2`，不要复用 Home 或已有记录的早期 `agent.1` 卷。中断时保留原卷，排查时不得重放请求。卷校验能够检测损坏，不能证明来源或阻止整卷回滚。
+`play_agent` 不启用图形界面。独立面板验证使用仿真键盘并核对帧缓冲。新建 1 MiB 的 `paos-agent` 卷，最多 32 份 ASCII 短文档和 128 项任务。原控制台格式为 `agent.2`，域版镜像请另建会话，不要复用 Home 或已有记录的早期 `agent.1` 卷。中断时保留原卷，排查时不得重放请求。卷校验能够检测损坏，不能证明来源或阻止整卷回滚。
 
 ## Try it offline / 离线试用
 
@@ -70,6 +70,59 @@ One command per line, up to 128 printable ASCII characters excluding LF or CRLF.
 
 每行一条命令，最多 128 个可打印 ASCII 字符，不含 LF 或 CRLF。命令使用小写和普通空格，编号为 1 至 128 的十进制整数，不能有前导零。NAME 须匹配 `[a-z][a-z0-9]{0,11}`。TEXT 为 1 至 80 个可打印 ASCII 字符。NAME 后首个空格之后的内容原样保存，包括引号和后续空格，不展开脚本。每行输入立即回复一行 JSON。空行、过长行各返回一次错误。EOF 与 `quit` 将控制权交回调用者，保留服务。
 
+## Domain console / 域版控制台
+
+Only a domain-enabled host calls `console(..., domain=True)`. Check `help` for `identity list`. The original console rejects the extra commands. Ordinary task creation defaults to `alpha`. Only the trusted console operator can manually approve tasks. Before approval, compare `task show N` and `task access N` with `identity list` and `grant list`. Verify the intended actor, epoch, capability, document version and any grant. Stop on a mismatch.
+
+只有域版宿主才会调用 `console(..., domain=True)`。输入 `help`，在帮助中查找 `identity list`。旧版控制台拒绝扩展命令。普通任务默认归属 `alpha`。只有可信控制台操作员能人工批准任务。批准前先对照 `task show N`、`task access N`、`identity list` 和 `grant list`，核对授权对象、身份代次、能力、文档版本及关联授权。信息不符时停止。
+
+Use `alpha` or `beta` for A. N identifies a task and J a job, each from 1 to 128. G identifies a grant from 1 to 32. Set U to 1–32 uses and S to 1–86400 seconds. Omit the brackets when typing an optional argument.
+
+A 仅限 `alpha` 或 `beta`。N 为任务号，J 为作业号，各为 1 至 128。G 为授权号，范围 1 至 32。U 为 1 至 32 次，S 为 1 至 86400 秒。输入可选参数时省略方括号。
+
+| Console / 控制台 | Effect / 作用 |
+| --- | --- |
+| `identity list` | Show the owner and agent identities / 查看所有者与各代理身份 |
+| `identity rotate A` | Rotate one identity and revoke old grants / 轮换指定代理身份并撤销旧授权 |
+| `grant issue A file.inspect NAME U S` | Delegate inspection of a specific revision / 委托检查指定文档版本 |
+| `grant issue A file.protect NAME U S` | Delegate a read-only lock on that revision / 委托为指定版本加只读锁 |
+| `grant issue A memory.read U S` | Delegate available memory reads / 委托读取可用内存 |
+| `grant list` | Review grants, remaining uses and expiry / 核对授权、剩余次数和有效期 |
+| `grant revoke G` | Revoke a grant / 撤销指定授权 |
+| `task access N` | Review actor, epoch, version and grant / 核对代理、身份代次、版本与授权 |
+| `task cancel N` | Alias for `task revoke N` / 等同于撤销任务 |
+| `as A service list` | View services as the selected agent / 以指定代理查看服务 |
+| `as A task create file.inspect NAME` | Request an inspection / 申请检查文档 |
+| `as A task create file.protect NAME` | Request read-only protection / 申请只读保护 |
+| `as A task create memory.read` | Request a memory reading / 申请读取内存 |
+| `as A task show N` | Read an accessible task / 查看有权访问的任务 |
+| `as A task run N [grant G]` | Run under manual approval or an explicit grant / 人工批准后执行，或明确引用授权执行 |
+| `as A task receipt N` | Check a completed task / 查看已完成任务回执 |
+| `job submit A N [grant G]` | Queue a run and obtain a job ID / 将执行请求入队，取得作业号 |
+| `job list` | List this session’s jobs / 列出本次会话的作业 |
+| `job cancel J` | Cancel a queued job only / 仅取消尚在排队的作业 |
+| `legacy status` | Show imported format and counts / 查看导入来源格式与数量 |
+
+Example on an empty domain volume. Read each returned ID before proceeding. Substitute the actual task and grant IDs for the example values. Skip manual approval when using the explicit grant below. Check the receipt and remaining uses after execution.
+
+下例使用空白域卷。每一步先核对实际返回的任务号与授权号，再替换示例中的编号。下例明确使用限次授权，无需另行批准该任务。执行后核对回执和剩余次数。
+
+~~~text
+identity list
+as beta task create memory.read
+task show 1
+task access 1
+grant issue beta memory.read 1 120
+grant list
+as beta task run 1 grant 1
+as beta task receipt 1
+grant list
+~~~
+
+The operator selects a fixed agent with `as`. The [SDK](../../sdk/python/README.md) sends only the inner request, for example `client.task_run(1, grant=1)`. The trusted host binds the caller. Do not pass `actor` from an application. A queued job can finish before cancellation. Check the task and receipt after an interruption, without resubmitting. Revoking a grant cannot undo a completed file lock.
+
+操作员用 `as` 选择固定代理。[SDK](../../sdk/python/README.md) 只提交内部请求，例如 `client.task_run(1, grant=1)`。调用身份由可信宿主绑定，应用不得自行传入 `actor`。排队作业可能先于取消请求完成。中断后请先核对任务和回执，切勿重复提交。撤销授权不会解除已经生效的只读锁。
+
 ## Protect a document / 保护文档
 
 Enter `task create file.protect demo`, inspect the returned task ID, then approve and run it. The service blocks writes to the protected document. A successful protection receipt has the integer result `1`. It records the action at execution time. Use `file protected` to check which names are currently locked.
@@ -80,15 +133,19 @@ Revoking a pending task cannot remove an applied lock. Only the human operator c
 
 撤销待执行任务无法解除已生效的只读锁。只有人类操作员可以显式执行 `file unprotect demo` 解锁文档。代理没有解锁操作。若结果未决，使用原卷重启，先核对任务与受保护文件列表。
 
+Grant expiry is checked on admission under the writer lock after the worker returns. A queued request must still qualify. Admitted work may finish after expiry. Old grants stay visible for audit, but cannot be used on a rewritten document. The panel assumes alpha. Once beta has task history, use the console for all tasks on that volume.
+
+执行端在收到工作进程回包后持写锁核对期限，排队期间到期则拒绝。已准入的操作可以在期限结束后完成。旧授权留作审计，不能用于改写后的文档。图形面板仅识别 alpha，卷内一旦有 beta 任务历史，请使用控制台管理该卷。
+
 ## Task states and desktop / 任务状态与桌面
 
 A new task is `draft`. The operator may approve it once (`approved`) or revoke it before execution (`revoked`). Writing a document again invalidates its drafts and approvals even if the bytes are identical. The volume holds up to 32 files and 128 tasks. A `done` receipt gives the document size (1–80 bytes), the protection result (1) or the available memory in MiB (including zero). After `uncertain`, reboot with the same volume and check `task show ID`. Only completed tasks have receipts.
 
 新任务为 `draft`。操作员可批准一次（`approved`），也可在执行前撤销（`revoked`）。重写文档会使其草稿与已有授权失效，即使内容相同。卷最多容纳 32 个文档和 128 项任务。`done` 回执记录文档大小（1 至 80 字节）、保护结果（1）或可用内存（MiB，可为零）。遇到 `uncertain` 请使用原卷重启，再用 `task show ID` 核对，只有已完成任务才有回执。
 
-On a supported guest, `desktop` opens the same task list. Select with the arrow keys. Press G to approve, X to revoke or R to run. Esc or 120 seconds without input returns to the serial console. Missing display or keyboard returns `unavailable`. The SDK uses a caller-supplied transport. Only the operator can list files. The service denies `file.list` to the Agent. In this single-principal system the Agent can still see document names associated with tasks in the shared task history.
+On a supported guest, `desktop` opens the same task list. Select with the arrow keys. Press G to approve, X to revoke or R to run. Esc or 120 seconds without input returns to the serial console. Missing display or keyboard returns `unavailable`. The SDK uses a caller-supplied transport. Only the operator can list files. The service denies `file.list` to the Agent. In the original single-principal profile the Agent can still see document names associated with tasks in the shared task history.
 
-在支持图形界面的来宾中，输入 `desktop` 即可打开同一任务列表。方向键选择，G 批准，X 撤销，R 执行。按 Esc 或 120 秒无输入后返回串口。缺少显示设备或键盘时返回 `unavailable`。SDK 使用调用方提供的传输函数。仅操作员可以列举文件，服务拒绝代理的 `file.list` 请求。在当前单主体系统中，代理仍能通过共享任务历史看到任务关联的文件名。
+在支持图形界面的来宾中，输入 `desktop` 即可打开同一任务列表。方向键选择，G 批准，X 撤销，R 执行。按 Esc 或 120 秒无输入后返回串口。缺少显示设备或键盘时返回 `unavailable`。SDK 使用调用方提供的传输函数。仅操作员可以列举文件，服务拒绝代理的 `file.list` 请求。在原单主体版本中，代理仍能通过共享任务历史看到任务关联的文件名。
 
 ## Replies and recovery / 响应与恢复
 

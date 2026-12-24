@@ -1,5 +1,23 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-24 · [331–340](management/PLAN-331-340.md) · [Persistent local delegation / 本地持久委托](spec/adr/ADR-062-local-domain.md)
+
+**User change.** In Full, batch 330 needed two separate approvals for two inspections. Now one grant covers two inspections of one revision across a restart. The owner can revoke the remaining use. Beta cannot spend alpha’s grant. [Console](distribution/unified/AGENT_CLI.md) · [Import](distribution/unified/MIGRATE.md) · [Reproduction, final CI, artifact hashes and long run](https://github.com/JayM0826/PAOS/issues/484).
+
+**用户变化**　Full 在第 330 批检查两次需要分别批准。现在一次授权可跨重启检查同一版本两次，所有者可撤销余次，beta 无法使用 alpha 的授权。上列链接提供命令、迁移和最终复验记录。
+
+| Measure / 指标 | 335 · Full import / 导入 | 340 · Full delegation / 委托 |
+|---|---|---|
+| Core / 系统集成 | Offline copy, no Core effects expected. No old approvals activated. / 离线复制无需 Core 执行，旧批准均未激活。 | 4/4 completed inspections through Rust Core. The remaining draft (ID 3) was revoked. Identity checks and job scheduling are local supervisor work. / 四次检查均经 Rust Core，其余一项草稿（编号 3）撤销。身份检查与排队由本地服务负责。 |
+| User access / 可用性 | 0/1 from normal UI. Operator copies a trusted file. / 常规界面 0/1，需操作员离线复制。 | 5/5 assisted steps via serial (create, delegate, execute, inspect after restart, rotate), 0/5 demonstrated on the normal desktop. / 串口辅助完成创建、授权、执行、重启核对与轮换五步，普通桌面未证明这五步。 |
+| Persistence / 可靠性 | Synthetic Home and agent.2 copies reopened 2/2. Two interrupted publication stages tested 2/2. Archived the synthetic Meter uncertainty without claiming the original root cause. / 两类副本重开 2/2，发布中断两阶段 2/2。保留合成 Meter 未决状态，未归因原事故。 | Full QEMU restart 1/1. Separate Linux worker and Core kills 2/2. Unconfirmed completion remains uncertain, no automatic refund or replay. Queue records are volatile. / 仿真重启 1/1，Linux 独立进程中断 2/2。未确认完成保持未决，不退次、不重放，队列不持久。 |
+| Independent reproduction / 独立复现 | Home 1/1 in the provisioned Linux lab. Seven files preserved, four active, three archived only. / 已配置台架复验 1/1，七份文件中四份可用、三份仅归档。 | SDK 1/1 with prebuilt Core. No independent clean-machine VM claim. / 使用预构建 Core 的 SDK 复验 1/1，未独立从空机复验虚拟机。 |
+| Independence / 独立运行 | Linux host creates a new volume and preserves the original for rollback. / Linux 宿主建立新卷并保留原卷供回退。 | Host starts QEMU and reattaches storage. The guest handles requests and receipts offline. / 宿主启动仿真并重挂状态卷，来宾离线完成请求与回执。 |
+
+Implementation e18d1f8. Linux SDK 11, indicator 34, standalone 223 and unified 935 passed. Indicator tests used explicit module names after discovery rejected the namespace directory. Cloud 46 + 9 offline checks. Dot unavailable, [independent agent review](management/REVIEW-331-340.md). CI dependency corrected in 6c7585b. Initial guest creation failure and concurrent peer timeouts recorded separately. L2 import and interruption checks, L3 assisted Full guest. Edge and Micro have no domain implementation at either gate, so no applicable domain operations or recovery denominator. Neither profile inherits Full results. No new live model calls, physical activation, security certification or Beta promotion.
+
+实现 e18d1f8。Linux 上述四组共 1,203 项通过。指示器目录无法按包发现，改用逐模块运行。Cloud 离线 46 + 9 项。Dot 未连接，由独立 Agent 替补。6c7585b 修正 CI 依赖。首次来宾创建失败及并发进程超时另记。导入与中断按 L2，Full 辅助启动按 L3。两个检查点均未给 Edge、Micro 实现该域，暂无适用的域操作及恢复分母，不继承 Full 结果。无新增模型外发、实机激活、安全认证或 Beta 晋级。
+
 ## 2026-12-24 · [321–330](management/PLAN-321-380.md) · [Delegation / 智能体委托](spec/adr/ADR-061-agent-authority.md)
 
 **What changed?** From a private serial console a user can create an object, approve a version-specific operation, refuse a repeat, check the receipt after restart and remove a service-level write lock. The same supervisor serves the optional task panel. [Commands](distribution/unified/AGENT_CLI.md) · [SDK](sdk/python/README.md) · [Final candidate evidence, limits and CI](https://github.com/JayM0826/PAOS/issues/482).

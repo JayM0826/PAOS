@@ -1,4 +1,5 @@
 """Optional host integration with a copied SDK. / 可选的 SDK 副本与宿主集成验证。"""
+from contextlib import closing
 from importlib.util import module_from_spec, spec_from_file_location
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ from unittest.mock import patch
 @unittest.skipUnless(sys.platform == "linux" and os.getenv("PAOS_CORE_CLI"),
                      "optional Linux integration requires PAOS_CORE_CLI")
 class CoreBridge(unittest.TestCase):
-    def test_copied_client_with_private_core_and_reopened_volume(self):
+    def setUp(self):
         cli = Path(os.environ["PAOS_CORE_CLI"])
         self.assertTrue(cli.is_absolute() and cli.is_file() and os.access(cli, os.X_OK))
         source = Path(__file__).resolve().parent
@@ -25,17 +26,24 @@ class CoreBridge(unittest.TestCase):
 
         # Only the trusted test host loads the checkout. No SDK import from the tree.
         # 仅可信测试宿主载入仓库，客户端使用独立目录中的单文件副本。
-        checkout = source.parent.parent
-        self.assertTrue((checkout / "distribution/unified/agent_service.py").is_file())
-        self.enterContext(patch.object(sys, "path", [str(checkout), *sys.path]))
+        self.checkout = source.parent.parent
+        self.assertTrue((self.checkout / "distribution/unified/agent_service.py").is_file())
+        self.enterContext(patch.object(sys, "path", [str(self.checkout), *sys.path]))
         from distribution.assistant import core
+        from distribution.unified import agent_store
+
+        self.assertTrue(Path(agent_store.__file__).resolve().is_relative_to(self.checkout))
+        self.enterContext(patch.object(core, "CLI", str(cli)))
+        self.sdk = sdk
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.volume = self.root / "agent.img"
+        self.volume.write_bytes(agent_store.blank())
+
+    def test_copied_client_with_private_core_and_reopened_volume(self):
         from distribution.unified import agent_core, agent_service, agent_store
 
-        self.assertTrue(Path(agent_service.__file__).resolve().is_relative_to(checkout))
-        self.enterContext(patch.object(core, "CLI", str(cli)))
-        root = Path(self.enterContext(TemporaryDirectory()))
-        volume = root / "agent.img"
-        volume.write_bytes(agent_store.blank())
+        self.assertTrue(Path(agent_service.__file__).resolve().is_relative_to(self.checkout))
+        sdk, root, volume = self.sdk, self.root, self.volume
         denied = {"ok": False, "error": "denied"}
 
         def data(reply):
@@ -110,6 +118,72 @@ class CoreBridge(unittest.TestCase):
             self.assertEqual(data(client.task_receipt(p)), protected)
             for task_id in (n, m, p):
                 self.assertEqual(client.task_run(task_id), denied)
+
+    def test_scoped_grants_across_agents_and_reopen(self):
+        from distribution.unified import agent_core, agent_store, domain_service
+
+        self.assertTrue(Path(domain_service.__file__).resolve().is_relative_to(self.checkout))
+
+        def data(reply):
+            self.assertIs(reply["ok"], True, reply)
+            return reply["data"]
+
+        def denied(reply):
+            self.assertEqual(reply, {"ok": False, "error": "denied"})
+
+        def clients(domain):
+            # Only this trusted host binds identities. / 身份只由可信宿主绑定。
+            return (self.sdk.Client(lambda req: domain.as_agent("alpha", req)),
+                    self.sdk.Client(lambda req: domain.as_agent("beta", req)))
+
+        issue = dict(op="grant.issue", actor="alpha", cap="file.inspect",
+                     name="note", uses=2, seconds=3600)
+        with (agent_store.Store(self.volume) as store, agent_core.Runtime(self.root) as runtime,
+              closing(domain_service.Domain(store, runtime)) as domain):
+            alpha, beta = clients(domain)
+            data(domain.user(dict(op="file.put", name="note", text="hi")))
+            data(domain.user(dict(op="file.put", name="other", text="abc")))
+            denied(domain.as_agent("alpha", issue))
+            gid = data(domain.user(issue))["id"]
+            n = data(alpha.task_create("file.inspect", "note"))["id"]
+            wrong = data(alpha.task_create("file.inspect", "other"))["id"]
+            foreign = data(beta.task_create("file.inspect", "note"))["id"]
+            denied(beta.task_show(n))
+            denied(beta.task_run(n, grant=gid))
+            denied(beta.task_run(foreign, grant=gid))
+            denied(domain.as_agent("beta", dict(op="task.run", id=n, actor="alpha", grant=gid)))
+            denied(alpha.task_run(wrong, grant=gid))
+            denied(alpha.task_run(n))
+            self.assertEqual(data(alpha.task_show(n))["id"], n)
+            first = data(alpha.task_run(n, grant=gid))
+            self.assertEqual(first["id"], n)
+            self.assertEqual(first["status"], "done")
+            self.assertEqual(first["result"], 2)
+            self.assertEqual(data(alpha.task_receipt(n)), first)
+            denied(beta.task_receipt(n))
+            denied(alpha.task_run(n, grant=gid))
+            revoked = data(domain.user(issue))["id"]
+            self.assertNotEqual(gid, revoked)
+            data(domain.user(dict(op="grant.revoke", id=revoked)))
+            second = data(alpha.task_create("file.inspect", "note"))["id"]
+            denied(alpha.task_run(second, grant=revoked))
+
+        # Fresh Core, same volume. / 使用同一卷，重新创建核心。
+        with (agent_store.Store(self.volume) as store, agent_core.Runtime(self.root) as runtime,
+              closing(domain_service.Domain(store, runtime)) as domain):
+            alpha, beta = clients(domain)
+            self.assertEqual(data(alpha.task_receipt(n)), first)
+            denied(beta.task_receipt(n))
+            denied(alpha.task_run(second, grant=revoked))
+            denied(alpha.task_run(n, grant=gid))
+            last = data(alpha.task_run(second, grant=gid))
+            self.assertEqual(last["id"], second)
+            self.assertEqual(last["result"], 2)
+            self.assertEqual(data(alpha.task_receipt(second)), last)
+            denied(beta.task_receipt(second))
+            third = data(alpha.task_create("file.inspect", "note"))["id"]
+            denied(alpha.task_run(third, grant=gid))
+            denied(alpha.task_receipt(third))
 
 
 if __name__ == "__main__":

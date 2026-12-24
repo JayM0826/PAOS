@@ -30,6 +30,49 @@ $ PAOS_CORE_CLI=/absolute/path/to/paos python3 -I -B sdk/python/test_core_bridge
 
 [联验测试](test_core_bridge.py)从临时目录载入单文件 SDK 副本。可信测试宿主提供 `Service.agent` 传输并启动独立 Rust Core。客户端查询本地能力，申请检查合成文档，自批请求被拒。所有者批准一次执行，并撤销第二项任务。第三项任务保护文档，防止覆盖。新运行时重新打开同一临时卷，核验回执恢复、写保护和仅所有者可解除保护，并拒绝重复执行及已撤权任务。此项只验证本地宿主集成，未启动来宾系统、隔离任意 SDK 代码或访问模型。
 
+## Run with a scoped grant / 使用限定委托执行任务
+
+The second [Linux test](test_core_bridge.py) uses a fresh domain volume. The trusted host binds a separate transport to each local agent. The owner saves a synthetic file and authorizes `alpha` to inspect that version twice within one hour. Only the owner receives the grant identifier from `grant.issue` and hands the reference to the intended client. In this example the host already has a `Domain` instance named `domain`.
+
+第二项 [Linux 测试](test_core_bridge.py)使用新的域卷。可信宿主为每个本地智能体分别绑定传输函数。所有者保存合成文件，允许 `alpha` 在一小时内检查该版本两次。所有者通过 `grant.issue` 获取授权编号，再把引用交给指定客户端。本例假设宿主已有名为 `domain` 的 `Domain` 实例。
+
+~~~python
+from paos_sdk import Client
+
+# Trusted owner only / 仅可信所有者
+def data(reply):
+    if not reply["ok"]:
+        raise RuntimeError(reply["error"])
+    return reply["data"]
+
+data(domain.user({"op": "file.put", "name": "note", "text": "hi"}))
+grant = data(domain.user({"op": "grant.issue", "actor": "alpha", "cap": "file.inspect",
+                          "name": "note", "uses": 2, "seconds": 3600}))["id"]
+alpha = Client(lambda req: domain.as_agent("alpha", req))
+
+# Client receives only the bound interface and grant reference.
+# 客户端仅接收绑定好的接口和授权编号。
+def inspect(client, grant_id):
+    task_id = data(client.task_create("file.inspect", "note"))["id"]
+    data(client.task_run(task_id, grant=grant_id))
+    return data(client.task_receipt(task_id))
+
+receipt = inspect(alpha, grant)
+data(domain.user({"op": "grant.revoke", "id": grant}))
+~~~
+
+The host owns the service lifecycle. At shutdown, close the domain before releasing Core and storage, including on exceptions. The test uses `contextlib.closing` so worker threads exit even if an assertion fails.
+
+宿主管理服务生命周期。关闭时先结束域服务，再释放 Core 和存储，异常退出也应保持此顺序。测试使用 `contextlib.closing`，确保断言失败时也能结束工作线程。
+
+Use `grant` only with a transport that supports delegation. A grant ID is an integer from 1 to 32, excluding booleans. Omit it or pass `None` to preserve the original request. The SDK never adds an actor, changes a grant or retries without one. A denial cannot be bypassed by sending another agent's ID. The trusted host enforces identity and scope. Python callbacks in a shared process do not isolate untrusted code.
+
+仅在支持委托的传输上使用 `grant`。授权编号须为 1 至 32 的整数，布尔值无效。省略或传入 `None` 时保留原请求格式。SDK 不添加主体字段，不修改授权，也不会在失败后去掉授权编号重试。提交其他智能体的编号不能绕过拒绝。可信宿主负责校验身份和范围。同一进程内的 Python 回调无法隔离不可信代码。
+
+The test checks that `beta` cannot use the grant or read `alpha`'s task and receipt. It reopens the same volume with a fresh Core to check the saved receipt, revocation and remaining use count. This assumes a trusted local clock and volume and does not exercise remote authentication, guest boot or hostile rollback.
+
+测试核验 `beta` 不能使用上述委托，也不能读取 `alpha` 的任务与回执。测试随后启动新的 Core 打开同一卷，核对已保存的回执、撤销状态和剩余次数。联验假定本地时钟及卷可信，不涉及远端认证、来宾启动或恶意回滚。
+
 ## Call contract / 调用契约
 
 Import `Client` from `paos_sdk`. Construct `Client(transport)` with a trusted synchronous function that takes one request dictionary and returns one response dictionary. The preview opens no socket. Service discovery uses only the supplied transport. The host must bind the caller's identity, validate every request and enforce permissions even when the SDK is bypassed. Only run trusted code in this process.
@@ -47,11 +90,12 @@ Import `Client` from `paos_sdk`. Construct `Client(transport)` with a trusted sy
 | `task_create("memory.read")` | `{"op":"task.create","cap":"memory.read"}` |
 | `task_show(1)` | `{"op":"task.show","id":1}` |
 | `task_run(1)` | `{"op":"task.run","id":1}` |
+| `task_run(1, grant=2)` | `{"op":"task.run","id":1,"grant":2}` |
 | `task_receipt(1)` | `{"op":"task.receipt","id":1}` |
 
-Use a document name matching `[a-z][a-z0-9]{0,11}` and a task ID from 1 to 128 (integer, excluding booleans). Invalid values raise `ValueError` before transport. A successful creation returns the task ID in `data.id`. The host handles approval separately. No SDK method grants authority. Review the task with `task_show` and request execution only after the user has approved it through the host. Inspect the receipt separately.
+Use a document name matching `[a-z][a-z0-9]{0,11}` and a task ID from 1 to 128 (integer, excluding booleans). Invalid values raise `ValueError` before transport. A successful creation returns the task ID in `data.id`. The host handles approval separately. No SDK method grants authority. Review the task with `task_show` and request execution only under a user approval or a valid delegation. Inspect the receipt separately.
 
-文档名须符合 `[a-z][a-z0-9]{0,11}`，任务编号须为 1 至 128 的整数，布尔值无效。传入非法值时，客户端在调用传输函数前抛出 `ValueError`。创建成功后从 `data.id` 读取任务编号。宿主单独处理批准，SDK 不提供授权方法。通过 `task_show` 核对任务，用户通过宿主批准后再请求执行，另行查看回执。
+文档名须符合 `[a-z][a-z0-9]{0,11}`，任务编号须为 1 至 128 的整数，布尔值无效。传入非法值时，客户端在调用传输函数前抛出 `ValueError`。创建成功后从 `data.id` 读取任务编号。宿主单独处理批准，SDK 不提供授权方法。通过 `task_show` 核对任务，仅在用户批准或有效委托范围内请求执行，另行查看回执。
 
 A completed `file.protect` task returns integer `1` in `data.result`. The receipt records a past operation, even after the owner unlocks the document. Only the owner's separate interface can list protected names with `{"op":"file.protected"}` or remove protection with `{"op":"file.unprotect","name":"demo"}`. The Agent channel rejects both requests.
 

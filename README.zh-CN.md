@@ -10,11 +10,25 @@
 
 **v0.8 Alpha · 开发者预览**　目前建议在 QEMU 中体验。普通电脑实机兼容性、整盘断电恢复和生产级安全仍待验证。
 
-### 通过终端给智能体授权 · v0.8 Beta 研发中
+### 重启后，授权还能用几次？ · 第 331–340 批
+
+Full 原型新增本地计算域，包含一名所有者和两个固定智能体 `alpha`、`beta`。所有者可指定文档版本、授权次数和有效期。**QEMU 两次启动已核对剩余次数和首条回执。** [实测与限制](https://github.com/JayM0826/PAOS/issues/484)。 这是使用私有 `domain.1` 卷的 QEMU 离线实验，未验证硬件身份、多用户隔离或线上推理。
+
+1. 按[控制台教程](distribution/unified/AGENT_CLI.md)准备经审核的域版镜像并新建会话。用 `identity list` 核对身份，允许 `alpha` 检查同一份合成文档两次。
+2. 先让 `beta` 尝试使用该授权，预期被拒绝且仍剩两次。再让 `alpha` 使用一次，退出并重新打开同一会话。核对首次执行的回执和剩余的一次授权。
+3. 如需单独运行[两次启动自动验证](distribution/standalone/domain_vm.py)，请使用教程中的镜像和摘要，指定新的证据目录。该流程还检查次数耗尽、身份轮换及两个智能体提交的作业。
+
+~~~sh
+python3 -B -m distribution.standalone.domain_vm "$image" "$lab/domain" --sha256 "$pin"
+~~~
+
+[第 331–340 批计划与验收门槛](management/PLAN-331-340.md) · [本地授权架构](spec/adr/ADR-062-local-domain.md) · [从只读副本导入](distribution/unified/MIGRATE.md)
+
+### 通过终端给智能体授权 · 第 321–330 批
 
 在私有 QEMU 台架中给 Full 镜像接上独立的智能体卷，即可在没有桌面和网络的情况下使用串口终端。可以让内置代理检查文档大小、保护某个版本免受覆盖，或读取可用内存。逐项批准、重启后查回执，也可以撤销尚未使用的授权。可选图形任务面板共享同一会话。只有操作员能解除写保护。
 
-当前为单用户实验，使用固定本地工作进程，原 Home 卷保持独立。本轮未接入线上模型，也未验证公共远程接口、长期智能体身份或通用文件系统访问。
+原控制台为单用户实验，使用固定本地工作进程，原 Home 卷保持独立。该实验未接入线上模型，也未验证公共远程接口、长期智能体身份或通用文件系统访问。
 
 [启动终端](distribution/unified/AGENT_CLI.md) · [Python SDK 预览](sdk/python/README.md) · [六条原则](spec/zh/PAOS-Architecture-v0.5-zh.md#ai-principals) · [第 321–380 批路线](management/PLAN-321-380.md) · [实测记录](PROGRESS.md)
 

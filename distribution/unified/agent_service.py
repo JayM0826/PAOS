@@ -237,9 +237,15 @@ class Service:
 
 def main():
     with agent_store.Store("/dev/vda") as store, agent_core.Runtime("/state/session") as runtime:
-        service = Service(store, runtime)
-        print("PAOS CONSOLE READY", flush=True)
-        agent_cli.console(service.user, sys.stdin, sys.stdout)
+        from .domain_service import Domain
+        legacy = (store.load() or {}).get("schema") == "agent.2"
+        service = Service(store, runtime) if legacy else Domain(store, runtime)
+        try:
+            print("PAOS CONSOLE READY", flush=True)
+            agent_cli.console(service.user, sys.stdin, sys.stdout, domain=not legacy)
+        finally:
+            if not legacy:
+                service.close()
 
 
 if __name__ == "__main__":
