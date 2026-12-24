@@ -14,13 +14,13 @@
 
 [20 seconds of QEMU stills](showcase/paos-qemu.mp4?raw=true) · [Build from source](distribution/unified/README.md) · [Contribute](CONTRIBUTING.md)
 
-### One desktop session, one approved action
+### Keep working while PAOS classifies a request
 
-In Full QEMU, save the public sample `show memory` as `demo` in F8. Press A to review the request and G to approve it. Press R to classify the document over HTTPS. Review the suggested action before pressing R again to read available memory through Core. On restart the desktop shows the saved reading and refuses to repeat the task.
+Save `show total memory` as `demo` in F8. Press A to inspect the local action and the exact outbound sample, G to approve and R to start. Return to Documents with F7. Reopen with A and refresh with P. Confirm with R when the classification is ready. X stops local waiting and discards a late reply. It cannot recall a request already sent.
 
-A resident worker in PAOS now handles classification and execution during the same boot. The desktop waits for its reply. The lab supplies restricted network forwarding and a private credential channel. The public demo uses a disposable TLS fixture.
+Full QEMU accepts eleven English phrases for available, total or used memory. Only the fixed public sample `show memory` and a classification instruction go to the model. A separate guest process receives a short-lived, one-use credential lease. It shares the desktop user ID. The public demo uses a local TLS fixture.
 
-[Run the two-boot test](distribution/unified/RESIDENT-270.md) · [Previous three-boot experiment](distribution/unified/DOC-260.md) · [Measurements and limits](PROGRESS.md)
+[Try the asynchronous desktop](distribution/unified/ASYNC-280.md) · [Previous workflow](distribution/unified/RESIDENT-270.md) · [Measured limits](PROGRESS.md)
 
 ### Three experiments to inspect
 
