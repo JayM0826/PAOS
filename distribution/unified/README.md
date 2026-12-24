@@ -1,10 +1,12 @@
-# v0.7 Alpha · Unified operation / 统一系统与持久运行
+# PAOS · Unified operation / 统一系统与持久运行
 
 [Save, renew and reopen / 保存、续期与重开](PERSISTENCE.md)
 
 [Desktop, keyboard preview and scripted demo / 交互桌面、键盘预览与自动演示](INTERACTIVE.md) · [Decision / 决策](../../spec/adr/ADR-047-workspace.md)
 
 [Build / 构建](BUILD.md) · [Boot / 启动](IMAGE.md) · [Provision / 配发](PROVISION.md) · [Reports / 报告](REPORTS.md) · [Display / 显示](PANEL.md) · [Link / 组网](NETWORK.md) · [Micro](micro/README.md) · [Audit / 核验](AUDIT.md) · [Faults / 故障](FAULTS.md) · [Decision / 决策](../../spec/adr/ADR-044-unified.md)
+
+[Full Home · Local tasks, Chinese composition and restart / 本地任务、中文组句与重启](HOME.md)
 
 ## Build once and retain the pin / 一次构建并独立保管摘要
 

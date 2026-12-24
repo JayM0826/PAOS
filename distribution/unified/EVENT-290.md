@@ -2,6 +2,8 @@
 
 [Plan / 计划](../../management/PLAN-281-290.md) · [Decision / 决策](../../spec/adr/ADR-059-event-service.md) · [Results / 实测](../../PROGRESS.md)
 
+New blank event volumes now use [Home](HOME.md). Old event journals retain the one-task reader. The labels below describe the restricted network experiment, not the default offline session. / 新空白事件卷使用 [Home](HOME.md)。已有事件日志沿用单任务读取路径。下列步骤仅用于受限联网实验，默认离线会话不提供该网络。
+
 ## Reproduce offline / 离线复验
 
 Use a normal account in a private x86-64 Linux lab with Python, Pillow, OpenSSL, QEMU and OVMF. [Build and verify Full](BUILD.md). In the matching checkout set `image` to the absolute Full image path and `image_sha` to the independently reviewed image file digest. Check the [sample declaration](../../examples/meter245/README.md) against the pin below. The command creates a fresh 1 MiB synthetic disk, a disposable HTTPS server and a synthetic credential. No provider account is required.
