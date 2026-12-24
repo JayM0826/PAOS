@@ -20,6 +20,12 @@
 - [设备协同](https://github.com/JayM0826/PAOS/issues/455)　三规格回归完成 21 次启动，另一次实验验证断网重连。
 - [智能任务](distribution/unified/ALPHA.md)　一次受限网络实验中，Full 通过主机转发访问 Qwen3.7-Plus，系统自行检查临时存储。
 
+### 保存文件时突然断电，会留下什么？
+
+[复验四次启动](distribution/unified/SHARED-250.md) · [存储设计](spec/adr/ADR-055-shared-volume.md) · [实测记录](PROGRESS.md)
+
+在可选的 Full QEMU 实验中，F8 文档和 F9 Meter 已共用一份日志。编辑已保存的文件，在修改提交前强停虚拟机。重启后可以一起核对原文和未使用的授权。运行 Meter 并卸载后，再次打开文档。实验只用合成专用盘，旧卷仍独立。
+
 ### 重启之后，一次授权还有效吗？
 
 [在 Full QEMU 体验 Meter](distribution/unified/METER-245.md) · [独立 Linux 样例](examples/meter245/README.md) · [第 241–260 批路线](management/PLAN-241-260.md)
