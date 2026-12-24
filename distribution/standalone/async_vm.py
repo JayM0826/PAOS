@@ -30,10 +30,10 @@ def exercise(vm, deadline, phase, previous, log, lines):
                             profile=sys.modules[__name__])
 
 
-def inspect(fd, raw, pin, generation, status):
-    pages = shared_store.Pages(fd, raw, pin, doc_vm._never, intelligence=True, extended=True)
+def inspect(fd, raw, pin, generation, status, *, events=False):
+    pages = shared_store.Pages(fd, raw, pin, doc_vm._never, intelligence=True, extended=True, events=events)
     saved = pages._verified()
-    receipt = doc_task.Service(pages, doc_vm._never, extended=True).snapshot()
+    receipt = doc_task.Service(pages, doc_vm._never, extended=True, events=events).snapshot()
     require(saved["generation"] == generation and saved["root"] == {"demo": TEXT}
             and saved["work"] == {} and saved["meter"] == dict(generation=0, status="absent", result=None)
             and saved["ai"]["action"] == ACTION and receipt["status"] == status

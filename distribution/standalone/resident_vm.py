@@ -60,7 +60,7 @@ def _sessions(fd, evidence, raw, pin, sha, tls, control, *, profile=None):
             persistent._write(folder / "io.json", result)
             boots.append(result)
     # Separate transport checks must also succeed. / 还需独立核验传输通道。
-    name = "async_vm" if profile else "resident_vm"
+    name = "event_vm" if hasattr(profile, "release") else "async_vm" if profile else "resident_vm"
     report = dict(schema=f"paos.standalone.{name}.v1", environment="qemu", sha256=sha,
                   app_sha256=pin, boots=boots, online_verified=False,
                   physical_evidence="not_run", activation_allowed=False)
