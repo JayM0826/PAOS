@@ -14,11 +14,13 @@
 
 [20 seconds of QEMU stills](showcase/paos-qemu.mp4?raw=true) · [Build from source](distribution/unified/README.md) · [Contribute](CONTRIBUTING.md)
 
-### Can a document ask PAOS to check memory?
+### One desktop session, one approved action
 
-In Full QEMU, save `show memory` in F8 and approve one classification. A host broker handles the model request between boots. PAOS runs the approved Core task, saves the reading and refuses to repeat it after restart. The public demo runs offline. A separate trial used Qwen3.7-Plus.
+In Full QEMU, save the public sample `show memory` as `demo` in F8. Press A to review the request and G to approve it. Press R to classify the document over HTTPS. Review the suggested action before pressing R again to read available memory through Core. On restart the desktop shows the saved reading and refuses to repeat the task.
 
-[Reproduce the three boots](distribution/unified/DOC-260.md) · [Measurements and limits](PROGRESS.md)
+A resident worker in PAOS now handles classification and execution during the same boot. The desktop waits for its reply. The lab supplies restricted network forwarding and a private credential channel. The public demo uses a disposable TLS fixture.
+
+[Run the two-boot test](distribution/unified/RESIDENT-270.md) · [Previous three-boot experiment](distribution/unified/DOC-260.md) · [Measurements and limits](PROGRESS.md)
 
 ### Three experiments to inspect
 
