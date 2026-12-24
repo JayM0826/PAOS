@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [321–330](PLAN-321-380.md) · [Agent console / 智能体终端](../distribution/unified/AGENT_CLI.md)
+
+Stop at 330. Verify [#482](https://github.com/JayM0826/PAOS/issues/482), exact main CI and [handover](HANDOVER.md). Preserve all earlier volumes. Migration and concurrency remain planned. / 止于 330。核对 #482、精确主线 CI 与交接。保留全部早期卷，迁移和并发仅规划。
+
 ## [291–320](PLAN-291-320.md) · [Full Home](../distribution/unified/HOME.md) · [Resume / 交接](HANDOVER.md)
 
 Stop at 320. Preserve Home and legacy media separately. Verify [#480](https://github.com/JayM0826/PAOS/issues/480) and main before any new work. / 止于 320，分别保留 Home 与旧卷。继续前核对 #480 和主线。

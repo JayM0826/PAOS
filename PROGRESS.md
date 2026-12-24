@@ -1,5 +1,21 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-24 · [321–330](management/PLAN-321-380.md) · [Delegation / 智能体委托](spec/adr/ADR-061-agent-authority.md)
+
+**What changed?** From a private serial console a user can create an object, approve a version-specific operation, refuse a repeat, check the receipt after restart and remove a service-level write lock. The same supervisor serves the optional task panel. [Commands](distribution/unified/AGENT_CLI.md) · [SDK](sdk/python/README.md) · [Final candidate evidence, limits and CI](https://github.com/JayM0826/PAOS/issues/482).
+
+**用户增益**　通过私有串口创建文档，批准针对指定版本的操作，拒绝重复执行，重启后核对回执并解除服务级写保护。可选任务面板接入同一服务。[命令](distribution/unified/AGENT_CLI.md) · [开发接口](sdk/python/README.md) · [最终候选实测、限制和 CI](https://github.com/JayM0826/PAOS/issues/482)。
+
+| Check / 检查点 | Evidence and limits / 证据与限制 |
+|---|---|
+| 325 · Integration / 系统集成 | In the first Full QEMU run two authorized reads went through the same resident Rust Core. The dedicated file store and task history remain supervisor-owned. A device principal temporarily represents one fixed worker. / 初版 Full 仿真中两次已授权读取均经过同一常驻 Rust Core，专用文件与历史由监管服务管理。一个设备主体临时代表固定代理。 |
+| Usability / 用户可用性 | The first console run covered 25 + 15 commands across two boots. The independent keyboard path checked 6 frames and read back the same decisions over serial. The later build adds protection and rejects incomplete lines. / 初版控制台两次启动执行 25 + 15 条命令，独立键盘路径比对六帧并经串口回查相同决定。后续版本增加写保护并拒绝截断指令。 |
+| Recovery / 持久可靠性 | On the first QEMU volume the 11-byte and 1267 MiB receipts survived restart. The third grant was revoked before use. An interrupted journal publication is rejected in module tests. No physical power-loss claim. / 初版仿真重启后保留 11 字节和 1267 MiB 两项回执，第三项授权在使用前撤销。模块验证拒绝中断发布，未测实机断电。 |
+| Reproduction / 独立复现 | Cloud revision 3e629b9 passed 30 targeted checks, 8 SDK checks and 15 mocked-Core checks. Linux also ran the copied SDK against Rust Core. Local independent review replaced unavailable Dot. The reviewer identified the truncated-input risk, corrected in 4990b4e. / 云端 3e629b9 通过 30 项专项、8 项 SDK 和 15 项替身测试。Linux 另以复制到仓库外的 SDK 调用真实 Rust Core。Dot 不可用，由本地独立审核替补。审核发现的输入截断问题已在 4990b4e 修正。 |
+| Independence / 独立运行 | QEMU provides firmware, USB, a premarked virtual disk and terminal. No network or model needed. No normal Home migration, public RPC, long-lived AI identity or external app sandbox. / QEMU 提供固件、USB、预置虚拟盘和终端。无需网络和模型。尚未提供 Home 迁移、公共远程接口、长期智能体身份及第三方沙箱。 |
+
+330 · Guest and tools / 来宾与工具 `4990b4e` · Full SHA-256 `414f13d331efbe9ea5fc00d0b0c8063faf472967eef6f7f3d1e741cc35a80c29` · bundle `8aa5671b73c80b05c4b771dea5e9ade3248b54648f4e525f29e60cf87db1885b`. [Edge](distribution/unified/EDGE_BASELINE.md) uses the same image as 320. [Micro](distribution/indicator/RESOURCES.md) uses 1,375 of 65,536 code bytes. Neither static report measures peak RAM, power or physical compatibility. / Edge 与 320 的镜像一致。Micro 代码区占 1,375/65,536 字节。两份静态报告均不代表内存峰值、功耗或实物兼容性。
+
 ## 2026-12-24 · [291–320](management/PLAN-291-320.md) · [Full Home](distribution/unified/HOME.md)
 
 **What changed for users?** The previous event trial required a fresh disk per task. The Full USB desktop now runs local tasks in RAM by default with a keyboard. One optional Home volume keeps the same identity, documents, app grant and numbered history. After a cold restart we used the original grant, checked previous results and ran a new task from a different document. No batch-specific DMI tag, injected Meter file, model key or network adapter in this scenario.
