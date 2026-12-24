@@ -1,5 +1,23 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-24 · [251–260](management/PLAN-251-260.md) · [Document task / 文档任务](distribution/unified/DOC-260.md)
+
+[Review, CI and regression / 审核、CI 与回归](https://github.com/JayM0826/PAOS/issues/472) · [ADR-056](spec/adr/ADR-056-document-task.md). Full QEMU L3 only. No G/V promotion or formal CTS run. / 仅 Full 仿真 L3。G、V 不变，未执行正式 CTS。
+
+Guest / 来宾 `d326f36` · Full SHA-256 `52071d55394856b0f7a771f26aa20aa5db89ff8e2876db9cc8e2b5efef40a7fd` · bundle `ae3941666b5f1c25f5215430c0a5c804e09f382cd4406e6c369b638977303f38` · harness / 工具 `33177fa`.
+
+255 · One offline dispatch, one unresolved request retained across reopen and one independently repeated negative suite. No desktop or guest restart at this gate. / 一次隔离派发，重开后保留一个未决请求，一套独立复验的拒绝测试。此节点不涉及桌面和来宾重启。
+
+| Measure / 指标 | 260 · Observations / 观察 |
+|---|---|
+| Integration / 集成 | One of one planned Core reads per sequence. Fixture 1273 MiB. Separately, one Paratera Qwen3.7-Plus request, 68 input and 1 output tokens, system label, 1279 MiB. No retry. Price unknown. The guest checks grant, submission, claim and settlement in `measure_once`. The serial receipt omits Core IDs. / 每序列一次计划读数均完成。替身 1273 MiB。另测并行科技真实请求一次，输入 68、输出 1 个令牌，分类为 system，读到 1279 MiB，未重试，金额未知。来宾检查授权、提交、认领和结算，串口回执不含 Core 标识。 |
+| Usability / 可用性 | 10/10 emulated actions per sequence, 5 + 2 + 2 checked frames. Missing permission, zero budget and repeat refused. / 每序列完成十项模拟操作，核对九帧，拒绝无权限、零预算与重复执行。 |
+| Reliability / 可靠性 | 2/2 normal restarts per sequence. Generations 4 → 6 after broker → 8 → 8. Same receipt and disk digest, zero final writes. Both unresolved module states resisted replay in interruption tests. No guest hard cut. / 每序列两次重启恢复，代次 4 → 代理处理后 6 → 8 → 8。末次回执和盘摘要不变、零写入。模块中断两类未决状态均拒绝重放。未在该流程强制断电。 |
+| Reproduction / 复现 | Independent offline replay 1/1 on the same verified image, fresh disk, 1275 MiB. A preliminary mixed-revision run stopped on a frame mismatch. The reviewed guest and harness agree. / 独立离线复现一次，同一镜像、新盘，1275 MiB。早期混用不同版本时画面校验失败，统一版本后通过。 |
+| Independence / 独立性 | Partial. Linux provides QEMU, OVMF, media, keys and restarts. The guest owns approval, Core and recovery. An operator classifies between boots through a fixture or Windows client. Without that handoff the job stays queued. / 部分达成。Linux 提供模拟器、固件、介质、按键与重启。来宾管理授权、Core 和恢复。关机期间由操作者用替身或 Windows 客户端转交分类，缺失时任务停留在队列。 |
+
+Linux · 165 inference + 157 standalone + 693 unified tests passed with warnings treated as errors. Cloud reviewed the design. Dot was unavailable, an independent local reviewer ran 25 checks and the replay. / Linux 三组测试共 1015 项通过，警告视为错误。云端审查设计，Dot 不可用，由本地独立审核者执行 25 项检查与复验。
+
 ## 2026-12-24 · [246–250](management/PLAN-246-250.md) · [F8 and F9 / 同卷复验](distribution/unified/SHARED-250.md)
 
 [Independent runs, review, CI and timing / 独立复验、审核、CI 及计时](https://github.com/JayM0826/PAOS/issues/465) · [ADR-055](spec/adr/ADR-055-shared-volume.md). Full L3 only. No G or V promotion. 118 formal CTS not_run. / 仅 Full 仿真 L3，G、V 不变，118 项正式 CTS 未运行。

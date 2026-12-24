@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [251–260](PLAN-251-260.md) · [Document task / 文档任务](../distribution/unified/DOC-260.md) · [Resume / 交接](HANDOVER.md)
+
+Stop at 260. Keep the public fixture separate from the consumed live attempt. / 止于 260，公开替身与已消耗的线上请求隔离。
+
 ## [246–250](PLAN-246-250.md) · [Shared journal / 同卷恢复](../distribution/unified/SHARED-250.md) · [Resume / 交接](HANDOVER.md)
 
 Stop at 250. Preserve test volumes and keep online trials off. / 止于 250，保留测试卷，线上联验保持关闭。
