@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [246–250](PLAN-246-250.md) · [Shared journal / 同卷恢复](../distribution/unified/SHARED-250.md) · [Resume / 交接](HANDOVER.md)
+
+Stop at 250. Preserve test volumes and keep online trials off. / 止于 250，保留测试卷，线上联验保持关闭。
+
 ## [241–245](PLAN-241-260.md) · [Meter / 内存应用](../distribution/unified/METER-245.md) · [Resume / 交接](HANDOVER.md)
 
 Stop at 245. Reconcile the separate Meter and document storage designs before considering 246. / 止于 245，评估第 246 批前先核对 Meter 与文档的独立存储设计。

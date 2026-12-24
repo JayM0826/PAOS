@@ -1,5 +1,21 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-24 · [246–250](management/PLAN-246-250.md) · [F8 and F9 / 同卷复验](distribution/unified/SHARED-250.md)
+
+[Independent runs, review, CI and timing / 独立复验、审核、CI 及计时](https://github.com/JayM0826/PAOS/issues/465) · [ADR-055](spec/adr/ADR-055-shared-volume.md). Full L3 only. No G or V promotion. 118 formal CTS not_run. / 仅 Full 仿真 L3，G、V 不变，118 项正式 CTS 未运行。
+
+Guest / 来宾 `7be4dfb` · Full USB SHA-256 `234040ba67e564e870dd6e91fdfe62ab7d79b4dabd9c861bc3ba36c44482cd53` · bundle `035085e966e28c8b005bdcd9df211790944552ac9157d285c86034db3219e7f9` · harness / 验证工具 `cfab766`.
+
+| Measure / 指标 | Observation / 实测 |
+|---|---|
+| Integration / 集成 | 1/1 planned read through the worker and Rust Core, 1282 MiB. F8 writes and F9 permission checks are local. Denied before grant, after revocation and after removal. / 计划读数一次，经解释进程与 Rust Core 执行，返回 1282 MiB。文档写入和授权检查在本地完成。授权前、撤权后、移除后均拒绝。 |
+| Usability / 可用性 | 10/10 planned operations via emulated keyboard. Compared 6 + 3 + 7 + 4 frames. / 仿真按键完成十项计划操作，分四次启动核对 20 帧。 |
+| Reliability / 可靠性 | 2/2 normal restarts and 1/1 forced recovery. Journal generations 4 → 4 → 8 → 8. The prepared slot held qx, the committed document remained q with its original unused grant. After removal the document remained readable with zero final writes. Work folder empty in QEMU, both populated in unit tests. / 两次正常重启和一次写入中强停均恢复。已准备的 qx 未覆盖已提交的 q，原授权仍未使用。卸载后仍能重开文档，末次零写入。仿真工作目录为空，双目录非空由单测覆盖。 |
+| Reproduction / 复现 | Primary run 182.902 s. Separate tester and archive replay tracked on [#465](https://github.com/JayM0826/PAOS/issues/465). / 主测耗时 182.902 秒。独立测试者与解压复验分列于任务记录。 |
+| Independence / 独立性 | Host supplies image, firmware inputs and disk, drives keys, kills and restarts QEMU, and checks evidence. Guest commits and restores the snapshot offline. / 宿主提供镜像、固件输入和磁盘，发送按键、中断、重启并核对证据。来宾离线提交和恢复。 |
+
+Edge and Micro passed joint smoke with Full (five frames, two tasks). F8 and F9 are omitted on both, so desktop measures do not apply. No physical media, model traffic, device authentication or legacy migration. / Edge、Micro 与 Full 共同通过五帧、两任务冒烟。两者裁剪 F8、F9，不适用桌面指标。无实机介质、模型外发、设备认证或旧卷迁移。
+
 ## 241–245 · [F9 Meter](distribution/unified/METER-245.md) · [Plan / 计划](management/PLAN-241-260.md)
 
 [Final checks, reviews and timings / 最终验证、审核与效能](https://github.com/JayM0826/PAOS/issues/458) · Full L3, host L2. No G or V promotion. 118 formal CTS not_run. / Full 仿真 L3，宿主 L2，G、V 不变，118 项正式 CTS 未运行。
