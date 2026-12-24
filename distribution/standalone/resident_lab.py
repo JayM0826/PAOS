@@ -13,7 +13,7 @@ from distribution.unified import app_manifest, pc_preflight as pc
 from . import alpha_fixture, alpha_lab, core_vm, persistent, resident_vm
 
 
-def _trial(image, sha, evidence, raw, pin, config, read_key, serve, *, fixture):
+def _trial(image, sha, evidence, raw, pin, config, read_key, serve, *, fixture, asynchronous=False):
     require(type(config) is dict and config.keys() == {"host", "model", "pin", "ca_pem"}
             and all(type(v) is str and v.isascii() for v in config.values())
             and config["host"] == "llmapi.paratera.com" and config["model"] == "Qwen3.7-Plus"
@@ -23,6 +23,9 @@ def _trial(image, sha, evidence, raw, pin, config, read_key, serve, *, fixture):
             and callable(read_key) and callable(serve), "invalid operator configuration")
 
     def launch(tls, control):
+        if asynchronous:
+            from . import async_vm
+            return async_vm.run(image, sha, evidence, raw, pin, tls, control)
         return resident_vm.run(image, sha, evidence, raw, pin, tls, control)
 
     # Only publish the lab receipt after both channels finish naturally.
@@ -34,7 +37,8 @@ def _trial(image, sha, evidence, raw, pin, config, read_key, serve, *, fixture):
             and type(inputs) is int and 1 <= inputs <= 4096
             and type(outputs) is int and 1 <= outputs <= 32
             and (not fixture or (inputs, outputs) == (48, 1)), "invalid token accounting")
-    result = dict(schema="paos.standalone.resident_lab.v1", sha256=sha,
+    name = "async_lab" if asynchronous else "resident_lab"
+    result = dict(schema=f"paos.standalone.{name}.v1", sha256=sha,
                   source="fixture" if fixture else "operator", channels_complete=True,
                   online_verified=False, input_tokens=inputs, output_tokens=outputs)
     persistent._write(evidence / "lab.json", result)
@@ -48,8 +52,8 @@ def run(image, sha, evidence, raw, pin, config, read_key, serve):
     return _trial(image, sha, evidence, raw, pin, config, read_key, serve, fixture=False)
 
 
-def main(argv=None):
-    parser = core_vm._Parser(description=__doc__, allow_abbrev=False)
+def _main(argv, description, *, asynchronous=False):
+    parser = core_vm._Parser(description=description, allow_abbrev=False)
     parser.add_argument("image", type=Path)
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--app", type=Path, action="append", required=True)
@@ -66,13 +70,17 @@ def main(argv=None):
         raw = pc._read(path, app_manifest.MAX_BYTES)
         with alpha_fixture.fixture(document=True) as (config, token, serve):
             report = _trial(args.image.absolute(), sha, args.evidence.absolute(), raw, pin,
-                            config, lambda: token, serve, fixture=True)
+                            config, lambda: token, serve, fixture=True, asynchronous=asynchronous)
     except (Failure, OSError, ValueError, RuntimeError, subprocess.SubprocessError,
             KeyError, IndexError, TypeError):
         print("Resident trial stopped. / 常驻服务验收已停止。", file=sys.stderr)
         return 1
     print(json.dumps(report, sort_keys=True))
     return 0
+
+
+def main(argv=None):
+    return _main(argv, __doc__)
 
 
 if __name__ == "__main__":

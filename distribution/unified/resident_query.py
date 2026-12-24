@@ -7,7 +7,7 @@ from ..inference import guest_status, provider
 from . import alpha_guest as control, doc_task
 
 
-def _attempt():
+def _attempt(*, lease=None):
     provider._require(os.geteuid() == os.getegid() == 1101)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as channel:
         channel.settimeout(control._TIMEOUT)
@@ -29,7 +29,10 @@ def _attempt():
             received = True
             return value
 
-        reply = guest_status.query(host, model, pin, ca_pem, read_key, document=True)
+        def release():
+            return read_key() if lease is None else lease.take(host, model, read_key)
+
+        reply = guest_status.query(host, model, pin, ca_pem, release, document=True)
         provider._require(received and type(reply) is provider.Reply and reply.label == "system"
                           and 1 <= reply.prompt_tokens <= 4096
                           and 1 <= reply.completion_tokens <= doc_task.MAX_OUTPUT)

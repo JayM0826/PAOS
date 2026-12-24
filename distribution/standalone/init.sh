@@ -1,6 +1,6 @@
 #!/busybox sh
-# Local removable boot. No disk mounts or enrollment. Only the 270 lab enables a link.
-# 本地可移动启动。不挂载磁盘、不登记，仅 270 台架启用网络。
+# Local removable boot. No disk mounts or enrollment. Only the 270 and 280 labs enable a link.
+# 本地可移动启动。不挂载磁盘、不登记，仅 270、280 台架启用网络。
 set -u
 [ "$$" = 1 ] || exit 1
 umask 077
@@ -55,6 +55,11 @@ local_volume() {
                 marker=PAOS-JOURNAL-V1
                 export PAOS_SHARED=1
                 if [ "$tag" = PAOS-SHARED-250-cut ]; then export PAOS_SHARED_CUT=1; fi ;;
+            PAOS-AI-280)
+                [ "$core_lab" = yes ] || fail local-identity
+                serial=paos-ai-280
+                marker=PAOS-JOURNAL-V1
+                export PAOS_AI=280 ;;
             PAOS-AI-270)
                 [ "$core_lab" = yes ] || fail local-identity
                 serial=paos-ai-270
@@ -152,7 +157,7 @@ if [ -f /standalone-init ] &&
     [ -r /sys/class/dmi/id/product_serial ] &&
     [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ]; then
     case "$local_disk:$(/busybox cat /sys/class/dmi/id/product_serial)" in
-        no:PAOS-CORE-220|yes:PAOS-METER-245|yes:PAOS-SHARED-250|yes:PAOS-SHARED-250-cut|yes:PAOS-AI-260|yes:PAOS-AI-270) core_lab=yes ;;
+        no:PAOS-CORE-220|yes:PAOS-METER-245|yes:PAOS-SHARED-250|yes:PAOS-SHARED-250-cut|yes:PAOS-AI-260|yes:PAOS-AI-270|yes:PAOS-AI-280) core_lab=yes ;;
         *:PAOS-METER-*|*:PAOS-SHARED-*|*:PAOS-AI-*) fail local-identity ;;
     esac
 fi
@@ -217,7 +222,7 @@ resident_link() {
         END { exit (bad || count != 1) }
     ' /proc/net/route || fail ai-route
 }
-if [ "${PAOS_AI:-}" = 270 ]; then resident_link; fi
+if [ "${PAOS_AI:-}" = 270 ] || [ "${PAOS_AI:-}" = 280 ]; then resident_link; fi
 if [ -n "${PAOS_RECOVERY:-}" ]; then
     cd / || fail directory
     echo "PAOS INIT recovery"

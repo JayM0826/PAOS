@@ -14,6 +14,8 @@ class Desk:
         self.documents = documents.Documents(files)
         self.catalog = catalog.Catalog()
         self._intelligence = intelligence
+        self._async = (getattr(intelligence, "resident", False) is True
+                       and getattr(intelligence, "asynchronous", False) is True)
         self._show_ai = False
         self._meter = meter
         self._show_meter = False
@@ -37,19 +39,27 @@ class Desk:
             self.documents.cancel()
         self._app = name
 
+    def _intent(self):
+        # Only the extended profile admits alternative local phrases.
+        # 只有扩展规格可以使用本地同义指令。
+        from . import doc_task
+
+        return doc_task.intent(self.documents._files["demo"])
+
     def _sample_selected(self, doc):
         # UI hint only. The service revalidates durable bytes before authorization.
         # 这里只判断入口是否可见，授权前服务仍须复核持久化内容。
         return (self._intelligence is not None and doc["mode"] == "list"
                 and "folder" not in doc and bool(doc["names"])
                 and doc["names"][doc["index"]] == "demo"
-                and self.documents._files["demo"] == "show memory")
+                and (self._intent() is not None if self._async
+                     else self.documents._files["demo"] == "show memory"))
 
     def _document_key(self, key):
         if self._show_ai:
             if key == "f7":
                 self._show_ai = False
-            elif key in ("g", "b", "r", "x"):
+            elif key in ("g", "b", "r", "x") or (self._async and key == "p"):
                 self._intelligence.handle(key)
             return
         if self._intelligence is not None and self._sample_selected(self.documents.snapshot()):
@@ -102,8 +112,12 @@ class Desk:
             state["documents"] = self.documents.snapshot()
             if getattr(self._intelligence, "resident", False) is True:
                 state["resident"] = True
+            if self._async and not self._show_ai:
+                state["asynchronous"] = True
             if self._show_ai:
                 state["ai"] = self._intelligence.snapshot()
+                if self._async:
+                    state["action"] = self._intent()
             elif self._sample_selected(state["documents"]):
                 state["ai_ready"] = True
                 if self._intelligence.snapshot()["status"] != "absent":

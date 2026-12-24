@@ -14,13 +14,13 @@
 
 [20 秒 QEMU 实测截图集](showcase/paos-qemu.mp4?raw=true) · [从源码构建](distribution/unified/README.md) · [参与贡献](CONTRIBUTING.md)
 
-### 在一次桌面会话里完成智能任务
+### 等待智能分类时，仍可继续操作桌面
 
-在 Full 仿真中按 F8，把公开样本 `show memory` 保存为 `demo`。按 A 查看请求，按 G 批准，再按 R 通过 HTTPS 分类。确认系统建议后，再按一次 R 让 Core 读取可用内存。重启后桌面显示已保存的读数，并拒绝重复执行。
+在 F8 把 `show total memory` 保存为 `demo`。按 A 查看本地操作和准确的外发样本，按 G 批准、R 启动。按 F7 返回文档，随时按 A 重开、P 刷新。分类就绪后再按 R 确认执行。按 X 可停止本地等待并丢弃迟到的回复，已发出的请求无法撤回。
 
-PAOS 的常驻工作线程在同一次启动内完成分类与执行。桌面会等待应答。台架仍提供受限网络转发和私有凭据通道，公开演示使用临时 TLS 替身。
+Full 仿真支持 11 种英文表达，可查询可用、总计或已用内存。模型只收到固定公开样本 `show memory` 和分类指令。来宾内的独立进程通过短期租约获取一次凭据，与桌面共用用户身份。公开演示使用本地 TLS 替身。
 
-[复验两次启动](distribution/unified/RESIDENT-270.md) · [上一版三次启动实验](distribution/unified/DOC-260.md) · [实测与限制](PROGRESS.md)
+[体验异步桌面](distribution/unified/ASYNC-280.md) · [上一版流程](distribution/unified/RESIDENT-270.md) · [实测与限制](PROGRESS.md)
 
 ### 三个可核对的实验
 

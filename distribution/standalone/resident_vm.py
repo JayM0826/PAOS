@@ -29,7 +29,10 @@ def command(fd, disk, work, *, tls=None, control=None, cut=False):
                    "-device", "virtio-blk-pci,drive=local,serial=paos-ai-270"]
 
 
-def _sessions(fd, evidence, raw, pin, sha, tls, control):
+def _sessions(fd, evidence, raw, pin, sha, tls, control, *, profile=None):
+    machine_for = profile.command if profile else command
+    exercise = profile.exercise if profile else partial(doc_vm._exercise, resident=True)
+    inspect = profile.inspect if profile else doc_vm._inspect
     path = evidence / "ai.img"
     before = journal.blank()
     boots = []
@@ -43,11 +46,11 @@ def _sessions(fd, evidence, raw, pin, sha, tls, control):
             folder = evidence / ("restore" if restore else "session")
             folder.mkdir(mode=0o700)
             require(meter_vm._disk(state, path) == before, "disk changed")
-            machine = command if restore else partial(command, tls=tls, control=control)
+            machine = machine_for if restore else partial(machine_for, tls=tls, control=control)
             result = shared_vm._boot(fd, state, folder, phase, previous, raw, pin,
-                                     machine=machine, exercise=partial(doc_vm._exercise, resident=True))
+                                     machine=machine, exercise=exercise)
             after = meter_vm._disk(state, path)
-            current, receipt = doc_vm._inspect(state, raw, pin, 8, "done")
+            current, receipt = inspect(state, raw, pin, 8, "done")
             require(dict(result["ai"][-1], denied=False) == receipt and (before == after) == restore,
                     "unexpected persisted receipt")
             if restore:
@@ -57,21 +60,26 @@ def _sessions(fd, evidence, raw, pin, sha, tls, control):
             persistent._write(folder / "io.json", result)
             boots.append(result)
     # Separate transport checks must also succeed. / 还需独立核验传输通道。
-    report = dict(schema="paos.standalone.resident_vm.v1", environment="qemu", sha256=sha,
+    name = "async_vm" if profile else "resident_vm"
+    report = dict(schema=f"paos.standalone.{name}.v1", environment="qemu", sha256=sha,
                   app_sha256=pin, boots=boots, online_verified=False,
                   physical_evidence="not_run", activation_allowed=False)
     persistent._write(evidence / "report.json", report)
     return report
 
 
-def run(image, sha, evidence, raw, pin, tls, control):
+def _run(image, sha, evidence, raw, pin, tls, control, *, profile=None):
     require(tls is not None and control is not None, "missing relay")
     with ExitStack() as stack:
         fd = shared_vm._image(stack, image, sha, evidence, raw, pin)
         evidence.mkdir(mode=0o700)
         core_vm._private(evidence)
         try:
-            return _sessions(fd, evidence, raw, pin, sha, tls, control)
+            return _sessions(fd, evidence, raw, pin, sha, tls, control, profile=profile)
         except Exception:
             persistent._write(evidence / "failure.json", dict(automatic_retry=False))
             raise
+
+
+def run(image, sha, evidence, raw, pin, tls, control):
+    return _run(image, sha, evidence, raw, pin, tls, control)

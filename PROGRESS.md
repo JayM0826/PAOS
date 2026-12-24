@@ -1,5 +1,25 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-24 · [271–280](management/PLAN-271-280.md) · [Async desktop / 异步桌面](distribution/unified/ASYNC-280.md)
+
+[CI and regression / 集成检查与回归](https://github.com/JayM0826/PAOS/issues/476) · [ADR-058](spec/adr/ADR-058-async-task.md). Full QEMU L3 only. No change to G/V, physical hardware or formal CTS. / 仅 Full 仿真 L3。G、V 不变，无实机和正式 CTS 验证。
+
+Guest / 来宾 `93da814` · Full SHA-256 `a1011ffade094a14689e852cda8cd5c224e427fef8f7f4a201ecd513d016e3e9` · bundle `9b0b1934f0716b0ac91598c9af3dbe526c4322d59d7b832c658a2cdc0a3e8aa4` · harness / 工具 `f08557e`.
+
+275 · Isolated dispatch and one uncertain interruption covered. Independent local replacement for disconnected Dot ran 31 targeted checks. Cloud reviewed the design. No Core or UI score at this gate. / 已覆盖一次隔离派发和一次未决中断。Dot 未连接，本地独立审核替补完成 31 项专项检查，云端审核设计。此节点不统计 Core 或界面。
+
+| Measure / 指标 | 280 · Full QEMU |
+|---|---|
+| Integration / 集成 | One confirmed Core measurement per run. Local text `show total memory` selects total. The child sends only `show memory` and the fixed instruction. Fixture 48/1 tokens. One separate Paratera Qwen3.7-Plus trial, 68/1, label system, no retries, price unknown. All three runs returned 1463 MiB. / 每轮确认后执行一次 Core 查询。本地短语选择总内存，子进程只发送固定公开样本与指令。替身用量 48/1。并行科技单独实测一次，用量 68/1，分类 system，未重试，金额未知。三轮总量均为 1463 MiB。 |
+| Usability / 可用性 | 13/13 actions including F7 and A while pending. Main fixture 56 + 7 keys, 19 polls, 26 + 2 frames. Operator trial 66 + 7 keys, 29 polls, 36 + 2 frames. P collects a result manually. No latency guarantee. / 每轮十三项操作通过，等待中返回和重开。主测按键 56 + 7 次，刷新 19 次，核对 26 + 2 帧。线上按键 66 + 7 次，刷新 29 次，核对 36 + 2 帧。需手动获取结果，无延迟保证。 |
+| Reliability / 可靠性 | 1/1 normal restart per run, no forwarding during recovery. Generation 8, receipt and disk digest unchanged, no recovery writes or repeated execution. Module tests cover uncertain and executing interruptions, cancellation and late results. No guest hard cut. / 每轮一次正常重启，恢复阶段无转发。第 8 代、回执和盘摘要不变，零写入且拒绝重复执行。模块覆盖未决和执行中断、取消及迟到回复。未做来宾强断。 |
+| Reproduction / 复现 | 1/1 independent replay with a new disk and verified image. 29 polls and 38 frames, 250.860 s. Primary fixture 130.491 s. Load varied. / 独立复验一次，新盘与已核验镜像，刷新 29 次、核对 38 帧，耗时 250.860 秒，主测 130.491 秒，负载不同。 |
+| Independence / 独立性 | The supervised classifier is a separate process under the same user. The desktop owns policy, journal and Core. QEMU supplies hardware and keyboard input. An operator forwards TLS and supplies a temporary credential after certificate checks. No permanent vault or UID sandbox. / 分类器按请求独立启动，与桌面共用用户。策略、日志及 Core 由桌面管理。QEMU 提供硬件和按键，操作者转发 TLS 并在验完证书后临时供应凭据。无长期密钥库或用户级沙箱。 |
+
+Live attribution requires operator evidence of the fixed endpoint, certificate pin and single credential release. Both channels closed cleanly. The lab report alone leaves `online_verified=false`. Eleven English phrases are recognized locally. Only the total-memory request ran in QEMU. The other metrics use controlled readings in tests.
+
+真实调用归属须核对操作者的固定目的地、证书指纹和单次凭据供应证据。两个通道均正常关闭，台架报告单独保留 `online_verified=false`。本地识别 11 种英文短语，QEMU 实测总量，其余两项使用受控读数测试。
+
 ## 2026-12-24 · [261–270](management/PLAN-261-270.md) · [Resident task / 常驻任务](distribution/unified/RESIDENT-270.md)
 
 [CI, tests and timing / 集成检查、测试与耗时](https://github.com/JayM0826/PAOS/issues/474) · [ADR-057](spec/adr/ADR-057-resident-task.md). Full QEMU L3. No G/V promotion, physical activation or formal CTS run. / 仅 Full 仿真 L3。G、V 不变，未操作实机，未运行正式 CTS。
