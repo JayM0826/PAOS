@@ -12,6 +12,7 @@ from .agent_core import Runtime
 
 MEM = "memory.read"
 FILE = "file.inspect"
+PROTECT = "file.protect"
 
 
 class AdmissionTests(unittest.TestCase):
@@ -128,6 +129,29 @@ class RustTests(unittest.TestCase):
                 result = runtime.execute(n, FILE, Mock(return_value=value))
                 self.assertEqual(result, value if n in (3, 4) else None)
         self.assertFalse(runtime.healthy)
+
+    def test_protection_is_distinct_and_only_accepts_integer_one(self):
+        with Runtime(self.directory) as runtime:
+            self.assertFalse(runtime.approve(1, "file.unprotect"))
+            self.assertTrue(runtime.approve(1, FILE))
+            callback = Mock(return_value=1)
+            self.assertIsNone(runtime.execute(1, PROTECT, callback))
+            self.assertTrue(runtime.approve(2, PROTECT))
+            self.assertTrue(runtime.revoke(2, PROTECT))
+            self.assertIsNone(runtime.execute(2, PROTECT, callback))
+            callback.assert_not_called()
+            self.assertTrue(runtime.approve(3, PROTECT))
+            self.assertEqual(runtime.execute(3, PROTECT, callback), 1)
+            self.assertIsNone(runtime.execute(3, PROTECT, callback))
+            callback.assert_called_once_with()
+            receipt = runtime._api.call("inspect", id="task.3", receipts=True)
+            self.assertEqual(receipt["steps"], [
+                dict(index=0, service="agent.file.protect", result="1")])
+            for n, value in enumerate((True, 1.0, "1", 0, 2, -1), 4):
+                self.assertTrue(runtime.approve(n, PROTECT))
+                self.assertIsNone(runtime.execute(n, PROTECT, Mock(return_value=value)))
+                receipt = runtime._api.call("inspect", id=f"task.{n}", receipts=True)
+                self.assertEqual(receipt["state"], "UNKNOWN")
 
     def test_callback_failure_never_replays(self):
         with Runtime(self.directory) as runtime:

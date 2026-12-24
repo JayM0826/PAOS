@@ -31,6 +31,9 @@ task receipt 1
 | `service list` | `service_list()` | Available services / 可用服务 |
 | `file list` | `file_list()` | Documents in the bounded volume / 受限卷文档 |
 | `file put NAME TEXT` | — | Create or overwrite a document / 创建或覆盖文档 |
+| `file protected` | — | List currently protected names / 列举当前受保护的文件名 |
+| `file unprotect NAME` | — | Operator removes the read-only lock / 操作员解除只读锁 |
+| `task create file.protect NAME` | `task_create("file.protect", name)` | Request a read-only lock / 申请只读锁 |
 | `task create file.inspect NAME` | `task_create("file.inspect", name)` | Request a document inspection / 申请检查文档 |
 | `task create memory.read` | `task_create("memory.read")` | Request a memory reading / 申请读取内存指标 |
 | `task list` | `task_list()` | Task history / 任务历史 |
@@ -46,11 +49,21 @@ One command per line, up to 128 printable ASCII characters excluding LF or CRLF.
 
 每行一条命令，最多 128 个可打印 ASCII 字符，不含 LF 或 CRLF。命令使用小写和普通空格，编号为 1 至 128 的十进制整数，不能有前导零。NAME 须匹配 `[a-z][a-z0-9]{0,11}`。TEXT 为 1 至 80 个可打印 ASCII 字符。NAME 后首个空格之后的内容原样保存，包括引号和后续空格，不展开脚本。每行输入立即回复一行 JSON。空行、过长行各返回一次错误。EOF 与 `quit` 将控制权交回调用者，保留服务。
 
+## Protect a document / 保护文档
+
+Enter `task create file.protect demo`, inspect the returned task ID, then approve and run it. The service blocks writes to the protected document. A successful protection receipt has the integer result `1`. It records the action at execution time. Use `file protected` to check which names are currently locked.
+
+输入 `task create file.protect demo`，核对返回的任务编号后批准并执行。服务会拒绝写入受保护文档。保护成功时，回执中的结果为整数 `1`，记录执行当时的加锁动作。用 `file protected` 查询当前处于只读锁定状态的文件名。
+
+Revoking a pending task cannot remove an applied lock. Only the human operator can explicitly unlock the document using `file unprotect demo`. The Agent has no unlock operation. If the outcome is uncertain, reboot with the same volume and check both the task and the protected list before doing anything else.
+
+撤销待执行任务无法解除已生效的只读锁。只有人类操作员可以显式执行 `file unprotect demo` 解锁文档。代理没有解锁操作。若结果未决，使用原卷重启，先核对任务与受保护文件列表。
+
 ## Task states and desktop / 任务状态与桌面
 
-A new task is `draft`. The operator may approve it once (`approved`) or revoke it before execution (`revoked`). Writing a document again invalidates its drafts and approvals even if the bytes are identical. The volume holds up to 32 files and 128 tasks. A `done` receipt gives the document size (1–80 bytes) or the available memory in MiB (including zero). After `uncertain`, reboot with the same volume and check `task show ID`. Only completed tasks have receipts.
+A new task is `draft`. The operator may approve it once (`approved`) or revoke it before execution (`revoked`). Writing a document again invalidates its drafts and approvals even if the bytes are identical. The volume holds up to 32 files and 128 tasks. A `done` receipt gives the document size (1–80 bytes), the protection result (1) or the available memory in MiB (including zero). After `uncertain`, reboot with the same volume and check `task show ID`. Only completed tasks have receipts.
 
-新任务为 `draft`。操作员可批准一次（`approved`），也可在执行前撤销（`revoked`）。重写文档会使其草稿与已有授权失效，即使内容相同。卷最多容纳 32 个文档和 128 项任务。`done` 回执记录文档大小（1 至 80 字节）或可用内存（MiB，可为零）。遇到 `uncertain` 请使用原卷重启，再用 `task show ID` 核对，只有已完成任务才有回执。
+新任务为 `draft`。操作员可批准一次（`approved`），也可在执行前撤销（`revoked`）。重写文档会使其草稿与已有授权失效，即使内容相同。卷最多容纳 32 个文档和 128 项任务。`done` 回执记录文档大小（1 至 80 字节）、保护结果（1）或可用内存（MiB，可为零）。遇到 `uncertain` 请使用原卷重启，再用 `task show ID` 核对，只有已完成任务才有回执。
 
 On a supported guest, `desktop` opens the same task list. Select with the arrow keys. Press G to approve, X to revoke or R to run. Esc or 120 seconds without input returns to the serial console. Missing display or keyboard returns `unavailable`. The SDK uses a caller-supplied transport. Only the operator can list files. The service denies `file.list` to the Agent. In this single-principal system the Agent can still see document names associated with tasks in the shared task history.
 

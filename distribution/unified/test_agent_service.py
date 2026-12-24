@@ -15,6 +15,9 @@ from . import agent_channel, agent_core, agent_service, agent_store
 
 
 FILE = dict(op="task.create", cap="file.inspect", name="note")
+PROTECT = dict(FILE, cap="file.protect")
+PROTECTED = dict(op="file.protected")
+UNPROTECT = dict(op="file.unprotect", name="note")
 MEM = dict(op="task.create", cap="memory.read")
 PUT = dict(op="file.put", name="note", text="test data")
 
@@ -86,7 +89,7 @@ class Delegation(unittest.TestCase):
 
     def test_discovery_and_dead_core(self):
         services = self.user(dict(op="service.list"))["data"]
-        self.assertEqual({s["cap"] for s in services}, {"memory.read", "file.inspect"})
+        self.assertEqual({s["cap"] for s in services}, {"memory.read", "file.inspect", "file.protect"})
         self.assertTrue(all(s["approval"] == "once" and s["outbound"] is False for s in services))
         self.core.healthy = False
         self.assertEqual(self.user(dict(op="system.status"))["error"], "unavailable")
@@ -98,6 +101,107 @@ class Delegation(unittest.TestCase):
             replies = list(pool.map(self.user, [task("run") for _ in range(8)]))
         self.assertEqual(sum(reply["ok"] for reply in replies), 1)
         self.core.execute.assert_called_once()
+
+    def test_protection_requires_owner_approval_and_owner_release(self):
+        self.assertFalse(self.user(PROTECT)["ok"])
+        self.user(PUT)
+        self.assertEqual(self.user(PROTECTED)["data"], [])
+        self.assertEqual(self.user(PROTECT)["data"]["status"], "draft")
+        self.assertFalse(self.user(PROTECT)["ok"])
+        self.assertFalse(self.user(task("run"))["ok"])
+        self.assertFalse(self.service.agent(task("approve"))["ok"])
+        self.assertTrue(self.user(task("approve"))["ok"])
+        self.assertFalse(self.user(PROTECT)["ok"])
+        self.assertEqual(self.user(PROTECTED)["data"], [])
+        self.assertEqual(self.user(task("run"))["data"]["result"], 1)
+        self.assertFalse(self.user(PROTECT)["ok"])
+        for req in (PROTECTED, UNPROTECT, dict(UNPROTECT, owner=True), PUT):
+            self.assertFalse(self.service.agent(req)["ok"])
+        self.assertFalse(self.user(dict(UNPROTECT, actor="operator"))["ok"])
+        self.assertFalse(self.user(PUT)["ok"])
+        self.assertFalse(self.user(dict(PUT, text="modified"))["ok"])
+        self.assertTrue(self.user(dict(PUT, name="other"))["ok"])
+        self.assertEqual(self.store.data["files"]["note"], dict(text=PUT["text"], version=1))
+        self.assertEqual(self.user(PROTECTED)["data"], ["note"])
+        self.assertIs(self.user(UNPROTECT)["data"], True)
+        self.assertEqual(self.user(PROTECTED)["data"], [])
+        self.assertEqual(self.user(PUT)["data"]["version"], 2)
+        self.assertFalse(self.user(task("run"))["ok"])
+        self.assertEqual(self.user(task("receipt"))["data"]["result"], 1)
+        self.assertTrue(self.user(PROTECT)["ok"])
+
+    def test_overwrite_before_protection_revokes_grant(self):
+        self.user(PUT)
+        self.user(PROTECT)
+        self.user(task("approve"))
+        self.assertTrue(self.user(PUT)["ok"])
+        self.core.revoke.assert_called_once_with(1, "file.protect")
+        self.assertFalse(self.user(task("run"))["ok"])
+        self.assertEqual(self.user(PROTECTED)["data"], [])
+        self.assertTrue(self.user(PROTECT)["ok"])
+
+    def test_protection_and_receipt_publish_together(self):
+        # After lost acknowledgement, inspect once without replaying the operation.
+        # 确认丢失后只查询恢复状态，不重放保护操作。
+        for published in (False, True):
+            with self.subTest(published=published):
+                store, runtime = Volume(), Mock(healthy=True)
+                runtime.execute.side_effect = lambda n, cap, read: read()
+                service = agent_service.Service(store, runtime)
+                for req in (PUT, PROTECT, task("approve")):
+                    self.assertTrue(service.user(req)["ok"])
+                store.cut, store.published = "done", published
+                self.assertEqual(service.user(task("run"))["error"], "uncertain")
+                self.assertEqual(service.user(PROTECTED)["error"], "unavailable")
+                restored = agent_service.Service(store, Mock(healthy=True))
+                self.assertEqual(restored.user(PROTECTED)["data"], ["note"] if published else [])
+                status = restored.user(task("show"))["data"]["status"]
+                self.assertEqual(status, "done" if published else "uncertain")
+                self.assertFalse(restored.user(task("run"))["ok"])
+                restored.core.approve.assert_not_called()
+                restored.core.execute.assert_not_called()
+
+    def test_interrupted_release_does_not_change_receipt(self):
+        for req in (PUT, PROTECT, task("approve"), task("run")):
+            self.assertTrue(self.user(req)["ok"])
+        receipt = self.user(task("receipt"))
+        for published in (False, True):
+            store = deepcopy(self.store)
+            store.cut, store.published = "done", published
+            service = agent_service.Service(store, Mock(healthy=True))
+            self.assertEqual(service.user(UNPROTECT)["error"], "uncertain")
+            self.assertFalse(service.user(PUT)["ok"])
+            restored = agent_service.Service(store, Mock(healthy=True))
+            self.assertEqual(restored.user(PROTECTED)["data"], [] if published else ["note"])
+            self.assertEqual(restored.user(task("receipt")), receipt)
+            self.assertFalse(restored.user(task("run"))["ok"])
+
+    def test_invalid_protection_state_rejected(self):
+        for req in (PUT, PROTECT, task("approve"), task("run")):
+            self.assertTrue(self.user(req)["ok"])
+        for value in ("note", [True], ["missing"], ["note", "note"]):
+            state = self.store.load()
+            state["protected"] = value
+            with self.assertRaises(ValueError):
+                agent_service.validate(state)
+        for result in (True, 0, 2):
+            state = self.store.load()
+            state["tasks"][0]["result"] = result
+            with self.assertRaises(ValueError):
+                agent_service.validate(state)
+        state = self.store.load()
+        state["files"]["note"]["version"] += 1
+        with self.assertRaises(ValueError):
+            agent_service.validate(state)
+        state = self.store.load()
+        state["tasks"].append(dict(state["tasks"][0], id=2, status="draft", result=None))
+        state["versions"].append(1)
+        with self.assertRaises(ValueError):
+            agent_service.validate(state)
+        state["protected"] = []
+        state["tasks"][0].update(status="approved", result=None)
+        with self.assertRaises(ValueError):
+            agent_service.validate(state)
 
     def test_zero_memory_and_file_receipt_limits(self):
         self.approved()
@@ -221,6 +325,31 @@ class Delegation(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "linux" and os.getenv("PAOS_CORE_CLI"), "Linux + Rust Core")
 class ColdBoot(unittest.TestCase):
+    def test_protection_survives_core_restart_and_release(self):
+        self.enterContext(patch.object(core, "CLI", os.environ["PAOS_CORE_CLI"]))
+        root = Path(self.enterContext(TemporaryDirectory()))
+        path = root / "agent.img"
+        path.write_bytes(agent_store.blank())
+        with agent_store.Store(path) as store, agent_core.Runtime(root) as runtime:
+            user = agent_service.Service(store, runtime).user
+            for req in (PUT, PROTECT, task("approve")):
+                self.assertTrue(user(req)["ok"])
+        with agent_store.Store(path) as store, agent_core.Runtime(root) as runtime:
+            user = agent_service.Service(store, runtime).user
+            self.assertEqual(user(task("run"))["data"]["result"], 1)
+        with agent_store.Store(path) as store, agent_core.Runtime(root) as runtime:
+            service = agent_service.Service(store, runtime)
+            self.assertFalse(service.agent(UNPROTECT)["ok"])
+            self.assertFalse(service.agent(PROTECTED)["ok"])
+            self.assertEqual(service.user(PROTECTED)["data"], ["note"])
+            self.assertFalse(service.user(PUT)["ok"])
+            self.assertIs(service.user(UNPROTECT)["data"], True)
+        with agent_store.Store(path) as store, agent_core.Runtime(root) as runtime:
+            user = agent_service.Service(store, runtime).user
+            self.assertEqual(user(PROTECTED)["data"], [])
+            self.assertFalse(user(task("run"))["ok"])
+            self.assertEqual(user(PUT)["data"]["version"], 2)
+
     def test_lost_publication_acknowledgement(self):
         self.enterContext(patch.object(core, "CLI", os.environ["PAOS_CORE_CLI"]))
         root = Path(self.enterContext(TemporaryDirectory()))

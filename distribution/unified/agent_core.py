@@ -9,7 +9,11 @@ from threading import Lock
 from ..assistant import core
 
 
-_CAPS = ("memory.read", "file.inspect")
+_CAPS = {
+    "memory.read": (0, 2**63 - 1),
+    "file.inspect": (1, 80),
+    "file.protect": (1, 1),  # Success only. / 仅接受成功标志，解除保护由人操作。
+}
 
 
 def _require(ok):
@@ -113,7 +117,7 @@ class Runtime:
             value = callback()
         except Exception:
             value = None
-        low, high = (0, 2**63 - 1) if cap == "memory.read" else (1, 80)
+        low, high = _CAPS[cap]
         if type(value) is not int or not low <= value <= high:
             self._write("interrupt", id=task, index=0)
             return None

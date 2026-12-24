@@ -20,6 +20,7 @@ class ClientTests(unittest.TestCase):
         client.file_list()
         client.task_list()
         client.task_create("file.inspect", name="demo")
+        client.task_create("file.protect", name="demo")
         client.task_create("memory.read")
         client.task_show(id=1)
         client.task_run(2)
@@ -28,6 +29,7 @@ class ClientTests(unittest.TestCase):
             {"op": "system.status"}, {"op": "service.list"},
             {"op": "file.list"}, {"op": "task.list"},
             {"op": "task.create", "cap": "file.inspect", "name": "demo"},
+            {"op": "task.create", "cap": "file.protect", "name": "demo"},
             {"op": "task.create", "cap": "memory.read"},
             {"op": "task.show", "id": 1}, {"op": "task.run", "id": 2},
             {"op": "task.receipt", "id": 128},
@@ -58,12 +60,26 @@ class ClientTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     method(bad)
         for args in (("task.approve",), (None,), ("memory.read", "demo"),
+                     ("file.protect",), ("file.protect", "../demo"), ("file.unprotect", "demo"),
+                     ("file.protected",), ("file.protect", "1demo"),
                      ("file.inspect",), ("file.inspect", 1), ("file.inspect", "../demo"),
                      ("file.inspect", "9demo"), ("file.inspect", "Demo"),
                      ("file.inspect", "b" * 13), ("file.inspect", "demo\n")):
             with self.assertRaises(ValueError):
                 client.task_create(*args)
         transport.assert_not_called()
+
+    def test_protection_result_is_integer_one(self):
+        for value in (True, 1.0, 0, 2, None):
+            task = dict(cap="file.protect", status="done", result=value)
+            for data in (task, [task]):
+                transport = Mock(return_value=dict(ok=True, data=data))
+                with self.assertRaises(ProtocolError):
+                    if data is task:
+                        Client(transport).task_receipt(3)
+                    else:
+                        Client(transport).task_list()
+                transport.assert_called_once()
 
     def test_detached_reply(self):
         reply = {"ok": True, "data": {"values": [None, True, "查文件", 1, 0.5]}}

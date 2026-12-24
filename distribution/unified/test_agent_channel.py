@@ -30,6 +30,7 @@ class Channel(unittest.TestCase):
         requests += [dict(op=op, id=n) for op in ("task.run", "task.show", "task.receipt")
                      for n in (1, 128)]
         requests.append(dict(op="task.create", cap="memory.read"))
+        requests.append(dict(op="task.create", cap="file.protect", name="demo"))
         dispatch = Mock(return_value=dict(ok=False, error="denied"))
         for req in requests:
             with self.subTest(req=req):
@@ -39,6 +40,10 @@ class Channel(unittest.TestCase):
 
     def test_no_identity_grants_or_extra_fields(self):
         reject = [None, [], {}, dict(op="task.approve", id=1), dict(op="grant"),
+                  dict(op="file.unprotect", name="demo"), dict(op="file.protected"), dict(op="receipt", id=1),
+                  dict(op="task.create", cap="file.unprotect", name="demo"),
+                  dict(op="task.create", cap="file.protect"),
+                  dict(op="task.create", cap="file.protect", name="demo", unlock=True),
                   dict(op="task.run", id=1, actor="user"), dict(op="task.run", id=1, approved=True),
                   dict(op="task.run", id=1, budget=100), dict(op="service.list", identity="root"),
                   dict(op="task.create", cap="memory.read", name="demo"), dict(op="file.read"),
@@ -52,6 +57,14 @@ class Channel(unittest.TestCase):
                 self.assertEqual(channel.run_agent(dispatch, request), dict(ok=False, error="denied"))
             exchange.assert_not_called()
         dispatch.assert_not_called()
+
+    def test_invalid_protection_receipt_is_uncertain(self):
+        for value in (True, 1.0, 0, 2, None):
+            task = dict(cap="file.protect", status="done", result=value)
+            dispatch = Mock(return_value=dict(ok=True, data=task))
+            self.assertEqual(channel.run_agent(dispatch, dict(op="task.receipt", id=1)),
+                             dict(ok=False, error="uncertain"))
+            dispatch.assert_called_once()
 
     def test_worker_rejects_forgery_duplicate_and_trailing_data(self):
         for raw in (b'{"id":1,"op":"task.approve"}', b'{"actor":"admin","op":"service.list"}',

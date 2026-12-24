@@ -31,11 +31,13 @@ def number(n):
 
 
 def reading(cap, result):
+    if cap == "file.protect":
+        return type(result) is int and result == 1
     return type(result) is int and (0 <= result < 2**63 if cap == "memory.read" else 1 <= result <= 80)
 
 
 def validate(state):
-    if state.keys() != {"schema", "files", "tasks", "versions"} or state["schema"] != "agent.1":
+    if state.keys() != {"schema", "files", "tasks", "versions", "protected"} or state["schema"] != "agent.2":
         raise ValueError("bad agent schema")
     files, tasks, versions = state["files"], state["tasks"], state["versions"]
     if (type(files) is not dict or len(files) > 32 or type(tasks) is not list
@@ -45,6 +47,13 @@ def validate(state):
         if (not valid_name(name) or type(item) is not dict or item.keys() != {"version", "text"}
                 or not number(item["version"]) or not valid_text(item["text"])):
             raise ValueError("bad file")
+    protected = state["protected"]
+    if (type(protected) is not list or len(protected) > len(files)
+            or any(not valid_name(k) or k not in files for k in protected)
+            or len(set(protected)) != len(protected)):
+        raise ValueError("bad protected files")
+    locked = set(protected)
+    pending = set()
     for n, (task, version) in enumerate(zip(tasks, versions), 1):
         if (type(task) is not dict or task.keys() != {"id", "cap", "name", "status", "result"}
                 or not number(task["id"]) or task["id"] != n):
@@ -54,15 +63,24 @@ def validate(state):
                 or not (reading(task["cap"], result) if status == "done" else result is None)):
             raise ValueError("bad settlement")
         name = task["name"]
-        if task["cap"] == "file.inspect":
+        if task["cap"] in ("file.inspect", "file.protect"):
             if (not valid_name(name) or name not in files or not number(version)
                     or version > files[name]["version"]
                     or status in ("draft", "approved") and version != files[name]["version"]
-                    or status == "done" and version == files[name]["version"]
+                    or task["cap"] == "file.inspect" and status == "done" and version == files[name]["version"]
                     and result != len(files[name]["text"])):
                 raise ValueError("bad version")
+            if task["cap"] == "file.protect":
+                if status == "done" and version == files[name]["version"]:
+                    locked.discard(name)
+                if status in ("approved", "draft"):
+                    if name in protected or name in pending:
+                        raise ValueError("duplicate lock request")
+                    pending.add(name)
         elif task["cap"] != "memory.read" or name != "" or version is not None:
             raise ValueError("bad capability")
+    if locked:
+        raise ValueError("missing lock receipt")
 
 
 class Service:
@@ -70,7 +88,7 @@ class Service:
         self.store, self.core = store, runtime
         self.lock = RLock()
         self.stopped = False
-        self.state = store.load() or dict(schema="agent.1", tasks=[], files={}, versions=[])
+        self.state = store.load() or dict(schema="agent.2", tasks=[], files={}, versions=[], protected=[])
         validate(self.state)
         # Rebind outstanding permissions only after validating the complete volume.
         # 先核验整卷，再向本次常驻核心投影未消费的授权。
@@ -95,6 +113,8 @@ class Service:
         fields = {"op"}
         if request["op"] == "file.put":
             fields.update(("name", "text"))
+        if request["op"] == "file.unprotect":
+            fields.add("name")
         if request["op"] in ("task.show", "task.approve", "task.revoke", "task.receipt"):
             fields.add("id")
         if request.keys() != fields:
@@ -116,19 +136,30 @@ class Service:
 
     def _apply(self, req, owner):
         tasks, files = self.state["tasks"], self.state["files"]
+        protected = self.state["protected"]
         op = req["op"]
         if op == "system.status":
             return ok(dict(core="ready", tasks=len(tasks)))
         if op == "service.list":
             return ok([dict(cap=cap, version=1, scope=scope, unit=unit,
+                            effect="protect" if cap == "file.protect" else "read",
                             approval="once", outbound=False, input=argument)
                        for cap, scope, unit, argument in (
                            ("file.inspect", "file-version", "bytes", "name"),
+                           ("file.protect", "file-version", "locked", "name"),
                            ("memory.read", "available", "MiB", None))])
         if op == "file.list":
             return ok(sorted(files)) if owner else error()
+        if op == "file.protected" and owner:
+            return ok(sorted(protected))
+        if op == "file.unprotect" and owner and req["name"] in protected:
+            protected.remove(req["name"])
+            self._save()
+            return ok(True)
         if op == "file.put" and owner:
             name, text = req["name"], req["text"]
+            if name in protected:
+                return error()
             if not valid_name(name) or not valid_text(text):
                 return error("invalid")
             if name not in files and len(files) >= 32:
@@ -146,7 +177,11 @@ class Service:
             cap, name = req["cap"], req.get("name", "")
             if len(tasks) >= 128:
                 return error("full")
-            if cap == "file.inspect" and name not in files:
+            if cap in ("file.inspect", "file.protect") and name not in files:
+                return error()
+            if cap == "file.protect" and (name in protected or any(
+                    t["cap"] == cap and t["name"] == name and t["status"] in ("approved", "draft")
+                    for t in tasks)):
                 return error()
             task = dict(id=len(tasks)+1, cap=cap, name=name, status="draft", result=None)
             tasks.append(task)
@@ -168,8 +203,8 @@ class Service:
                 return error("unavailable")
             task["status"] = "approved"
         elif not owner and op == "task.run" and status == "approved":
-            # Persist uncertainty before invoking even a read-only handler.
-            # 只读操作也须先持久记录未决状态，缺失回执不得重试。
+            # Persist intent before Core admission. Only publish a lock with its receipt.
+            # Core 准入前先记录未决，写保护与回执同时发布。
             task["status"] = "uncertain"
             self._save()
 
@@ -178,6 +213,8 @@ class Service:
                     return memory()[1]
                 if files[name]["version"] != self.state["versions"][n-1]:
                     raise ValueError("version changed")
+                if cap == "file.protect":
+                    return 1
                 return len(files[name]["text"].encode("ascii"))
 
             result = self.core.execute(n, cap, read)
@@ -185,6 +222,8 @@ class Service:
                 self.stopped = True
                 return error("uncertain")
             task.update(status="done", result=result)
+            if cap == "file.protect":
+                protected.append(name)
         else:
             return error()
         self._save()

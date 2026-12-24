@@ -38,7 +38,7 @@ def _line(process, deadline):
     # Read exactly one bounded line, including when quit and exit arrive together.
     # 按行限长读取，兼容退出回执和关机标记同时到达。
     line = bytearray()
-    while len(line) < 8192:
+    while len(line) < 16384:  # 128 task summaries / 128 条任务摘要
         require(process.poll() is None, "emulator stopped")
         if not select.select([process.stdout], [], [], min(.25, remaining(deadline)))[0]:
             continue
@@ -109,9 +109,9 @@ def _exercise(process, deadline, previous):
     tasks = list(previous) if restore else []
     ask("system status", dict(core="ready", tasks=len(tasks)))
     services = ask("service list")
-    require(type(services) is list and len(services) == 2
+    require(type(services) is list and len(services) == 3
             and all(type(s) is dict and type(s.get("cap")) is str for s in services)
-            and sorted(s["cap"] for s in services) == ["file.inspect", "memory.read"],
+            and sorted(s["cap"] for s in services) == ["file.inspect", "file.protect", "memory.read"],
             "unexpected service catalog")
     if not restore:
         ask("file list", [])
@@ -135,21 +135,40 @@ def _exercise(process, deadline, previous):
         draft = dict(id=3, cap="file.inspect", name="demo", status="draft", result=None)
         ask("task create file.inspect demo", draft)
         tasks.append(ask("task approve 3", dict(draft, status="approved")))
+        # Track the write lock separately from the single-use authorization.
+        # 文件写保护与单次执行授权分别核验。
+        lock = dict(id=4, cap="file.protect", name="demo", status="draft", result=None)
+        ask("task create file.protect demo", lock)
+        ask("task run 4", denied=True)
+        ask("file protected", [])
+        ask("task approve 4", dict(lock, status="approved"))
+        tasks.append(ask("task run 4", dict(lock, status="done", result=1)))
+        ask("task run 4", denied=True)
+        ask("task receipt 4", tasks[3])
+        ask("file put demo other", denied=True)
+        ask("file protected", ["demo"])
     else:
-        for number, done in enumerate(tasks[:2], 1):
-            ask(f"task receipt {number}", done)
+        for number in (1, 2, 4):
+            ask(f"task receipt {number}", tasks[number-1])
             ask(f"task run {number}", denied=True)
+        ask("file protected", ["demo"])
+        ask("file put demo other", denied=True)
         ask("task show 3", tasks[2])
         revoked = dict(tasks[2], status="revoked")
         ask("task revoke 3", revoked)
         ask("task run 3", denied=True)
         ask("task show 3", revoked)
         tasks[2] = revoked
+        ask("file protected", ["demo"])
+        ask("file unprotect demo", True)
+        ask("task run 4", denied=True)
+        ask("file protected", [])
     ask("task list", tasks)
     ask("system status", dict(core="ready", tasks=len(tasks)))
     ask("quit", dict(quit=True))
     require(_line(process, deadline) == b"PAOS EXIT agent 0", "missing console exit")
-    return dict(commands=checked, tasks=tasks, repeat_denied=True,
+    return dict(commands=checked, tasks=tasks, repeat_denied=True, protected_write_denied=True,
+                protection_restored=restore, operator_unprotected=restore,
                 receipts_restored=restore, revoked_run_denied=restore)
 
 
@@ -157,7 +176,7 @@ def _boot(fd, disk, folder, previous):
     return _launch(fd, disk, folder, lambda vm, deadline: _exercise(vm.process, deadline, previous))
 
 
-def _launch(fd, disk, folder, exercise, *, keyboard=False):
+def _launch(fd, disk, folder, exercise, *, keyboard=False, interactive=False):
     with ExitStack() as stack:
         work = Path(stack.enter_context(TemporaryDirectory(dir="/tmp")))
         (work / "vars.fd").write_bytes(usb.boot.VARS.read_bytes())
@@ -180,8 +199,14 @@ def _launch(fd, disk, folder, exercise, *, keyboard=False):
         require("QMP" in vm._read(), "missing QMP greeting")
         vm.qmp("qmp_capabilities")
         result = exercise(vm, deadline)
-        usb.check_power(vm, deadline)
-        stats = persistent._io(vm, True)
+        # The interactive user may spend minutes reading or make no edits.
+        # 交互用户可以长时间阅读，或全程只读。自动验收仍要求写盘。
+        usb.check_power(vm, time.monotonic() + 30 if interactive else deadline)
+        if interactive:
+            usb.check_usb(vm)
+            stats = {}
+        else:
+            stats = persistent._io(vm, True)
         vm.qmp("quit")
         require(vm.process.wait(timeout=20) == 0, "unclean console shutdown")
         core_vm._closed(vm.process.stdout)

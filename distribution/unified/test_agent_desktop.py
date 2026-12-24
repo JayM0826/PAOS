@@ -66,6 +66,7 @@ class Desktop(unittest.TestCase):
     def test_result_bounds_by_capability(self):
         memory = dict(row(1, "done"), name="", cap="memory.read")
         for item, valid, invalid in ((memory, (0, 2**63 - 1), (-1, 2**63)),
+                                     (dict(row(3, "done"), cap="file.protect"), (1,), (-1, 0, 2)),
                                      (row(2, "done"), (1, 80), (0, 81))):
             for value in valid:
                 receipt = dict(item, result=value)
@@ -75,6 +76,23 @@ class Desktop(unittest.TestCase):
             for value in (*invalid, None, True, False, 0.0, "1"):
                 with self.subTest(cap=item["cap"], value=value), self.assertRaises(ValueError):
                     ui._tasks(Mock(return_value=tasks(dict(item, result=value))))
+
+    def test_read_only_lock_cannot_be_removed_with_revoke(self):
+        draft = dict(row(1), cap="file.protect")
+        approved = dict(draft, status="approved")
+        done = dict(draft, status="done", result=1)
+        dispatch = Mock(side_effect=[tasks(draft), {"ok": True}, tasks(approved),
+                                     {"ok": True}, tasks(done)])
+        self.session(dispatch, "g", "r", "x", "esc")
+        self.assertEqual(dispatch.call_count, 5)
+        self.assertEqual(dispatch.call_args_list[-2], call({"op": "task.run", "id": 1}))
+        for task in (draft, approved, done):
+            with patch.object(ui, "Canvas") as canvas:
+                ui._pixels(800, [task], 0, "")
+                labels = [op.args[2] for op in canvas.return_value.text.call_args_list]
+                self.assertTrue(any("Read-only lock" in label for label in labels))
+                self.assertIn("Revoking a task cannot remove a lock.", labels)
+                self.assertIn("Operator only: file unprotect sample", labels)
 
     def test_idle_and_empty(self):
         dispatch = Mock(return_value=tasks())

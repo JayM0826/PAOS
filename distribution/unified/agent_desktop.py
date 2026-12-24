@@ -33,12 +33,13 @@ def _tasks(dispatch):
         status, result = task.get("status"), task.get("result")
         if (type(n) is not int or not 1 <= n <= 128 or n in seen
                 or type(status) is not str or status not in _ACTIONS
-                or type(cap) is not str or cap not in ("memory.read", "file.inspect")
+                or type(cap) is not str or cap not in ("memory.read", "file.inspect", "file.protect")
                 or type(name) is not str or (cap == "memory.read" and name)
-                or (cap == "file.inspect" and not re.fullmatch("[a-z][a-z0-9]{0,11}", name))
+                or (cap != "memory.read" and not re.fullmatch("[a-z][a-z0-9]{0,11}", name))
                 or (status == "done") != (result is not None)
                 or (result is not None and (type(result) is not int or not 0 <= result < 2**63
-                                            or cap == "file.inspect" and not 1 <= result <= 80))):
+                                            or cap == "file.inspect" and not 1 <= result <= 80
+                                            or cap == "file.protect" and result != 1))):
             raise ValueError("invalid task row")
         seen.add(n)
         rows.append(dict(id=n, cap=cap, name=name, status=status, result=result))
@@ -71,7 +72,17 @@ def _pixels(side, tasks, index, message):
             c.text(370, y, row["name"] or "-", ink)
             c.text(598, y, row["status"].title(), ink)
         status = selected["status"]
-        if status == "done":
+        if selected["cap"] == "file.protect":
+            # A receipt describes a past lock. Only file protected reports current locks.
+            # 回执只说明曾经加锁。当前锁定状态以 file protected 为准。
+            detail = {"draft": "Read-only lock   G Approve  X Revoke",
+                      "approved": "Read-only lock   R Apply    X Revoke",
+                      "done": "Read-only lock applied at execution",
+                      "revoked": "Read-only lock request revoked",
+                      "uncertain": "Lock unknown. Reboot and check."}[status]
+            c.text(40, 478, "Revoking a task cannot remove a lock.", _ALERT)
+            c.text(40, 500, "Operator only: file unprotect " + selected["name"], _INK)
+        elif status == "done":
             unit = "bytes" if selected["name"] else "MiB"
             detail = f"Result  {selected['result']} {unit}"
         else:
@@ -80,7 +91,7 @@ def _pixels(side, tasks, index, message):
         c.text(40, 445, detail, _ALERT if status == "uncertain" else _INK, 3)
         c.text(40, 548, "Up / Down  Select task", _MUTED)
         c.text(626, 548, f"{index + 1} of {len(tasks)}", _MUTED)
-    c.text(40, 500, message, _ALERT)
+    c.text(40, 524, message, _ALERT)
     return c.image
 
 

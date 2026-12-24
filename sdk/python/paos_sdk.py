@@ -25,7 +25,14 @@ def _reply(value):
     if type(value) is dict and all(type(key) is str for key in value):
         if value.get("ok") is True and value.keys() == {"ok", "data"}:
             try:
-                return _copy_json(value)
+                reply = _copy_json(value)
+                data = reply["data"]
+                for task in data if type(data) is list else [data]:
+                    if (type(task) is dict and task.get("cap") == "file.protect"
+                            and task.get("status") == "done"
+                            and (type(task.get("result")) is not int or task["result"] != 1)):
+                        raise ProtocolError("invalid file protection receipt")
+                return reply
             except RecursionError:
                 raise ProtocolError("cyclic or deeply nested response") from None
         if value.get("ok") is False and value.keys() == {"ok", "error"}:
@@ -63,7 +70,7 @@ class Client:
     def task_create(self, cap: str, name: str | None = None) -> dict:
         if type(cap) is str and cap == "memory.read" and name is None:
             return _reply(self._transport({"op": "task.create", "cap": cap}))
-        if (type(cap) is str and cap == "file.inspect" and type(name) is str
+        if (type(cap) is str and cap in ("file.inspect", "file.protect") and type(name) is str
                 and re.fullmatch("[a-z][a-z0-9]{0,11}", name)):
             return _reply(self._transport({"op": "task.create", "cap": cap, "name": name}))
         raise ValueError("invalid capability or document name")

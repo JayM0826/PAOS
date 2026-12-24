@@ -44,7 +44,7 @@ def _request(obj):
         _require(obj.keys() == {"op", "cap"})
         return dict(op=op, cap=cap)
     name = obj.get("name")
-    _require(cap == "file.inspect" and obj.keys() == {"op", "cap", "name"}
+    _require(cap in ("file.inspect", "file.protect") and obj.keys() == {"op", "cap", "name"}
              and type(name) is str and 1 <= len(name) <= 12 and name.isascii()
              and name[0].isalpha() and name.isalnum() and name.lower() == name)
     return dict(op=op, cap=cap, name=name)
@@ -129,6 +129,11 @@ def run_agent(dispatch_agent, request):
         _require(type(reply) is dict)
         if reply.get("ok") is True:
             _require(reply.keys() == {"ok", "data"})
+            data = reply["data"]
+            for task in data if type(data) is list else [data]:
+                if (type(task) is dict and task.get("cap") == "file.protect"
+                        and task.get("status") == "done"):
+                    _require(type(task.get("result")) is int and task["result"] == 1)
         else:
             _require(reply.get("ok") is False and reply.keys() == {"ok", "error"}
                      and type(reply["error"]) is str)

@@ -8,17 +8,20 @@ _NAME = "[a-z][a-z0-9]{0,11}"
 _PUT = re.compile(rf" *(?:paos +)?file +put +({_NAME}) (.+)")
 _SIMPLE = {"system status": "system.status", "service list": "service.list",
            "file list": "file.list", "task list": "task.list", "help": "help", "quit": "quit",
-           "desktop": "desktop"}
+           "desktop": "desktop", "file protected": "file.protected"}
 _BY_ID = ("show", "approve", "run", "revoke", "receipt")
 _ERRORS = ("invalid", "denied", "unavailable", "uncertain", "full", "timeout")
 _HELP = {
-    "commands": [*_SIMPLE, "file put NAME TEXT", "task create file.inspect NAME", "task create memory.read",
+    "commands": [*_SIMPLE, "file put NAME TEXT", "file unprotect NAME", "task create file.inspect NAME",
+                 "task create file.protect NAME", "task create memory.read",
                  *("task " + verb + " ID" for verb in _BY_ID)],
     "en": "Optional paos prefix. NAME starts with a lowercase letter, then up to 11 lowercase "
           "letters or digits. TEXT 1-80 printable ASCII characters. ID 1-128. Approve before run. "
-          "Check uncertain results, never retry.",
+          "Revoke does not remove a read-only lock. Only the operator can use file unprotect NAME. "
+          "Reboot to check uncertain results, never retry.",
     "zh": "可加 paos 前缀。NAME 以小写字母开头，后接至多 11 个小写字母或数字。"
-          "TEXT 为 1 至 80 个可打印 ASCII 字符。ID 为 1 至 128。先批准再执行，结果未决时查回执，不重试。",
+          "TEXT 为 1 至 80 个可打印 ASCII 字符。ID 为 1 至 128。先批准再执行。"
+          "撤销任务不解除只读锁，仅限操作员执行 file unprotect NAME。结果未决时重启核查，不重试。",
 }
 
 
@@ -42,9 +45,11 @@ def parse(line: str) -> dict:
         return {"op": simple}
     if words == ["task", "create", "memory.read"]:
         return {"op": "task.create", "cap": "memory.read"}
-    if (len(words) == 4 and words[:3] == ["task", "create", "file.inspect"]
-            and re.fullmatch(_NAME, words[3])):
-        return {"op": "task.create", "cap": "file.inspect", "name": words[3]}
+    if len(words) == 3 and words[:2] == ["file", "unprotect"] and re.fullmatch(_NAME, words[2]):
+        return {"op": "file.unprotect", "name": words[2]}
+    if (len(words) == 4 and words[:2] == ["task", "create"]
+            and words[2] in ("file.inspect", "file.protect") and re.fullmatch(_NAME, words[3])):
+        return {"op": "task.create", "cap": words[2], "name": words[3]}
     if (len(words) == 3 and words[0] == "task" and words[1] in _BY_ID
             and re.fullmatch("[1-9][0-9]{0,2}", words[2]) and int(words[2]) <= 128):
         return {"op": "task." + words[1], "id": int(words[2])}
@@ -59,6 +64,12 @@ def _response(dispatch, request):
     reply = dispatch(request)
     if type(reply) is dict:
         if reply.keys() == {"ok", "data"} and reply["ok"] is True:
+            data = reply["data"]
+            for task in data if type(data) is list else [data]:
+                if (type(task) is dict and task.get("cap") == "file.protect"
+                        and task.get("status") == "done"
+                        and (type(task.get("result")) is not int or task["result"] != 1)):
+                    return {"ok": False, "error": "uncertain"}
             return reply
         if (reply.keys() == {"ok", "error"} and reply["ok"] is False
                 and type(reply["error"]) is str and reply["error"] in _ERRORS):

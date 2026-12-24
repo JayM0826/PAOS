@@ -10,6 +10,9 @@ from . import agent_cli
 class Commands(unittest.TestCase):
     def test_command_table(self):
         table = {
+            "file protected": {"op": "file.protected"},
+            "file unprotect demo": {"op": "file.unprotect", "name": "demo"},
+            "task create file.protect demo": {"op": "task.create", "cap": "file.protect", "name": "demo"},
             "desktop": {"op": "desktop"},
             "help": {"op": "help"},
             "quit": {"op": "quit"},
@@ -35,6 +38,9 @@ class Commands(unittest.TestCase):
         invalid = [b"help", None, 0, " ", "paos", "paos paos help", "PAOS help", "\thelp",
                    "help\r", "help\x00", "help\nquit", "help\n\n", "file list && help",
                    "task create", "task create memory.read a", "task create file.inspect",
+                   "file protect a", "file protected a", "file unprotect", "file unprotect ../a",
+                   "file unprotect a b", "task create file.protect", "task create file.protect 1a",
+                   "task create file.unprotect a", "task create file.protect a b",
                    "service list a", "file list /", "task create shell.run", "system shutdown",
                    "task approve 1 run", "task run", "task list 2", "task show 1;quit",
                    "task create file.inspect a --actor admin", "task show\u00a01"]
@@ -110,6 +116,15 @@ class Console(unittest.TestCase):
             self.assertEqual(replies, [{"ok": False, "error": "uncertain"}, {"ok": True, "data": None}])
             self.assertEqual(dispatch.call_args_list, [call({"op": "task.run", "id": 1}),
                                                        call({"op": "task.receipt", "id": 1})])
+
+    def test_protection_receipt_requires_integer_one(self):
+        for result in (1, 0, 2, True, 1.0, None, "1"):
+            task = dict(cap="file.protect", status="done", result=result)
+            for command, data in (("task receipt 1", task), ("task list", [task])):
+                reply = dict(ok=True, data=data)
+                replies, _ = self.session(command, Mock(return_value=reply))
+                self.assertEqual(replies, [reply if type(result) is int and result == 1
+                                           else dict(ok=False, error="uncertain")])
 
     def test_output_failure_stops_before_next_request(self):
         dispatch = Mock(return_value={"ok": True, "data": 1})

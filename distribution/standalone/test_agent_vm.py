@@ -52,10 +52,17 @@ class Sessions(unittest.TestCase):
         if op == "system.status":
             data = dict(core="ready", tasks=len(tasks))
         elif op == "service.list":
-            data = [dict(cap="memory.read"), dict(cap="file.inspect")]
+            data = [dict(cap="memory.read"), dict(cap="file.inspect"), dict(cap="file.protect")]
         elif op == "file.list":
             data = sorted(self.state["files"])
+        elif op == "file.protected":
+            data = self.state["protected"]
+        elif op == "file.unprotect":
+            self.state["protected"].remove(request["name"])
+            data = True
         elif op == "file.put":
+            if request["name"] in self.state["protected"] and self.corrupt != "write":
+                return dict(ok=False, error="denied")
             self.state["files"][request["name"]] = request["text"]
             data = dict(name=request["name"], version=1)
         elif op == "task.list":
@@ -76,7 +83,11 @@ class Sessions(unittest.TestCase):
                         return dict(ok=True, data=data)
                     return dict(ok=False, error="denied")
                 self.executed.append(data["id"])
-                value = len(self.state["files"][data["name"]]) if data["name"] else 777
+                if data["cap"] == "file.protect":
+                    self.state["protected"].append(data["name"])
+                    value = 1
+                else:
+                    value = len(self.state["files"][data["name"]]) if data["name"] else 777
                 data.update(status="done", result=value)
             elif op == "task.receipt" and self.restore and self.corrupt == "receipt":
                 data = dict(data, result=999)
@@ -85,7 +96,9 @@ class Sessions(unittest.TestCase):
     def boot(self, fd, disk, folder, previous):
         self.restore = previous is not None
         with agent_store.Store(self.root / "agent.img") as store:
-            self.state = store.load() or dict(tasks=[], files={})
+            self.state = store.load() or dict(tasks=[], files={}, protected=[])
+            if self.restore and self.corrupt == "lost":
+                self.state["protected"].clear()
             proc = Mock()
             proc.poll.return_value = None
             read, write = os.pipe()
@@ -119,11 +132,16 @@ class Sessions(unittest.TestCase):
     def test_two_boot_exchange(self):
         report = self.sessions()
         self.assertEqual(json.loads((self.root / "report.json").read_bytes()), report)
-        self.assertEqual(self.executed, [1, 2])
+        self.assertEqual(self.executed, [1, 2, 4])
         first, second = report["boots"]
         self.assertEqual(first["tasks"][:2], second["tasks"][:2])
         self.assertEqual(first["tasks"][2]["status"], "approved")
         self.assertEqual(second["tasks"][2]["status"], "revoked")
+        self.assertEqual(first["tasks"][3], second["tasks"][3])
+        self.assertEqual(second["tasks"][3]["result"], 1)
+        self.assertTrue(second["protection_restored"] and second["operator_unprotected"])
+        self.assertEqual(self.state["protected"], [])
+        self.assertEqual(self.state["files"], {"demo": "hello world"})
         self.assertNotEqual(first["disk_sha256"], second["disk_sha256"])
         with self.assertRaises(FileExistsError):
             self.sessions()
@@ -137,6 +155,16 @@ class Sessions(unittest.TestCase):
     def test_changed_disk(self):
         self.corrupt = "disk"
         with self.assertRaisesRegex(d.Failure, "task journal mismatch"):
+            self.sessions()
+
+    def test_lost_lock(self):
+        self.corrupt = "lost"
+        with self.assertRaisesRegex(d.Failure, "unexpected console response"):
+            self.sessions()
+
+    def test_overwrite_allowed(self):
+        self.corrupt = "write"
+        with self.assertRaisesRegex(d.Failure, "expected denied"):
             self.sessions()
 
     def test_unexpected_permission(self):
