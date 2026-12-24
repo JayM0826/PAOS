@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-24
 Branch / 分支 · `native/runtime291-320`
-Baseline / 基线 · `bf08eb3aabcdd89614a619985e0dd607d846e704`
+Baseline / 基线 · `ba2e18c4636d4a8c6833c3360b7c6e979508d8f5`
 
 ## Scope / 范围
 
@@ -19,6 +19,8 @@ Keep the uncertain Meter volume from the first independent replay sealed. Run QE
 ## Resume / 恢复
 
 Verify main, CI and handoff records. Preserve interrupted sessions and unknown ledger outcomes without replay. Keep CI offline. Never infer live authority from the repository. Local inference requires hardware eligibility and opt-in. / 复核主线、CI 与交接记录，保留中断状态与未知账目，不重放。线上优先，CI 隔离，仓库不授予外发权限，本地需硬件达标并显式选择。
+
+Stop after 320. Keep fixed examples as regression fixtures. Before further work, present a plan for Core, headless CLI, external SDK and hardware evidence for review. / 止于 320，固定示例只留作回归。继续前先提交 Core、无图形界面的 CLI、仓库外 SDK 和硬件验证方案供审阅。
 
 ## Next batch / 下一批
 

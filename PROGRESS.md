@@ -23,8 +23,10 @@
 | Integration / 集成 | 100 separately approved file counts and one app count, all local. One of one required Core reads via Meter with its restored grant, 1267 MiB available. Three denials. / 独立批准 100 次文件计数和一次应用计数，均本地完成。Meter 使用恢复的授权经 Core 读取可用内存 1267 MiB，1/1，另有三次预期拒绝。 |
 | Usability / 可用性 | 14/14 grouped actions, 327 + 34 scripted keys, 2 + 7 checked frames. 257.189 s across two boots. / 14 组全部完成，脚本按键 327 + 34 次，核对 2 + 7 帧，两次启动共 257.189 秒。 |
 | Recovery / 可靠性 | One normal restart, generation 304 → 311 after explicit new work. First 100 records unchanged, repeat refused for the task and the Meter grant. USB writes zero. No hard cut in this run. / 正常重启一次，执行新操作后第 304 代推进至 311 代。前百条不变，任务与应用授权均拒绝重放，USB 零写入。此轮未强断来宾。 |
-| Reproducibility / 复现 | First independent 2 + 1 replay overlapped other simulations. All three counts completed but Meter remained uncertain. Preserve the disk and use a fresh volume for an isolated check. Final result on #480. / 首次独立复验与其他仿真重叠，三次计数成功，Meter 结果未决。封存原卷，另用新卷独占复验，最终结果见 #480。 |
+| Reproducibility / 复现 | First independent 2 + 1 run overlapped other simulations. The counts completed but Meter remained uncertain. Original disk sealed, cause unknown. Isolated fresh volume passed in 68.655 s, restored grant used once (1264 MiB), repeat denied. / 首次独立复验与其他仿真重叠，三次计数成功，Meter 结果未决。原卷封存，原因未明。新卷独占复验通过，耗时 68.655 秒，恢复的授权使用一次（1264 MiB），再次执行被拒。 |
 | Independence / 独立运行 | Host supplies QEMU, firmware, virtual media, keystrokes and restart. Dedicated 1 MiB journal. No general filesystem, hardware proof or formal CTS. / 主机提供仿真、固件、虚拟介质、按键及重启。专用日志卷 1 MiB，未验证通用文件系统、实机或正式 CTS。 |
+
+The PC Live check initially expected the old RAM desktop. Host check `ba2e18c` now verifies the Home frames and the exact extra F9 receipt. Same Full image passed keyboard and no-keyboard boots with zero USB writes. The three-profile sequence passed 21 boots, 20 restarts and a reconnect with two tasks. / PC Live 初次检查仍预期旧内存桌面。宿主检查 `ba2e18c` 逐帧核对 Home，并严格核验新增的 F9 回执。同一 Full 镜像有键盘及无键盘启动均通过，USB 零写入。三规格仿真通过 21 次启动、20 次重启及双任务重连。
 
 Local Linux suites on the release snapshot passed 165 inference, 199 standalone and 808 unified tests. GTK launcher tests used a mock window, as the lab has no GTK backend. / 交付快照通过 Linux 推理 165 项、独立启动 199 项、统一运行 808 项。台架无 GTK 后端，窗口启动器使用模拟窗口测试。
 
