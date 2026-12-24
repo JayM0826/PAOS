@@ -28,6 +28,12 @@
 | v0.9 Beta review / 复核 | 361–380 | Exercise trusted LAN delegation, intelligence ratings, budgeted routing, updates, OTA recovery and endurance. / 验证可信局域网委托、智能评级、预算调度、升级、在线更新恢复和长测。 |
 | v1.0 | 381+ | Require formal CTS verdicts, target hardware qualification, security review, long-run evidence and a declared support lifecycle. / 要求正式 CTS 裁决、目标硬件验证、安全评审、长期运行证据及明确的支持周期。 |
 
+## [341–350 · Independent packages / 独立应用包](management/PLAN-341-350.md)
+
+The [SDK](sdk/apps/README.md) targets a small offline ABI. Two independent programs share one Full image and use different Core grants. [ADR-063](spec/adr/ADR-063-app-sdk.md) limits inputs, execution and upgrades. General runtimes, publisher trust and cross-device distribution remain open.
+
+[SDK](sdk/apps/README.md) 面向离线小型应用。两个独立程序共用 Full 镜像，分别通过 Core 授权。[ADR-063](spec/adr/ADR-063-app-sdk.md) 限定输入、执行和升级范围。通用运行时、发布者认证及跨设备分发仍待推进。
+
 ## [331–340 · Persistent local delegation / 持久本地委托](management/PLAN-331-340.md)
 
 In Full, verify a read-only import, bounded grants across two boots, worker identity and competing requests. [ADR-062](spec/adr/ADR-062-local-domain.md) separates the active file projection from the historical archive. Keep the preview label until independent application identities, full Home continuity and broader hardware recovery are demonstrated.

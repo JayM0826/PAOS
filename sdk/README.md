@@ -1,5 +1,9 @@
 # Developer SDK and bindings
 
+## [Application SDK 1.0 preview / 应用 SDK 1.0 预览](apps/README.md)
+
+Build a declarative or restricted WebAssembly package offline with [paos_app.py](apps/paos_app.py). This tool targets the Full operator console. The Python client below targets the task service. / 使用单文件工具离线构建声明式或受限 WebAssembly 应用包，经 Full 操作员终端导入。下方 Python 客户端面向任务服务。
+
 ## Python client preview / Python 客户端预览
 
 [Copy the client and run an offline example](python/README.md) with Python 3.11+ and the standard library. A trusted caller supplies the transport and the host enforces permissions. This preview provides no public endpoint or application installer.

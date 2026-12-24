@@ -10,6 +10,17 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+### Build an app outside the PAOS checkout
+
+Copy the [single-file SDK](sdk/apps/paos_app.py) to an empty directory. With Python 3.11+ you can build and inspect an API 1 package offline.
+
+~~~sh
+python paos_app.py build org.demo.stat 1 file.inspect --program "value 2 *" -o app.json
+python paos_app.py inspect app.json
+~~~
+
+In the Full preview an operator can install a reviewed package and authorize a single read. The app receives one integer, such as the size of a selected document. Core checks the read. The restricted WebAssembly interpreter computes the app result. [SDK tutorial](sdk/apps/README.md) · [Two-boot experiment](distribution/standalone/package_vm.py) · [Evidence and limits](https://github.com/JayM0826/PAOS/issues/488)
+
 ### Continue development on another computer
 
 Clone the repository with Git and open its root in Codex. Ask **“Take over PAOS, check the environment and report the current handover.”** No previous chat is required. With Python 3.11+ run `./bootstrap.ps1` on Windows or `bash bootstrap.sh` on Linux for an offline check. [Prepare dependencies, verify GitHub CI or build Core](management/TAKEOVER.md).
