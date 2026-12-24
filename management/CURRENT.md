@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [291–320](PLAN-291-320.md) · [Full Home](../distribution/unified/HOME.md) · [Resume / 交接](HANDOVER.md)
+
+Stop at 320. Preserve Home and legacy media separately. Verify [#480](https://github.com/JayM0826/PAOS/issues/480) and main before any new work. / 止于 320，分别保留 Home 与旧卷。继续前核对 #480 和主线。
+
 ## [281–290](PLAN-281-290.md) · [Event desktop / 事件驱动桌面](../distribution/unified/EVENT-290.md) · [Resume / 交接](HANDOVER.md)
 
 Stop at 290. Preserve unknown outcomes and the consumed operator trial. Assess service recovery separately. / 止于 290，保留未决记录与已消耗的联验凭证。服务恢复另行评估。

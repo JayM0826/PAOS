@@ -1,5 +1,35 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-24 · [291–320](management/PLAN-291-320.md) · [Full Home](distribution/unified/HOME.md)
+
+**What changed for users?** The previous event trial required a fresh disk per task. The Full USB desktop now runs local tasks in RAM by default with a keyboard. One optional Home volume keeps the same identity, documents, app grant and numbered history. After a cold restart we used the original grant, checked previous results and ran a new task from a different document. No batch-specific DMI tag, injected Meter file, model key or network adapter in this scenario.
+
+**用户现在能多做什么？** 上一轮每个任务都需要新的实验卷。现在有键盘的 Full USB 桌面默认在内存中处理本地任务。接入一块 Home 专用卷后，可保留身份、文档、应用授权和编号历史。冷重启后可使用原授权、回看结果并从另一份文档执行新任务。此场景不需要批次专用 DMI、注入 Meter 文件、模型密钥或网卡。
+
+[Decision / 决策](spec/adr/ADR-060-home-runtime.md) · [Independent replay, final suites, sequence and CI / 独立复验、最终测试、连续启动及 CI](https://github.com/JayM0826/PAOS/issues/480). Guest / 来宾 `03c7ea8` · tools / 工具 `bf08eb3` · Full SHA-256 `e1a6d8a1ae52d7b6c88f5cfbf33e7b517f40b5221e0abd824e3b1cfa013dafa7` · bundle `5d17ef704f810f5c229dfccc58637403ff4a4fb7471987c6d211240553ecc358`.
+
+| Review / 检查点 | Same candidate evidence and scope / 同一候选的证据及范围 |
+|---|---|
+| 295 | Local history, two selections and source locks. 128 records retained, number 129 rejected. / 通过本地历史、两次选择和来源锁定，保留 128 条，拒绝第 129 条。 |
+| 300 | Reopened both folders and grant. Stale writer and publication failure covered in module tests. / 两个目录与授权重开，模块测试覆盖陈旧写入和发布中断。 |
+| 305 | Linux child exit, cancellation and fresh requests checked with synthetic responses. Cloud exposed a readiness race in the test script. Reserve the response before signaling. After the test-only fix at `7f4220b`, 23/23 Cloud checks and 20/20 cancellation repetitions passed. / Linux 替身验证子进程退出、取消和新请求。云端发现测试脚本就绪竞态，改为先领取模拟回复再通知。仅修正测试后，云端 23 项及另 20 次取消复测全部通过。 |
+| 310 | [Native API](distribution/unified/NATIVE.md) tested with loopback TLS and synthetic pipe, including peer and credential rejection. No live direct access or long-lived vault. Separate restricted guest fixture 48/1 tokens, one notification, 1463 MiB via Core, restored with zero writes. / 原生接口使用回环 TLS 和合成管道，覆盖对端及凭据拒绝。未实测公网直连或长期托管。独立受限来宾替身 48/1 令牌，通知一次，经 Core 读到 1463 MiB，恢复零写入。 |
+| 315 | Equivalent Chinese and English actions and unsupported input checked. In Full RAM, Tab converted `cha wenjian` to `查文件`. Three frames, one file, zero model calls. Limited words and 22 glyphs only. / 核对中英文对应动作和不支持的输入。纯内存 Full 通过 Tab 将拼音转为「查文件」，核对三帧，计数为一，无模型调用。仅有限词表与 22 个汉字。 |
+
+295–315 · Independent local reviewer substituted for unavailable Dot. Queue, storage, process, TLS and UI suites passed at module level. No guest score for the module-only failure cases. / Dot 不可用，由独立本地审核替补。队列、存储、进程、TLS 与界面通过模块复验，仅模块验证的故障场景不计来宾得分。
+
+| Measure / 指标 | 320 · Full QEMU L3 |
+|---|---|
+| Integration / 集成 | 100 separately approved file counts and one app count, all local. One of one required Core reads via Meter with its restored grant, 1267 MiB available. Three denials. / 独立批准 100 次文件计数和一次应用计数，均本地完成。Meter 使用恢复的授权经 Core 读取可用内存 1267 MiB，1/1，另有三次预期拒绝。 |
+| Usability / 可用性 | 14/14 grouped actions, 327 + 34 scripted keys, 2 + 7 checked frames. 257.189 s across two boots. / 14 组全部完成，脚本按键 327 + 34 次，核对 2 + 7 帧，两次启动共 257.189 秒。 |
+| Recovery / 可靠性 | One normal restart, generation 304 → 311 after explicit new work. First 100 records unchanged, repeat refused for the task and the Meter grant. USB writes zero. No hard cut in this run. / 正常重启一次，执行新操作后第 304 代推进至 311 代。前百条不变，任务与应用授权均拒绝重放，USB 零写入。此轮未强断来宾。 |
+| Reproducibility / 复现 | First independent 2 + 1 replay overlapped other simulations. All three counts completed but Meter remained uncertain. Preserve the disk and use a fresh volume for an isolated check. Final result on #480. / 首次独立复验与其他仿真重叠，三次计数成功，Meter 结果未决。封存原卷，另用新卷独占复验，最终结果见 #480。 |
+| Independence / 独立运行 | Host supplies QEMU, firmware, virtual media, keystrokes and restart. Dedicated 1 MiB journal. No general filesystem, hardware proof or formal CTS. / 主机提供仿真、固件、虚拟介质、按键及重启。专用日志卷 1 MiB，未验证通用文件系统、实机或正式 CTS。 |
+
+Local Linux suites on the release snapshot passed 165 inference, 199 standalone and 808 unified tests. GTK launcher tests used a mock window, as the lab has no GTK backend. / 交付快照通过 Linux 推理 165 项、独立启动 199 项、统一运行 808 项。台架无 GTK 后端，窗口启动器使用模拟窗口测试。
+
+First candidate had a rating-stage exit during concurrent simulations, incomplete event run and a missing initialization in a test fixture. Preserve those failures separately. The replacement build passed smoke and event tests. No measured root cause for the rating exit. Edge and Micro continuity are separate from Home. No G/V promotion. / 首版并行仿真出现评级阶段退出、事件验收未完成以及测试夹具缺少初始化。单独保留失败记录，修订版通过启动和事件测试，评级退出根因未确定。Edge、Micro 连续性与 Home 分列，G/V 未晋级。
+
 ## 2026-12-24 · [281–290](management/PLAN-281-290.md) · [Event desktop / 事件驱动桌面](distribution/unified/EVENT-290.md)
 
 [Review, sequence and CI / 评审、序列及持续集成](https://github.com/JayM0826/PAOS/issues/478) · [ADR-059](spec/adr/ADR-059-event-service.md). Full QEMU L3 only. G/V unchanged. No physical or formal CTS claim. / 仅 Full 仿真 L3，G/V 不变，无实机或正式 CTS 结论。
