@@ -1,5 +1,7 @@
 # Starting a PAOS session in Codex
 
+**New checkout** · [Windows and Linux takeover](../management/TAKEOVER.md). A short prompt is enough. “Take over PAOS, check the environment and report the current handover.” / 新检出请按[接管指南](../management/TAKEOVER.md)执行。可直接说「接管 PAOS，检查环境，汇报当前交接」。
+
 **Returning sessions** — Follow [the resume protocol](../management/README.md). Read CURRENT, HANDOVER and MODULES, check Git and CI, then continue the authorized task. The first-session example below describes the original pilot baseline.
 
 For Rust pilot or QEMU runs, use the [Cargo input cache guide](CI-INPUT-CACHE.md) to interpret a hit or miss. Check build and test results separately.

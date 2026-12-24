@@ -10,6 +10,10 @@
 
 **v0.8 Alpha · 开发者预览**　目前建议在 QEMU 中体验。普通电脑实机兼容性、整盘断电恢复和生产级安全仍待验证。
 
+### 换一台电脑继续研发
+
+用 Git 克隆项目，在 Codex 打开仓库根目录，输入 **「接管 PAOS，检查环境，汇报当前交接。」** 无需复制历史对话。安装 Python 3.11 或更高版本后，在 Windows 运行 `./bootstrap.ps1`，Linux 运行 `bash bootstrap.sh`，默认离线检查。[初始化依赖、核对 GitHub CI 和构建 Core](management/TAKEOVER.md)。
+
 ### 重启后，授权还能用几次？ · 第 331–340 批
 
 Full 原型新增本地计算域，包含一名所有者和两个固定智能体 `alpha`、`beta`。所有者可指定文档版本、授权次数和有效期。**QEMU 两次启动已核对剩余次数和首条回执。** [实测与限制](https://github.com/JayM0826/PAOS/issues/484)。 这是使用私有 `domain.1` 卷的 QEMU 离线实验，未验证硬件身份、多用户隔离或线上推理。
