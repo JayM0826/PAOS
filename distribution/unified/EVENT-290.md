@@ -54,3 +54,9 @@ Test each [local phrase](doc_task.py) on a separate fresh journal. Open the task
 | `count files` | Documents in root and work including demo / 根目录及工作目录内的文档，包含 demo |
 | `count apps` | Installed built-ins including disabled ones / 已安装的内置应用，含已禁用应用 |
 | `show cpu count` | Guest logical CPUs / 来宾逻辑 CPU 数量 |
+
+Run the three local cases with fresh disks and no relay. Expect one document, five installed built-ins and one guest logical CPU. Run after setting the same variables as above. / 沿用上方变量，分别用新盘验证三种本地任务。无转发端点，预期一个文档、五个内置应用和一个来宾逻辑 CPU。
+
+```bash
+python3 -B -m distribution.standalone.count_lab "${image:?}" "$lab/counts" --sha256 "${image_sha:?}"
+```

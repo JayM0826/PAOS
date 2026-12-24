@@ -14,13 +14,13 @@
 
 [20 秒 QEMU 实测截图集](showcase/paos-qemu.mp4?raw=true) · [从源码构建](distribution/unified/README.md) · [参与贡献](CONTRIBUTING.md)
 
-### 等待智能分类时，仍可继续操作桌面
+### 离开任务面板，等系统通知你
 
-在 F8 把 `show total memory` 保存为 `demo`。按 A 查看本地操作和准确的外发样本，按 G 批准、R 启动。按 F7 返回文档，随时按 A 重开、P 刷新。分类就绪后再按 R 确认执行。按 X 可停止本地等待并丢弃迟到的回复，已发出的请求无法撤回。
+在 Full 仿真桌面按 F8，把 `show total memory` 保存为 `demo`。按 A 查看，G 批准，R 启动，F7 返回文档。分类完成后，桌面会主动提示。按 A 重开任务，再按 R 确认，Core 才会读取内存。公开演示使用隔离 TLS 替身。
 
-Full 仿真支持 11 种英文表达，可查询可用、总计或已用内存。模型只收到固定公开样本 `show memory` 和分类指令。来宾内的独立进程通过短期租约获取一次凭据，与桌面共用用户身份。公开演示使用本地 TLS 替身。
+还可以分别在新卷上试用 `count files`、`count apps` 和 `show cpu count`。这些请求由 PAOS 本地处理，不领取模型凭据。经批准的内存分类由独立服务用户通过受限网络完成，桌面没有外部网络接口。
 
-[体验异步桌面](distribution/unified/ASYNC-280.md) · [上一版流程](distribution/unified/RESIDENT-270.md) · [实测与限制](PROGRESS.md)
+[复验主动通知](distribution/unified/EVENT-290.md) · [身份与凭据边界](spec/adr/ADR-059-event-service.md) · [实测记录](PROGRESS.md)
 
 ### 三个可核对的实验
 
