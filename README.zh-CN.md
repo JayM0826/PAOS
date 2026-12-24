@@ -10,6 +10,14 @@
 
 **v0.8 Alpha · 开发者预览**　目前建议在 QEMU 中体验。普通电脑实机兼容性、整盘断电恢复和生产级安全仍待验证。
 
+### 通过终端给智能体授权 · v0.8 Beta 研发中
+
+在私有 QEMU 台架中给 Full 镜像接上独立的智能体卷，即可在没有桌面和网络的情况下使用串口终端。可以让内置代理检查文档大小、保护某个版本免受覆盖，或读取可用内存。逐项批准、重启后查回执，也可以撤销尚未使用的授权。可选图形任务面板共享同一会话。只有操作员能解除写保护。
+
+当前为单用户实验，使用固定本地工作进程，原 Home 卷保持独立。本轮未接入线上模型，也未验证公共远程接口、长期智能体身份或通用文件系统访问。
+
+[启动终端](distribution/unified/AGENT_CLI.md) · [Python SDK 预览](sdk/python/README.md) · [六条原则](spec/zh/PAOS-Architecture-v0.5-zh.md#ai-principals) · [第 321–380 批路线](management/PLAN-321-380.md) · [实测记录](PROGRESS.md)
+
 [![三规格仿真中重启后查看保存的内存对比](assets/paos-unified.png)](showcase/paos-qemu.mp4?raw=true)
 
 [20 秒 QEMU 实测截图集](showcase/paos-qemu.mp4?raw=true) · [从源码构建](distribution/unified/README.md) · [参与贡献](CONTRIBUTING.md)

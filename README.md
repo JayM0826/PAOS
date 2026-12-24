@@ -10,6 +10,14 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+### Delegate a task from the console · v0.8 Beta development
+
+Boot the Full image in the private QEMU lab with a dedicated Agent volume. Use the serial console without a desktop or network. Ask the built-in Agent to inspect a document, protect a version against overwrites or read available memory. Approve one request, inspect its receipt and revoke another after restart. The optional graphical task panel shares that session. Only the operator can remove protection.
+
+This is a single-owner experiment with a fixed local worker. The original Home volume stays separate. No online model, public RPC, persistent Agent identity or general filesystem access is required or demonstrated here.
+
+[Start the console](distribution/unified/AGENT_CLI.md) · [Python SDK preview](sdk/python/README.md) · [Six principles](spec/en/PAOS-Architecture-v0.5-en.md#ai-principals) · [321–380 roadmap](management/PLAN-321-380.md) · [Evidence](PROGRESS.md)
+
 [![A saved memory comparison after a virtual reboot](assets/paos-unified.png)](showcase/paos-qemu.mp4?raw=true)
 
 [20 seconds of QEMU stills](showcase/paos-qemu.mp4?raw=true) · [Build from source](distribution/unified/README.md) · [Contribute](CONTRIBUTING.md)

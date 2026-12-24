@@ -8,6 +8,7 @@ ulimit -c 0
 export PATH=/bin:/usr/bin HOME=/state TMPDIR=/dev/shm
 unset PAOS_LOCAL_DISK PAOS_HOME PAOS_RECOVERY PAOS_METER PAOS_SHARED PAOS_SHARED_CUT PAOS_AI
 local_disk=no
+agent_console=no
 if [ "$#" = 1 ] && [ "$1" = local-disk ]; then local_disk=yes; fi
 
 idle() {
@@ -90,6 +91,12 @@ local_volume() {
         serial=paos-home
         marker=PAOS-JOURNAL-V1
         export PAOS_HOME=1
+    fi
+    if [ "$serial" = paos-local-141 ] && [ "$core_lab" = no ] &&
+        [ "$(/busybox cat /sys/block/vda/serial)" = paos-agent ]; then
+        serial=paos-agent
+        marker=PAOS-AGENT-V1
+        agent_console=yes
     fi
     set -- /sys/block/vd*
     [ "$#" = 1 ] && [ "$1" = /sys/block/vda ] && [ ! -L /dev/vda ] &&
@@ -243,6 +250,22 @@ if [ -n "${PAOS_RECOVERY:-}" ]; then
         --no-new-privs /usr/bin/python3 -EsBu -m distribution.unified.recovery_guest
     status=$?
     echo "PAOS EXIT recovery $status"
+    /busybox poweroff -f
+    idle
+fi
+if [ "$agent_console" = yes ]; then
+    # Trusted private serial console only. / 仅限受信的私有串口。
+    [ -c /dev/ttyS0 ] && [ ! -L /dev/ttyS0 ] || fail serial
+    exec </dev/ttyS0 >/dev/ttyS0 2>&1
+    cd / || fail directory
+    echo "PAOS INIT agent"
+    keyboard
+    if [ "$PAOS_KEYBOARD" = 1 ] && [ -c /dev/fb0 ]; then grant 0600 /dev/fb0; fi
+    /usr/bin/setpriv --reuid=1101 --regid=1101 --clear-groups --bounding-set=-all \
+        --no-new-privs /usr/bin/python3 -EsBu -m distribution.unified.agent_service
+    status=$?
+    echo "PAOS EXIT agent $status"
+    [ "$status" = 0 ] || fail runtime
     /busybox poweroff -f
     idle
 fi

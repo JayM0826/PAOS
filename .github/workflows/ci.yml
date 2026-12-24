@@ -19,6 +19,8 @@ jobs:
       - run: python spec/validate.py
       - run: python tools/verify_pilot.py
       - run: python tools/verify_layout.py
+      - name: Portable SDK / 独立 SDK
+        run: python -I -B -m unittest discover -s sdk/python -p test_paos_sdk.py
       - run: python tools/verify_bilingual.py
       - run: python -B tools/verify_handover.py
       - name: Review snapshot checks / 独立审核快照检查
