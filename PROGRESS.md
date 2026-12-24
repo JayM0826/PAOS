@@ -1,5 +1,15 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-24 · [Development bootstrap / 研发环境接管](management/TAKEOVER.md)
+
+Tooling after 340, no product milestone change. [Review, CI and merge evidence](https://github.com/JayM0826/PAOS/issues/486). Default diagnostics stay local. An explicit public check compares clean main, the handover baseline and the latest main CI attempt. Windows Python 3.11 and Linux Python 3.13 exercised separate clones with spaces and Chinese characters, online and offline wheels, repeated setup and seven portable checks. Linux x86-64 also built the frozen Rust workspace with the existing dependency cache and ran the SDK against the Core. This did not provision a new OS, install a missing compiler or boot a guest.
+
+第 340 批后的研发工具更新，不改变产品里程碑。[审核、CI 与合并记录](https://github.com/JayM0826/PAOS/issues/486)。默认离线，显式联网时核对干净主线、交接基线与最新主线 CI 轮次。Windows Python 3.11 与 Linux Python 3.13 使用包含空格和中文的独立检出，覆盖联网与离线包、重复初始化和七组跨平台检查。Linux x86-64 还使用已有依赖缓存冻结构建 Rust 工作区，并联验 SDK 与 Core。未从空机安装系统、补装缺失编译器或启动来宾。
+
+Initial failures retained in #486. Windows script policy required the direct Python entry. Older bundled pip failed TLS on this machine. System pip with an explicit private target passed. Review moved network-share rejection before filesystem access and Git cleanliness before brief publication. No security policy was relaxed. No model, credentials or hardware were activated.
+
+初次问题见 #486。Windows 脚本策略受限时使用 Python 入口，旧版 pip 的 TLS 失败改用系统 pip 指向独立环境后通过。评审后将网络共享路径拒绝提前到文件访问之前，发布摘要前先检查工作区。未放宽安全策略，未启用模型、凭据或硬件。
+
 ## 2026-12-24 · [331–340](management/PLAN-331-340.md) · [Persistent local delegation / 本地持久委托](spec/adr/ADR-062-local-domain.md)
 
 **User change.** In Full, batch 330 needed two separate approvals for two inspections. Now one grant covers two inspections of one revision across a restart. The owner can revoke the remaining use. Beta cannot spend alpha’s grant. [Console](distribution/unified/AGENT_CLI.md) · [Import](distribution/unified/MIGRATE.md) · [Reproduction, final CI, artifact hashes and long run](https://github.com/JayM0826/PAOS/issues/484).

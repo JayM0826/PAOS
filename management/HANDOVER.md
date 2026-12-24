@@ -1,16 +1,18 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-24
-Branch / 分支 · `native/domain331-340`
-Baseline / 基线 · `2fab3c75f9ca6bab122368ed334658ea700f2880`
+Branch / 分支 · `native/portable-takeover`
+Baseline / 基线 · `ca0c5139abf824faa55254f11f7cfc6189c0e8e7`
 
 ## Scope / 范围
+
+[New host / 新机器](TAKEOVER.md) · [#486](https://github.com/JayM0826/PAOS/issues/486). Infrastructure only. The last product batch is still 340. / 仅更新研发基础设施，产品仍止于 340。
 
 [331–340](PLAN-331-340.md) · [ADR-062](../spec/adr/ADR-062-local-domain.md) · [#484](https://github.com/JayM0826/PAOS/issues/484). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
 
 ## Evidence / 证据
 
-[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). Verify final review, CI, Linux sequence and merge on #484. / 通过 #484 核对最终审核、CI、Linux 序列与合并。
+[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). Review #484 for guest runs and #486 for bootstrap and main CI. / #484 对应来宾验收，#486 对应接管工具及主线 CI。
 
 ## Pending and blockers / 遗留与阻塞
 
@@ -32,6 +34,6 @@ Stop after 340. Keep fixed examples as regression fixtures. The 341–380 plan d
 - Acceptance / 验收 · Offline import, list, remove and reject tampering / 离线导入、列出、移除并拒绝篡改
 - Budget / 预算 · Await authorization, no activation or spending / 尚待授权，不激活设备或付费
 - Architecture / 架构 · Preserve media boundaries / 保留介质隔离
-- Evidence / 证据 · Issue 484 and exact main CI / 任务 484 与精确主线 CI
+- Evidence / 证据 · Issues 484, 486 and exact main CI / 任务 484、486 与精确主线 CI
 - Blockers / 阻塞 · No hardware activation or credential replay / 不激活硬件或重放凭据
 - First step / 第一步 · Verify main and inventory scope / 先核对主线与盘点范围
