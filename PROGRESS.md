@@ -1,5 +1,16 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-24 · [341–350](management/PLAN-341-350.md) · [ADR-063](spec/adr/ADR-063-app-sdk.md) · [#488](https://github.com/JayM0826/PAOS/issues/488)
+
+Implementation `123eea2` · [SDK](sdk/README.md) · [Full serial](distribution/unified/AGENT_CLI.md). Five product measures below count scoped actions and scenarios, not test totals. Independent agent on a prepared Linux bench, two cold boots in 104.344 s, 32 + 28 commands, zero USB writes. Dot unavailable. / 下表按范围内操作及场景计数，不作测试总数。Dot 不可用，独立审核 Agent 在预置 Linux 台架上两次冷启动耗时 104.344 秒，32 + 28 条命令，USB 写入为零。
+
+| Gate / 节点 | Integration / 集成 | Interaction / 交互 | Normal and fault recovery / 正常与异常恢复 | Independence / 独立性 | Reproduction / 复验 |
+|---|---|---|---|---|---|
+| 345 | 1/1 declarative Core read, local registry / 声明式 Core 读取，注册表在本地 | 5/5 serial import, list, run, history, remove / 串口导入、列出、执行、历史、移除 | 1/1 normal, 2/2 partial upload and interrupted commit / 正常 1/1，半包及提交中断 2/2 | Host Python, QEMU, serial operator / 宿主 Python、仿真及串口操作 | 2/2 SDK and lifecycle / 工具与生命周期 |
+| 350 | 5/5 Core reads, arithmetic in guest / Core 读取，来宾运算 | 6/6 serial install pair, compare, resume, upgrade, rerun, remove / 串口双包安装、比较、恢复、升级、重跑、移除 | 1/1 normal, 4/4 interrupted stages with no automatic replay / 正常 1/1，四处中断均未自动重放 | Host firmware, virtual media and restart still required / 仍依赖宿主固件、虚拟介质及重启 | 2/2 two programs and upgrade / 双程序与升级 |
+
+Five bytes gave 10 and 6 across restart, then 15 after upgrade. Rejected wrong and stale pins, added authority and execution after removal. Six history records survived. Cloud ran 45 host checks and skipped one optional V8 check covered on Windows. See #488 for exact CI, Linux and archive records. Full L3 only. No Edge/Micro package execution, publisher authentication, unrestricted Wasm, physical boot or maturity promotion. / 五字节输入在重启前后均得到 10 和 6，升级后得到 15。拒绝错误与旧摘要、升级增权及移除后运行，保留六条历史。云端通过 45 项宿主检查，可选 V8 一项由 Windows 补验。精确 CI、Linux 及归档记录见 #488。仅 Full L3，未覆盖 Edge/Micro 执行应用包、发布者认证、任意 Wasm 或实机启动，成熟度不晋级。
+
 ## 2026-12-24 · [Development bootstrap / 研发环境接管](management/TAKEOVER.md)
 
 Tooling after 340, no product milestone change. [Review, CI and merge evidence](https://github.com/JayM0826/PAOS/issues/486). Default diagnostics stay local. An explicit public check compares clean main, the handover baseline and the latest main CI attempt. Windows Python 3.11 and Linux Python 3.13 exercised separate clones with spaces and Chinese characters, online and offline wheels, repeated setup and seven portable checks. Linux x86-64 also built the frozen Rust workspace with the existing dependency cache and ran the SDK against the Core. This did not provision a new OS, install a missing compiler or boot a guest.

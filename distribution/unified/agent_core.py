@@ -3,6 +3,7 @@
 from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from threading import Lock
 
@@ -34,6 +35,8 @@ class Runtime:
         self._grants = {}
         self._devices = {}
         self._targets = {}
+        self._apps = {}
+        self._app_history = set()
         self._stack = ExitStack()
 
     @property
@@ -121,13 +124,42 @@ class Runtime:
         with self._operation(n, cap) as active:
             if active and self._grants.get(n) == cap and callable(callback):
                 self._grants[n] = None
-                return self._dispatch(n, cap, callback)
+                service = self._targets.get(n, ("agent",))[0] + "." + cap
+                return self._dispatch(f"task.{n}", f"permit.{n}", service, cap, callback)
         return None
 
-    def _dispatch(self, n, cap, callback):
-        task, service = f"task.{n}", self._targets.get(n, ("agent",))[0] + "." + cap
+    def app_read(self, n, pin, cap, callback):
+        """Trusted host supplies a verified package digest and a local read callback.
+        可信宿主提供已核验的包摘要及本地读取回调，跨启动的去重由持久历史负责。
+        """
+        with self._operation(n, cap) as active:
+            if (not active or n > 128 or n in self._app_history or type(pin) is not str
+                    or not re.fullmatch("[0-9a-f]{64}", pin)
+                    or cap not in ("file.inspect", "memory.read") or not callable(callback)):
+                return None
+            # Reserve before the first write. Never fall back to a generic agent.
+            # 首次写入前即占用编号，任何失败都不得回退至通用智能体。
+            self._app_history.add(n)
+            device = "app." + pin
+            service = device + "." + cap
+            if pin not in self._apps:
+                self._write("enroll", id=device, kind="device")
+                self._write("bind_identity", id=device, fingerprint=pin)
+                self._write("register", id=service, device=device, capability=cap)
+                self._write("start_service", id=service)
+                self._apps[pin] = cap
+            elif self._apps[pin] != cap:
+                # One immutable capability per package. / 同一包摘要只绑定一种能力。
+                return None
+            task, grant = f"app.task.{n}", f"app.permit.{n}"
+            self._write("trusted_grant", id=grant, actor="operator", task=task,
+                        service=service, **dict(self._bindings, device_fingerprint=pin))
+            return self._dispatch(task, grant, service, cap, callback)
+        return None
+
+    def _dispatch(self, task, grant, service, cap, callback):
         self._write("submit", id=task, actor="operator", priority=1,
-                    steps=[dict(service=service, grant=f"permit.{n}")])
+                    steps=[dict(service=service, grant=grant)])
         claim = self._api.call("claim", id=task)
         _require(type(claim) is dict and claim == dict(service=service, index=0)
                  and type(claim["index"]) is int)

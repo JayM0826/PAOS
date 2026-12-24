@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [341–350](PLAN-341-350.md) · [ADR-063](../spec/adr/ADR-063-app-sdk.md) · [#488](https://github.com/JayM0826/PAOS/issues/488)
+
+Stop at 350. Full offline SDK and package preview reached guest verification. Review [results](../PROGRESS.md) before proposing virtual USB coverage at 351. / 止于 350。Full 离线 SDK 与应用包预览已完成来宾验证。先审阅[实测](../PROGRESS.md)，351 虚拟 USB 仅为提案。
+
 [New machine bootstrap / 跨机初始化](TAKEOVER.md) · [#486](https://github.com/JayM0826/PAOS/issues/486). Recover context first. Verify exact main CI and ownership before writing. No automatic batch launch. / 先恢复上下文，写入前核对精确主线 CI 和协调权，不自动启动批次。
 
 ## [331–340](PLAN-331-340.md) · [Local authority / 本地授权](../spec/adr/ADR-062-local-domain.md)

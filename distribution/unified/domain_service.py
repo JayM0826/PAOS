@@ -4,6 +4,7 @@ from threading import RLock
 from . import agent_service, domain_identity as ids, domain_peer, domain_migrate
 from .agent_service import error, number, ok
 from .domain_jobs import Jobs
+from . import package_service
 
 
 def new_state():
@@ -17,11 +18,13 @@ def require(value):
 
 
 def validate(state):
-    require(type(state) is dict and state.keys() == {"schema", "identity", "bindings", "legacy", "base"}
+    require(type(state) is dict and state.keys() - {"packages"} == {"schema", "identity", "bindings", "legacy", "base"}
             and state["schema"] == "domain.1")
     identity, base, links, old = (state[k] for k in ("identity", "base", "bindings", "legacy"))
     ids.validate(identity)
     agent_service.validate(base)
+    if "packages" in state:
+        package_service.validate(state["packages"], base["files"])
     domain_migrate.validate_legacy(old)
     archive = old["snapshot"] if old and old["source"] == "agent.2" else {"tasks": []}
     require(type(links) is list and len(links) == len(base["tasks"]) >= len(archive["tasks"]))
@@ -70,6 +73,7 @@ class Domain(agent_service.Service):
                 runtime.bind_task(task["id"], link["actor"])
                 if task["status"] == "approved":
                     require(runtime.approve(task["id"], task["cap"]))
+        self.packages = package_service.Packages(self)
         self.jobs = Jobs(self.as_agent)
 
     def close(self):
@@ -146,7 +150,7 @@ class Domain(agent_service.Service):
         op = request["op"]
         if op == "agent.request" and request.keys() == {"op", "actor", "request"}:
             return self.as_agent(request["actor"], request["request"])
-        if op.startswith(("grant.", "job.", "legacy.", "identity.")) or op == "task.access":
+        if op.startswith(("pkg.", "grant.", "job.", "legacy.", "identity.")) or op == "task.access":
             return self._dispatch(request, owner=True)
         if op == "desktop":
             with self.lock:
@@ -169,6 +173,8 @@ class Domain(agent_service.Service):
     def _operator(self, req):
         op, actor, n = req["op"], req.get("actor"), req.get("id")
         fields = req.keys() - {"op"}
+        if op.startswith("pkg."):
+            return self.packages.command(req)
         if op == "identity.list" and not fields:
             snapshot = ids.info(self.identity)
             return ok(dict(owner=snapshot["owner"], agents=snapshot["agents"]))

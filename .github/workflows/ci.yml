@@ -22,6 +22,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -B -W error -m unittest tools.test_takeover
+      - run: python -I -B -S -W error -m unittest discover -s sdk/apps
       - if: runner.os == 'Windows'
         run: |
           ./bootstrap.ps1 --install --verify --json
@@ -150,6 +151,12 @@ jobs:
           export PAOS_CORE_CLI="$PWD/target/debug/paos"
           test -x "$PAOS_CORE_CLI"
           /usr/bin/python3 -B -W error -m unittest -v \
+            distribution.unified.test_app_core \
+            distribution.unified.test_package_store \
+            distribution.unified.test_package_service \
+            distribution.unified.test_package_domain \
+            distribution.unified.test_wasm_app \
+            distribution.standalone.test_package_vm \
             distribution.unified.test_domain_identity \
             distribution.unified.test_domain_migrate \
             distribution.unified.test_domain_peer \

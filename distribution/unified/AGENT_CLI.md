@@ -4,6 +4,16 @@ Use the operator console attached to the running service. The optional `paos` pr
 
 请在已连接常驻服务的操作员控制台中输入命令。可选的 `paos` 前缀属于本逐行协议。接受数据库路径的 Rust 开发工具使用独立接口。应用通过 [Python SDK](../../sdk/python/README.md) 调用服务。请求不能自行声明身份或批准权限。
 
+## Application packages / 应用包
+
+Use the [external SDK guide](../../sdk/apps/README.md) with a fresh domain volume. Only the trusted operator can upload, authorize a run or remove an app. Keep private files off the serial console. A failed upload can be abandoned with `pkg abort`. An uncertain run needs reconciliation with `pkg history N` before further action. Test in a separate empty evidence directory after setting the variables below.
+
+请按[仓外 SDK 指南](../../sdk/apps/README.md)使用新域卷。只有可信操作员可上传、授权运行或卸载。串口仅用合成资料。上传失败可用 `pkg abort` 放弃。未决调用需先用 `pkg history N` 核对。设置下文变量后，用独立新证据目录复验。
+
+~~~sh
+python3 -B -m distribution.standalone.package_vm "$image" "$lab/packages" --sha256 "$pin"
+~~~
+
 ## Boot and verify / 启动与复验
 
 Use the [Linux lab](README.md) as an ordinary user. Set `image` to the absolute path of the reviewed Full USB image, `pin` to its independently retained SHA-256 and `lab` to a new private directory outside the checkout. Use only synthetic files. Keep terminal input private. Each command needs a newline. A truncated final command is rejected.

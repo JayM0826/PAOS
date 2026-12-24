@@ -26,7 +26,9 @@ _HELP = {
 
 
 _DOMAIN_SIMPLE = {"identity list": "identity.list", "grant list": "grant.list",
-                  "job list": "job.list", "legacy status": "legacy.status"}
+                  "job list": "job.list", "legacy status": "legacy.status",
+                  "pkg commit": "pkg.commit", "pkg abort": "pkg.abort",
+                  "pkg list": "pkg.list", "pkg history": "pkg.history"}
 _DOMAIN_HELP = {
     "commands": [*_HELP["commands"], *_DOMAIN_SIMPLE, "identity rotate ACTOR",
                  "grant issue ACTOR file.inspect NAME USES SECONDS",
@@ -35,16 +37,19 @@ _DOMAIN_HELP = {
                  "as ACTOR service list", "as ACTOR task create file.inspect NAME",
                  "as ACTOR task create file.protect NAME", "as ACTOR task create memory.read",
                  "as ACTOR task show ID", "as ACTOR task receipt ID", "as ACTOR task run ID [grant G]",
-                 "job submit ACTOR ID [grant G]", "job cancel J", "task cancel ID", "task access ID"],
+                 "job submit ACTOR ID [grant G]", "job cancel J", "task cancel ID", "task access ID",
+                 "pkg history N", "pkg begin PIN", "pkg chunk HEX", "pkg remove APP PIN", "pkg run APP PIN [NAME]"],
     "en": "Optional paos prefix. NAME [a-z][a-z0-9]{0,11}. TEXT 1-80 printable ASCII characters. "
-          "Task IDs 1-128. Operator only: check task access ID before approval. "
+          "Task IDs and history N 1-128. Operator only: check task access ID before approval. "
           "Use manual approval or a matching grant. Only the operator may unlock. "
           "Reboot to check uncertain results, never retry. Actors alpha/beta. "
-          "USES and G 1-32, SECONDS 1-86400, J 1-128.",
+          "USES and G 1-32, SECONDS 1-86400, J 1-128. APP has three dot-separated groups of 1-12 "
+          "lowercase letters. PIN is 64 lowercase hex digits. HEX is 1-48 bytes in lowercase hex.",
     "zh": "可加 paos 前缀。NAME 匹配 [a-z][a-z0-9]{0,11}，TEXT 为 1 至 80 个可打印 ASCII 字符。"
-          "任务号为 1 至 128。仅操作员可人工批准，请先用 task access ID 核对授权对象。"
+          "任务号与历史序号 N 为 1 至 128。仅操作员可人工批准，请先用 task access ID 核对授权对象。"
           "可使用人工批准或匹配的授权。只有操作员可解锁。结果未决时重启核查，不重试。代理为 alpha 或 beta。"
-          "USES 和 G 为 1 至 32，SECONDS 为 1 至 86400，J 为 1 至 128。",
+          "USES 和 G 为 1 至 32，SECONDS 为 1 至 86400，J 为 1 至 128。APP 含三段以点分隔的 1 至 12 个小写字母。"
+          "PIN 为 64 位小写十六进制摘要。HEX 为 1 至 48 字节的小写十六进制编码。",
 }
 
 
@@ -85,11 +90,34 @@ def _agent_request(words):
     raise ValueError("invalid agent command")
 
 
+def _package(words):
+    # The full app ID and reviewed digest must travel together on run and remove.
+    # 执行和移除必须同时指定完整应用名与经过审核的摘要。
+    match words:
+        case ["history", n]:
+            return {"op": "pkg.history", "n": _number(n)}
+        case ["begin", pin] if re.fullmatch("[0-9a-f]{64}", pin):
+            return {"op": "pkg.begin", "pin": pin}
+        case ["chunk", chunk] if re.fullmatch("(?:[0-9a-f]{2}){1,48}", chunk):
+            return {"op": "pkg.chunk", "hex": chunk}
+        case [("run" | "remove") as verb, app, pin, *tail]:
+            if (re.fullmatch(r"[a-z]{1,12}(?:\.[a-z]{1,12}){2}", app)
+                    and re.fullmatch("[0-9a-f]{64}", pin)):
+                request = {"op": "pkg." + verb, "id": app, "pin": pin}
+                if not tail:
+                    return request
+                if verb == "run" and len(tail) == 1 and re.fullmatch(_NAME, tail[0]):
+                    return dict(request, name=tail[0])
+    raise ValueError("invalid package command")
+
+
 def _domain_command(words):
     simple = _DOMAIN_SIMPLE.get(" ".join(words))
     if simple:
         return {"op": simple}
     match words:
+        case ["pkg", *args]:
+            return _package(args)
         case ["identity", "rotate", ("alpha" | "beta") as actor]:
             return {"op": "identity.rotate", "actor": actor}
         case ["grant", "issue", ("alpha" | "beta") as actor, *target, uses, seconds]:

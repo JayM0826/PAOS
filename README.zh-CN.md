@@ -10,6 +10,17 @@
 
 **v0.8 Alpha · 开发者预览**　目前建议在 QEMU 中体验。普通电脑实机兼容性、整盘断电恢复和生产级安全仍待验证。
 
+### 在 PAOS 仓库外开发应用
+
+将[单文件 SDK](sdk/apps/paos_app.py) 复制到空目录，用 Python 3.11 或更高版本离线构建并审查 API 1 软件包。
+
+~~~sh
+python paos_app.py build org.demo.stat 1 file.inspect --program "value 2 *" -o app.json
+python paos_app.py inspect app.json
+~~~
+
+在 Full 预览版中，操作员可安装经审核的软件包，并单次批准资源读取。应用只接收一个整数，例如所选文档的字节数。Core 核验读取操作，受限 WebAssembly 解释器计算应用结果。[SDK 教程](sdk/apps/README.md) · [双启动实验](distribution/standalone/package_vm.py) · [实测与限制](https://github.com/JayM0826/PAOS/issues/488)
+
 ### 换一台电脑继续研发
 
 用 Git 克隆项目，在 Codex 打开仓库根目录，输入 **「接管 PAOS，检查环境，汇报当前交接。」** 无需复制历史对话。安装 Python 3.11 或更高版本后，在 Windows 运行 `./bootstrap.ps1`，Linux 运行 `bash bootstrap.sh`，默认离线检查。[初始化依赖、核对 GitHub CI 和构建 Core](management/TAKEOVER.md)。
