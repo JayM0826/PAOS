@@ -15,7 +15,7 @@ SIDES = (800, 1200)
 KEYS = {2: "1", 3: "2", 16: "q", 28: "enter"}
 _DASHBOARD = {**KEYS, 59: "f1", 60: "f2", 61: "f3", 62: "f4", 63: "f5", 66: "f8", 67: "f9"}
 _LOCAL = {**_DASHBOARD, **kb._KEYS, **dict(enumerate("1234567890", 2)),
-          1: "esc", 14: "backspace", 57: "space", 64: "f6", 65: "f7",
+          1: "esc", 14: "backspace", 15: "tab", 57: "space", 64: "f6", 65: "f7",
           103: "up", 105: "left", 106: "right", 108: "down"}
 STATUS = {"ready": "就绪   Ready", "done": "已读取   Measured", "denied": "未执行   Denied",
           "error": "错误   Error", "stopped": "正在关机   Powering off"}
@@ -34,7 +34,7 @@ TILES = {
 
 
 def _check(s):
-    if (type(s) is not dict or s.keys() not in (FIELDS, FIELDS | {"local_disk"}, FIELDS | {"local_disk", "shared"},
+    if (type(s) is not dict or s.keys() not in (FIELDS, FIELDS | {"notice"}, FIELDS | {"local_disk"}, FIELDS | {"local_disk", "shared"},
                                                      FIELDS | {"local_disk", "shared", "notice"})
             or ("notice" in s and (type(s["notice"]) is not str or s["notice"] not in NOTICES))
             or ("shared" in s and s["shared"] is not True)
@@ -143,6 +143,20 @@ def _check_ai(data, *, asynchronous=False, local=None):
         raise ValueError("missing usage")
 
 
+def _history(data, receipt):
+    # Saved task paths remain displayable after source removal.
+    # 原文件删除后任务路径仍可显示。
+    from ..unified import documents
+
+    if (type(data) is not dict or data.keys() != {"id", "count", "folder", "name"}
+            or type(data["count"]) is not int or type(data["id"]) is not int
+            or not 0 <= data["id"] <= data["count"] <= 128
+            or (data["id"] == 0) != (receipt["status"] == "absent")
+            or type(data["folder"]) is not str or data["folder"] not in ("root", "work")
+            or not documents._valid(data["name"])):
+        raise ValueError("invalid task history")
+
+
 def _workspace(state, side, desk):
     # Legacy standalone images omit these modules. / 旧版独立镜像不含这些模块。
     from ..unified import catalog, documents, notes, workspace
@@ -156,7 +170,10 @@ def _workspace(state, side, desk):
         if desk.get("local_disk") is not True:
             raise ValueError("inconsistent disk state")
         fields.add("local_disk")
-    events = desk.get("events") is True and state.get("shared") is True
+    ram = desk.get("home_ram") is True and "local_disk" not in state
+    events = desk.get("events") is True and (state.get("shared") is True or ram)
+    if ram and events:
+        fields.add("home_ram")
     if events:
         fields.add("events")
         if type(desk.get("notice")) is str and desk["notice"] in NOTICES:
@@ -165,7 +182,15 @@ def _workspace(state, side, desk):
         fields.add(app)
     if app == "apps" and "meter" in desk and ("local_disk" not in state or state.get("shared") is True):
         fields.add("meter")
-    if app == "documents" and state.get("shared") is True:
+    home = events and desk.get("resident") is True and desk.get("home") is True
+    if app == "documents" and (state.get("shared") is True or ram):
+        if home:
+            fields.add("home")
+            if "ai" not in desk:
+                if (desk.get("asynchronous") is not True or type(desk.get("task_count")) is not int
+                        or not 0 <= desk["task_count"] <= 128):
+                    raise ValueError("invalid task count")
+                fields.add("task_count")
         if desk.get("resident") is True:
             fields.add("resident")
             if "ai" in desk:
@@ -181,7 +206,10 @@ def _workspace(state, side, desk):
                 raise ValueError("missing event action")
             local = action if "action" in fields and action in LOCAL_COUNTS else None
             _check_ai(desk["ai"], asynchronous="action" in fields, local=local)
-            if "notice" in desk and (local or desk["notice"] != desk["ai"]["status"]):
+            if home:
+                _history(desk.get("history"), desk["ai"])
+                fields.add("history")
+            elif "notice" in desk and (local or desk["notice"] != desk["ai"]["status"]):
                 raise ValueError("inconsistent notification")
         elif desk.get("ai_ready") is True:
             fields.add("ai_ready")
@@ -195,11 +223,15 @@ def _workspace(state, side, desk):
     if app == "documents":
         doc = desk["documents"]
         documents.validate(doc)
-        if ("ai" in desk or "ai_ready" in desk) and (
+        if home:
+            if (("ai" in desk or "ai_ready" in desk) and doc["mode"] != "list"
+                    or "ai_ready" in desk and not doc["names"]):
+                raise ValueError("invalid task selection")
+        elif ("ai" in desk or "ai_ready" in desk) and (
                 doc["mode"] != "list" or "folder" in doc or not doc["names"]
                 or doc["names"][doc["index"]] != "demo"):
             raise ValueError("invalid sample selection")
-        if "local_disk" not in state and ("folder" in doc or doc["mode"] in ("stats", "stats_error")):
+        if "local_disk" not in state and not ram and ("folder" in doc or doc["mode"] in ("stats", "stats_error")):
             raise ValueError("local disk required")
     elif app == "apps":
         catalog.validate(desk["apps"])
@@ -243,7 +275,7 @@ def pixels(state, side, *, desk=None):
             put(size, x + n*TILES[size][0], y, digit)
 
     put("status", 542, 90, state["status"])
-    if "local_disk" in state:
+    if "local_disk" in state or "notice" in state:
         if "notice" in state:
             # Use the disk strip, preserving dashboard controls and readings.
             # 临时使用磁盘提示区，保留仪表盘按键和读数。

@@ -6,7 +6,7 @@ set -u
 umask 077
 ulimit -c 0
 export PATH=/bin:/usr/bin HOME=/state TMPDIR=/dev/shm
-unset PAOS_LOCAL_DISK PAOS_RECOVERY PAOS_METER PAOS_SHARED PAOS_SHARED_CUT PAOS_AI
+unset PAOS_LOCAL_DISK PAOS_HOME PAOS_RECOVERY PAOS_METER PAOS_SHARED PAOS_SHARED_CUT PAOS_AI
 local_disk=no
 if [ "$#" = 1 ] && [ "$1" = local-disk ]; then local_disk=yes; fi
 
@@ -83,6 +83,14 @@ local_volume() {
             PAOS-RECOVERY-*) fail local-identity ;;
         esac
     fi
+    # A preformatted personal volume uses no DMI batch tag or injected app.
+    # 个人卷只接受预置日志，不需要批次标记或宿主注入应用。
+    if [ "$serial" = paos-local-141 ] && [ "$core_lab" = no ] &&
+        [ "$(/busybox cat /sys/block/vda/serial)" = paos-home ]; then
+        serial=paos-home
+        marker=PAOS-JOURNAL-V1
+        export PAOS_HOME=1
+    fi
     set -- /sys/block/vd*
     [ "$#" = 1 ] && [ "$1" = /sys/block/vda ] && [ ! -L /dev/vda ] &&
         [ "$(/busybox cat /sys/block/vda/device/device)" = 0x0002 ] &&
@@ -93,7 +101,7 @@ local_volume() {
     mode=0600
     if [ "${PAOS_RECOVERY:-}" = check ]; then mode=0400; fi
     /busybox chmod "$mode" /dev/vda && /busybox chown 1101:1101 /dev/vda || fail local-owner
-    if [ "${PAOS_METER:-}" != 1 ] && [ "${PAOS_SHARED:-}" != 1 ] && [ -z "${PAOS_AI:-}" ]; then
+    if [ "${PAOS_HOME:-}" != 1 ] && [ "${PAOS_METER:-}" != 1 ] && [ "${PAOS_SHARED:-}" != 1 ] && [ -z "${PAOS_AI:-}" ]; then
         export PAOS_LOCAL_DISK=1
     fi
 }

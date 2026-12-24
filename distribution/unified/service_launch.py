@@ -49,20 +49,32 @@ def _managed(*args, **kwargs):
             child.wait()
 
 
-def _launch():
+def _launch(native_fd=None):
+    # Only a trusted launcher may pass a pipe. Do not import its number from
+    # the boot environment or make the descriptor available to the desktop.
+    # 仅受信启动器可传入管道，不从启动环境读取编号，不向桌面传递此描述符。
+    worker_options = dict(env={})
+    if native_fd is not None:
+        from .native_transport import check_fd
+        _require(type(native_fd) is int and native_fd >= 3)
+        check_fd(native_fd)
+        worker_options = dict(env={"PAOS_NATIVE_FD": str(native_fd)}, pass_fds=(native_fd,))
     client, service = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-    with client, service, _managed(_WORKER, env={}, stdin=service, stdout=service,
-                                   stderr=subprocess.DEVNULL) as worker:
+    with client, service, _managed(_WORKER, stdin=service, stdout=service,
+                                   stderr=subprocess.DEVNULL, **worker_options) as worker:
         service.close()
+        if native_fd is not None:
+            os.close(native_fd)
         _disconnect()
         fd = client.fileno()
         _require(fd > 2)
         env = dict(PATH="/bin:/usr/bin", HOME="/state", TMPDIR="/dev/shm",
-                   PAOS_AI="290", PAOS_KEYBOARD="1", PAOS_EVENT_FD=str(fd))
+                   PAOS_AI="290", PAOS_KEYBOARD="1", PAOS_EVENT_FD=str(fd),
+                   PAOS_EVENT_SUPERVISED="1")
         with _managed(_DESK, env=env, pass_fds=(fd,)) as desktop:
             client.close()
-            # A one-shot worker may finish before the user closes the desktop.
-            # 一次性服务可以先于桌面退出。及时回收，不自动重启。
+            # The supervisor may exit before the user closes the desktop.
+            # 监管进程可以先于桌面退出。及时回收，不自动重启。
             while worker.poll() is None:
                 try:
                     return desktop.wait(timeout=1)

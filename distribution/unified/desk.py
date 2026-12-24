@@ -17,6 +17,7 @@ class Desk:
         self._async = (getattr(intelligence, "resident", False) is True
                        and getattr(intelligence, "asynchronous", False) is True)
         self._events = self._async and getattr(intelligence, "events", False) is True
+        self._home_tasks = self._events and getattr(intelligence, "home", False) is True
         self.notice = None
         self._show_ai = False
         self._meter = meter
@@ -65,13 +66,48 @@ class Desk:
                 and (self._intent() is not None if self._async
                      else self.documents._files["demo"] == "show memory"))
 
+    def _task_source(self, doc):
+        """A document is only an affordance. The queue rechecks saved bytes on selection.
+        文档只提供入口，队列在选择时复核已保存的正文。
+        """
+        if doc["mode"] != "list" or not doc["names"]:
+            return None
+        from . import doc_task
+
+        name = doc["names"][doc["index"]]
+        if doc_task.intent(self.documents._files[name], events=True) is not None:
+            return doc.get("folder", "root"), name
+        return None
+
     def _document_key(self, key):
         if self._show_ai:
             if key == "f7":
                 self._show_ai = False
+            elif self._home_tasks and key in ("n", "left", "right"):
+                self._intelligence.handle(key)
             elif key in ("g", "b", "r", "x") or (self._async and not self._events and key == "p"):
                 self.notice = None
                 self._intelligence.handle(key)
+            return
+        if self._home_tasks:
+            doc = self.documents.snapshot()
+            # History belongs to the queue, even after rename or deletion.
+            # 历史由队列维护，源文件改名或删除后仍能查看。
+            if doc["mode"] == "list" and key in ("a", "h"):
+                if key == "h":
+                    opened = self._intelligence.handle("h")
+                else:
+                    source = self._task_source(doc)
+                    opened = source is not None and self._intelligence.select(*source)
+                if opened:
+                    self.notice = None
+                    self._show_ai = True
+                return
+            if key in ("o", "r", "d"):
+                source = self._task_source(doc)
+                if source is not None and self._intelligence.locked(*source):
+                    return
+            self.documents.handle(key)
             return
         if self._intelligence is not None and self._sample_selected(self.documents.snapshot()):
             if key == "a":
@@ -121,6 +157,8 @@ class Desk:
         state = dict(app=self._app or "home", offset=self._offset)
         if self._events:
             state["events"] = True
+            if self._home_tasks and getattr(self, "home_ram", False) is True:
+                state["home_ram"] = True
             if self.notice:
                 state["notice"] = self.notice
         storage = self.notes.storage
@@ -130,7 +168,20 @@ class Desk:
                 state["resident"] = True
             if self._async and not self._show_ai:
                 state["asynchronous"] = True
-            if self._show_ai:
+            if self._home_tasks:
+                state["home"] = True
+                if self._show_ai:
+                    state["history"] = self._intelligence.history()
+                    state["action"] = self._intelligence.action
+                    state["ai"] = self._intelligence.snapshot()
+                else:
+                    state["task_count"] = self._intelligence.history()["count"]
+                    source = self._task_source(state["documents"])
+                    if source is not None:
+                        state["ai_ready"] = True
+                        if self._intelligence.locked(*source):
+                            state["ai_locked"] = True
+            elif self._show_ai:
                 state["ai"] = self._intelligence.snapshot()
                 if self._async:
                     state["action"] = self._intent()

@@ -244,6 +244,57 @@ def _local_task(c, data, action):
     c.text(220, 556, "F7 Back to documents", MUTED)
 
 
+def _history_task(c, data, action, history, ram):
+    """Review the bound task rather than the current document. / 以任务绑定信息为准。"""
+    ident, count = history["id"], history["count"]
+    status = data["status"]
+    source = ("/work/" if history["folder"] == "work" else "/") + history["name"]
+    local = action in ("files", "apps", "cpus")
+    title = {"files": "Count documents", "apps": "Count built-in apps", "cpus": "Count CPUs",
+             "total": "Total memory", "available": "Available memory", "used": "Used memory"}
+    c.text(552, 54, f"History {count}/128", TEAL)
+    c.text(552, 80, "RAM only" if ram else "Local disk", ALERT if ram else MUTED)
+    c.rect(212, 114, 560, 332, WHITE, 16)
+    c.text(238, 136, f"Task #{ident}" if ident else "Draft", TEAL, 3)
+    c.text(500, 138, status.title(), ALERT if status in ("executing", "uncertain") else INK, 3)
+    c.text(238, 179, "Source  " + source, MUTED)
+    c.text(238, 216, title[action], INK, 3)
+    if local:
+        detail = {"files": "Root and work folders", "apps": "Includes disabled built-in apps",
+                  "cpus": "Logical CPUs visible to PAOS"}
+        c.text(238, 260, detail[action], MUTED)
+        c.text(238, 289, "Local only. No data sent.", TEAL)
+    else:
+        c.text(238, 256, 'Only query sent: "show memory"', TEAL)
+        c.text(238, 281, "Paratera / Qwen3.7-Plus", MUTED)
+        usage = (f"Tokens in {data['input_tokens']}    Out {data['output_tokens']}"
+                 if data["output_tokens"] else "1 request / up to 32 output tokens")
+        c.text(238, 306, usage, MUTED)
+    c.rect(238, 338, 508, 2, RULE)
+    if status == "done":
+        c.text(238, 374, f"Result  {data['result']}" + ("" if local else " MiB"), INK, 3)
+    else:
+        hint = {"absent": "Review this document before approval.",
+                "approved": "Approved for one run.", "revoked": "Permission revoked.",
+                "queued": "Submission interrupted. No replay.",
+                "pending": "You can leave. Watch for a notice.",
+                "classified": "Check memory now?",
+                "uncertain": "Request outcome unknown. No retry.",
+                "executing": "Run outcome unknown. No retry."}
+        c.text(238, 380, hint[status], INK)
+    if data["denied"]:
+        c.text(238, 414, "Action denied", ALERT)
+    action_keys = {"absent": "G Approve once", "approved": "R Run" if local else "R Send sample",
+                   "classified": "R Read memory", "pending": "X Cancel locally",
+                   "done": "N New from source", "revoked": "N New from source"}
+    keys = action_keys.get(status, "")
+    if status in ("approved", "classified", "queued"):
+        keys += "    X Revoke"
+    c.text(220, 468, keys, TEAL)
+    c.text(220, 511, "Left/Right Browse tasks", INK)
+    c.text(220, 555, "F7 Back to documents", MUTED)
+
+
 def _resident_task(c, data, action=None, events=False):
     # The label authorizes no actions. Explain each separate user decision.
     # 分类本身不授予权限，分别说明用户需要确认的操作。
@@ -299,7 +350,8 @@ def _resident_task(c, data, action=None, events=False):
 
 
 def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, resident=False,
-               asynchronous=False, events=False):
+               asynchronous=False, events=False, task_count=None):
+    home = task_count is not None
     mode, status = doc["mode"], doc["status"]
     names, index = doc["names"], doc["index"]
     if local_disk:
@@ -309,7 +361,7 @@ def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, re
     if mode == "error":
         _details(c, ("Storage error", "Documents unavailable this session."))
         return
-    if local_disk:
+    if local_disk or home:
         work = doc.get("folder") == "work"
         c.text(524, 82, "Folder /work" if work else "Folder /", MUTED)
         if mode == "stats":
@@ -330,6 +382,8 @@ def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, re
         save = "Save to disk" if local_disk else "Save to RAM" if ram_only else "Save"
         c.text(220, 489, f"F6 {save}     F7 Cancel", INK)
         c.text(220, 528, "Left/Right Move     Backspace Erase", MUTED)
+        if home:
+            c.text(220, 566, "Try cha wenjian then Tab", TEAL)
         return
     c.rect(212, 114, 560, 354, WHITE, 16)
     if mode == "list":
@@ -340,7 +394,13 @@ def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, re
             c.text(244, y, str(i+1), MINT if index == i else MUTED)
         if not names:
             c.text(244, 156, "No documents yet", MUTED, 3)
-            if resident and not work:
+            if home:
+                c.text(244, 226, "Create a task", TEAL, 3)
+                c.text(244, 280, "N  Choose a name, then press F6.", INK)
+                c.text(244, 314, "Try count files or show total memory.", INK)
+                c.text(244, 348, "Or type cha wenjian and press Tab.", INK)
+                c.text(244, 398, "F6 Save    A Review task", TEAL)
+            elif resident and not work:
                 c.text(244, 234, "Try a task" if events else "Try a memory check", TEAL, 3)
                 c.text(244, 296, "N  Name the document demo and press F6.", INK)
                 if events:
@@ -365,8 +425,15 @@ def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, re
         if ai_ready and not resident:
             c.text(686, 82, "A AI", TEAL)
         actions = "N New   O Open   R Rename   D Delete" if names else "N New"
-        c.text(220, 536, "N New   Sample locked   A AI task" if ai_locked else actions, INK)
-        if local_disk:
+        if ai_locked:
+            actions = "N New   Task active   A Review" if home else "N New   Sample locked   A AI task"
+        c.text(220, 536, actions, INK)
+        if home:
+            c.text(220, 570, "W Root" if work else "W Work", TEAL)
+            if names:
+                c.text(356, 570, "S Stats", TEAL)
+            c.text(528, 570, f"H History ({task_count})", TEAL)
+        elif local_disk:
             c.text(220, 570, "W Open root /" if work else "W Open /work", TEAL)
             if names:
                 c.text(528, 570, "S Statistics", TEAL)
@@ -388,7 +455,7 @@ def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, re
         c.text(244, 410, f"F6 {action}    F7 Cancel", INK)
 
 
-def _meter(c, data):
+def _meter(c, data, home_ram=False):
     c.text(560, 55, "M  Built-in apps", TEAL)
     c.rect(212, 114, 560, 312, WHITE, 16)
     c.text(244, 146, "Meter", INK, 4)
@@ -400,7 +467,7 @@ def _meter(c, data):
     result = data["result"]
     c.text(266, 298, "No result" if result is None else f"{result} MiB", INK, 3)
     c.text(244, 374, f"Generation {data['generation']}", MUTED)
-    c.text(488, 374, "Meter journal on disk", TEAL)
+    c.text(488, 374, "Meter journal in RAM" if home_ram else "Meter journal on disk", TEAL)
     if status == "uncertain":
         c.text(220, 450, "Outcome unknown. All actions blocked.", ALERT)
     elif data["denied"]:
@@ -515,16 +582,18 @@ def render(side, desk, state, rows):
             _details(c, insights.lines(rows))
         elif app == "documents":
             if "ai" in desk:
-                if desk.get("resident"):
+                if desk.get("home"):
+                    _history_task(c, desk["ai"], desk["action"], desk["history"], ram_only)
+                elif desk.get("resident"):
                     _resident_task(c, desk["ai"], desk.get("action"), desk.get("events"))
                 else:
                     _document_task(c, desk["ai"])
             else:
                 _documents(c, desk["documents"], ram_only, local_disk,
                            desk.get("ai_ready"), desk.get("ai_locked"), desk.get("resident"),
-                           desk.get("asynchronous"), desk.get("events"))
+                           desk.get("asynchronous"), desk.get("events"), desk.get("task_count"))
         elif app == "apps" and "meter" in desk:
-            _meter(c, desk["meter"])
+            _meter(c, desk["meter"], desk.get("home_ram"))
         elif app == "apps":
             _apps(c, desk["apps"], ram_only, local_disk)
         else:

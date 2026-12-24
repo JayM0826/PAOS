@@ -42,9 +42,16 @@ _LOCAL_STEPS = {"approved": (1,), "executing": (2,), "done": (3,), "revoked": (2
 
 
 def intent(text, *, events=False):
-    """Exact ASCII phrases, ignoring case only. / 只忽略大小写，整句匹配。"""
-    if type(text) is str and len(text) <= 32 and text.isascii():
+    """A bounded single-action grammar. / 限定为一个已知动作。"""
+    if type(text) is str and len(text) <= 32:
+        if not text.isascii():
+            if events is True:
+                from .home_text import chinese
+                return chinese(text)
+            return None
         phrase = text.lower()
+        if events is True:
+            phrase = phrase.removeprefix("please ")
         if events is True and phrase in _LOCAL:
             return _LOCAL[phrase]
         return _ACTIONS.get(phrase)

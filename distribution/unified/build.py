@@ -58,7 +58,7 @@ REGISTRY = {
                                               "checkpoint journal transaction recovery_guest meter_store meter_guest "
                                               "shared_codec shared_store doc_task resident_task resident_query "
                                               "async_task query_process credential "
-                                              "event_task event_process service_launch"))),
+                                              "event_task event_process service_launch native_transport home_text task_store task_queue"))),
     "mps2-an385": ((), (ELF,)),
     "micro": (("mps2-an385",), ()),
 }
