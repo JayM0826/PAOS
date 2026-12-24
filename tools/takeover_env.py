@@ -65,10 +65,27 @@ def install(exe, root, wheels):
     source = ["--index-url", "https://pypi.org/simple"]
     if wheels is not None:
         path = Path(wheels)
-        if not path.is_absolute() or not path.is_dir() or str(path).startswith(("//", "\\\\")):
+        if (str(wheels).replace("\\", "/").startswith("//") or not path.is_absolute()
+                or not path.is_dir()):
             raise ValueError
-        source = ["--no-index", "--find-links", str(path)]
-    run(exe, "-I", "-B", "-m", "pip", "--isolated", "--disable-pip-version-check",
+        # Do not follow direct URLs in wheel metadata. / 不解析包内的直接下载链接。
+        source = ["--no-index", "--no-deps", "--find-links", str(path),
+                  "attrs", "jsonschema-specifications", "referencing", "rpds-py"]
+        if sys.version_info < (3, 13):
+            source.append("typing-extensions")
+    installer = [exe, "-I", "-B", "-m", "pip"]
+    if os.name == "nt" and wheels is None:
+        # Older ensurepip bundles lack Windows trust-store support. Use the
+        # host pip only as installer, retaining the private interpreter target.
+        # 如系统 pip 已支持系统证书，则显式指定独立环境为安装目标。
+        try:
+            version = run(sys.executable, "-I", "-B", "-c",
+                          "from importlib.metadata import version; print(version('pip'))", cwd=root)
+            if tuple(map(int, version.split(".")[:2])) >= (24, 2):
+                installer = [sys.executable, "-I", "-B", "-m", "pip", "--python", exe]
+        except (ValueError, subprocess.SubprocessError):
+            pass
+    run(*installer, "--isolated", "--disable-pip-version-check",
         "install", "--no-input", "--only-binary=:all:", *source,
         "jsonschema>=4.22,<5", "Pillow>=10", cwd=root, timeout=300)
     run(exe, "-I", "-B", "-m", "pip", "--isolated", "check", cwd=root)

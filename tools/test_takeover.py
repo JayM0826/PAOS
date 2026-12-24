@@ -96,6 +96,7 @@ class Startup(unittest.TestCase):
             code, data = self.report("--install")
             self.assertEqual(code, 1)
             self.assertNotIn("do-not-print", str(data))
+            self.assertNotIn("brief", data)
             prepare.assert_not_called()
 
     def test_checkpoint_rejects_feature_branch_and_drift(self):
@@ -135,7 +136,16 @@ class Startup(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(env, "run") as run:
             env.install(sys.executable, entry.ROOT, tmp)
             self.assertIn("--no-index", run.call_args_list[0].args)
+            self.assertIn("--no-deps", run.call_args_list[0].args)
             self.assertNotIn("--index-url", run.call_args_list[0].args)
+
+    def test_unc_rejected_before_io(self):
+        for bad in (r"\\server\share", "//server/share", r"\\?\UNC\server\share", r"\\.\device"):
+            with patch.object(Path, "is_dir") as probe, self.assertRaises(ValueError):
+                try:
+                    env.install(sys.executable, entry.ROOT, bad)
+                finally:
+                    probe.assert_not_called()
 
     def test_invalid_combinations(self):
         for args in (["--fetch"], ["--wheels", "x", "--install"], ["--inst"]):

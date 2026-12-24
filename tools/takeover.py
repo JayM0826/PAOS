@@ -112,6 +112,8 @@ def main(argv=None):
     stage = "resources"
     try:
         report["resources"] = resources()
+        stage = "clean_checkout"
+        report["head"] = head = snapshot()
         stage = "handover"
         verify_handover.verify(ROOT)
         brief = batch_brief.parse_brief((ROOT / "management/HANDOVER.md").read_text(encoding="utf-8"))
@@ -122,8 +124,6 @@ def main(argv=None):
         if not re.fullmatch(r"\d+\.\d+\.\d+", channel):
             raise ValueError
         report["rust_required"] = channel
-        stage = "clean_checkout"
-        report["head"] = head = snapshot()
         report["main_branch"] = git("rev-parse", "--abbrev-ref", "HEAD") == "main"
         if args.check_main:
             stage = "checkpoint"
@@ -170,6 +170,8 @@ def main(argv=None):
     except (Exception, SystemExit):
         # Only bounded stage names reach the report. Never copy remote errors or credentials.
         # 仅输出检查点，不回显远端报错或凭据。
+        if stage == "checkout_changed":
+            report.pop("brief", None)
         report.update(result="blocked", failed_stage=stage)
     if args.json:
         print(json.dumps(report, sort_keys=True))
@@ -177,6 +179,8 @@ def main(argv=None):
         print("PAOS · Context only, no batch started / 仅恢复上下文，未启动批次")
         for key, value in report.items():
             print(key, json.dumps(value, ensure_ascii=False))
+        if report["result"] == "blocked":
+            print("See failed_stage in management/TAKEOVER.md / 请按接管指南排查失败阶段")
     return int(report["result"] == "blocked")
 
 
