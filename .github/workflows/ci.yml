@@ -117,9 +117,14 @@ jobs:
         timeout-minutes: 5
         run: |
           test "$(id -u)" -ne 0
+          # Guest checkers import Pillow. / 来宾验收器依赖 Pillow。
+          if ! /usr/bin/python3 -c 'from PIL import Image' 2>/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install --no-install-recommends -y python3-pil
+          fi
           export PAOS_CORE_CLI="$PWD/target/debug/paos"
           test -x "$PAOS_CORE_CLI"
-          python3 -B -W error -m unittest -v \
+          /usr/bin/python3 -B -W error -m unittest -v \
             distribution.unified.test_domain_identity \
             distribution.unified.test_domain_migrate \
             distribution.unified.test_domain_peer \
