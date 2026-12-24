@@ -6,7 +6,8 @@ import subprocess
 from urllib.request import HTTPRedirectHandler, build_opener
 
 BASE = "https://api.github.com/repos/JayM0826/PAOS"
-REQUIRED = {"spec-and-pilot-oracle", "rust-local-pilot (x86_64)", "rust-local-pilot (aarch64)",
+REQUIRED = {"takeover (ubuntu-24.04)", "takeover (windows-2025)",
+            "spec-and-pilot-oracle", "rust-local-pilot (x86_64)", "rust-local-pilot (aarch64)",
             *(f"loop-ext4-enospc matched mounts ({n}-byte blocks)" for n in (1024, 2048, 4096))}
 LIMIT = 2_000_000
 

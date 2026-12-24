@@ -74,19 +74,23 @@ def install(exe, root, wheels):
     run(exe, "-I", "-B", "-m", "pip", "--isolated", "check", cwd=root)
 
 
+class LabError(Exception):
+    """Fixed diagnostic names only. / 仅用固定检查点名称。"""
+
+
 def lab(root, exe, channel, jobs, fetch):
     if sys.platform != "linux" or os.getuid() == 0 or platform.machine() != "x86_64":
-        raise ValueError
+        raise LabError("native_linux_x86_64_nonroot")
     lab_dir = Path.home().resolve() / "qa-lab"
     for path in (lab_dir, lab_dir / "runs"):
         private(path, root)
     for path in (lab_dir, root):
         if run("stat", "-f", "-c", "%T", path, cwd=root) not in {"ext2/ext3", "btrfs", "xfs"}:
-            raise ValueError
-    if shutil.disk_usage(lab_dir).free < 3 * 1024**3 or not OVMF.is_file():
-        raise ValueError
-    if any(not shutil.which(tool) for tool in LAB_TOOLS):
-        raise ValueError
+            raise LabError("native_filesystem")
+    if shutil.disk_usage(lab_dir).free < 3 * 1024**3:
+        raise LabError("lab_free_space")
+    if not OVMF.is_file() or any(not shutil.which(tool) for tool in LAB_TOOLS):
+        raise LabError("lab_tools")
     run(exe, "-I", "-B", "-c", "from PIL import Image", cwd=root)
     # A rustup proxy may download a missing toolchain. Select an installed one
     # explicitly unless provisioning was requested. / 默认只用已安装工具链。
@@ -101,7 +105,11 @@ def lab(root, exe, channel, jobs, fetch):
         raise ValueError
     if fetch:
         run("cargo", "fetch", "--locked", cwd=root, timeout=600, extra=extra)
-    run("cargo", "build", "--workspace", "--frozen", cwd=root, extra=extra, timeout=900)
+    private(Path(extra["CARGO_TARGET_DIR"]), root)
+    try:
+        run("cargo", "build", "--workspace", "--frozen", cwd=root, extra=extra, timeout=900)
+    except subprocess.SubprocessError:
+        raise LabError("cargo_frozen_build") from None
     cli = Path(extra["CARGO_TARGET_DIR"]) / "debug/paos"
     if not cli.is_file():
         raise ValueError

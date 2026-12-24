@@ -31,6 +31,8 @@ def git(*args):
 
 
 def snapshot():
+    if any(k in os.environ for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")):
+        raise ValueError
     if Path(git("rev-parse", "--show-toplevel")).resolve() != ROOT:
         raise ValueError
     head = git("rev-parse", "HEAD")
@@ -114,6 +116,8 @@ def main(argv=None):
         verify_handover.verify(ROOT)
         brief = batch_brief.parse_brief((ROOT / "management/HANDOVER.md").read_text(encoding="utf-8"))
         report["brief"] = brief
+        report["read_first"] = ["AGENTS.md", "VISION.md", "management/CURRENT.md", "management/HANDOVER.md",
+                                "management/MODULES.md", "management/BATCHES.md", "management/QA.md", "PROGRESS.md"]
         channel = tomllib.loads((ROOT / "rust-toolchain.toml").read_text(encoding="utf-8"))["toolchain"]["channel"]
         if not re.fullmatch(r"\d+\.\d+\.\d+", channel):
             raise ValueError
@@ -158,7 +162,11 @@ def main(argv=None):
         stage = "checkout_changed"
         if snapshot() != head:
             raise ValueError
+        if args.check_main:
+            checkpoint(head, brief)
         report["result"] = "requested_checks_passed"
+    except setup.LabError as exc:
+        report.update(result="blocked", failed_stage=str(exc))
     except (Exception, SystemExit):
         # Only bounded stage names reach the report. Never copy remote errors or credentials.
         # 仅输出检查点，不回显远端报错或凭据。
