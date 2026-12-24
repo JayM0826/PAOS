@@ -8,7 +8,7 @@
 
 | Measure / 指标 | 335 · Full import / 导入 | 340 · Full delegation / 委托 |
 |---|---|---|
-| Core / 系统集成 | Offline copy, no Core effects expected. No old approvals activated. / 离线复制无需 Core 执行，旧批准均未激活。 | 4/4 completed inspections through Rust Core. A fifth draft was revoked. Identity checks and job scheduling are local supervisor work. / 四次检查均经 Rust Core，第五项草稿撤销。身份检查与排队由本地服务负责。 |
+| Core / 系统集成 | Offline copy, no Core effects expected. No old approvals activated. / 离线复制无需 Core 执行，旧批准均未激活。 | 4/4 completed inspections through Rust Core. The remaining draft (ID 3) was revoked. Identity checks and job scheduling are local supervisor work. / 四次检查均经 Rust Core，其余一项草稿（编号 3）撤销。身份检查与排队由本地服务负责。 |
 | User access / 可用性 | 0/1 from normal UI. Operator copies a trusted file. / 常规界面 0/1，需操作员离线复制。 | 5/5 assisted steps via serial (create, delegate, execute, inspect after restart, rotate), 0/5 demonstrated on the normal desktop. / 串口辅助完成创建、授权、执行、重启核对与轮换五步，普通桌面未证明这五步。 |
 | Persistence / 可靠性 | Synthetic Home and agent.2 copies reopened 2/2. Two interrupted publication stages tested 2/2. Archived the synthetic Meter uncertainty without claiming the original root cause. / 两类副本重开 2/2，发布中断两阶段 2/2。保留合成 Meter 未决状态，未归因原事故。 | Full QEMU restart 1/1. Separate Linux worker and Core kills 2/2. Unconfirmed completion remains uncertain, no automatic refund or replay. Queue records are volatile. / 仿真重启 1/1，Linux 独立进程中断 2/2。未确认完成保持未决，不退次、不重放，队列不持久。 |
 | Independent reproduction / 独立复现 | Home 1/1 in the provisioned Linux lab. Seven files preserved, four active, three archived only. / 已配置台架复验 1/1，七份文件中四份可用、三份仅归档。 | SDK 1/1 with prebuilt Core. No independent clean-machine VM claim. / 使用预构建 Core 的 SDK 复验 1/1，未独立从空机复验虚拟机。 |
