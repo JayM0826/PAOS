@@ -117,6 +117,11 @@ class Admission(unittest.TestCase):
             self.assertRaises(ValueError, guest._identity)
             self.assertRaises(ValueError, guest._identity, shared=True)
             self.assertRaises(ValueError, guest._identity, intelligence=True)
+            with patch.dict(os.environ, {"PAOS_AI": "270"}):
+                guest._identity(shared=True, intelligence=True)
+                self.assertRaises(ValueError, guest._identity, shared=True)
+                with patch.object(os, "geteuid", return_value=0):
+                    self.assertRaises(ValueError, guest._identity, shared=True, intelligence=True)
             for name in ("PAOS_AI", "PAOS_SHARED", "PAOS_SHARED_CUT", "PAOS_LOCAL_DISK", "PAOS_RECOVERY", "PAOS_METER"):
                 with patch.dict(os.environ, {name: "0" if name == "PAOS_AI" else "1"}):
                     self.assertRaises(ValueError, guest._identity, shared=True, intelligence=True)
@@ -158,6 +163,10 @@ class Admission(unittest.TestCase):
         self.assertEqual(run("PAOS-SHARED-250-unknown"), "local-identity")
         self.assertEqual(run("PAOS-SHARED-250", serial="paos-meter-245"), "local-identity")
         self.assertEqual(run("PAOS-METER-245"), "local-identity")
+        self.assertEqual(run("PAOS-AI-270", serial="paos-ai-270"), "yes 0 0 0 0 0 270")
+        self.assertEqual(run("PAOS-AI-270", "no", "paos-ai-270"), "local-identity")
+        self.assertEqual(run("PAOS-AI-270", serial="paos-ai-260"), "local-identity")
+        self.assertEqual(run("PAOS-AI-260", serial="paos-ai-270"), "local-identity")
         self.assertEqual(run("PAOS-AI-260", serial="paos-ai-260"), "yes 0 0 0 0 0 1")
         self.assertEqual(run("PAOS-AI-260"), "local-identity")
         self.assertEqual(run("PAOS-AI-260", "no", "paos-ai-260"), "local-identity")

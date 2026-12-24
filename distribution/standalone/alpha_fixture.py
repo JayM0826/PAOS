@@ -20,12 +20,17 @@ _HOST = "api.example.org"
 _MODEL = "Qwen3.7-Plus"
 _SAMPLE = "Show system storage status."
 _SECONDS = 45
-_BODY = json.dumps({
-    "model": _MODEL, "stream": False, "temperature": 0, "max_tokens": 32,
-    "messages": [{"role": "system", "content": protocol._SYSTEM},
-                 {"role": "user", "content": _SAMPLE}],
-    "enable_thinking": False,
-}, separators=(",", ":")).encode("ascii")
+
+
+def _body(sample):
+    return json.dumps({
+        "model": _MODEL, "stream": False, "temperature": 0, "max_tokens": 32,
+        "messages": [{"role": "system", "content": protocol._SYSTEM},
+                     {"role": "user", "content": sample}],
+        "enable_thinking": False,
+    }, separators=(",", ":")).encode("ascii")
+
+
 _REPLY = json.dumps({
     "model": _MODEL,
     "choices": [{"index": 0, "finish_reason": "stop",
@@ -34,15 +39,14 @@ _REPLY = json.dumps({
 }).encode("ascii")
 
 
-def _sni(stream, name, context):
-    if name != _HOST:
-        return ssl.ALERT_DESCRIPTION_UNRECOGNIZED_NAME
+def _identity(host):
+    def check_sni(stream, name, context):
+        if name != host:
+            return ssl.ALERT_DESCRIPTION_UNRECOGNIZED_NAME
 
-
-def _identity():
     server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server.minimum_version = ssl.TLSVersion.TLSv1_3
-    server.sni_callback = _sni
+    server.sni_callback = check_sni
     # Discard both private files before handing out public configuration.
     # 返回公开配置前销毁两份临时私钥文件。
     with TemporaryDirectory(dir="/dev/shm") as tmp:
@@ -53,7 +57,7 @@ def _identity():
             "subjectKeyIdentifier=hash\n[leaf]\nbasicConstraints=critical,CA:false\n"
             "keyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n"
             "authorityKeyIdentifier=keyid:always\nsubjectKeyIdentifier=hash\n"
-            f"subjectAltName=DNS:{_HOST}\n", encoding="ascii")
+            f"subjectAltName=DNS:{host}\n", encoding="ascii")
         for name, issuer in (("ca", []), ("leaf", ["-CA", "ca.crt", "-CAkey", "ca.key"])):
             subprocess.run(
                 ["/usr/bin/openssl", "req", "-new", "-x509", "-newkey", "ec",
@@ -65,17 +69,17 @@ def _identity():
         server.load_cert_chain(root / "leaf.crt", root / "leaf.key", password=b"")
         leaf = ssl.PEM_cert_to_DER_cert((root / "leaf.crt").read_text(encoding="ascii"))
         ca = (root / "ca.crt").read_text(encoding="ascii")
-    return server, dict(host=_HOST, model=_MODEL, pin=sha256(leaf).hexdigest(), ca_pem=ca)
+    return server, dict(host=host, model=_MODEL, pin=sha256(leaf).hexdigest(), ca_pem=ca)
 
 
-def _respond(stream, key, deadline):
+def _respond(stream, key, deadline, host, expected):
     line, headers, body = protocol._receive(stream, deadline)
     if (line != b"POST /v1/chat/completions HTTP/1.1"
             or not secrets.compare_digest(headers.pop(b"authorization", b""), b"Bearer " + key.encode("ascii"))
-            or headers != {b"host": _HOST.encode("ascii"), b"accept-encoding": b"identity",
+            or headers != {b"host": host.encode("ascii"), b"accept-encoding": b"identity",
                            b"content-type": b"application/json", b"connection": b"close",
-                           b"content-length": str(len(_BODY)).encode("ascii")}
-            or body != _BODY):
+                           b"content-length": str(len(expected)).encode("ascii")}
+            or body != expected):
         raise ValueError("unexpected status request")
     stream.settimeout(protocol._remaining(deadline))
     stream.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n"
@@ -83,13 +87,19 @@ def _respond(stream, key, deadline):
 
 
 @contextmanager
-def fixture():
+def fixture(*, document=False):
     """Consume one connected Unix stream, including failed attempts.
     仅接管一条已连接的 Unix 字节流，失败也消耗机会。
     """
     if sys.platform != "linux" or os.geteuid() == 0:
         raise ValueError("unprivileged Linux lab required")
-    server, config = _identity()
+    # These names appear only in the disposable TLS namespace. No DNS or public socket.
+    # 仅使用一次性 TLS 域名，不访问 DNS 或公网。
+    if type(document) is not bool:
+        raise ValueError("unexpected fixture")
+    host = "llmapi.paratera.com" if document else _HOST
+    expected = _body("show memory" if document else _SAMPLE)
+    server, config = _identity(host)
     key = secrets.token_hex(24)
     lock = Lock()
 
@@ -106,7 +116,7 @@ def fixture():
                 deadline = time.monotonic() + _SECONDS
                 conn.settimeout(_SECONDS)
                 with context.wrap_socket(conn, server_side=True) as stream:
-                    _respond(stream, token, deadline)
+                    _respond(stream, token, deadline, host, expected)
                 return
         except (OSError, ValueError):
             pass

@@ -77,6 +77,52 @@ guest() { echo "guest $*"; echo output; return "$result"; }
         self.write("sys/bus/virtio/devices/virtio1/device", "0x0002\n")
         self.assertEqual(self.invoke(), ["yes"])
 
+    def test_resident_has_one_disk_and_one_network(self):
+        self.write("sys/class/dmi/id/product_serial", "PAOS-AI-270\n")
+        self.assertEqual(self.invoke(), ["fail ai-profile"])
+        self.write("sys/bus/virtio/devices/virtio1/device", "0x0002\n")
+        self.assertEqual(self.invoke(), ["local"])
+        self.assertEqual(self.invoke(role="edge"), ["fail ai-profile"])
+        self.write("sys/class/dmi/id/sys_vendor", "other\n")
+        self.assertEqual(self.invoke(), ["fail ai-profile"])
+        self.write("sys/class/dmi/id/sys_vendor", "QEMU\n")
+        for device in ("0x0001", "0x0002"):
+            self.write("sys/bus/virtio/devices/virtio2/device", device + "\n")
+            self.assertEqual(self.invoke(), ["fail ai-profile"])
+
+    def test_resident_link_without_privileges(self):
+        # Run only the actual link admission code with inert mount, driver and IP commands.
+        # 用无副作用替身代替挂载、驱动加载和网络命令，执行真实网络准入检查。
+        init = (Path(__file__).parents[1] / "standalone/init.sh").read_text(encoding="utf-8")
+        start = init.index("resident_link()")
+        self.assertLess(init.index("then local_volume; fi"), start)
+        self.assertIn("--reuid=1101 --regid=1101 --clear-groups --bounding-set=-all", init[start:])
+        src = init[start:init.index('if [ -n "${PAOS_RECOVERY:-}"', start)]
+        src = (src.replace("/proc/", "./proc/").replace("/sys/class/", "./sys/class/")
+               .replace("/durable-load", "./durable-load").replace("/busybox mount", "echo mount")
+               .replace("/busybox insmod", "echo insmod").replace("/busybox ip", "echo ip")
+               .replace("/busybox ", "/bin/busybox "))
+        script = 'set -eu\nfail() { echo "fail $1"; exit 0; }\nPAOS_AI=$1\n' + src
+        self.write("durable-load", "/drivers/virtio_blk.ko\n/drivers/virtio_net.ko\n/drivers/ext4.ko\n")
+
+        def invoke(mode="270"):
+            result = subprocess.run(["/bin/busybox", "sh", "-c", script, "test", mode], cwd=self.root,
+                                    check=True, timeout=5, text=True, capture_output=True)
+            return result.stdout.splitlines()
+
+        self.assertEqual(invoke("1"), [])
+        self.assertEqual(invoke(), ["insmod /drivers/virtio_net.ko",
+                                    "mount -o remount,rw,nosuid,nodev,noexec proc /proc",
+                                    "mount -o remount,ro,nosuid,nodev,noexec proc /proc",
+                                    "ip addr add 10.0.2.15/24 brd 10.0.2.255 dev eth0",
+                                    "ip link set eth0 up"])
+        self.assertEqual((self.root / "proc/sys/net/ipv6/conf/all/disable_ipv6").read_text(), "1\n")
+        for routes in ("", GATEWAY, NETWORK + GATEWAY, NETWORK + NETWORK, NETWORK.replace("0001", "0003")):
+            self.write("proc/net/route", "Iface Destination Gateway\n" + routes)
+            self.assertEqual(invoke()[-1], "fail ai-route")
+        self.write("sys/class/net/eth0/address", "52:54:00:08:01:72\n")
+        self.assertEqual(invoke(), ["insmod /drivers/virtio_net.ko", "fail ai-interface"])
+
     def test_wrong_mac_or_other_device_never_brings_up_network(self):
         for path, bad in (("eth0/address", "52:54:00:08:01:72"), ("eth0/device/device", "0x0002")):
             name = "sys/class/net/" + path
