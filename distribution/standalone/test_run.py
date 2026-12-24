@@ -1,5 +1,6 @@
 """Negative controls for USB evidence. / USB 启动证据反例。"""
 from pathlib import Path
+import sys
 import unittest
 from unittest.mock import Mock
 
@@ -63,18 +64,21 @@ class Boot(unittest.TestCase):
                 run.trace(bad, False)
 
     def test_workspace_sequence(self):
-        desk = (b"STANDALONE DESK documents\r\n" * 9 + b"STANDALONE DESK apps\r\n"
+        meter = b'PAOS_METER {"denied": false, "generation": 0, "result": null, "status": "absent"}\r\n'
+        desk = (b"STANDALONE DESK documents\r\n" * 9 + meter + b"STANDALONE DESK apps\r\n"
                 b"STANDALONE DESK home\r\nSTANDALONE DESK closed\r\n")
         session = SESSION.replace(b"STANDALONE PAGE 2", desk + b"STANDALONE PAGE 2")
         self.assertEqual([key for key, _ in run.WORKSPACE],
                          ["f8", "n", *"demo", "f6", "q", "f6", "f9", "esc", "esc"])
-        self.assertEqual(len(run.trace(session, True, workspace=True)), 20)
+        self.assertEqual(len(run.trace(session, True, workspace=True)), 21)
         self.assertEqual(len(run.trace(READY + b"0\n", False, workspace=True)), 2)
         with self.assertRaises(run.Failure):
             run.trace(session, True)
         with self.assertRaisesRegex(run.Failure, "requires --unified"):
             run.verify(None, None, None, workspace=True)
-        for bad in (SESSION, session.replace(b"DESK apps", b"DESK home"),
+        for bad in (SESSION, session.replace(meter, b""), session.replace(meter, meter * 2),
+                    session.replace(b'"generation": 0', b'"generation": 1'),
+                    session.replace(b"DESK apps", b"DESK home"),
                     session.replace(b"DESK closed", b"STOP"),
                     session.replace(b"DESK documents", b"DONE 1 10", 1),
                     session.replace(b"DONE 2", b"DONE 1"), session + b"extra\n"):
@@ -83,12 +87,17 @@ class Boot(unittest.TestCase):
         with self.assertRaises(run.Failure):
             run.trace(READY + b"0\n" + desk, False, workspace=True)
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux RAM journal")
     def test_workspace_pixels(self):
         from PIL import Image
+        from distribution.unified import meter_guest, task_queue
         from distribution.unified.desk import Desk
         from distribution.unified.workspace import render
 
-        desk = Desk()
+        files, meter = self.enterContext(meter_guest.open_shared(intelligence=True, volatile=True))
+        service = self.enterContext(task_queue.Service(files._pages, Mock()))
+        desk = Desk(files=files, meter=meter, intelligence=service)
+        desk.home_ram = True
         for index, (key, app) in enumerate(run.WORKSPACE[:-1], 1):
             self.assertTrue(desk.handle(key))
             snapshot = desk.snapshot([])
