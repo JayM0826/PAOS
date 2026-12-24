@@ -40,24 +40,26 @@ class Pages:
     桌面操作串行执行，发布失败后两个视图均须重新打开。
     """
 
-    def __init__(self, fd, raw, pin, runner, hook=lambda stage: None, *, intelligence=False, extended=False):
+    def __init__(self, fd, raw, pin, runner, hook=lambda stage: None, *, intelligence=False, extended=False, events=False):
         app_manifest.parse(raw, pin)
         _require(raw == recovery_guest._METER and pin == recovery_guest._PIN
                  and callable(runner) and callable(hook) and type(intelligence) is bool)
         _require(type(extended) is bool and (not extended or intelligence))
+        _require(type(events) is bool and (not events or extended))
+        self._events = events
         self._extended = extended
         self._intelligence = intelligence
         self._fd, self._hook = fd, hook
         generation, self._data = journal.read(fd)
         if generation:
-            self._snapshot = shared_codec.decode(self._data, generation, intelligence=intelligence, extended=extended)
+            self._snapshot = shared_codec.decode(self._data, generation, intelligence=intelligence, extended=extended, events=events)
         else:
             self._snapshot = dict(generation=0, identity=os.urandom(32).hex(), root={}, work={},
                                   meter=dict(generation=0, status="absent", result=None))
             if intelligence:
                 self._snapshot["ai"] = None
             if extended:
-                self._snapshot["profile"] = "async-280"
+                self._snapshot["profile"] = "events-290" if events else "async-280"
         self.meter = _Meter(self, raw, pin, runner)
 
     def _current(self):
@@ -90,11 +92,11 @@ class Pages:
         if type(value) is dict and value == previous[field]:
             self._snapshot = previous
             return
-        data = shared_codec.encode(candidate, intelligence=self._intelligence, extended=self._extended)
+        data = shared_codec.encode(candidate, intelligence=self._intelligence, extended=self._extended, events=self._events)
         committed = journal.commit(self._fd, expected, data, hook=self._hook)
         _require(type(committed) is int and committed == expected + 1)
         # Verify the complete record before allowing dispatch or updating either view.
         # 核对整条记录后才可调用应用或更新任一视图。
         _require(journal.read(self._fd) == (committed, data))
         self._data = data
-        self._snapshot = shared_codec.decode(data, committed, intelligence=self._intelligence, extended=self._extended)
+        self._snapshot = shared_codec.decode(data, committed, intelligence=self._intelligence, extended=self._extended, events=self._events)

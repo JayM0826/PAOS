@@ -16,6 +16,8 @@ class Desk:
         self._intelligence = intelligence
         self._async = (getattr(intelligence, "resident", False) is True
                        and getattr(intelligence, "asynchronous", False) is True)
+        self._events = self._async and getattr(intelligence, "events", False) is True
+        self.notice = None
         self._show_ai = False
         self._meter = meter
         self._show_meter = False
@@ -27,6 +29,14 @@ class Desk:
     @property
     def active(self):
         return self._app is not None
+
+    def notify(self, status):
+        """Announce without navigating, consuming input or authorizing any action.
+        通知不切换焦点、不消费按键、不授予执行权限。
+        """
+        if not self._events or type(status) is not str or status not in ("classified", "uncertain"):
+            raise ValueError("invalid task notice")
+        self.notice = status
 
     def _focus(self, name):
         # A disabled shortcut still opens built-ins. / 被禁用的快捷键仍打开内置目录。
@@ -44,7 +54,7 @@ class Desk:
         # 只有扩展规格可以使用本地同义指令。
         from . import doc_task
 
-        return doc_task.intent(self.documents._files["demo"])
+        return doc_task.intent(self.documents._files["demo"], events=self._events)
 
     def _sample_selected(self, doc):
         # UI hint only. The service revalidates durable bytes before authorization.
@@ -59,11 +69,13 @@ class Desk:
         if self._show_ai:
             if key == "f7":
                 self._show_ai = False
-            elif key in ("g", "b", "r", "x") or (self._async and key == "p"):
+            elif key in ("g", "b", "r", "x") or (self._async and not self._events and key == "p"):
+                self.notice = None
                 self._intelligence.handle(key)
             return
         if self._intelligence is not None and self._sample_selected(self.documents.snapshot()):
             if key == "a":
+                self.notice = None
                 self._show_ai = True
                 return
             if key in ("o", "r", "d") and self._intelligence.snapshot()["status"] != "absent":
@@ -107,6 +119,10 @@ class Desk:
         self._last = max(0, len(rows) - 1)
         self._offset = min(self._offset, self._last)
         state = dict(app=self._app or "home", offset=self._offset)
+        if self._events:
+            state["events"] = True
+            if self.notice:
+                state["notice"] = self.notice
         storage = self.notes.storage
         if self._app == "documents":
             state["documents"] = self.documents.snapshot()

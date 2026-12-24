@@ -5,6 +5,7 @@ from contextlib import closing, ExitStack
 import os
 from pathlib import Path
 import re
+import select
 import sys
 import time
 
@@ -110,6 +111,19 @@ def _reading(session, action):
     return {"total": total, "available": available, "used": total - available}[action]
 
 
+def _task_reading(session, pages, desk, action):
+    """Keep local counts off the classifier channel. / 本地计数不进入分类通道。"""
+    if action == "files":
+        snapshot = pages._verified()
+        return len(snapshot["root"]) + len(snapshot["work"])
+    if action == "apps":
+        states = desk.catalog.snapshot()["states"]
+        return sum(state != "absent" for state in states)
+    if action == "cpus":
+        return os.cpu_count()
+    return _reading(session, action)
+
+
 def event(*parts):
     print("STANDALONE", *parts, flush=True)
 
@@ -147,7 +161,11 @@ def console(session, show, keys, desk=None):
         while True:
             time.sleep(60)
 
-    def display(*message):
+    source = getattr(desk, "_intelligence", None)
+    if getattr(source, "events", False) is not True:
+        source = None
+
+    def display(*message, notice=None):
         if desk is not None and keys is not None:
             try:
                 keys.set_local(desk.active)
@@ -162,12 +180,27 @@ def console(session, show, keys, desk=None):
             show(state.copy(), desk=view)
             message = ("DESK", view["app"])
         else:
-            show(state.copy())
+            dashboard = state.copy()
+            if source is not None and desk.notice is not None:
+                dashboard["notice"] = desk.notice
+            show(dashboard)
         if keys is not None:
             try:
-                keys.arm()
+                # Rearm after the notification frame to discard old confirmations.
+                # 通知帧绘制后才重新接收按键，丢弃此前的确认。
+                try:
+                    keys.arm()
+                except PermissionError:
+                    # A press may have begun while painting an unsolicited notice.
+                    # Wait once for release, then drain again. Never accept that press.
+                    # 通知绘制中可能已按键。仅等一次释放并重新清空，不接受该次按键。
+                    if notice is None or not select.select([keys.fd], [], [], 5)[0]:
+                        raise
+                    keys.arm()
             except (OSError, ValueError):
                 idle()
+        if notice is not None:
+            event("NOTICE", notice)
         if desk is not None and desk.active:
             for field in ("meter", "ai"):
                 if field in view:
@@ -181,6 +214,17 @@ def console(session, show, keys, desk=None):
         # 缺少输入时只读显示，不自动产生操作。
         idle()
     while True:
+        if source is not None and source.pending:
+            # A simultaneously ready key belongs to the old frame. In particular
+            # an R must not run a result the user has not seen yet.
+            # 同时就绪的按键属于旧画面，禁止用它执行尚未展示的分类结果。
+            ready = select.select([keys.fd, source.fileno()], [], [])[0]
+            if keys.fd not in ready:
+                notice = source.collect()
+                if notice is not None:
+                    desk.notify(notice)
+                    display("DESK", "closed", notice=notice)
+                continue
         try:
             key = keys.read()
         except PermissionError:
@@ -251,9 +295,15 @@ def run():
                 with closing(keys):
                     intelligence = None
                     if ai:
-                        # A classified document may request just one local measurement.
-                        # 完成分类的文档只能请求一次本机内存采样。
-                        if os.environ["PAOS_AI"] == "280":
+                        if os.environ["PAOS_AI"] == "290":
+                            from ..unified import event_process, event_task
+
+                            def read_local(action):
+                                return _task_reading(session, files._pages, desk, action)
+
+                            intelligence = stack.enter_context(event_task.Service(
+                                files._pages, read_local, event_process.Process()))
+                        elif os.environ["PAOS_AI"] == "280":
                             from ..unified import async_task, query_process
                             intelligence = stack.enter_context(async_task.Service(
                                 files._pages, lambda action: _reading(session, action),
@@ -266,7 +316,8 @@ def run():
                             require(os.environ["PAOS_AI"] == "1")
                             from ..unified.doc_task import Service
                             intelligence = Service(files._pages, lambda: session.measure()[1])
-                    console(session, show, keys, desk=_workspace(files, meter, intelligence))
+                    desk = _workspace(files, meter, intelligence)
+                    console(session, show, keys, desk=desk)
             requested_stop = True
     except (CoreError, OSError):
         if not requested_stop:

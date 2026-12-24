@@ -26,7 +26,7 @@ def _identity(shared=False, intelligence=False):
     _require(type(shared) is bool and type(intelligence) is bool and (not intelligence or shared))
     profile = "PAOS_AI" if intelligence else "PAOS_SHARED" if shared else "PAOS_METER"
     _require(sys.platform == "linux" and os.geteuid() == os.getegid() == 1101
-             and os.environ.get(profile) in (("1", "270", "280") if intelligence else ("1",))
+             and os.environ.get(profile) in (("1", "270", "280", "290") if intelligence else ("1",))
              and os.environ.keys() & {"PAOS_AI", "PAOS_SHARED", "PAOS_METER"} == {profile}
              and ("PAOS_SHARED_CUT" not in os.environ
                   or profile == "PAOS_SHARED" and os.environ["PAOS_SHARED_CUT"] == "1")
@@ -39,6 +39,8 @@ def _admit():
     serial = b"paos-shared-250" if os.environ.get("PAOS_SHARED") == "1" else b"paos-meter-245"
     if os.environ.get("PAOS_AI") == "1":
         serial = b"paos-ai-260"
+    elif os.environ.get("PAOS_AI") == "290":
+        serial = b"paos-ai-290"
     elif os.environ.get("PAOS_AI") == "280":
         serial = b"paos-ai-280"
     elif os.environ.get("PAOS_AI") == "270":
@@ -127,5 +129,6 @@ def open_shared(*, intelligence=False):
     with _journal(shared=True, intelligence=intelligence) as (fd, raw, pin):
         hook = _cut if "PAOS_SHARED_CUT" in os.environ else lambda stage: None
         pages = Pages(fd, raw, pin, _run, hook=hook, intelligence=intelligence,
-                      extended=os.environ.get("PAOS_AI") == "280")
+                      extended=os.environ.get("PAOS_AI") in ("280", "290"),
+                      events=os.environ.get("PAOS_AI") == "290")
         yield Files(pages, "root"), pages.meter
