@@ -57,12 +57,20 @@ def _icon(c, x, y, app):
         c.rect(x+12, y+21, 24, 2, tint)
 
 
-def _rail(c, app):
+def _rail(c, app, notice=None):
     c.rect(0, 0, 184, 600, NAVY)
     for i in range(4):
         c.rect(23+i%2*15, 32+i//2*15, 12, 12, WHITE if i == 3 else MINT, 3)
     c.text(66, 35, "PAOS", WHITE, 3)
-    c.text(24, 106, "WORKSPACE", MINT)
+    if notice:
+        # Reserve the workspace label area, never cover the active application.
+        # 通知只使用侧边栏标题区，不遮挡当前应用。
+        ready = notice == "classified"
+        c.rect(10, 74, 164, 52, TEAL if ready else ALERT, 8)
+        c.text(20, 82, "Task ready" if ready else "Task unclear", WHITE)
+        c.text(20, 103, "F8 Review", WHITE)
+    else:
+        c.text(24, 106, "WORKSPACE", MINT)
     for i, name in enumerate(SHORTCUTS):
         y = 150 + i*52
         active = app == name
@@ -202,10 +210,47 @@ def _document_task(c, data):
     c.text(220, 556, "F7 Back to list", TEAL)
 
 
-def _resident_task(c, data, action=None):
+def _local_task(c, data, action):
+    # No provider or credential is involved for these three local counts.
+    # 三类本地计数既不连接模型，也不读取凭据。
+    label, detail = {
+        "files": ("Files", "Both document folders, including demo"),
+        "apps": ("Apps", "Installed built-ins, including disabled"),
+        "cpus": ("CPUs", "Logical CPUs visible to PAOS"),
+    }[action]
+    status = data["status"]
+    c.text(548, 55, "Local count", TEAL)
+    c.rect(212, 114, 560, 332, WHITE, 16)
+    c.text(238, 140, "/demo", INK, 3)
+    c.text(504, 140, status.title(), TEAL, 3)
+    c.text(238, 194, "Count " + label, INK, 3)
+    c.text(238, 238, detail, MUTED)
+    c.text(238, 272, "Local only. No data sent.", TEAL)
+    c.rect(238, 302, 508, 2, RULE)
+    if status == "done":
+        c.text(238, 370, f"Saved count: {data['result']}", INK, 3)
+    else:
+        prompt = {"absent": "Approval locks the sample permanently.",
+                  "approved": "Ready to count once.",
+                  "executing": "Outcome unknown. No retry.",
+                  "revoked": "Permission revoked. Sample stays locked."}
+        c.text(238, 370, prompt[status], INK)
+    if data["denied"]:
+        c.text(220, 464, "Action denied", ALERT)
+    if status == "absent":
+        c.text(220, 508, "G Approve once", TEAL)
+    elif status == "approved":
+        c.text(220, 508, "R Count now    X Revoke", TEAL)
+    c.text(220, 556, "F7 Back to documents", MUTED)
+
+
+def _resident_task(c, data, action=None, events=False):
     # The label authorizes no actions. Explain each separate user decision.
     # 分类本身不授予权限，分别说明用户需要确认的操作。
     status = data["status"]
+    if events and action in ("files", "apps", "cpus"):
+        _local_task(c, data, action)
+        return
     c.text(548, 55, "Memory check", TEAL)
     c.rect(212, 114, 560, 332, WHITE, 16)
     c.text(238, 140, "/demo", INK, 3)
@@ -233,7 +278,7 @@ def _resident_task(c, data, action=None):
             "approved": "Ready to classify. No request sent yet.",
             "queued": "Interrupted before sending. No replay.",
             "uncertain": "Request outcome unknown. No retry.",
-            "pending": "You can leave and check back later.",
+            "pending": "You can leave. Watch for a notice." if events else "You can leave and check back later.",
             "classified": "System request. Check memory now?",
             "executing": "Core outcome unknown. No retry.",
             "revoked": "Permission revoked. Sample stays locked.",
@@ -244,7 +289,7 @@ def _resident_task(c, data, action=None):
     actions = {
         "absent": "G Approve once    B Test zero budget",
         "approved": "R Send sample    X Revoke",
-        "pending": "P Check status    X Cancel locally",
+        "pending": "X Cancel locally" if events else "P Check status    X Cancel locally",
         "classified": f"R Read {action or 'available'} memory    X Revoke",
         "queued": "X Revoke",
     }
@@ -254,7 +299,7 @@ def _resident_task(c, data, action=None):
 
 
 def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, resident=False,
-               asynchronous=False):
+               asynchronous=False, events=False):
     mode, status = doc["mode"], doc["status"]
     names, index = doc["names"], doc["index"]
     if local_disk:
@@ -296,9 +341,13 @@ def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, re
         if not names:
             c.text(244, 156, "No documents yet", MUTED, 3)
             if resident and not work:
-                c.text(244, 234, "Try a memory check", TEAL, 3)
+                c.text(244, 234, "Try a task" if events else "Try a memory check", TEAL, 3)
                 c.text(244, 296, "N  Name the document demo and press F6.", INK)
-                if asynchronous:
+                if events:
+                    c.text(244, 327, "Try show total memory, count files,", INK)
+                    c.text(244, 358, "count apps or show cpu count.", INK)
+                    c.text(244, 400, "F6 Save    A Review task", TEAL)
+                elif asynchronous:
                     c.text(244, 327, "Try how much memory is free,", INK)
                     c.text(244, 358, "show total memory or show used memory.", INK)
                     c.text(244, 400, "F6 Save    A Review before sending", TEAL)
@@ -310,7 +359,7 @@ def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False, re
                     "removed": "Deleted", "full": "8 document limit reached"}
         c.text(220, 490, feedback[status], ALERT if status == "full" else TEAL)
         if resident and ai_ready:
-            c.text(488, 490, "A  Review memory task", TEAL)
+            c.text(488, 490, "A  Review task" if events else "A  Review memory task", TEAL)
         elif names:
             c.text(528, 490, "Up/Down Select", MUTED)
         if ai_ready and not resident:
@@ -443,7 +492,7 @@ def render(side, desk, state, rows):
     local_disk = desk.get("local_disk") is True
     ram_only = not local_disk and state.get("ram_only") is True
     c = Canvas(side, PAPER)
-    _rail(c, app)
+    _rail(c, app, desk.get("notice"))
     if app == "home":
         _home(c, local_disk, state.get("shared") is True)
         if ram_only:
@@ -467,13 +516,13 @@ def render(side, desk, state, rows):
         elif app == "documents":
             if "ai" in desk:
                 if desk.get("resident"):
-                    _resident_task(c, desk["ai"], desk.get("action"))
+                    _resident_task(c, desk["ai"], desk.get("action"), desk.get("events"))
                 else:
                     _document_task(c, desk["ai"])
             else:
                 _documents(c, desk["documents"], ram_only, local_disk,
                            desk.get("ai_ready"), desk.get("ai_locked"), desk.get("resident"),
-                           desk.get("asynchronous"))
+                           desk.get("asynchronous"), desk.get("events"))
         elif app == "apps" and "meter" in desk:
             _meter(c, desk["meter"])
         elif app == "apps":

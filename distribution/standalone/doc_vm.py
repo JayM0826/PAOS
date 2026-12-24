@@ -34,7 +34,7 @@ def command(fd, disk, work, *, cut=False):
                    "-device", "virtio-blk-pci,drive=local,serial=paos-ai-260"]
 
 
-def _frame(frame, state, phase, receipt, *, resident=False, action=None):
+def _frame(frame, state, phase, receipt, *, resident=False, action=None, events=False, banner=False):
     width, height = frame.size
     require(width >= 800 and height >= 600, "workspace resolution")
     side = 1200 if width >= 1200 and height >= 900 else 800
@@ -48,6 +48,11 @@ def _frame(frame, state, phase, receipt, *, resident=False, action=None):
         desk["resident"] = True
     if action is not None:
         desk["action"] = action
+    if events:
+        desk["events"] = True
+    if banner:
+        del desk["ai"]
+        desk.update(notice="classified", asynchronous=True, ai_ready=True, ai_locked=True)
     expected = panel.pixels(state, side, desk=desk)
     require(all(actual[i::3] == expected[2-i::4] for i in range(3)), "document task frame mismatch")
 
@@ -78,6 +83,8 @@ def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False, prof
     action = profile.ACTION if profile else None
     if profile and phase == "queue":
         plan = profile.PLAN
+    events = hasattr(profile, "release")
+    notices = []
     pending = list(plan)
     polls = 0
     while pending:
@@ -85,6 +92,16 @@ def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False, prof
         if key == "f7":
             require(send(key) == [_FILES], "cannot leave pending panel")
             log.write(_FILES + b"\n")
+            if events:
+                # No input until the unsolicited notice and frame are verified.
+                # 在主动通知和图像验证完成前不再发送按键。
+                profile.release()
+                lines = meter_vm._read(vm, deadline, 2)
+                require(lines == [b"STANDALONE NOTICE classified", _FILES], "missing notification")
+                log.write(b"\n".join(lines) + b"\n")
+                _frame(vm.shot(f"{len(keys):03d}-notice"), state, phase, None,
+                       resident=True, events=True, banner=True)
+                notices.append("classified")
             continue
         reply = send(key, 2)
         require(reply[0].startswith(_PREFIX) and reply[1] == _FILES, "missing AI receipt")
@@ -114,7 +131,7 @@ def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False, prof
         require(payload == json.dumps(receipt, sort_keys=True).encode("ascii"), "unexpected AI receipt")
         log.write(b"\n".join(reply) + b"\n")
         _frame(vm.shot(f"{len(keys):03d}-{status}"), state, phase, receipt,
-               resident=resident, action=action)
+               resident=resident, action=action, events=events)
         receipts.append(receipt)
 
     for key, expected in (("f7", [_FILES]), ("esc", [b"STANDALONE DESK home"]),
@@ -127,7 +144,9 @@ def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False, prof
     vm.qmp("quit")
     require(vm.process.wait(timeout=20) == 0, "unclean exit")
     core_vm._closed(vm.process.stdout)
-    return dict(phase=phase, keys=keys, frames_checked=len(receipts), ai=receipts,
+    if events:
+        stats["notices"] = notices
+    return dict(phase=phase, keys=keys, frames_checked=len(receipts) + len(notices), ai=receipts,
                 guest_poweroff=True, **stats)
 
 

@@ -13,9 +13,9 @@ class Service(doc_task.Service):
     resident = True
     asynchronous = True
 
-    def __init__(self, pages, runner, process):
+    def __init__(self, pages, runner, process, *, events=False):
         doc_task._require(callable(runner))
-        super().__init__(pages, lambda: runner(pages._current()["ai"]["action"]), extended=True)
+        super().__init__(pages, lambda: runner(pages._current()["ai"]["action"]), extended=True, events=events)
         self._process = process
         self._pending = None
         self._active = False

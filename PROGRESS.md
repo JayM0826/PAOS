@@ -1,5 +1,21 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-24 · [281–290](management/PLAN-281-290.md) · [Event desktop / 事件驱动桌面](distribution/unified/EVENT-290.md)
+
+[Review, sequence and CI / 评审、序列及持续集成](https://github.com/JayM0826/PAOS/issues/478) · [ADR-059](spec/adr/ADR-059-event-service.md). Full QEMU L3 only. G/V unchanged. No physical or formal CTS claim. / 仅 Full 仿真 L3，G/V 不变，无实机或正式 CTS 结论。
+
+Guest / 来宾 `8ef8c58` · Full SHA-256 `dc5852dade70097d4f9a82d310e6468f1d57d4a9b44f535404d56e2dfe1cc52a` · bundle `6ace6ed6a1a1b29a87d2f4ac847ab64f31db1937e2d3681a4e1c51ac770310d4` · tools / 工具 `7212381`.
+
+285 · Isolated classification, local counts and uncertain dispatch interruption. Dot unavailable. Independent local review ran 55 checks and found held-key risk. Seven console tests passed after the fix. Cloud reviewed design only. No desktop score here. / 已测隔离分类、本地计数与未决派发中断。Dot 不可用，独立本地审核完成 55 项检查，发现按键长按风险，修复后七项控制台测试通过。云端仅审设计，此节点不计桌面分。
+
+| Measure / 指标 | 290 · Full QEMU |
+|---|---|
+| Integration / 集成 | Once per run, explicit confirmation after notice produced 1463 MiB via Core. Fixture 48/1 tokens. Separate operator trial via Paratera Qwen3.7-Plus, fixed public `show memory` and instruction only, 68/1, no retry, cost unknown. Provider attribution relies on the controlled channel, not the receipt alone. / 每轮通知后显式确认一次，Core 返回 1463 MiB。替身用量 48/1。并行科技单独实测一次，仅固定公开样本与指令，用量 68/1，未重试，金额未知。服务商归属依赖受控通道，回执本身无法证明。 |
+| Usability / 可用性 | Both runs 12/12 actions, 37 + 7 keys, 8 + 2 frames. One unsolicited classification after F7, zero P presses versus 29 in the 280 operator trial. No latency claim. / 两轮均通过 12 项操作，按键 37 + 7 次，核对 8 + 2 帧。F7 后主动通知一次，P 键从上轮线上 29 次降至零。未评估延迟提升。 |
+| Reliability / 可靠性 | Each run restarted once. Same disk digest and generation 8, writes 622592 then 0 bytes, repeat refused. Module interruptions at uncertain and executing. No guest power cut. / 各重启一次，盘摘要及第八代记录不变，写入 622592 后为零字节，重复执行被拒。模块级中断覆盖未决与执行中，无来宾强断。 |
+| Reproducibility / 复现 | Independent fresh-disk replay and final checks tracked in #478. / 独立新盘复验与最终检查见 #478。 |
+| Independence / 独立运行 | Desktop UID 1101 with loopback only. Classifier UID 1102 uses a short single-use lease. Lab supplies firmware, virtual media, input, restart, transport and temporary credentials. No long-term vault. / 桌面 1101 仅可回环，分类服务 1102 使用短时单次凭据。台架提供固件、虚拟介质、输入、重启、传输与临时凭据，尚无长期密钥库。 |
+
 ## 2026-12-24 · [271–280](management/PLAN-271-280.md) · [Async desktop / 异步桌面](distribution/unified/ASYNC-280.md)
 
 [CI and regression / 集成检查与回归](https://github.com/JayM0826/PAOS/issues/476) · [ADR-058](spec/adr/ADR-058-async-task.md). Full QEMU L3 only. No change to G/V, physical hardware or formal CTS. / 仅 Full 仿真 L3。G、V 不变，无实机和正式 CTS 验证。

@@ -1,6 +1,6 @@
 #!/busybox sh
-# Local removable boot. No disk mounts or enrollment. Only the 270 and 280 labs enable a link.
-# 本地可移动启动。不挂载磁盘、不登记，仅 270、280 台架启用网络。
+# Local removable boot. No disk mounts or enrollment. Only the 270, 280 and 290 labs enable a link.
+# 本地可移动启动。不挂载磁盘、不登记，仅 270、280、290 台架启用网络。
 set -u
 [ "$$" = 1 ] || exit 1
 umask 077
@@ -55,6 +55,11 @@ local_volume() {
                 marker=PAOS-JOURNAL-V1
                 export PAOS_SHARED=1
                 if [ "$tag" = PAOS-SHARED-250-cut ]; then export PAOS_SHARED_CUT=1; fi ;;
+            PAOS-AI-290)
+                [ "$core_lab" = yes ] || fail local-identity
+                serial=paos-ai-290
+                marker=PAOS-JOURNAL-V1
+                export PAOS_AI=290 ;;
             PAOS-AI-280)
                 [ "$core_lab" = yes ] || fail local-identity
                 serial=paos-ai-280
@@ -157,7 +162,7 @@ if [ -f /standalone-init ] &&
     [ -r /sys/class/dmi/id/product_serial ] &&
     [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ]; then
     case "$local_disk:$(/busybox cat /sys/class/dmi/id/product_serial)" in
-        no:PAOS-CORE-220|yes:PAOS-METER-245|yes:PAOS-SHARED-250|yes:PAOS-SHARED-250-cut|yes:PAOS-AI-260|yes:PAOS-AI-270|yes:PAOS-AI-280) core_lab=yes ;;
+        no:PAOS-CORE-220|yes:PAOS-METER-245|yes:PAOS-SHARED-250|yes:PAOS-SHARED-250-cut|yes:PAOS-AI-260|yes:PAOS-AI-270|yes:PAOS-AI-280|yes:PAOS-AI-290) core_lab=yes ;;
         *:PAOS-METER-*|*:PAOS-SHARED-*|*:PAOS-AI-*) fail local-identity ;;
     esac
 fi
@@ -222,7 +227,7 @@ resident_link() {
         END { exit (bad || count != 1) }
     ' /proc/net/route || fail ai-route
 }
-if [ "${PAOS_AI:-}" = 270 ] || [ "${PAOS_AI:-}" = 280 ]; then resident_link; fi
+if [ "${PAOS_AI:-}" = 270 ] || [ "${PAOS_AI:-}" = 280 ] || [ "${PAOS_AI:-}" = 290 ]; then resident_link; fi
 if [ -n "${PAOS_RECOVERY:-}" ]; then
     cd / || fail directory
     echo "PAOS INIT recovery"
@@ -237,9 +242,16 @@ keyboard
 grant 0600 /dev/fb0
 cd / || fail directory
 echo "PAOS INIT standalone"
-/usr/bin/setpriv --reuid=1101 --regid=1101 --clear-groups --bounding-set=-all \
-    --no-new-privs /usr/bin/python3 -EsBu -m distribution.standalone.guest
-status=$?
+if [ "${PAOS_AI:-}" = 290 ]; then
+    # The trusted launcher partitions the network before starting the desktop.
+    # 可信启动器在进入桌面前隔离网络。
+    /usr/bin/python3 -EsBu -m distribution.unified.service_launch
+    status=$?
+else
+    /usr/bin/setpriv --reuid=1101 --regid=1101 --clear-groups --bounding-set=-all \
+        --no-new-privs /usr/bin/python3 -EsBu -m distribution.standalone.guest
+    status=$?
+fi
 echo "PAOS EXIT standalone $status"
 [ "$status" = 0 ] || fail runtime
 /busybox poweroff -f

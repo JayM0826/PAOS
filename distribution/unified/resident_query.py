@@ -7,13 +7,20 @@ from ..inference import guest_status, provider
 from . import alpha_guest as control, doc_task
 
 
-def _attempt(*, lease=None):
-    provider._require(os.geteuid() == os.getegid() == 1101)
+def _attempt(*, lease=None, isolated=False):
+    provider._require(type(isolated) is bool)
+    if isolated:
+        provider._require(lease is not None and os.geteuid() == os.getegid() == 1102)
+        lease.check_owner()
+    else:
+        provider._require(os.geteuid() == os.getegid() == 1101)
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as channel:
         channel.settimeout(control._TIMEOUT)
         channel.connect(control._ADDRESS)
         host, model, pin, ca_pem = control._config(channel)
         provider._require(host == "llmapi.paratera.com" and model == doc_task.MODEL)
+        if isolated:
+            lease.bind_peer(host, model, pin)
         requested = received = False
 
         def read_key():
@@ -30,6 +37,8 @@ def _attempt(*, lease=None):
             return value
 
         def release():
+            if isolated:
+                return lease.take(host, model, read_key, pin=pin)
             return read_key() if lease is None else lease.take(host, model, read_key)
 
         reply = guest_status.query(host, model, pin, ca_pem, release, document=True)

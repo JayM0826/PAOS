@@ -86,7 +86,8 @@ select_mode() {
     # 仅常驻文档台架允许本地日志盘与中继网卡并存。
     if [ -r /sys/class/dmi/id/product_serial ] &&
         { [ "$(/busybox cat /sys/class/dmi/id/product_serial)" = PAOS-AI-270 ] ||
-          [ "$(/busybox cat /sys/class/dmi/id/product_serial)" = PAOS-AI-280 ]; }; then
+          [ "$(/busybox cat /sys/class/dmi/id/product_serial)" = PAOS-AI-280 ] ||
+          [ "$(/busybox cat /sys/class/dmi/id/product_serial)" = PAOS-AI-290 ]; }; then
         [ "$role" = desktop ] && [ "$blocks" = 1 ] && [ "$networks" = 1 ] &&
             [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ] || fail ai-profile
         durable=local

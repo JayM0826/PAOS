@@ -14,13 +14,13 @@
 
 [20 seconds of QEMU stills](showcase/paos-qemu.mp4?raw=true) · [Build from source](distribution/unified/README.md) · [Contribute](CONTRIBUTING.md)
 
-### Keep working while PAOS classifies a request
+### Get notified while you work
 
-Save `show total memory` as `demo` in F8. Press A to inspect the local action and the exact outbound sample, G to approve and R to start. Return to Documents with F7. Reopen with A and refresh with P. Confirm with R when the classification is ready. X stops local waiting and discards a late reply. It cannot recall a request already sent.
+In the Full QEMU lab, save `show total memory` as `demo` in F8. Review with A, approve with G, start with R and return to Documents with F7. A notice appears when classification finishes. Reopen with A and confirm with R. Only then does Core read memory. The public demo uses an isolated TLS fixture.
 
-Full QEMU accepts eleven English phrases for available, total or used memory. Only the fixed public sample `show memory` and a classification instruction go to the model. A separate guest process receives a short-lived, one-use credential lease. It shares the desktop user ID. The public demo uses a local TLS fixture.
+Try `count files`, `count apps` or `show cpu count` on separate fresh volumes. PAOS handles these requests locally without obtaining a model credential. For approved memory classification, a separate service user holds the restricted network connection. The desktop has no external interface.
 
-[Try the asynchronous desktop](distribution/unified/ASYNC-280.md) · [Previous workflow](distribution/unified/RESIDENT-270.md) · [Measured limits](PROGRESS.md)
+[Run the notification test](distribution/unified/EVENT-290.md) · [Identity and credential boundaries](spec/adr/ADR-059-event-service.md) · [Measurements](PROGRESS.md)
 
 ### Three experiments to inspect
 

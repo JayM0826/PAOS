@@ -20,6 +20,8 @@ _LOCAL = {**_DASHBOARD, **kb._KEYS, **dict(enumerate("1234567890", 2)),
 STATUS = {"ready": "就绪   Ready", "done": "已读取   Measured", "denied": "未执行   Denied",
           "error": "错误   Error", "stopped": "正在关机   Powering off"}
 NUMBERS = ("total", "available", "cpus", "tasks")
+NOTICES = ("classified", "uncertain")
+LOCAL_COUNTS = {"files": 16, "apps": 5, "cpus": 1536}
 FIELDS = {*NUMBERS, "page", "core", "keyboard", "status"}
 DIGITS = "0123456789"
 # Logical size and ordered cells of each strip. / 各组图块的逻辑尺寸与顺序。
@@ -32,7 +34,9 @@ TILES = {
 
 
 def _check(s):
-    if (type(s) is not dict or s.keys() not in (FIELDS, FIELDS | {"local_disk"}, FIELDS | {"local_disk", "shared"})
+    if (type(s) is not dict or s.keys() not in (FIELDS, FIELDS | {"local_disk"}, FIELDS | {"local_disk", "shared"},
+                                                     FIELDS | {"local_disk", "shared", "notice"})
+            or ("notice" in s and (type(s["notice"]) is not str or s["notice"] not in NOTICES))
             or ("shared" in s and s["shared"] is not True)
             or ("local_disk" in s and s["local_disk"] is not True)
             or type(s["page"]) is not int or s["page"] not in (1, 2)
@@ -112,7 +116,7 @@ def _check_meter(data):
         raise ValueError("invalid meter state")
 
 
-def _check_ai(data, *, asynchronous=False):
+def _check_ai(data, *, asynchronous=False, local=None):
     if type(data) is not dict or data.keys() != {"status", "denied", "result", "input_tokens", "output_tokens"}:
         raise ValueError("invalid document task fields")
     status, result = data["status"], data["result"]
@@ -126,6 +130,11 @@ def _check_ai(data, *, asynchronous=False):
             or (result is not None and (type(result) is not int or not 0 <= result <= 1536))
             or type(used) is not int or type(generated) is not int):
         raise ValueError("invalid document task")
+    if local:
+        if (status not in ("absent", "approved", "executing", "done", "revoked") or used or generated
+                or (result is not None and not 1 <= result <= LOCAL_COUNTS[local])):
+            raise ValueError("invalid local count")
+        return
     if used or generated:
         if status not in ("classified", "executing", "done", "revoked") or not (
                 1 <= used <= 4096 and 1 <= generated <= 32):
@@ -147,6 +156,11 @@ def _workspace(state, side, desk):
         if desk.get("local_disk") is not True:
             raise ValueError("inconsistent disk state")
         fields.add("local_disk")
+    events = desk.get("events") is True and state.get("shared") is True
+    if events:
+        fields.add("events")
+        if type(desk.get("notice")) is str and desk["notice"] in NOTICES:
+            fields.add("notice")
     if app in ("documents", "apps"):
         fields.add(app)
     if app == "apps" and "meter" in desk and ("local_disk" not in state or state.get("shared") is True):
@@ -156,13 +170,19 @@ def _workspace(state, side, desk):
             fields.add("resident")
             if "ai" in desk:
                 action = desk.get("action")
-                if type(action) is str and action in ("available", "total", "used"):
+                if type(action) is str and (action in ("available", "total", "used")
+                                            or (events and action in LOCAL_COUNTS)):
                     fields.add("action")
             elif desk.get("asynchronous") is True:
                 fields.add("asynchronous")
         if "ai" in desk:
             fields.add("ai")
-            _check_ai(desk["ai"], asynchronous="action" in fields)
+            if events and "action" not in fields:
+                raise ValueError("missing event action")
+            local = action if "action" in fields and action in LOCAL_COUNTS else None
+            _check_ai(desk["ai"], asynchronous="action" in fields, local=local)
+            if "notice" in desk and (local or desk["notice"] != desk["ai"]["status"]):
+                raise ValueError("inconsistent notification")
         elif desk.get("ai_ready") is True:
             fields.add("ai_ready")
             if desk.get("ai_locked") is True:
@@ -224,7 +244,17 @@ def pixels(state, side, *, desk=None):
 
     put("status", 542, 90, state["status"])
     if "local_disk" in state:
-        put("disk", 172, 84, True)
+        if "notice" in state:
+            # Use the disk strip, preserving dashboard controls and readings.
+            # 临时使用磁盘提示区，保留仪表盘按键和读数。
+            from ..unified import workspace
+            c = workspace.Canvas(side, workspace.PAPER)
+            c.image = image
+            ready = state["notice"] == "classified"
+            c.rect(172, 84, 352, 50, workspace.TEAL if ready else workspace.ALERT, 8)
+            c.text(184, 102, "F8  Review task" if ready else "F8  Outcome unknown", workspace.WHITE)
+        else:
+            put("disk", 172, 84, True)
     put("controls", 32, 516, state["keyboard"])
     if state["page"] == 1:
         number("available", 56, 192, "large")

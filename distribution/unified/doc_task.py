@@ -28,10 +28,26 @@ _ACTIONS = {
 }
 
 
-def intent(text):
+# Local counts never enter the classifier queue or acquire a lease.
+# 本地计数不进入分类队列，也不领取凭据。
+_LOCAL = {
+    "count files": "files",
+    "how many files do i have": "files",
+    "count apps": "apps",
+    "how many apps are installed": "apps",
+    "show cpu count": "cpus",
+    "how many cpus do i have": "cpus",
+}
+_LOCAL_STEPS = {"approved": (1,), "executing": (2,), "done": (3,), "revoked": (2,)}
+
+
+def intent(text, *, events=False):
     """Exact ASCII phrases, ignoring case only. / 只忽略大小写，整句匹配。"""
     if type(text) is str and len(text) <= 32 and text.isascii():
-        return _ACTIONS.get(text.lower())
+        phrase = text.lower()
+        if events is True and phrase in _LOCAL:
+            return _LOCAL[phrase]
+        return _ACTIONS.get(phrase)
     return None
 
 
@@ -40,13 +56,21 @@ def _require(ok):
         raise ValueError("document task rejected")
 
 
-def _valid_result(value):
-    return type(value) is int and 0 <= value <= 1536
+def _valid_result(value, action=None):
+    if type(value) is not int:
+        return False
+    if action == "files":
+        from .documents import MAX_FILES
+        return 1 <= value <= 2 * MAX_FILES
+    if action == "apps":
+        from .catalog import APPS
+        return 1 <= value <= len(APPS)
+    return (1 if action == "cpus" else 0) <= value <= 1536
 
 
-def validate(record, snapshot, *, extended=False):
+def validate(record, snapshot, *, extended=False, events=False):
     """Check the entire binding on encode and recovery. / 写入及恢复时核对全部绑定。"""
-    _require(type(extended) is bool)
+    _require(type(extended) is bool and type(events) is bool and (not events or extended))
     if record is None:
         return
     fields = {
@@ -57,17 +81,21 @@ def validate(record, snapshot, *, extended=False):
     _require(type(record) is dict and record.keys() == fields)
     text = snapshot["root"].get("demo")
     if extended:
-        _require(type(record["action"]) is str and intent(text) == record["action"])
+        _require(type(record["action"]) is str and intent(text, events=events) == record["action"])
     else:
         _require(type(text) is str and text == TEXT)
+    action = record.get("action")
+    local = action in _LOCAL.values()
+    steps = _LOCAL_STEPS if local else _STEPS
+    model = record["model"]
+    _require(model is None if local else type(model) is str and model == MODEL)
     _require(type(record["identity"]) is str and record["identity"] == snapshot["identity"]
              and type(record["document"]) is str
              and record["document"] == sha256(text.encode()).hexdigest()
-             and type(record["model"]) is str and record["model"] == MODEL
-             and type(record["calls"]) is int and record["calls"] == 1
-             and type(record["max_output"]) is int and record["max_output"] == MAX_OUTPUT)
+             and type(record["calls"]) is int and record["calls"] == (0 if local else 1)
+             and type(record["max_output"]) is int and record["max_output"] == (0 if local else MAX_OUTPUT))
     status, step = record["status"], record["generation"]
-    _require(type(status) is str and type(step) is int and step in _STEPS.get(status, ())
+    _require(type(status) is str and type(step) is int and step in steps.get(status, ())
              and step <= snapshot["generation"])
     inputs, outputs = record["input_tokens"], record["output_tokens"]
     _require(type(inputs) is int and type(outputs) is int)
@@ -76,7 +104,7 @@ def validate(record, snapshot, *, extended=False):
                  and 1 <= inputs <= 4096 and 1 <= outputs <= MAX_OUTPUT)
     else:
         _require(record["label"] is None and inputs == outputs == 0)
-    _require(_valid_result(record["result"]) if status == "done" else record["result"] is None)
+    _require(_valid_result(record["result"], action) if status == "done" else record["result"] is None)
 
 
 def _advance(pages, previous, status, **receipt):
@@ -115,8 +143,11 @@ class Service:
     桌面串行控制，模型不能授权或提供代码。
     """
 
-    def __init__(self, pages, runner, *, extended=False):
+    def __init__(self, pages, runner, *, extended=False, events=False):
         _require(type(extended) is bool and getattr(pages, "_extended", False) is extended)
+        _require(type(events) is bool and (not events or extended)
+                 and getattr(pages, "_events", False) is events)
+        self._events = events
         self._extended = extended
         _require("ai" in pages._current() and callable(runner))
         self._pages, self._runner = pages, runner
@@ -138,34 +169,34 @@ class Service:
             return False
         if record is None:
             text = snapshot["root"].get("demo")
-            if key not in ("g", "b"):
+            if key != "g":
                 return False
             extra = {}
             if self._extended:
-                action = intent(text)
+                action = intent(text, events=self._events)
                 if action is None:
                     return False
                 extra["action"] = action
             elif text != TEXT:
                 return False
-            calls = 1 if key == "g" else 0
-            if not calls:
-                return False
+            local = extra.get("action") in _LOCAL.values()
             self._pages._replace("ai", dict(
                 identity=snapshot["identity"], document=sha256(text.encode()).hexdigest(),
-                model=MODEL, calls=calls, max_output=MAX_OUTPUT, generation=1,
+                model=None if local else MODEL, calls=0 if local else 1,
+                max_output=0 if local else MAX_OUTPUT, generation=1,
                 status="approved", label=None, result=None, input_tokens=0, output_tokens=0, **extra))
         elif key == "x" and record["status"] in ("approved", "queued", "classified"):
             _advance(self._pages, record, "revoked")
-        elif key == "r" and record["status"] == "approved":
+        elif key == "r" and record["status"] == "approved" and record["calls"] == 1:
             _advance(self._pages, record, "queued")
-        elif key == "r" and record["status"] == "classified":
+        elif key == "r" and (record["status"] == "classified" or
+                             (record["status"] == "approved" and record["calls"] == 0)):
             consumed = _advance(self._pages, record, "executing")
             try:
                 result = self._runner()
             except Exception:
                 return False
-            if not _valid_result(result):
+            if not _valid_result(result, record.get("action")):
                 return False
             _advance(self._pages, consumed, "done", result=result)
         else:

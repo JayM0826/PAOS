@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [281–290](PLAN-281-290.md) · [Event desktop / 事件驱动桌面](../distribution/unified/EVENT-290.md) · [Resume / 交接](HANDOVER.md)
+
+Stop at 290. Preserve unknown outcomes and the consumed operator trial. Assess service recovery separately. / 止于 290，保留未决记录与已消耗的联验凭证。服务恢复另行评估。
+
 ## [271–280](PLAN-271-280.md) · [Async task / 异步任务](../distribution/unified/ASYNC-280.md) · [Resume / 交接](HANDOVER.md)
 
 Stop at 280. Preserve the one-shot trial. Consider completion notifications and stronger isolation next. / 止于 280，保留单次联验，后续建议评估完成通知与更强隔离。

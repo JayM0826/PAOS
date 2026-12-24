@@ -57,7 +57,8 @@ REGISTRY = {
                                               "app_manifest app_registry app_broker app_runtime core_guest "
                                               "checkpoint journal transaction recovery_guest meter_store meter_guest "
                                               "shared_codec shared_store doc_task resident_task resident_query "
-                                              "async_task query_process credential"))),
+                                              "async_task query_process credential "
+                                              "event_task event_process service_launch"))),
     "mps2-an385": ((), (ELF,)),
     "micro": (("mps2-an385",), ()),
 }

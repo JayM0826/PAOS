@@ -69,10 +69,15 @@ class DesktopProbe:
                 pixels = d.panel.pixels(state, 800, desk=dict(desk.snapshot([]), local_disk=True))
                 return Image.frombytes("RGB", (800, 600), bytes(pixels), "raw", "BGRX")
 
+        def read(*args):
+            if not replies and getattr(service, "events", False) is True:
+                self.notice(desk, service, replies)
+            return replies.pop(0)
+
         vm.qmp.side_effect = qmp
         vm.shot.side_effect = shot
         vm.process.wait.return_value = 0
-        with patch.object(d.meter_vm, "_read", side_effect=lambda *args: replies.pop(0)), \
+        with patch.object(d.meter_vm, "_read", side_effect=read), \
                 patch.object(d.time, "sleep"), patch.object(d.persistent, "_io", return_value={}) as io, \
                 patch.object(d.core_vm, "_closed"), patch.object(d.usb, "check_power") as power:
             result = exercise(vm, 0, phase, value, BytesIO(), d.usb.trace(READY+b"1\n", True))

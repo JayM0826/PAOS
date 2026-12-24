@@ -17,14 +17,15 @@ def _folder(files):
         notes._validate_text(text)
 
 
-def encode(snapshot: dict, *, intelligence=False, extended=False) -> bytes:
+def encode(snapshot: dict, *, intelligence=False, extended=False, events=False) -> bytes:
     _require(type(intelligence) is bool and type(extended) is bool and (not extended or intelligence))
+    _require(type(events) is bool and (not events or extended))
     fields = {"generation", "identity", "root", "work", "meter"}
     if intelligence:
         fields.add("ai")
     if extended:
         fields.add("profile")
-        _require(type(snapshot) is dict and snapshot.get("profile") == "async-280")
+        _require(type(snapshot) is dict and snapshot.get("profile") == ("events-290" if events else "async-280"))
     _require(type(snapshot) is dict and snapshot.keys() == fields)
     generation, identity = snapshot["generation"], snapshot["identity"]
     _require(type(generation) is int and 1 <= generation < 1 << 64)
@@ -47,7 +48,7 @@ def encode(snapshot: dict, *, intelligence=False, extended=False) -> bytes:
         from . import doc_task
 
         record = snapshot["ai"]
-        doc_task.validate(record, snapshot, extended=extended)
+        doc_task.validate(record, snapshot, extended=extended, events=events)
         if record is not None:
             # No task can share a commit with Meter or a document change.
             # 任务转换不能和内存应用或文档更改共用同一次提交。
@@ -57,7 +58,7 @@ def encode(snapshot: dict, *, intelligence=False, extended=False) -> bytes:
     return data
 
 
-def decode(data: bytes, generation: int, *, intelligence=False, extended=False) -> dict:
+def decode(data: bytes, generation: int, *, intelligence=False, extended=False, events=False) -> dict:
     _require(type(generation) is int and type(data) is bytes
              and 0 < len(data) <= journal.MAX_BYTES and data.isascii())
     try:
@@ -65,6 +66,6 @@ def decode(data: bytes, generation: int, *, intelligence=False, extended=False) 
     except (ValueError, RecursionError):
         raise ValueError("invalid shared record") from None
     # Exact comparison also rejects duplicate keys. / 逐字节比较也会拒绝重复键。
-    _require(encode(snapshot, intelligence=intelligence, extended=extended) == data
+    _require(encode(snapshot, intelligence=intelligence, extended=extended, events=events) == data
              and snapshot["generation"] == generation)
     return snapshot

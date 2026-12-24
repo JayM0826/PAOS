@@ -13,7 +13,7 @@ from distribution.unified import app_manifest, pc_preflight as pc
 from . import alpha_fixture, alpha_lab, core_vm, persistent, resident_vm
 
 
-def _trial(image, sha, evidence, raw, pin, config, read_key, serve, *, fixture, asynchronous=False):
+def _trial(image, sha, evidence, raw, pin, config, read_key, serve, *, fixture, asynchronous=False, events=False):
     require(type(config) is dict and config.keys() == {"host", "model", "pin", "ca_pem"}
             and all(type(v) is str and v.isascii() for v in config.values())
             and config["host"] == "llmapi.paratera.com" and config["model"] == "Qwen3.7-Plus"
@@ -22,7 +22,21 @@ def _trial(image, sha, evidence, raw, pin, config, read_key, serve, *, fixture, 
             and len(json.dumps(config, separators=(",", ":"))) <= 65536
             and callable(read_key) and callable(serve), "invalid operator configuration")
 
+    if events:
+        # Hold the TLS relay until the visible return to the file list.
+        # 先确认返回文件列表再转发 TLS，避免依赖网络延迟或固定等待。
+        from threading import Event
+        gate = Event()
+        forward = serve
+
+        def serve(conn):
+            require(gate.wait(10), "missing navigation")
+            forward(conn)
+
     def launch(tls, control):
+        if events:
+            from . import event_vm
+            return event_vm.run(image, sha, evidence, raw, pin, tls, control, release=gate.set)
         if asynchronous:
             from . import async_vm
             return async_vm.run(image, sha, evidence, raw, pin, tls, control)
@@ -37,7 +51,7 @@ def _trial(image, sha, evidence, raw, pin, config, read_key, serve, *, fixture, 
             and type(inputs) is int and 1 <= inputs <= 4096
             and type(outputs) is int and 1 <= outputs <= 32
             and (not fixture or (inputs, outputs) == (48, 1)), "invalid token accounting")
-    name = "async_lab" if asynchronous else "resident_lab"
+    name = "event_lab" if events else "async_lab" if asynchronous else "resident_lab"
     result = dict(schema=f"paos.standalone.{name}.v1", sha256=sha,
                   source="fixture" if fixture else "operator", channels_complete=True,
                   online_verified=False, input_tokens=inputs, output_tokens=outputs)
@@ -52,7 +66,7 @@ def run(image, sha, evidence, raw, pin, config, read_key, serve):
     return _trial(image, sha, evidence, raw, pin, config, read_key, serve, fixture=False)
 
 
-def _main(argv, description, *, asynchronous=False):
+def _main(argv, description, *, asynchronous=False, events=False):
     parser = core_vm._Parser(description=description, allow_abbrev=False)
     parser.add_argument("image", type=Path)
     parser.add_argument("evidence", type=Path)
@@ -70,7 +84,8 @@ def _main(argv, description, *, asynchronous=False):
         raw = pc._read(path, app_manifest.MAX_BYTES)
         with alpha_fixture.fixture(document=True) as (config, token, serve):
             report = _trial(args.image.absolute(), sha, args.evidence.absolute(), raw, pin,
-                            config, lambda: token, serve, fixture=True, asynchronous=asynchronous)
+                            config, lambda: token, serve, fixture=True,
+                            asynchronous=asynchronous, events=events)
     except (Failure, OSError, ValueError, RuntimeError, subprocess.SubprocessError,
             KeyError, IndexError, TypeError):
         print("Resident trial stopped. / 常驻服务验收已停止。", file=sys.stderr)
