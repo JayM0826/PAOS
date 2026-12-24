@@ -10,6 +10,20 @@ The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limi
 
 [Engineering memory / 研发记忆](README.md) · [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Task record / 任务记录](TEMPLATE.md)
 
+## From batch 291 · What changed for users? / 第 291 批起的用户可见增益
+
+**What can an ordinary user do in PAOS today that they could not do in the previous version?**
+
+**今天的 PAOS，普通用户能够比上一版本多做什么事情？**
+
+At intake name a prior build, a user, a goal and a measurable change. At each five-batch review compare the same operation on the named profile, beginning from normal boot. Report the exact entry point, required help, visible outcome, failures and what remains after restart. For example, compare one task on a special volume with multiple tasks on the same normal desktop. Count completed tasks, volumes, manual interventions and restarts. Keep RAM and durable runs separate. Link a public reproduction and the [actual evidence](../PROGRESS.md).
+
+立项时列出上一版构建、目标用户、具体目的和可衡量的变化。每五批从正常启动开始，在具名规格上对照同一操作。列出实际入口、所需协助、可见结果、失败及重启后保留的内容。例如，对照专用卷上的一次任务与同一正常桌面上的多次任务，统计完成任务数、使用卷数、人工介入和重启次数。内存运行与持久化运行分列。关联公开复验方法及[实测证据](../PROGRESS.md)。
+
+Record infrastructure work without a user demonstration as enabling work. Name the missing integration check and next demonstration. Distinguish an operator-assisted lab result from normal use. An untested gain stays open. Preserve all five measures below, profile-specific maturity levels, architecture review and existing G/V and CTS decisions. Code volume, test counts and batch completion alone do not establish a user benefit or version promotion. See [the first window](PLAN-291-320.md).
+
+缺少用户演示的基础设施改动记为支撑工作，列出缺失的集成验证与下一次演示。操作者辅助的台架结果与正常使用分列。未验证的增益保持待验。保留下方五项指标、分规格成熟度、架构评审及原有 G/V 与 CTS 裁决。不能仅凭代码量、测试数量或批次完成判定用户受益或版本晋级。参见[首个执行阶段](PLAN-291-320.md)。
+
 ## From batch 241 · Five product metrics / 第 241 批起的五项产品指标
 
 For each five-batch review, use the same candidate and report each profile separately. Define the operations and scenarios before testing. Link observations, failures and untested cases to the [results](../PROGRESS.md). Count each scoped item once and keep untested items in the denominator. Mark an empty scope as inapplicable with a reason. Keep these measures separate from L0–L5 and formal acceptance.

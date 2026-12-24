@@ -14,7 +14,15 @@
 
 [20 seconds of QEMU stills](showcase/paos-qemu.mp4?raw=true) · [Build from source](distribution/unified/README.md) · [Contribute](CONTRIBUTING.md)
 
-### Get notified while you work
+### Keep working on the same disk · v0.8 Beta development
+
+Open **F8**, create a document with **N**, name it and press **F6**. Type `count files` or type `cha wenjian` and press **Tab** for `查文件`. Save with **F6**. Press **A** to inspect, **G** to approve and **R** to run. Use **N** in the task view for a new draft. **F7** returns to the list, **H** opens history and the arrows browse results.
+
+The same Full image supports a temporary RAM session or a dedicated Home journal that retains documents, Meter grants and up to 128 tasks across reboots. Counts stay local. The networked classification experiment below needs a separate restricted network setup. Chinese composition is limited to the supported task vocabulary.
+
+[Try Home offline](distribution/unified/HOME.md) · [291–320 acceptance](management/PLAN-291-320.md) · [Path to v1.0](ROADMAP.md)
+
+### Get notified while you work · restricted network
 
 In the Full QEMU lab, save `show total memory` as `demo` in F8. Review with A, approve with G, start with R and return to Documents with F7. A notice appears when classification finishes. Reopen with A and confirm with R. Only then does Core read memory. The public demo uses an isolated TLS fixture.
 

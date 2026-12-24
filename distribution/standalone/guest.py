@@ -207,6 +207,12 @@ def console(session, show, keys, desk=None):
             for field in ("meter", "ai"):
                 if field in view:
                     import json
+                    if field == "ai" and getattr(source, "home", False) is True:
+                        # Keep filenames and document text off the serial channel.
+                        # 串口仅报告编号和数量，不传文件名或正文。
+                        history = source.history()
+                        print("PAOS_HISTORY", json.dumps(dict(id=history["id"], count=history["count"]),
+                                                         sort_keys=True), flush=True)
                     print("PAOS_" + field.upper(), json.dumps(view[field], sort_keys=True), flush=True)
         event(*message)
 
@@ -269,11 +275,16 @@ def run():
     try:
         with ExitStack() as stack:
             files = meter = None
-            modes = ("PAOS_LOCAL_DISK", "PAOS_METER", "PAOS_SHARED", "PAOS_AI")
+            modes = ("PAOS_HOME", "PAOS_LOCAL_DISK", "PAOS_METER", "PAOS_SHARED", "PAOS_AI")
             require(sum(name in os.environ for name in modes) <= 1)
             require("PAOS_SHARED_CUT" not in os.environ or "PAOS_SHARED" in os.environ)
             ai = "PAOS_AI" in os.environ
-            if ai or "PAOS_SHARED" in os.environ:
+            volatile = (not any(name in os.environ for name in modes)
+                        and Path("/standalone-init").is_file() and os.environ["PAOS_KEYBOARD"] == "1")
+            if volatile or "PAOS_HOME" in os.environ:
+                from ..unified.meter_guest import open_shared
+                files, meter = stack.enter_context(open_shared(intelligence=True, volatile=volatile))
+            elif ai or "PAOS_SHARED" in os.environ:
                 from ..unified.meter_guest import open_shared
                 files, meter = stack.enter_context(open_shared(intelligence=ai))
             elif "PAOS_LOCAL_DISK" in os.environ:
@@ -290,13 +301,25 @@ def run():
                     keys = Keyboard()
                 except OSError:
                     pass
-            require(meter is None or keys is not None)
+            require(volatile or meter is None or keys is not None)
+            if volatile and keys is None:
+                files = meter = None
             if keys is None:
                 console(session, show, None, desk=_workspace(files) if files is not None else None)
             else:
                 with closing(keys):
                     intelligence = None
-                    if ai:
+                    if getattr(files, "home", False) is True:
+                        from ..unified import task_queue
+                        process = None
+                        if ai:
+                            from ..unified import event_process
+                            require(os.environ["PAOS_AI"] == "290")
+                            process = event_process.Process()
+                        intelligence = stack.enter_context(task_queue.Service(
+                            files._pages, lambda action: _task_reading(session, files._pages, desk, action),
+                            process))
+                    elif ai:
                         if os.environ["PAOS_AI"] == "290":
                             from ..unified import event_process, event_task
 
@@ -319,6 +342,9 @@ def run():
                             from ..unified.doc_task import Service
                             intelligence = Service(files._pages, lambda: session.measure()[1])
                     desk = _workspace(files, meter, intelligence)
+                    if volatile:
+                        desk.home_ram = True
+                        desk.local_disk = desk.shared = False
                     console(session, show, keys, desk=desk)
             requested_stop = True
     except (CoreError, OSError):

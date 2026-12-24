@@ -47,6 +47,8 @@ def _admit():
         serial = b"paos-ai-270"
     _require(Path("/standalone-init").is_file() and Path("/role").read_bytes() == b"desktop\n"
              and Path("/sys/class/dmi/id/sys_vendor").read_bytes() == b"QEMU\n")
+    if os.environ.get("PAOS_HOME") == "1":
+        serial = b"paos-home"
     info = _DISK.lstat()
     _require(info.st_mode == stat.S_IFBLK | 0o600 and info.st_uid == info.st_gid == 1101
              and list(_BLOCK.parent.glob("vd*")) == [_BLOCK]
@@ -87,9 +89,16 @@ def _run(raw, pin):
 @contextmanager
 def _journal(shared=False, intelligence=False):
     """Keep the volume exclusive until desktop shutdown. / 独占虚拟盘直至桌面退出。"""
-    _identity(shared, intelligence)
-    raw = core_guest._read("app", app_manifest.MAX_BYTES)
-    pin = core_guest._read("pin", 64).decode("ascii")
+    if "PAOS_HOME" in os.environ:
+        _require(shared and intelligence and os.environ["PAOS_HOME"] == "1"
+                 and os.geteuid() == os.getegid() == 1101
+                 and not os.environ.keys() & {"PAOS_METER", "PAOS_SHARED", "PAOS_AI",
+                                               "PAOS_SHARED_CUT", "PAOS_LOCAL_DISK", "PAOS_RECOVERY"})
+        raw, pin = recovery_guest._METER, recovery_guest._PIN
+    else:
+        _identity(shared, intelligence)
+        raw = core_guest._read("app", app_manifest.MAX_BYTES)
+        pin = core_guest._read("pin", 64).decode("ascii")
     _verify(raw, pin)
     info = _admit()
     fd = os.open(_DISK, os.O_RDWR | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC)
@@ -117,7 +126,17 @@ def _cut(stage):
 
 
 @contextmanager
-def open_shared(*, intelligence=False):
+def _volatile():
+    fd = os.memfd_create("paos-home", os.MFD_CLOEXEC)
+    try:
+        _require(os.pwrite(fd, journal.blank(), 0) == journal.SIZE)
+        yield fd, recovery_guest._METER, recovery_guest._PIN
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def open_shared(*, intelligence=False, volatile=False):
     from ..standalone.disk import _Folder
     from .shared_store import Pages
 
@@ -126,7 +145,20 @@ def open_shared(*, intelligence=False):
             _require(type(name) is str and name == "work")
             return _Folder(self._pages, name)
 
-    with _journal(shared=True, intelligence=intelligence) as (fd, raw, pin):
+    class HomeFiles(Files):
+        home = True
+
+        def folder(self, name):
+            _require(self._name == "root" and name == "work")
+            return HomeFiles(self._pages, name)
+
+    with (_volatile() if volatile else _journal(shared=True, intelligence=intelligence)) as (fd, raw, pin):
+        if volatile or "PAOS_HOME" in os.environ or os.environ.get("PAOS_AI") == "290":
+            from . import task_store
+            if volatile or "PAOS_HOME" in os.environ or task_store.is_home(fd):
+                pages = task_store.Pages(fd, raw, pin, _run)
+                yield HomeFiles(pages, "root"), pages.meter
+                return
         hook = _cut if "PAOS_SHARED_CUT" in os.environ else lambda stage: None
         pages = Pages(fd, raw, pin, _run, hook=hook, intelligence=intelligence,
                       extended=os.environ.get("PAOS_AI") in ("280", "290"),

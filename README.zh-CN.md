@@ -14,7 +14,15 @@
 
 [20 秒 QEMU 实测截图集](showcase/paos-qemu.mp4?raw=true) · [从源码构建](distribution/unified/README.md) · [参与贡献](CONTRIBUTING.md)
 
-### 离开任务面板，等系统通知你
+### 重启后，在同一块盘上接着做事 · v0.8 Beta 研发中
+
+按 **F8** 进入文件管理，按 **N** 新建，输入文件名后按 **F6**。输入 `count files`，或输入 `cha wenjian` 后按 **Tab** 转成「查文件」。按 **F6** 保存，再按 **A** 查看任务、**G** 批准、**R** 执行。在任务面板按 **N** 新建下一项，按 **F7** 返回列表，按 **H** 打开历史，用左右键翻阅。
+
+同一份 Full 镜像可使用临时内存会话，也可接入 Home 专用日志盘，跨重启保留文档、Meter 授权和最多 128 项任务。计数在本地完成。下方的联网分类实验需要另行配置受限网络。中文组句仅覆盖已支持的任务词汇。
+
+[离线体验 Home](distribution/unified/HOME.md) · [第 291–320 批验收](management/PLAN-291-320.md) · [通往 v1.0 的路线](ROADMAP.md)
+
+### 离开任务面板，等系统通知你 · 受限网络
 
 在 Full 仿真桌面按 F8，把 `show total memory` 保存为 `demo`。按 A 查看，G 批准，R 启动，F7 返回文档。分类完成后，桌面会主动提示。按 A 重开任务，再按 R 确认，Core 才会读取内存。公开演示使用隔离 TLS 替身。
 

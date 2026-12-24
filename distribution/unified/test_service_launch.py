@@ -77,7 +77,8 @@ class Launcher(unittest.TestCase):
                 self.assertEqual(command[1:3], ("--reuid=1101", "--regid=1101"))
                 self.assertEqual(command[-1], "distribution.standalone.guest")
                 self.assertEqual(set(options["env"]), {"PATH", "HOME", "TMPDIR", "PAOS_AI",
-                                                       "PAOS_KEYBOARD", "PAOS_EVENT_FD"})
+                                                       "PAOS_KEYBOARD", "PAOS_EVENT_FD",
+                                                       "PAOS_EVENT_SUPERVISED"})
                 fd = int(options["env"]["PAOS_EVENT_FD"])
                 self.assertEqual(options["pass_fds"], (fd,))
                 code = ("import os,socket;s=socket.socket(fileno=int(os.environ['PAOS_EVENT_FD']));"

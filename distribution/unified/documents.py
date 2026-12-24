@@ -42,7 +42,11 @@ def _load(store):
     _require(type(files) is dict and len(files) <= MAX_FILES)
     for name, text in files.items():
         _require(_valid(name))
-        notes._validate_text(text)
+        if getattr(store, "home", False) is True:
+            from .home_text import validate_text
+            validate_text(text)
+        else:
+            notes._validate_text(text)
     return files.copy()
 
 
@@ -75,7 +79,11 @@ def validate(data):
     _require(status != "exists" or name in names)
     _require(status != "invalid" or not name)
     text, cursor = data["text"], data["cursor"]
-    notes._validate_text(text)
+    if type(text) is str and not text.isascii():
+        from .home_text import validate_text
+        validate_text(text)
+    else:
+        notes._validate_text(text)
     _require(type(cursor) is int and 0 <= cursor <= len(text))
     _require(mode == "edit" or not text)
 
@@ -231,7 +239,11 @@ class Documents:
             self._files[selected] = text
             self._reset(status="saved")
             return
-        if key == "left":
+        if key == "tab" and getattr(self._store, "home", False) is True:
+            from .home_text import compose
+            self._text = compose(text)
+            self._cursor = len(self._text)
+        elif key == "left":
             self._cursor = max(0, pos - 1)
         elif key == "right":
             self._cursor = min(len(text), pos + 1)

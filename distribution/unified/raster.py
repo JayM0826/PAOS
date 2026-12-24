@@ -122,6 +122,34 @@ def _spans(rows):
 _GLYPHS = {char: tuple(_spans(rows)) for char, rows in _FONT.items()}
 
 
+# Original 16x16 strokes for the bounded Home vocabulary. Each hex pair is x,y.
+# 家庭版组句字形，十六进制两位分别为横、纵坐标，空格分笔。
+_HAN = {
+    "查": "13e3 7076 63552708 93b5f7 38c8cd3d38 3aca 0fff",
+    "文": "7183 14e4 b485694c0e 45698bbeef",
+    "件": "411607 343f 627445 65e5 a1af 49f9",
+    "应": "7183 23e3 232a0f 486b 779a e6bcad 3efe",
+    "用": "0e2a22d2debe 26d6 2ada 727e",
+    "内": "1e14e4eecf 707776593b 77bc",
+    "存": "13e3 61543709 363f 66d699 5afa 999f7e",
+    "总": "3143 b193 34c4c83834 2a0e 5a5d6ebecc 7a9c cadbfc",
+    "量": "31c1c53531 33c3 07f7 39c9cc3c39 3aca 797f 2ddd 1fef",
+    "可": "12e2 c2cebf9e 3595993935",
+    "已": "22d2d8 27d7 242c3dcedeeb",
+    "处": "41351608 357566492d0f 265b8dddfe a1ab b6f9",
+    "理": "1262 1767 424c 1d6b 72e2e87872 75e5 a2ae 7beb 5efe",
+    "器": "2161652521 91d1d59591 d6e7 08f8 767899fa 785909 2b6b6f2f2b 9bdbdf9f9b",
+    "数": "1043 4147 7162 0474 4407 5466 380b6e 0979 695c3e0f b185 95f5 d5986f 97bcff",
+    "请": "2143 16363d5b 62e2 74d4 56f6 a1a6 7f78d8dfbe 7ada 7cdc",
+    "显": "32c2c83832 35c5 696e 999e 2a4c daac 1eee",
+    "示": "32c2 16e6 767e6f5e 492c0d b9ed",
+    "的": "4133 13636d1d13 1868 a186 95e5edcfbe 98bb",
+    "有": "13e3 7156390b 4f46c6cfad 49c9 4ccc",
+    "多": "614428 52b286592a0a 4567 a6653a 98e8bc7e3f 7b9d",
+    "少": "717b5a 452909 b5e8 c99c6e2f",
+}
+
+
 def _ink(color):
     # Same opaque spare byte as the existing BGRA atlas.
     # 保持与现有 BGRA 图集相同的不透明填充字节。
@@ -194,6 +222,14 @@ class Canvas:
         xs = [px(x + i * size) for i in range(6)]
         step = px(6 * size)
         for index, char in enumerate(label):
+            if size == 3 and char in _HAN:
+                left = x + index * 18 + 1
+                for stroke in _HAN[char].split():
+                    points = [(left + int(a, 16), y + 2 + int(b, 16))
+                              for a, b in zip(stroke[::2], stroke[1::2])]
+                    for start, end in zip(points, points[1:]):
+                        self.line(*start, *end, color)
+                continue
             shift = index * step
             for j, start, end in _GLYPHS[char]:
                 self._fill(xs[start] + shift, ys[j], xs[end] + shift, ys[j + 1], ink)

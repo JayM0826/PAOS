@@ -79,15 +79,25 @@ class _Lease:
         return value
 
 
-def query(*, isolated=False) -> provider.Reply:
+def query(*, isolated=False, native_fd=None) -> provider.Reply:
     """Child entry after durable admission. / 持久化准入后的子进程入口。"""
     try:
         _disable_dumps()
         lease = _Lease(isolated=isolated)
         try:
+            if native_fd is not None:
+                provider._require(isolated)
+                from . import native_transport
+                return native_transport._attempt(native_fd, lease)
             return resident_query._attempt(lease=lease, isolated=isolated)
         finally:
             lease.revoke()
     except Exception:
         pass
+    finally:
+        if type(native_fd) is int and native_fd >= 3:
+            try:
+                os.close(native_fd)
+            except (OSError, OverflowError):
+                pass
     raise provider.ProviderError("classification unavailable") from None

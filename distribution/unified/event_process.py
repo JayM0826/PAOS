@@ -5,6 +5,7 @@ import os
 import select
 import signal
 import socket
+import struct
 import sys
 import threading
 import time
@@ -46,17 +47,18 @@ def _admit():
     _require(not os.access("/state", os.X_OK) and not os.access("/dev/shm", os.X_OK))
 
 
-def _classify():
+def _classify(native_fd=None):
     from . import credential
 
-    reply = credential.query(isolated=True)
+    reply = (credential.query(isolated=True) if native_fd is None else
+             credential.query(isolated=True, native_fd=native_fd))
     _require(type(reply) is provider.Reply and reply.label == "system"
              and type(reply.prompt_tokens) is int and 1 <= reply.prompt_tokens <= 4096
              and type(reply.completion_tokens) is int and 1 <= reply.completion_tokens <= 32)
     return _TAG + reply.prompt_tokens.to_bytes(2, "big") + bytes([reply.completion_tokens])
 
 
-def _serve(channel):
+def _serve(channel, native_fd=None):
     select.select([channel], [], [])
     start = channel.recv(3)
     if not start:
@@ -68,7 +70,7 @@ def _serve(channel):
 
     def classify():
         try:
-            os.write(write_fd, _classify())
+            os.write(write_fd, _classify() if native_fd is None else _classify(native_fd))
         except BaseException:
             pass
         finally:
@@ -84,27 +86,120 @@ def _serve(channel):
     channel.shutdown(socket.SHUT_WR)
 
 
+def _receive(service):
+    # Exactly one anonymous seqpacket endpoint per explicit start. There are
+    # no reusable request identifiers and no command strings on this channel.
+    # 每次显式启动传递一个匿名消息端点，不接受可复用请求编号或命令字符串。
+    select.select([service], [], [])
+    width = struct.calcsize("i")
+    msg, controls, flags, _ = service.recvmsg(3, socket.CMSG_SPACE(width), socket.MSG_CMSG_CLOEXEC)
+    fds = []
+    try:
+        for level, kind, data in controls:
+            if (level, kind) == (socket.SOL_SOCKET, socket.SCM_RIGHTS):
+                fds.extend(item[0] for item in struct.iter_unpack("i", data))
+        if not msg and not controls:
+            return None
+        _require(msg == _START and len(controls) == len(fds) == 1
+                 and not flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC))
+        return _channel(fds.pop())
+    finally:
+        for fd in fds:
+            os.close(fd)
+
+
+def _watch(service, pid):
+    # Keep cancellation and supervisor shutdown bounded even before the
+    # worker reads its first packet. Reap before serving any new request.
+    # 在工作进程收取首包前也限制等待时间，回收后才处理后续任务。
+    deadline = time.monotonic() + _TIMEOUT + 1
+    watch = select.poll()
+    watch.register(service, select.POLLRDHUP | select.POLLERR | select.POLLHUP)
+    while os.waitpid(pid, os.WNOHANG)[0] == 0:
+        if time.monotonic() >= deadline or watch.poll(50):
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+            return
+
+
+def _worker(channel, native_fd):
+    try:
+        os.dup2(channel.fileno(), 0)
+        os.dup2(channel.fileno(), 1)
+        channel.close()
+        _admit()
+        with _channel(0) as request:
+            _serve(request, native_fd)
+    except BaseException:
+        os._exit(1)
+    os._exit(0)
+
+
+def _supervise(service, native_fd=None):
+    # Fork only from this single-threaded unprivileged supervisor. Each child
+    # gets a private endpoint and cannot receive the next request.
+    # 仅由单线程非特权监管进程派生子进程。独立端点不接收下一次请求。
+    while True:
+        channel = _receive(service)
+        if channel is None:
+            return
+        with channel:
+            try:
+                pid = os.fork()
+            except OSError:
+                if native_fd is not None:
+                    return
+                continue
+            if pid == 0:
+                service.close()
+                _worker(channel, native_fd)
+        if native_fd is not None:
+            os.close(native_fd)
+        _watch(service, pid)
+        if native_fd is not None:
+            # Never reuse a private credential pipe or fall back to a relay.
+            # 专用凭据管道仅使用一次，耗尽后绝不回退到中继。
+            return
+
+
+def _descriptor(value):
+    _require(value.isascii() and value.isdecimal() and len(value) <= 9
+             and int(value) >= 3 and str(int(value)) == value)
+    return int(value)
+
+
 class Process:
-    """The desktop owns the fd until completion or cancellation.
-    桌面持有通道，直到完成或取消。
+    """Only an explicit start creates a fresh response channel.
+    每次显式启动才创建新的应答通道。
     """
 
     def __init__(self):
-        value = os.environ.pop("PAOS_EVENT_FD", "")
-        _require(value.isascii() and value.isdecimal() and len(value) <= 9
-                 and int(value) >= 3 and str(int(value)) == value)
-        self._socket = _channel(int(value))
+        supervised = os.environ.pop("PAOS_EVENT_SUPERVISED", None)
+        _require(supervised in (None, "1"))
+        channel = _channel(_descriptor(os.environ.pop("PAOS_EVENT_FD", "")))
+        self._service = channel if supervised else None
+        self._socket = None if supervised else channel
         self._deadline = None
         self._frame = None
 
     def start(self):
-        _require(self._deadline is None and self._socket.fileno() >= 0)
-        self._deadline = time.monotonic() + _TIMEOUT
+        _require(self._deadline is None)
         try:
-            _require(not select.select([self._socket], [], [], 0)[0])
-            _require(self._socket.send(_START) == len(_START))
+            if self._service is None:
+                _require(self._socket is not None and self._socket.fileno() >= 0)
+                _require(not select.select([self._socket], [], [], 0)[0])
+                _require(self._socket.send(_START) == len(_START))
+            else:
+                _require(not select.select([self._service], [], [], 0)[0])
+                self._socket, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+                with child:
+                    self._socket.setblocking(False)
+                    _require(self._socket.send(_START) == len(_START))
+                    rights = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack("i", child.fileno()))]
+                    _require(self._service.sendmsg([_START], rights) == len(_START))
+            self._deadline = time.monotonic() + _TIMEOUT
         except (OSError, ValueError):
-            self.close()
+            self.cancel()
             raise ValueError("classifier did not start") from None
 
     def fileno(self):
@@ -125,16 +220,21 @@ class Process:
         except BlockingIOError:
             return None
         except (OSError, ValueError):
-            self.close()
+            self.cancel()
             raise ValueError("invalid classifier event") from None
-        self.close()
+        self.cancel()
         return provider.Reply("system", inputs, outputs)
 
-    def close(self):
-        self._socket.close()
-        self._frame = None
+    def cancel(self):
+        if self._socket is not None:
+            self._socket.close()
+        self._socket = self._deadline = self._frame = None
 
-    cancel = close
+    def close(self):
+        self.cancel()
+        if self._service is not None:
+            self._service.close()
+            self._service = None
 
 
 if __name__ == "__main__":
@@ -142,8 +242,9 @@ if __name__ == "__main__":
     # 即使凭据线程阻塞也终止整个工作进程。
     try:
         _admit()
+        native = os.environ.pop("PAOS_NATIVE_FD", None)
         with _channel(0) as channel:
-            _serve(channel)
+            _supervise(channel, _descriptor(native) if native is not None else None)
     except BaseException:
         os._exit(1)
     os._exit(0)

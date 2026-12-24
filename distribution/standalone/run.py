@@ -21,6 +21,10 @@ READY = re.compile(rb"STANDALONE READY ([1-9][0-9]{0,3}) (0|[1-9][0-9]{0,3}) 1 (
 STEPS = (("2", "page"), ("ret", "done"), ("1", "page"), ("ret", "done"))
 WORKSPACE = tuple((key, "documents") for key in ("f8", "n", *"demo", "f6", "q", "f6")) + (
     ("f9", "apps"), ("esc", "home"), ("esc", "closed"))
+# F9 reports the empty RAM journal before the desk event. / F9 先报告空白内存日志。
+WORKSPACE_LINES = ((b"STANDALONE DESK documents",) * 9 + (
+    b'PAOS_METER {"denied": false, "generation": 0, "result": null, "status": "absent"}',
+    b"STANDALONE DESK apps", b"STANDALONE DESK home", b"STANDALONE DESK closed"))
 USB = re.compile(rb'BdsDxe: starting Boot[0-9A-Fa-f]{4} "[ -!#-~]{1,256}" from '
                  rb'PciRoot\([0-9a-fA-Fx]{1,12}\)(?:/Pci\([0-9a-fA-Fx,]{1,25}\)){1,8}'
                  rb'/USB\([0-9a-fA-Fx,]{1,25}\)\r?\n')
@@ -63,7 +67,7 @@ def trace(serial, keyboard, *, workspace=False):
             and (handoff.start() == 0 or prefix[handoff.start() - 1] == 10),
             "missing or ambiguous UEFI USB handoff")
     lines = serial[pos:].replace(b"\r\n", b"\n").split(b"\n")
-    desk = WORKSPACE if workspace and keyboard else ()
+    desk = WORKSPACE_LINES if workspace and keyboard else ()
     require(lines.pop() == b"" and lines[0] == INIT and len(lines) <= (8 + len(desk) if keyboard else 2),
             "unexpected transcript length")
     if len(lines) >= 2:
@@ -73,8 +77,8 @@ def trace(serial, keyboard, *, workspace=False):
         require(available <= total <= boot.MEMORY and observed == int(keyboard), "bad READY fields")
         expected = (b"STANDALONE PAGE 2", None, b"STANDALONE PAGE 1", None,
                     b"STANDALONE STOP", b"PAOS EXIT standalone 0")
-        for line, (_, app) in zip(lines[2:], desk):
-            require(line == b"STANDALONE DESK " + app.encode("ascii"), "unexpected workspace step")
+        for line, wanted in zip(lines[2:], desk):
+            require(line == wanted, "unexpected workspace step")
         for i, line in enumerate(lines[2 + len(desk):]):
             if expected[i] is not None:
                 require(line == expected[i], "unexpected desktop step")
@@ -125,8 +129,9 @@ def check_workspace(frame, step):
     from distribution.unified.workspace import render
 
     app = WORKSPACE[step - 1][1]
-    snapshot = dict(app=app)
+    snapshot = dict(app=app, home_ram=True, events=True)
     if app == "documents":
+        snapshot.update(home=True, resident=True, asynchronous=True, task_count=0)
         mode = "list" if step in (1, 9) else "new" if step < 7 else "edit"
         snapshot["documents"] = dict(
             mode=mode, names=["demo"] if step >= 7 else [], index=0,
@@ -135,13 +140,15 @@ def check_workspace(frame, step):
             status={8: "dirty", 9: "saved"}.get(step, "ready"))
     elif app == "apps":
         snapshot["apps"] = dict(index=0, states=["enabled"] * 5, confirm=False)
+        snapshot["meter"] = dict(status="absent", generation=0, denied=False, result=None)
     width, height = frame.size
     require(width >= 800 and height >= 600, "workspace resolution")
     side = 1200 if width >= 1200 and height >= 900 else 800
     left, top = (width - side) // 2, (height - side * 3 // 4) // 2
     actual = frame.crop((left, top, left + side, top + side * 3 // 4)).tobytes()
     expected = render(side, snapshot, {"ram_only": True}, [])
-    require(all(actual[i::3] == expected[2-i::4] for i in range(3)), "unexpected RAM workspace frame")
+    require(all(actual[i::3] == expected[2-i::4] for i in range(3)),
+            f"unexpected RAM workspace frame at step {step}")
 
 
 def exercise(fd, evidence, keyboard, *, workspace=False):
@@ -170,7 +177,8 @@ def exercise(fd, evidence, keyboard, *, workspace=False):
             for i, (key, label) in enumerate(desk + STEPS, start=1):
                 vm.qmp("send-key", keys=[{"type": "qcode", "data": key}], **{"hold-time": 70})
                 sent += 1
-                lines = expect(vm, deadline, True, lines, i + 2, workspace=workspace)
+                count = len(lines) + (2 if key == "f9" else 1)
+                lines = expect(vm, deadline, True, lines, count, workspace=workspace)
                 after = vm.shot(f"{i:03d}-{label}")
                 if i <= len(desk) and label != "closed":
                     check_workspace(after, i)
@@ -179,7 +187,7 @@ def exercise(fd, evidence, keyboard, *, workspace=False):
                 before = after
             vm.key("q")
             sent += 1
-            lines = expect(vm, deadline, True, lines, 8 + len(desk), workspace=workspace)
+            lines = expect(vm, deadline, True, lines, len(lines) + 2, workspace=workspace)
             check_power(vm, deadline)
         else:
             # Host ends the idle VM. No synthetic key or shutdown claim.
