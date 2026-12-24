@@ -10,9 +10,9 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
-### Does a grant survive a reboot? · Batches 331–340 in development
+### Does a grant survive a reboot? · Batches 331–340
 
-The Full prototype now has a local domain for one owner and two fixed agents, `alpha` and `beta`. The owner can limit a grant to a document version, a number of uses and an expiry time. **Integration and acceptance are pending.** This offline QEMU experiment uses a private `domain.1` volume. It does not verify hardware identity, multi-user isolation or online inference.
+The Full prototype now has a local domain for one owner and two fixed agents, `alpha` and `beta`. The owner can limit a grant to a document version, a number of uses and an expiry time. **Two QEMU boots verified the remaining use and the first receipt.** [Evidence and limits](https://github.com/JayM0826/PAOS/issues/484). This offline QEMU experiment uses a private `domain.1` volume. It does not verify hardware identity, multi-user isolation or online inference.
 
 1. Follow the [console tutorial](distribution/unified/AGENT_CLI.md) to prepare a reviewed domain image and a new session. Check `identity list`. Give `alpha` two inspections of a synthetic document.
 2. Try the grant as `beta`. Expect denial with both uses intact. Run once as `alpha`, then quit and reopen the same session. Check the first receipt and the one remaining use.
