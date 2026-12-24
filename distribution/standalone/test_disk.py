@@ -226,7 +226,7 @@ class LocalDisk(unittest.TestCase):
         source = (source.replace("[ -b ", "[ -f ").replace("/busybox insmod", ":")
                   .replace("/busybox chmod", ":").replace("/busybox chown", "echo grant")
                   .replace("/busybox ", "/bin/busybox "))
-        script = ('set -eu\nfail() { echo "$1"; exit 0; }\n' + source + '\nlocal_volume')
+        script = ('set -eu\ncore_lab=no\nfail() { echo "$1"; exit 0; }\n' + source + '\nlocal_volume')
         fields = {"role": "desktop", "standalone-init": "", "sys/class/dmi/id/sys_vendor": "QEMU",
                   "sys/block/vda/device/device": "0x0002", "sys/block/vda/serial": disk.SERIAL,
                   "sys/block/vda/size": "2048", "sys/block/vda/ro": "0"}
@@ -260,6 +260,13 @@ class LocalDisk(unittest.TestCase):
         tag.unlink()
         self.assertEqual(run(), "local-identity")
         (root / "sys/block/vda/serial").write_text(disk.SERIAL)
+        (root / "dev/vda").write_bytes(disk.seed())
+        serial = root / "sys/block/vda/serial"
+        serial.write_text("paos-home")
+        self.assertEqual(run(), "local-marker")
+        (root / "dev/vda").write_bytes(b"PAOS-JOURNAL-V1\n")
+        self.assertTrue(run().startswith("grant "))
+        serial.write_text(disk.SERIAL)
         (root / "dev/vda").write_bytes(disk.seed())
         (root / "sys/block/vdb").mkdir()
         self.assertEqual(run(), "local-identity")

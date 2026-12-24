@@ -39,12 +39,13 @@ class Sessions(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory())) / "home"
         self.runner = Mock(side_effect={"files": 1, "apps": 5}.__getitem__)
+        self.meter = Mock(return_value=333)
         self.corrupt = False
 
     def boot(self, usb, fd, folder, phase, count, raw, pin, *, machine, exercise):
         self.assertIs(machine, d.command)
         self.assertEqual((raw, pin), (b"", ""))
-        pages = task_store.Pages(fd, recovery_guest._METER, recovery_guest._PIN, self.fail)
+        pages = task_store.Pages(fd, recovery_guest._METER, recovery_guest._PIN, self.meter)
         with task_queue.Service(pages, self.runner) as service:
             desk = Desk(files=disk._Folder(pages, "root"), meter=pages.meter, intelligence=service)
             return self.desktop(desk, phase, count, exercise)
@@ -72,7 +73,10 @@ class Sessions(unittest.TestCase):
                 lines = []
                 for field in ("meter", "history", "ai"):
                     if field in view:
-                        payload = json.dumps(view[field], sort_keys=True)
+                        data = view[field]
+                        if field == "history":
+                            data = {k: data[k] for k in ("id", "count")}
+                        payload = json.dumps(data, sort_keys=True)
                         lines.append(f"PAOS_{field.upper()} {payload}".encode("ascii"))
                 replies.append(lines + [b"STANDALONE DESK " + view["app"].encode("ascii")])
 
@@ -100,10 +104,13 @@ class Sessions(unittest.TestCase):
     def test_restore_history(self):
         report = self.sessions(2)
         self.assertEqual(self.runner.call_args_list, [call("files"), call("files"), call("apps")])
-        self.assertEqual([b["generation"] for b in report["boots"]], [10, 15])
-        self.assertEqual([b["frames_checked"] for b in report["boots"]], [2, 4])
+        self.assertEqual([b["generation"] for b in report["boots"]], [10, 17])
+        self.assertEqual([b["frames_checked"] for b in report["boots"]], [2, 7])
         self.assertEqual([b["completed_ids"] for b in report["boots"]], [[1, 2], [3]])
         self.assertTrue(report["boots"][1]["repeat_denied"])
+        self.meter.assert_called_once_with(recovery_guest._METER, recovery_guest._PIN)
+        self.assertEqual(report["boots"][1]["meter"][-1],
+                         dict(status="done", generation=4, result=333, denied=True))
         self.assertEqual(json.loads((self.root / "report.json").read_bytes()), report)
         with self.assertRaises(FileExistsError):
             self.sessions(2)

@@ -208,7 +208,11 @@ def console(session, show, keys, desk=None):
                 if field in view:
                     import json
                     if field == "ai" and getattr(source, "home", False) is True:
-                        print("PAOS_HISTORY", json.dumps(source.history(), sort_keys=True), flush=True)
+                        # Keep filenames and document text off the serial channel.
+                        # 串口仅报告编号和数量，不传文件名或正文。
+                        history = source.history()
+                        print("PAOS_HISTORY", json.dumps(dict(id=history["id"], count=history["count"]),
+                                                         sort_keys=True), flush=True)
                     print("PAOS_" + field.upper(), json.dumps(view[field], sort_keys=True), flush=True)
         event(*message)
 

@@ -28,12 +28,17 @@ def command(fd, disk, work, *, cut=False):
                    "-device", "virtio-blk-pci,drive=local,serial=paos-home"]
 
 
-def _frame(frame, state, history, ai, saved):
+def _match(frame, state, desk):
     width, height = frame.size
     require(width >= 800 and height >= 600, "workspace resolution")
     side = 1200 if width >= 1200 and height >= 900 else 800
     left, top = (width-side)//2, (height-side*3//4)//2
     pixels = frame.crop((left, top, left+side, top+side*3//4)).tobytes()
+    expected = panel.pixels(state, side, desk=desk)
+    require(all(pixels[i::3] == expected[2-i::4] for i in range(3)), "Home frame mismatch")
+
+
+def _frame(frame, state, history, ai, saved):
     name = history["name"]
     names = ["demo"] if name == "demo" else ["demo", "zeta"]
     doc = dict(mode="list", names=names, name="", text="", cursor=0, index=names.index(name),
@@ -41,8 +46,7 @@ def _frame(frame, state, history, ai, saved):
     desk = dict(app="documents", local_disk=True, offset=0, resident=True, events=True, home=True,
                 notes=dict(slot=1, text="", cursor=0, counts=[0, 0, 0]), documents=doc,
                 action=_DOCS[name][0], history=history, ai=ai)
-    expected = panel.pixels(state, side, desk=desk)
-    require(all(pixels[i::3] == expected[2-i::4] for i in range(3)), "Home frame mismatch")
+    _match(frame, state, desk)
 
 
 def _exercise(vm, deadline, phase, tasks, log, lines):
@@ -56,13 +60,15 @@ def _exercise(vm, deadline, phase, tasks, log, lines):
     keys, completed, frames = [], [], []
     log.write(b"\n".join(lines) + b"\n")
 
-    def send(key, expected):
+    def send(key, expected=None):
         vm.qmp("send-key", keys=[dict(type="qcode", data=key)], **{"hold-time": 70})
         keys.append(key)
         time.sleep(.15)
-        reply = meter_vm._read(vm, deadline, len(expected))
-        require(reply == expected, f"unexpected Home receipt at key {len(keys)}")
-        log.write(b"\n".join(reply) + b"\n")
+        reply = meter_vm._read(vm, deadline, len(expected) if expected else 2)
+        if expected:
+            require(reply == expected, f"unexpected Home receipt at key {len(keys)}")
+            log.write(b"\n".join(reply) + b"\n")
+        return reply
 
     def create(name):
         text = "count " + _DOCS[name][0]
@@ -73,7 +79,7 @@ def _exercise(vm, deadline, phase, tasks, log, lines):
         history = dict(id=number, count=count, folder="root", name=name)
         ai = dict(status=status, denied=denied, input_tokens=0, output_tokens=0,
                   result=_DOCS[name][1] if status == "done" else None)
-        send(key, [b"PAOS_HISTORY " + json.dumps(history, sort_keys=True).encode("ascii"),
+        send(key, [b"PAOS_HISTORY " + json.dumps(dict(id=number, count=count), sort_keys=True).encode("ascii"),
                    b"PAOS_AI " + json.dumps(ai, sort_keys=True).encode("ascii"), _FILES])
         if check:
             label = f"{len(keys):03d}-{number}-{status}"
@@ -106,6 +112,22 @@ def _exercise(vm, deadline, phase, tasks, log, lines):
             task("g", "approved", number, number)
             task("r", "done", number, number, check=number in (1, tasks))
     send("f7", [_FILES])
+    readings = []
+    if restore:
+        # Exercise the restored grant exactly once. / 恢复后的授权仅执行一次。
+        for step in (*meter_vm._PLAN["run"][:2], ("r", "done", 4, True)):
+            reply = send(step[0])
+            sample = meter_vm._meter(reply, step, None, total)
+            if sample["denied"]:
+                require(sample["result"] == readings[-1]["result"], "changed Meter result")
+            log.write(b"\n".join(reply) + b"\n")
+            label = f"{len(keys):03d}-apps"
+            desk = dict(app="apps", local_disk=True, offset=0, events=True,
+                        notes=dict(slot=1, text="", cursor=0, counts=[0, 0, 0]),
+                        apps=dict(index=0, states=["enabled"] * 5, confirm=False), meter=sample)
+            _match(vm.shot(label), state, desk)
+            frames.append(label)
+            readings.append(sample)
     send("esc", [b"STANDALONE DESK home"])
     send("esc", [b"STANDALONE DESK closed"])
     send("q", [b"STANDALONE STOP", b"PAOS EXIT standalone 0"])
@@ -115,10 +137,11 @@ def _exercise(vm, deadline, phase, tasks, log, lines):
     require(vm.process.wait(timeout=20) == 0, "unclean Home shutdown")
     core_vm._closed(vm.process.stdout)
     return dict(phase=phase, keys=keys, completed_ids=completed, frames_checked=len(frames),
+                meter=readings, meter_repeat_denied=restore,
                 meter_granted=True, guest_poweroff=True, repeat_denied=restore, **stats)
 
 
-def _inspect(fd, tasks, restore, previous):
+def _inspect(fd, tasks, restore, previous, sample):
     def no_runner(*args):
         raise ValueError("no host execution")
 
@@ -130,9 +153,10 @@ def _inspect(fd, tasks, restore, previous):
         expected["zeta"] = "count apps"
         require(state["identity"] == previous["identity"] and entries[:tasks] == previous["tasks"],
                 "lost or changed history")
-    require(state["generation"] == 4 + 3*tasks + (5 if restore else 0)
+    require(state["generation"] == 4 + 3*tasks + (7 if restore else 0)
             and state["root"] == expected and not state["work"]
-            and state["meter"] == dict(status="granted", generation=2, result=None,
+            and state["meter"] == dict(status="done" if restore else "granted",
+                                      generation=4 if restore else 2, result=sample,
                                       identity=state["identity"], app=raw.decode("ascii"), pin=pin)
             and len(entries) == tasks + int(restore), "unexpected Home journal")
     for i, entry in enumerate(entries, 1):
@@ -170,7 +194,8 @@ def run(image, sha, evidence, tasks=100):
             boot = shared_vm._boot(fd, state, folder, phase, tasks, b"", "",
                                    machine=command, exercise=_exercise)
             before = meter_vm._disk(state, path)
-            saved = _inspect(state, tasks, phase == "restore", saved)
+            saved = _inspect(state, tasks, phase == "restore", saved,
+                             boot["meter"][-1]["result"] if phase == "restore" else None)
             boot.update(generation=saved["generation"], disk_sha256=sha256(before).hexdigest())
             persistent._write(folder / "io.json", boot)
             boots.append(boot)

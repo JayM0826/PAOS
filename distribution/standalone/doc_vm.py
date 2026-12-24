@@ -113,7 +113,8 @@ def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False, prof
         reply = send(key, 3 if events else 2)
         if events:
             history = reply.pop(0)
-            require(history == b"PAOS_HISTORY " + json.dumps(_history(status), sort_keys=True).encode("ascii"),
+            require(history == b"PAOS_HISTORY " + json.dumps(
+                {k: _history(status)[k] for k in ("id", "count")}, sort_keys=True).encode("ascii"),
                     "unexpected task history")
             log.write(history + b"\n")
         require(reply[0].startswith(_PREFIX) and reply[1] == _FILES, "missing AI receipt")
