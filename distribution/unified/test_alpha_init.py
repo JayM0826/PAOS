@@ -77,6 +77,13 @@ guest() { echo "guest $*"; echo output; return "$result"; }
         self.write("sys/bus/virtio/devices/virtio1/device", "0x0002\n")
         self.assertEqual(self.invoke(), ["yes"])
 
+    def test_async_requires_disk_and_network(self):
+        self.write("sys/class/dmi/id/product_serial", "PAOS-AI-280\n")
+        self.assertEqual(self.invoke(), ["fail ai-profile"])
+        self.write("sys/bus/virtio/devices/virtio1/device", "0x0002\n")
+        self.assertEqual(self.invoke(), ["local"])
+        self.assertEqual(self.invoke(role="edge"), ["fail ai-profile"])
+
     def test_resident_has_one_disk_and_one_network(self):
         self.write("sys/class/dmi/id/product_serial", "PAOS-AI-270\n")
         self.assertEqual(self.invoke(), ["fail ai-profile"])
@@ -111,6 +118,7 @@ guest() { echo "guest $*"; echo output; return "$result"; }
             return result.stdout.splitlines()
 
         self.assertEqual(invoke("1"), [])
+        self.assertEqual(invoke("280"), invoke())
         self.assertEqual(invoke(), ["insmod /drivers/virtio_net.ko",
                                     "mount -o remount,rw,nosuid,nodev,noexec proc /proc",
                                     "mount -o remount,ro,nosuid,nodev,noexec proc /proc",
