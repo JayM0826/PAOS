@@ -142,14 +142,13 @@ def _sessions(fd, evidence, raw, pin, sha, stage):
             before = meter_vm._disk(state, path)
             core_vm._private(evidence / "queue")
             data = pc._read(evidence / "queue" / "io.json", 8192)
-            queued = json.loads(data)
-            boots.append(queued)
             receipt = pc._read(evidence / "queued.json", 8192)
             identity, classified = _inspect(state, raw, pin, 6, "classified")
-            require(queued["phase"] == "queue" and queued["generation"] == 4
-                    and receipt == (json.dumps(dict(sha256=sha, identity_sha256=identity,
-                                                    queue_sha256=sha256(data).hexdigest()),
-                                              sort_keys=True) + "\n").encode("ascii"), "queue mismatch")
+            expected = dict(sha256=sha, identity_sha256=identity, queue_sha256=sha256(data).hexdigest())
+            require(receipt == (json.dumps(expected, sort_keys=True) + "\n").encode("ascii"), "queue mismatch")
+            queued = json.loads(data)
+            require(queued["phase"] == "queue" and queued["generation"] == 4, "invalid queue")
+            boots.append(queued)
         else:
             before = journal.blank()
             require(disk.write(before) == journal.SIZE, "short seed")
@@ -191,8 +190,12 @@ def run(image, sha, evidence, raw, pin, stage="fixture"):
     require(stage in ("fixture", "queue", "resume"), "invalid stage")
     with ExitStack() as stack:
         fd = shared_vm._image(stack, image, sha, evidence, raw, pin)
-        if stage != "resume":
-            evidence.mkdir(mode=0o700)
+        if stage == "resume":
+            # Never write a failure marker into an unverified input directory.
+            # 不在未经验证的目录写失败标记。创建 execute 目录即视为已尝试。
+            core_vm._private(evidence)
+            return _sessions(fd, evidence, raw, pin, sha, stage)
+        evidence.mkdir(mode=0o700)
         core_vm._private(evidence)
         try:
             return _sessions(fd, evidence, raw, pin, sha, stage)
