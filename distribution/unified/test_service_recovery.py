@@ -23,8 +23,10 @@ ep._admit = lambda: None
 counter = int(sys.argv[1])
 native = int(sys.argv[2])
 def answer(fd=None):
-    os.write(counter, b'N' if fd is not None else b'R')
+    # Reserve this worker's scripted response before publishing readiness.
+    # 必须先领取本次模拟回复，再通知测试端可以取消，否则下一进程会错领。
     mode = os.read(int(sys.argv[3]), 1)
+    os.write(counter, b'N' if fd is not None else b'R')
     if mode == b'F':
         os._exit(13)
     if mode == b'S':
