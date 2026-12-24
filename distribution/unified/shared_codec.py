@@ -17,9 +17,12 @@ def _folder(files):
         notes._validate_text(text)
 
 
-def encode(snapshot: dict) -> bytes:
-    _require(type(snapshot) is dict and snapshot.keys() == {
-        "generation", "identity", "root", "work", "meter"})
+def encode(snapshot: dict, *, intelligence=False) -> bytes:
+    _require(type(intelligence) is bool)
+    fields = {"generation", "identity", "root", "work", "meter"}
+    if intelligence:
+        fields.add("ai")
+    _require(type(snapshot) is dict and snapshot.keys() == fields)
     generation, identity = snapshot["generation"], snapshot["identity"]
     _require(type(generation) is int and 1 <= generation < 1 << 64)
     _require(type(identity) is str and re.fullmatch("[0-9a-f]{64}", identity))
@@ -37,12 +40,21 @@ def encode(snapshot: dict) -> bytes:
         app_manifest.parse(recovery_guest._METER, recovery_guest._PIN)
         meter_store._validate_state(meter, step, recovery_guest._METER, recovery_guest._PIN)
         _require(meter["identity"] == identity)
+    if intelligence:
+        from . import doc_task
+
+        record = snapshot["ai"]
+        doc_task.validate(record, snapshot)
+        if record is not None:
+            # No task can share a commit with Meter or a document change.
+            # 任务转换不能和内存应用或文档更改共用同一次提交。
+            _require(record["generation"] <= generation - step - folders)
     data = (json.dumps(snapshot, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
     _require(len(data) <= journal.MAX_BYTES)
     return data
 
 
-def decode(data: bytes, generation: int) -> dict:
+def decode(data: bytes, generation: int, *, intelligence=False) -> dict:
     _require(type(generation) is int and type(data) is bytes
              and 0 < len(data) <= journal.MAX_BYTES and data.isascii())
     try:
@@ -50,5 +62,6 @@ def decode(data: bytes, generation: int) -> dict:
     except (ValueError, RecursionError):
         raise ValueError("invalid shared record") from None
     # Exact comparison also rejects duplicate keys. / 逐字节比较也会拒绝重复键。
-    _require(encode(snapshot) == data and snapshot["generation"] == generation)
+    _require(encode(snapshot, intelligence=intelligence) == data
+             and snapshot["generation"] == generation)
     return snapshot

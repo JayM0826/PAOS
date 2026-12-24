@@ -14,6 +14,12 @@
 
 [20 秒 QEMU 实测截图集](showcase/paos-qemu.mp4?raw=true) · [从源码构建](distribution/unified/README.md) · [参与贡献](CONTRIBUTING.md)
 
+### 从一份文档发起内存查询
+
+在 Full 仿真中，打开 F8 保存 `show memory`，批准一次分类。宿主代理在两次启动之间转交模型请求。PAOS 通过 Core 执行已授权的查询，保存读数，重启后拒绝重复执行。公开演示默认离线，另一次实测使用了 Qwen3.7-Plus。
+
+[复验三次启动](distribution/unified/DOC-260.md) · [实测与限制](PROGRESS.md)
+
 ### 三个可核对的实验
 
 - [系统恢复](distribution/unified/RECOVERY-240.md)　八次 Full 启动、两次强制终止。专用卷上五类合成数据同代恢复，已撤销的权限没有回来。

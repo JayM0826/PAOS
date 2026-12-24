@@ -44,6 +44,42 @@ class SharedGuest(unittest.TestCase):
             self.assertEqual(files.folder("work").load(), {"a": "two"})
             self.assertEqual(meter.snapshot()["status"], "installed")
 
+    def test_ai_session(self):
+        # Route through the console after reopening. No live provider or device.
+        # 重开卷后经控制台执行，不使用真实服务商或设备。
+        from ..inference.provider import Reply
+        from ..standalone import panel
+        from . import doc_task
+
+        with patch.dict(os.environ, {"PAOS_AI": "1", "PAOS_KEYBOARD": "1"}, clear=True):
+            with guest.open_shared(intelligence=True) as (files, _):
+                files.save("demo", "show memory")
+                service = doc_task.Service(files._pages, self.fail)
+                self.assertTrue(service.handle("g"))
+                self.assertTrue(service.handle("r"))
+                self.assertTrue(doc_task.dispatch(files._pages, lambda _: Reply("system", 40, 2)))
+
+            with (patch.object(os, "geteuid", return_value=1101), patch.object(Path, "is_file", return_value=True),
+                  patch.object(console, "Client"), patch.object(console, "Session") as sessions,
+                  patch.object(console, "memory", return_value=(8, 6)), patch.object(panel, "Keyboard") as keys,
+                  patch.object(panel, "show") as show, patch("builtins.print") as serial):
+                session = sessions.return_value
+                session.count = 0
+
+                def measure():
+                    session.count += 1
+                    return 8, 5
+
+                session.measure.side_effect = measure
+                keys.return_value.read.side_effect = ["f8", "a", "r", "r", "f7", "esc", "esc", "q"]
+                console.run()
+                session.measure.assert_called_once_with()
+                self.assertEqual(show.call_args.args[0]["tasks"], 1)
+                reports = [call.args[1] for call in serial.call_args_list if call.args[0] == "PAOS_AI"]
+                self.assertEqual(len(reports), 3)
+                self.assertIn('"result": 5', reports[1])
+                self.assertIn('"denied": true', reports[2])
+
     def test_first_write_interrupt(self):
         with (patch.dict(os.environ, {"PAOS_SHARED_CUT": "1"}),
               patch.object(guest.signal, "pause", side_effect=KeyboardInterrupt) as pause,
@@ -72,6 +108,19 @@ class Admission(unittest.TestCase):
             with patch.dict(os.environ, {"PAOS_SHARED_CUT": "1"}):
                 guest._identity(shared=True)
 
+    def test_ai_identity(self):
+        info = SimpleNamespace(st_mode=stat.S_IFDIR | 0o700, st_uid=1101)
+        with (patch.dict(os.environ, {"PAOS_AI": "1"}, clear=True),
+              patch.object(os, "geteuid", return_value=1101), patch.object(os, "getegid", return_value=1101),
+              patch.object(Path, "lstat", return_value=info)):
+            guest._identity(shared=True, intelligence=True)
+            self.assertRaises(ValueError, guest._identity)
+            self.assertRaises(ValueError, guest._identity, shared=True)
+            self.assertRaises(ValueError, guest._identity, intelligence=True)
+            for name in ("PAOS_AI", "PAOS_SHARED", "PAOS_SHARED_CUT", "PAOS_LOCAL_DISK", "PAOS_RECOVERY", "PAOS_METER"):
+                with patch.dict(os.environ, {name: "0" if name == "PAOS_AI" else "1"}):
+                    self.assertRaises(ValueError, guest._identity, shared=True, intelligence=True)
+
     @unittest.skipUnless(Path("/bin/busybox").is_file(), "Linux BusyBox")
     def test_pid1_profiles(self):
         root = Path(self.enterContext(TemporaryDirectory()))
@@ -86,7 +135,7 @@ class Admission(unittest.TestCase):
                   .replace("/busybox ", "/bin/busybox "))
         script = ('set -eu\nfail() { echo "$1"; exit 0; }\nlocal_disk=$1\n'
                   + source + '\nlocal_volume\necho "$core_lab ${PAOS_SHARED-0} ${PAOS_SHARED_CUT-0} '
-                  '${PAOS_METER-0} ${PAOS_LOCAL_DISK-0} ${PAOS_RECOVERY-0}"')
+                  '${PAOS_METER-0} ${PAOS_LOCAL_DISK-0} ${PAOS_RECOVERY-0} ${PAOS_AI-0}"')
         fields = {"role": "desktop", "standalone-init": "", "sys/class/dmi/id/sys_vendor": "QEMU",
                   "sys/block/vda/device/device": "0x0002", "sys/block/vda/size": "2048",
                   "sys/block/vda/ro": "0", "dev/vda": "PAOS-JOURNAL-V1"}
@@ -97,14 +146,20 @@ class Admission(unittest.TestCase):
         def run(tag, local="yes", serial="paos-shared-250"):
             (root / "sys/class/dmi/id/product_serial").write_text(tag+"\n")
             (root / "sys/block/vda/serial").write_text(serial+"\n")
-            env = dict(PAOS_SHARED="1", PAOS_SHARED_CUT="1", PAOS_LOCAL_DISK="1", PAOS_METER="1", PAOS_RECOVERY="x")
+            env = dict(PAOS_AI="1", PAOS_SHARED="1", PAOS_SHARED_CUT="1", PAOS_LOCAL_DISK="1",
+                       PAOS_METER="1", PAOS_RECOVERY="x")
             return subprocess.run(["/bin/busybox", "sh", "-c", script, "sh", local], cwd=root, check=True,
                                   env=env, capture_output=True, timeout=3, text=True).stdout.strip()
 
-        self.assertEqual(run("PAOS-SHARED-250"), "yes 1 0 0 0 0")
-        self.assertEqual(run("PAOS-SHARED-250-cut"), "yes 1 1 0 0 0")
-        self.assertEqual(run("PAOS-METER-245", serial="paos-meter-245"), "yes 0 0 1 0 0")
+        self.assertEqual(run("PAOS-SHARED-250"), "yes 1 0 0 0 0 0")
+        self.assertEqual(run("PAOS-SHARED-250-cut"), "yes 1 1 0 0 0 0")
+        self.assertEqual(run("PAOS-METER-245", serial="paos-meter-245"), "yes 0 0 1 0 0 0")
         self.assertEqual(run("PAOS-SHARED-250-cut", "no"), "local-identity")
         self.assertEqual(run("PAOS-SHARED-250-unknown"), "local-identity")
         self.assertEqual(run("PAOS-SHARED-250", serial="paos-meter-245"), "local-identity")
         self.assertEqual(run("PAOS-METER-245"), "local-identity")
+        self.assertEqual(run("PAOS-AI-260", serial="paos-ai-260"), "yes 0 0 0 0 0 1")
+        self.assertEqual(run("PAOS-AI-260"), "local-identity")
+        self.assertEqual(run("PAOS-AI-260", "no", "paos-ai-260"), "local-identity")
+        self.assertEqual(run("PAOS-AI-260-cut", serial="paos-ai-260"), "local-identity")
+        self.assertEqual(run("PAOS-SHARED-250", serial="paos-ai-260"), "local-identity")

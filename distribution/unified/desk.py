@@ -10,9 +10,11 @@ _SHORTCUT = {"1": "notes", "2": "insights", "3": "devices", "4": "files"}
 class Desk:
     """Own local keystrokes until Home closes. / 主页关闭前独占本地按键。"""
 
-    def __init__(self, store=None, files=None, meter=None):
+    def __init__(self, store=None, files=None, meter=None, intelligence=None):
         self.documents = documents.Documents(files)
         self.catalog = catalog.Catalog()
+        self._intelligence = intelligence
+        self._show_ai = False
         self._meter = meter
         self._show_meter = False
         self.notes = notes.Notes(store)
@@ -26,6 +28,7 @@ class Desk:
 
     def _focus(self, name):
         # A disabled shortcut still opens built-ins. / 被禁用的快捷键仍打开内置目录。
+        self._show_ai = False
         self._show_meter = name == "apps" and self._meter is not None
         if name not in (None, "home", "apps") and not self.catalog.enabled(name):
             name = "apps"
@@ -33,6 +36,29 @@ class Desk:
             self.catalog.cancel()
             self.documents.cancel()
         self._app = name
+
+    def _sample_selected(self, doc):
+        # UI hint only. The service revalidates durable bytes before authorization.
+        # 这里只判断入口是否可见，授权前服务仍须复核持久化内容。
+        return (self._intelligence is not None and doc["mode"] == "list"
+                and "folder" not in doc and bool(doc["names"])
+                and doc["names"][doc["index"]] == "demo"
+                and self.documents._files["demo"] == "show memory")
+
+    def _document_key(self, key):
+        if self._show_ai:
+            if key == "f7":
+                self._show_ai = False
+            elif key in ("g", "b", "r", "x"):
+                self._intelligence.handle(key)
+            return
+        if self._intelligence is not None and self._sample_selected(self.documents.snapshot()):
+            if key == "a":
+                self._show_ai = True
+                return
+            if key in ("o", "r", "d") and self._intelligence.snapshot()["status"] != "absent":
+                return
+        self.documents.handle(key)
 
     def handle(self, key):
         """True consumes the event, including the closing Esc. / True 表示已消费，包括退出键。"""
@@ -56,7 +82,7 @@ class Desk:
             else:
                 self.catalog.handle(key)
         elif self._app == "documents":
-            self.documents.handle(key)
+            self._document_key(key)
         elif self._app == "notes":
             self.notes.handle(key)
         elif self._app == "files":
@@ -74,6 +100,12 @@ class Desk:
         storage = self.notes.storage
         if self._app == "documents":
             state["documents"] = self.documents.snapshot()
+            if self._show_ai:
+                state["ai"] = self._intelligence.snapshot()
+            elif self._sample_selected(state["documents"]):
+                state["ai_ready"] = True
+                if self._intelligence.snapshot()["status"] != "absent":
+                    state["ai_locked"] = True
         elif self._app == "apps":
             state["apps"] = self.catalog.snapshot()
             if self._show_meter:

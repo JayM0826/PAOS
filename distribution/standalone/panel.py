@@ -112,6 +112,26 @@ def _check_meter(data):
         raise ValueError("invalid meter state")
 
 
+def _check_ai(data):
+    if type(data) is not dict or data.keys() != {"status", "denied", "result", "input_tokens", "output_tokens"}:
+        raise ValueError("invalid document task fields")
+    status, result = data["status"], data["result"]
+    used, generated = data["input_tokens"], data["output_tokens"]
+    if (type(status) is not str or status not in ("absent", "approved", "queued", "uncertain",
+                                                 "classified", "executing", "done", "revoked")
+            or type(data["denied"]) is not bool
+            or (result is not None) != (status == "done")
+            or (result is not None and (type(result) is not int or not 0 <= result <= 1536))
+            or type(used) is not int or type(generated) is not int):
+        raise ValueError("invalid document task")
+    if used or generated:
+        if status not in ("classified", "executing", "done", "revoked") or not (
+                1 <= used <= 4096 and 1 <= generated <= 32):
+            raise ValueError("invalid usage")
+    elif status in ("classified", "executing", "done"):
+        raise ValueError("missing usage")
+
+
 def _workspace(state, side, desk):
     # Legacy standalone images omit these modules. / 旧版独立镜像不含这些模块。
     from ..unified import catalog, documents, notes, workspace
@@ -129,6 +149,14 @@ def _workspace(state, side, desk):
         fields.add(app)
     if app == "apps" and "meter" in desk and ("local_disk" not in state or state.get("shared") is True):
         fields.add("meter")
+    if app == "documents" and state.get("shared") is True:
+        if "ai" in desk:
+            fields.add("ai")
+            _check_ai(desk["ai"])
+        elif desk.get("ai_ready") is True:
+            fields.add("ai_ready")
+            if desk.get("ai_locked") is True:
+                fields.add("ai_locked")
     if desk.keys() != fields or type(desk["offset"]) is not int or desk["offset"] != 0:
         raise ValueError("invalid standalone workspace")
     notes.validate(desk["notes"])
@@ -137,6 +165,10 @@ def _workspace(state, side, desk):
     if app == "documents":
         doc = desk["documents"]
         documents.validate(doc)
+        if ("ai" in desk or "ai_ready" in desk) and (
+                doc["mode"] != "list" or "folder" in doc or not doc["names"]
+                or doc["names"][doc["index"]] != "demo"):
+            raise ValueError("invalid sample selection")
         if "local_disk" not in state and ("folder" in doc or doc["mode"] in ("stats", "stats_error")):
             raise ValueError("local disk required")
     elif app == "apps":
