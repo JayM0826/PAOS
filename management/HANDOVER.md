@@ -2,7 +2,7 @@
 
 Date / 日期 · 2026-12-24
 Branch / 分支 · `native/storage246-250`
-Baseline / 基线 · `45f76ba71b8d87d7bb37c226db4ff72673d0f99c`
+Baseline / 基线 · `9af4a299e06fb3c9543c9d639fc4029c2e041a0a`
 
 ## Scope / 范围
 
