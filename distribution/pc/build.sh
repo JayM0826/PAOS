@@ -138,7 +138,8 @@ if sys.argv[2] == "desktop":
                             "async_task", "query_process", "credential",
                             "event_task", "event_process", "service_launch", "native_transport",
                             "home_text", "task_store", "task_queue",
-                            "agent_core", "agent_channel", "agent_service", "agent_store", "agent_cli", "agent_desktop")
+                            "agent_core", "agent_channel", "agent_service", "agent_store", "agent_cli", "agent_desktop",
+                            "domain_service", "domain_identity", "domain_peer", "domain_jobs", "domain_migrate")
     packages["standalone"] = ("__init__", "guest", "panel", "disk")
 image_pack.ASSISTANT.clear()
 image_pack.ASSISTANT.update(packages)

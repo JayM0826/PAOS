@@ -21,7 +21,11 @@ _QUIT = dict(ok=True, data=dict(quit=True))
 def _check(fd):
     generation, _, _, state = agent_store._read(fd)
     if generation:
-        agent_service.validate(state)
+        if state.get("schema") == "domain.1":
+            from distribution.unified import domain_service
+            domain_service.validate(state)
+        else:
+            agent_service.validate(state)
 
 
 def _disk(stack, session, sha, fresh):

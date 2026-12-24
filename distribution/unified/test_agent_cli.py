@@ -68,6 +68,99 @@ class Commands(unittest.TestCase):
                 agent_cli.parse("help".ljust(129) + suffix)
 
 
+class DomainCommands(unittest.TestCase):
+    def test_commands_require_explicit_host_opt_in(self):
+        table = {
+            "identity list": {"op": "identity.list"},
+            "identity rotate alpha": {"op": "identity.rotate", "actor": "alpha"},
+            "grant list": {"op": "grant.list"},
+            "grant issue beta file.protect demo 32 86400": {
+                "op": "grant.issue", "actor": "beta", "cap": "file.protect",
+                "name": "demo", "uses": 32, "seconds": 86400},
+            "grant issue alpha file.inspect x1 1 1": {
+                "op": "grant.issue", "actor": "alpha", "cap": "file.inspect",
+                "name": "x1", "uses": 1, "seconds": 1},
+            "grant issue beta memory.read 1 120": {
+                "op": "grant.issue", "actor": "beta", "cap": "memory.read", "uses": 1, "seconds": 120},
+            "grant revoke 32": {"op": "grant.revoke", "id": 32},
+            "task access 128": {"op": "task.access", "id": 128},
+            "task cancel 1": {"op": "task.revoke", "id": 1},
+            "legacy status": {"op": "legacy.status"},
+            "job list": {"op": "job.list"},
+            "job cancel 128": {"op": "job.cancel", "id": 128},
+            "job submit alpha 1": {"op": "job.submit", "actor": "alpha", "id": 1},
+            "job submit beta 128 grant 32": {"op": "job.submit", "actor": "beta", "id": 128, "grant": 32},
+        }
+        for cmd, request in (
+                ("service list", {"op": "service.list"}),
+                ("task create file.inspect x", {"op": "task.create", "cap": "file.inspect", "name": "x"}),
+                ("task create file.protect x", {"op": "task.create", "cap": "file.protect", "name": "x"}),
+                ("task create memory.read", {"op": "task.create", "cap": "memory.read"}),
+                ("task show 1", {"op": "task.show", "id": 1}),
+                ("task receipt 128", {"op": "task.receipt", "id": 128}),
+                ("task run 1", {"op": "task.run", "id": 1}),
+                ("task run 128 grant 32", {"op": "task.run", "id": 128, "grant": 32})):
+            table["as alpha " + cmd] = {"op": "agent.request", "actor": "alpha", "request": request}
+        for cmd, expected in table.items():
+            with self.subTest(command=cmd):
+                self.assertEqual(agent_cli.parse("paos " + cmd + "\r\n", domain=True), expected)
+                for disabled in (False, None, 1, "true"):
+                    with self.assertRaises(ValueError):
+                        agent_cli.parse(cmd, domain=disabled)
+
+    def test_delegation_is_not_an_operator_prompt(self):
+        for command in ("paos task run 1", "as beta task run 1", "help", "quit", "desktop", "job list",
+                        "task approve 1", "task access 1", "task cancel 1", "task revoke 1", "file unprotect x",
+                        "file put x y", "identity rotate beta", "grant issue beta memory.read 1 1",
+                        "task list", "system status", "task show 1 grant 1", "task receipt 1 grant 1",
+                        "task create memory.read grant 1", "task create file.inspect ../x"):
+            with self.subTest(command=command), self.assertRaises(ValueError):
+                agent_cli.parse("as alpha " + command, domain=True)
+
+    def test_bad_arity_identity_and_numbers(self):
+        cases = ["identity rotate", "grant issue alpha 1 2", "grant issue alpha memory.read x 1 1",
+                 "grant issue beta file.protect 1 2", "grant issue beta file.inspect 2x 1 1",
+                 "job submit alpha", "job submit beta 1 2", "job submit alpha 1 grant",
+                 "task run 1 grant 1", "as alpha task run 1 grant 2 grant 3", "domain true",
+                 "as beta task run 1;quit", "grant revoke 33", "task cancel 129", "task access 0", "job cancel 129",
+                 "grant issue beta memory.read 33 1", "grant issue alpha memory.read 1 86401"]
+        for actor in ("Alpha", "root", "user", "alpha beta", "beta1"):
+            cases.extend([f"identity rotate {actor}", f"grant issue {actor} memory.read 1 1",
+                          f"as {actor} task run 1", f"job submit {actor} 1"])
+        for invalid in ("0", "-1", "+2", "01", "1.0", "１", "100000"):
+            cases.extend([f"grant revoke {invalid}", f"job cancel {invalid}",
+                          f"grant issue alpha memory.read {invalid} 1",
+                          f"grant issue beta memory.read 1 {invalid}"])
+        for start in ("as beta task run", "job submit alpha"):
+            cases.extend([start + " 129", start + " 1 grant 33", start + " 1 grant 0"])
+        for line in cases:
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                agent_cli.parse(line, domain=True)
+
+    def test_operator_file_text_is_never_a_command(self):
+        value = "as beta task run 1 grant 2"
+        for domain in (False, True):
+            self.assertEqual(agent_cli.parse("file put demo " + value, domain=domain),
+                             {"op": "file.put", "name": "demo", "text": value})
+
+    def test_console_and_help_are_scoped_per_session(self):
+        for domain in (True, False):
+            dispatch = Mock(return_value={"ok": True, "data": []})
+            source = io.StringIO("help\nas beta task run 1 grant 2\njob cancel 1")
+            sink = io.StringIO()
+            agent_cli.console(dispatch, source, sink, domain=domain)
+            guide, reply, truncated = map(json.loads, sink.getvalue().splitlines())
+            self.assertEqual("identity list" in guide["data"]["commands"], domain)
+            self.assertEqual(truncated, {"ok": False, "error": "invalid"})
+            if domain:
+                dispatch.assert_called_once_with({"op": "agent.request", "actor": "beta",
+                                                 "request": {"op": "task.run", "id": 1, "grant": 2}})
+                self.assertEqual(reply, dispatch.return_value)
+            else:
+                dispatch.assert_not_called()
+                self.assertEqual(reply, truncated)
+
+
 class Console(unittest.TestCase):
     def session(self, text, dispatch):
         source = io.StringIO(text)

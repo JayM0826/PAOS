@@ -22,11 +22,17 @@
 | [Full · Desktop events / 桌面事件](management/PLAN-281-290.md) | 286–290 | Deliver a classification notice without polling. Require confirmation and verify recovery without replay. / 无需手动刷新即可接收分类通知，确认后才执行，恢复时拒绝重放。 |
 | [v0.8 Beta · Home](management/PLAN-291-320.md) | 291–320 | Open Full normally. Keep documents, Meter and multiple tasks on one optional volume. Inspect history after restart and run a new task. / 正常启动 Full，在同一可选数据卷上保留文档、Meter 和多个任务。重启后回看历史并执行新任务。 |
 | [v0.8 Beta · Delegation / 委托](management/PLAN-321-380.md) | 321–330 | Run two scoped reads offline through a resident Core. Verify receipts and revocation after restart. / 经常驻 Core 离线执行两种受限读取，重启核对回执与撤权。 |
-| v0.8 Beta review / 复核 | 331–340 | Migrate Home safely. Verify authenticated local clients, concurrent tasks and service recovery. / 安全迁移 Home，验证本地客户端认证、并发任务与服务恢复。 |
+| [v0.8 Beta review / 复核](management/PLAN-331-340.md) | 331–340 | Migrate Home safely. Verify authenticated local clients, concurrent tasks and service recovery. / 安全迁移 Home，验证本地客户端认证、并发任务与服务恢复。 |
 | External development / 开放开发 | 341–350 | Package outside the checkout and run two independent applications under isolation. / 仓库外打包，隔离运行两个独立应用。 |
 | v0.9 Alpha review / 复核 | 351–360 | Qualify a named PC and boot Edge and Micro independently. Retain the real LAN gate until verified. / 验证具名 PC、Edge 和 Micro 独立启动，真实局域网条件保留至验证通过。 |
 | v0.9 Beta review / 复核 | 361–380 | Exercise trusted LAN delegation, intelligence ratings, budgeted routing, updates, OTA recovery and endurance. / 验证可信局域网委托、智能评级、预算调度、升级、在线更新恢复和长测。 |
 | v1.0 | 381+ | Require formal CTS verdicts, target hardware qualification, security review, long-run evidence and a declared support lifecycle. / 要求正式 CTS 裁决、目标硬件验证、安全评审、长期运行证据及明确的支持周期。 |
+
+## [331–340 · Persistent local delegation / 持久本地委托](management/PLAN-331-340.md)
+
+In Full, verify a read-only import, bounded grants across two boots, worker identity and competing requests. [ADR-062](spec/adr/ADR-062-local-domain.md) separates the active file projection from the historical archive. Keep the preview label until independent application identities, full Home continuity and broader hardware recovery are demonstrated.
+
+Full 验证只读导入、两次启动之间的有限授权、工作进程身份和并发请求。可操作的文件与历史归档分开。独立应用身份、完整 Home 状态连续性和更广泛硬件恢复仍待实证，维持开发预览。
 
 ## [321–330 · Delegated tasks / 委托任务](management/PLAN-321-380.md)
 

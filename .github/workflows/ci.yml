@@ -113,6 +113,23 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Local delegation with Rust Core, no VM / 本地委托与 Rust Core 无虚拟机联验
+        timeout-minutes: 5
+        run: |
+          test "$(id -u)" -ne 0
+          export PAOS_CORE_CLI="$PWD/target/debug/paos"
+          test -x "$PAOS_CORE_CLI"
+          python3 -B -W error -m unittest -v \
+            distribution.unified.test_domain_identity \
+            distribution.unified.test_domain_migrate \
+            distribution.unified.test_domain_peer \
+            distribution.unified.test_domain_jobs \
+            distribution.unified.test_domain_service \
+            distribution.unified.test_domain_recovery \
+            distribution.standalone.test_agent_gui_vm \
+            distribution.unified.test_agent_cli \
+            distribution.standalone.test_domain_vm \
+            sdk.python.test_core_bridge
       - name: Verify the optional local status classifier / 验证可选本机状态分类器
         run: |
           lab=$(mktemp -d "$RUNNER_TEMP/paos-intent.XXXXXXXX")

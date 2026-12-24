@@ -32,6 +32,8 @@ class Runtime:
         self._ready = False
         self._lock = Lock()
         self._grants = {}
+        self._devices = {}
+        self._targets = {}
         self._stack = ExitStack()
 
     @property
@@ -81,11 +83,28 @@ class Runtime:
         finally:
             self._lock.release()
 
+    def bind_actor(self, actor, label, epoch):
+        # A session device for this durable local generation. No key material.
+        # 持久主体代次在本次会话的设备映射，不含密钥。
+        device = f"{actor}.{epoch}"
+        fingerprint = label + format(epoch, "032x")
+        self._write("enroll", id=device, kind="device")
+        self._write("bind_identity", id=device, fingerprint=fingerprint)
+        for cap in _CAPS:
+            self._write("register", id=device + "." + cap, device=device, capability=cap)
+            self._write("start_service", id=device + "." + cap)
+        self._devices[actor] = device, dict(self._bindings, device_fingerprint=fingerprint)
+
+    def bind_task(self, n, actor):
+        _require(n not in self._targets and n not in self._grants)
+        self._targets[n] = self._devices[actor]
+
     def approve(self, n, cap):
         with self._operation(n, cap) as active:
             if active and n not in self._grants:
+                device, bindings = self._targets.get(n, ("agent", self._bindings))
                 self._write("trusted_grant", id=f"permit.{n}", actor="operator",
-                            task=f"task.{n}", service="agent." + cap, **self._bindings)
+                            task=f"task.{n}", service=device + "." + cap, **bindings)
                 self._grants[n] = cap
                 return True
         return False
@@ -106,7 +125,7 @@ class Runtime:
         return None
 
     def _dispatch(self, n, cap, callback):
-        task, service = f"task.{n}", "agent." + cap
+        task, service = f"task.{n}", self._targets.get(n, ("agent",))[0] + "." + cap
         self._write("submit", id=task, actor="operator", priority=1,
                     steps=[dict(service=service, grant=f"permit.{n}")])
         claim = self._api.call("claim", id=task)

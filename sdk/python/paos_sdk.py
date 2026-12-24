@@ -81,5 +81,11 @@ class Client:
     def task_receipt(self, id: int) -> dict:
         return _reply(self._transport({"op": "task.receipt", "id": _task_id(id)}))
 
-    def task_run(self, id: int) -> dict:
-        return _reply(self._transport({"op": "task.run", "id": _task_id(id)}))
+    def task_run(self, id: int, grant: int | None = None) -> dict:
+        """Reference a host-issued grant. / 仅引用宿主签发的授权。"""
+        request = {"op": "task.run", "id": _task_id(id)}
+        if grant is not None:
+            if type(grant) is not int or not 1 <= grant <= 32:
+                raise ValueError("expected an integer grant id in 1..32")
+            request["grant"] = grant
+        return _reply(self._transport(request))

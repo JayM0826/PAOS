@@ -121,7 +121,9 @@ These principles apply §§2, 6–10, 16, 27 and 41–44 together. The AI princi
 5. **Support autonomous one-time, standing and cross-device delegation without repeated prompts inside the authorized scope.** Recheck each execution. Proceed directly only when the active grant covers the actual action and mandatory confirmation rules are satisfied. Stop using the grant on material changes, expiry or revocation.
 6. **Users retain final control through revocable grants, auditable execution and independent controls on sensitive data transfers.** Read access excludes permission to send data to a model. Users can inspect tasks, revoke future authority and investigate uncertain outcomes.
 
-[ADR-061](../adr/ADR-061-agent-authority.md) limits the initial implementation. A trusted local single-user session uses a device principal as an agent proxy with one-time grants per task for `file.inspect` and `memory.read` only. The dedicated volume records unconsumed task approvals. This local experiment rebinds them to a fresh session only after state validation. Durable identity, standing grants and cross-device delegation remain planned.
+[ADR-061](../adr/ADR-061-agent-authority.md) scopes the initial trusted local preview to one agent and one-time task approvals for `file.inspect`, `memory.read` and `file.protect`. Only the operator may remove write protection.
+
+[ADR-062](../adr/ADR-062-local-domain.md) defines the `domain.1` experiment. Two local agents retain distinct identities across boots and map to separate session devices in one Rust Core. The owner controls rotation and bounded grants. Execution rechecks authority after queueing. Offline import retains history without transferring authority. Hardware identity and cross-device delegation still require separate evidence.
 
 ### Product strategy and openness
 

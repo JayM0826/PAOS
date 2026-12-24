@@ -91,6 +91,14 @@ def _equal(left, right):
     return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
 
 
+def _saved_tasks(state):
+    if state.get("schema") == "domain.1":
+        from distribution.unified import domain_service
+        domain_service.validate(state)
+        state = state["base"]
+    return state.get("tasks")
+
+
 def _exercise(process, deadline, previous):
     checked = []
 
@@ -213,7 +221,7 @@ def _launch(fd, disk, folder, exercise, *, keyboard=False, interactive=False):
         return dict(result, guest_poweroff=True, **stats)
 
 
-def run(image, sha, evidence):
+def _sessions(image, sha, evidence, launch, schema, verify):
     require(sys.platform == "linux" and os.geteuid() != 0, "ordinary Linux user required")
     with ExitStack() as stack:
         fd = shared_vm._image(stack, image, sha, evidence, recovery_guest._METER, recovery_guest._PIN)
@@ -231,19 +239,24 @@ def run(image, sha, evidence):
             folder = evidence / phase
             folder.mkdir(mode=0o700)
             require(meter_vm._disk(state, path) == before, "changed disk")
-            boot = _boot(fd, state, folder, previous)
+            boot = launch(fd, state, folder, previous)
             before = meter_vm._disk(state, path)
             with agent_store.Store(path) as store:
                 saved = store.load()
-            require(_equal(saved.get("tasks"), boot["tasks"]), "task journal mismatch")
-            previous = boot["tasks"]
+            require(_equal(_saved_tasks(saved), boot["tasks"]), "task journal mismatch")
+            previous = verify(saved, boot)
             boot.update(phase=phase, disk_sha256=sha256(before).hexdigest())
             persistent._write(folder / "io.json", boot)
             boots.append(boot)
-        report = dict(schema="paos.standalone.agent_vm.v1", sha256=sha, boots=boots,
+        report = dict(schema=schema, sha256=sha, boots=boots,
                       environment="qemu", activation_allowed=False, physical_evidence="not_run")
         persistent._write(evidence / "report.json", report)
         return report
+
+
+def run(image, sha, evidence):
+    return _sessions(image, sha, evidence, _boot, "paos.standalone.agent_vm.v1",
+                     lambda saved, boot: boot["tasks"])
 
 
 def main(argv=None):
