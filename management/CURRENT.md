@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [331–340](PLAN-331-340.md) · [Local authority / 本地授权](../spec/adr/ADR-062-local-domain.md)
+
+Stop at 340. Review [#484](https://github.com/JayM0826/PAOS/issues/484), main CI and [handover](HANDOVER.md). Keep originals, private domain volumes and unresolved receipts. The next package milestone needs separate authorization. / 止于 340。核对 #484、主线 CI 与交接，保留原介质、私有卷及未决记录。后续软件包里程碑另行授权。
+
 ## [321–330](PLAN-321-380.md) · [Agent console / 智能体终端](../distribution/unified/AGENT_CLI.md)
 
 Stop at 330. Verify [#482](https://github.com/JayM0826/PAOS/issues/482), exact main CI and [handover](HANDOVER.md). Preserve all earlier volumes. Migration and concurrency remain planned. / 止于 330。核对 #482、精确主线 CI 与交接。保留全部早期卷，迁移和并发仅规划。
