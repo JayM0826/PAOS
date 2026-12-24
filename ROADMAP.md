@@ -20,7 +20,20 @@
 | [Full · Asynchronous desktop / 异步桌面](management/PLAN-271-280.md) | 276–280 | Leave and reopen the task while pending. Inspect the classification, confirm the local action and check recovery without replay. / 等待时离开并重开任务，查看分类、确认本地操作并验证恢复时拒绝重放。 |
 | [Full · Service identity / 服务身份](management/PLAN-281-290.md) | 281–285 | Separate desktop and classifier identities, bind credential release to the service process and keep simple counts local. / 分离桌面与分类器身份，凭据供应绑定服务进程，简单计数留在本地。 |
 | [Full · Desktop events / 桌面事件](management/PLAN-281-290.md) | 286–290 | Deliver a classification notice without polling. Require confirmation and verify recovery without replay. / 无需手动刷新即可接收分类通知，确认后才执行，恢复时拒绝重放。 |
-| v1.0 | 291–300 | Formal acceptance, stable distribution and developer tooling / 正式验收、稳定发行及开发工具 |
+| [v0.8 Beta · Home](management/PLAN-291-320.md) | 291–320 | Open Full normally. Keep documents, Meter and multiple tasks on one optional volume. Inspect history after restart and run a new task. / 正常启动 Full，在同一可选数据卷上保留文档、Meter 和多个任务。重启后回看历史并执行新任务。 |
+| v0.9 Alpha | 321–350 | Qualify named hardware and demonstrate approved cross-device work on a real LAN. / 核验具名硬件，在真实局域网演示经授权的跨设备任务。 |
+| v0.9 Beta | 351–380 | Demonstrate a third-party SDK and sandbox, intelligence ratings, multi-device services, data migration and OTA recovery. / 演示第三方 SDK 与沙箱、智能评级、多设备服务、数据迁移和在线升级恢复。 |
+| v1.0 | 381+ | Require formal CTS verdicts, target hardware qualification, security review, long-run evidence and a declared support lifecycle. / 要求正式 CTS 裁决、目标硬件验证、安全评审、长期运行证据及明确的支持周期。 |
+
+## [291–320 · Home](management/PLAN-291-320.md)
+
+**What can an ordinary user do in PAOS today that they could not do in the previous version?** The [290 experiment](distribution/unified/EVENT-290.md) demonstrated a single classified task in a special configuration. The next target is a normal Full desktop where a user can save files, explicitly schedule more than one task and inspect results after restarting with the same data volume. Check RAM-only use separately. Keep online transport opt-in and attribute each result to its tested path.
+
+**今天的 PAOS，普通用户能够比上一版本多做什么事情？** [第 290 批实验](distribution/unified/EVENT-290.md)在专用配置下演示了单次分类任务。下一目标是让用户在正常启动的 Full 桌面上保存文件、显式安排多个任务，使用同一数据卷重启后查看结果。纯内存体验另测。线上传输仍需显式选择，分别注明每项结果的实际验证路径。
+
+These are evidence targets. A batch number cannot promote a version or set a release date. Work beyond 320 remains proposed. A passing Full emulator run cannot establish real-device support or LAN interoperability.
+
+以上为验证目标，批次编号不决定版本晋级或发布日期。第 320 批以后的工作仅作规划。Full 仿真通过不能证明实机支持或真实局域网互操作。
 
 ## [201–250 · PAOS Core](management/PLAN-201-250.md)
 
@@ -28,9 +41,9 @@ Start with one observable task. A trusted Linux operator installs a reviewed ext
 
 先验收一个可观察任务。可信 Linux 操作员安装经审查的外部声明式包，读取可用内存或总内存，核对所选数值后移除包。再在离线 Full USB 来宾内复验，并测试摘要不匹配和进程故障。固定解释进程只接收数据。进程与资源限制不能证明任意第三方可执行文件已获沙箱隔离。
 
-[Batches 221–240](management/PLAN-221-240.md) target a dedicated 1 MiB synthetic disk. Recover identity, application, permission, task and result, and files together. Verify the old or new generation after each cut and test completion on a separate disk. Whole-system and physical power-loss recovery remain open. Continue existing offline intelligence and distributed regressions. Defer new request policies and cross-device protocols for later planning. The [241–260 plan](management/PLAN-241-260.md) starts with one optional Full QEMU app. Batches 251–260 extend that journal to an optional document task on a fresh volume. [Batches 261–270](management/PLAN-261-270.md) move classification into the running guest while retaining a restricted transport relay. [Batches 271–280](management/PLAN-271-280.md) move inference into a supervised child process. [Batches 281–290](management/PLAN-281-290.md) separate service identity and add desktop notifications. Batches 291 onward remain proposals. Track [five product metrics](management/BATCHES.md) at each checkpoint.
+[Batches 221–240](management/PLAN-221-240.md) target a dedicated 1 MiB synthetic disk. Recover identity, application, permission, task and result, and files together. Verify the old or new generation after each cut and test completion on a separate disk. Whole-system and physical power-loss recovery remain open. Continue existing offline intelligence and distributed regressions. Defer new request policies and cross-device protocols for later planning. The [241–260 plan](management/PLAN-241-260.md) starts with one optional Full QEMU app. Batches 251–260 extend that journal to an optional document task on a fresh volume. [Batches 261–270](management/PLAN-261-270.md) move classification into the running guest while retaining a restricted transport relay. [Batches 271–280](management/PLAN-271-280.md) move inference into a supervised child process. [Batches 281–290](management/PLAN-281-290.md) separate service identity and add desktop notifications. [Batches 291–320](management/PLAN-291-320.md) target repeated use on the normal desktop. Track [five product metrics](management/BATCHES.md) at each checkpoint.
 
-[第 221–240 批](management/PLAN-221-240.md)针对独立 1 MiB 合成盘，联合恢复身份、应用、权限、任务及结果、文件五类状态。逐次强断后验明旧代或新代，另盘验证任务完成。整机及实机断电恢复仍待验证。智能与分布式继续既有离线回归，新增请求策略与跨设备协议后移，待另行规划。[第 241–260 批计划](management/PLAN-241-260.md)从 Full QEMU 显式启用的单个应用开始，第 251–260 批在新卷上扩展共享日志，按需启用文档任务。[第 261–270 批](management/PLAN-261-270.md)将分类请求移入运行中的来宾，保留受限网络转发。[第 271–280 批](management/PLAN-271-280.md)将推理请求移入受监管的子进程。[第 281–290 批](management/PLAN-281-290.md)分离服务身份并增加桌面通知。291 批起仅作规划。每个检查点跟踪[五项产品指标](management/BATCHES.md)。
+[第 221–240 批](management/PLAN-221-240.md)针对独立 1 MiB 合成盘，联合恢复身份、应用、权限、任务及结果、文件五类状态。逐次强断后验明旧代或新代，另盘验证任务完成。整机及实机断电恢复仍待验证。智能与分布式继续既有离线回归，新增请求策略与跨设备协议后移，待另行规划。[第 241–260 批计划](management/PLAN-241-260.md)从 Full QEMU 显式启用的单个应用开始，第 251–260 批在新卷上扩展共享日志，按需启用文档任务。[第 261–270 批](management/PLAN-261-270.md)将分类请求移入运行中的来宾，保留受限网络转发。[第 271–280 批](management/PLAN-271-280.md)将推理请求移入受监管的子进程。[第 281–290 批](management/PLAN-281-290.md)分离服务身份并增加桌面通知。[第 291–320 批](management/PLAN-291-320.md)聚焦正常桌面的重复使用。每个检查点跟踪[五项产品指标](management/BATCHES.md)。
 
 The [eight-line plan](management/PLAN-201-250.md) retains five-batch system checks and specifies a demonstration every ten batches. Carry hardware and UI checks throughout. Report CLI, serial, graphical and physical evidence separately for Full, Edge and Micro. Use [L0–L5](management/BATCHES.md) and [independent architecture review](management/QA.md) alongside the original gates. Usable desktop, supported reference hardware and isolation remain open product goals for v0.8 Beta and v0.9. Batch numbers alone cannot establish release readiness.
 
@@ -188,7 +201,7 @@ The [Live roadmap](docs/PAOS-LIVE-ROADMAP.md#en) sets acceptance criteria for th
 | 34 | Three guests, one task | After panel exit, the Desktop service stores the result. A new panel retrieves it without another request |
 | 35 | Replacement and failure checks | Test alternative clients and crashes separately. Repeat the demo and PC recovery checks against the exact main revision |
 
-Later targets are v0.7 external state and daily trials, v0.8 optional installation and rollback, v0.9 isolated apps and model packages, then v1.0 with a defined support and maintenance scope. The V1 assistant device gate requires separate evidence.
+For later stages use the current product gates at the top of this page. Installation and rollback need separate evidence. The V1 assistant device gate requires separate evidence.
 
 ## Engineering gates
 
@@ -296,7 +309,7 @@ Preserve G0-G7/V0-V4. G0/G1 Rust/SQL and Python validation; G2 C Micro; G3 Pytho
 | 34 | 三个来宾协作完成一项任务 | 面板退出后，Desktop 服务保存结果。新面板读取原结果，不重新发起请求 |
 | 35 | 界面替换与故障验证 | 分别测试替换客户端和异常退出。在主线精确提交上复验演示和 PC 恢复路径 |
 
-后续目标依次为 v0.7 外置状态和日常试用、v0.8 可选安装与回退、v0.9 隔离应用与模型包、v1.0 明确支持范围和维护周期。V1 助理机门槛须另行举证。
+后续阶段以本页顶部的产品里程碑为准，安装和回退须分别举证。V1 助理机门槛须另行举证。
 
 ## 工程门槛
 
