@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [271–280](PLAN-271-280.md) · [Async task / 异步任务](../distribution/unified/ASYNC-280.md) · [Resume / 交接](HANDOVER.md)
+
+Stop at 280. Preserve the one-shot trial. Consider completion notifications and stronger isolation next. / 止于 280，保留单次联验，后续建议评估完成通知与更强隔离。
+
 ## [261–270](PLAN-261-270.md) · [Resident worker / 常驻工作线程](../distribution/unified/RESIDENT-270.md) · [Resume / 交接](HANDOVER.md)
 
 Stop at 270. Preserve the consumed trial. Prioritize responsive input and process isolation in the next proposal. / 止于 270，保留已消耗的实测记录。下一阶段建议优先解决界面响应和进程隔离。
