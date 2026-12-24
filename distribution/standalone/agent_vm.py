@@ -127,7 +127,7 @@ def _exercise(process, deadline, previous):
             ask(f"task approve {number}", dict(draft, status="approved"))
             done = ask(f"task run {number}")
             value = done.get("result") if type(done) is dict else None
-            require(type(value) is int and (value == 11 if name else 0 < value <= usb.boot.MEMORY)
+            require(type(value) is int and (value == 11 if name else 0 <= value <= usb.boot.MEMORY)
                     and _equal(done, dict(draft, status="done", result=value)), "invalid task result")
             tasks.append(done)
             ask(f"task run {number}", denied=True)

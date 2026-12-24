@@ -4,6 +4,27 @@ Use the operator console attached to the running service. The optional `paos` pr
 
 请在已连接常驻服务的操作员控制台中输入命令。可选的 `paos` 前缀属于本逐行协议。接受数据库路径的 Rust 开发工具使用独立接口。应用通过 [Python SDK](../../sdk/python/README.md) 调用服务。请求不能自行声明身份或批准权限。
 
+## Boot and verify / 启动与复验
+
+Use the [Linux lab](README.md) as an ordinary user. Set `image` to the absolute path of the reviewed Full USB image, `pin` to its independently retained SHA-256 and `lab` to a new private directory outside the checkout. Use only synthetic files. Keep terminal input private. Each command needs a newline. A truncated final command is rejected.
+
+在 [Linux 台架](README.md)中使用普通账户。将 `image` 指向经审核的 Full USB 镜像绝对路径，`pin` 设为独立保留的镜像 SHA-256，`lab` 设为仓库外新建的私有目录。仅用合成数据，保护串口输入。每条命令须以换行结束，末尾截断的指令会被拒绝。
+
+~~~sh
+umask 077
+lab=$(mktemp -d "$HOME/paos-console.XXXXXXXX")
+python3 -B -m distribution.standalone.play_agent "$image" "$lab/session" --sha256 "$pin" --fresh
+# After quit, reopen the same session / 正常退出后重开
+python3 -B -m distribution.standalone.play_agent "$image" "$lab/session" --sha256 "$pin"
+# Two independent checks, each requires a fresh path / 独立验证各用新目录
+python3 -B -m distribution.standalone.agent_vm "$image" "$lab/serial" --sha256 "$pin"
+python3 -B -m distribution.standalone.agent_gui_vm "$image" "$lab/panel" --sha256 "$pin"
+~~~
+
+`play_agent` is headless. The separate panel probe uses an emulated keyboard and checks the framebuffer. A new 1 MiB volume is labeled `paos-agent`. It accepts up to 32 short ASCII files and 128 tasks. Never reuse Home or an earlier populated `agent.1` volume. The new format is `agent.2`. Preserve interrupted volumes and investigate them without reissuing the request. Volume checks detect corruption but cannot establish authenticity or prevent rollback.
+
+`play_agent` 不启用图形界面。独立面板验证使用仿真键盘并核对帧缓冲。新建 1 MiB 的 `paos-agent` 卷，最多 32 份 ASCII 短文档和 128 项任务。当前格式为 `agent.2`，不要复用 Home 或已有记录的早期 `agent.1` 卷。中断时保留原卷，排查时不得重放请求。卷校验能够检测损坏，不能证明来源或阻止整卷回滚。
+
 ## Try it offline / 离线试用
 
 On an empty test volume, create a sample and inspect it. Read the task ID from the create reply. Replace `1` below with that ID. Check the selected task before approval. If `demo` already exists, choose a new name to avoid replacing it.

@@ -80,11 +80,15 @@ class Session(unittest.TestCase):
         self.assertEqual(replies, [dict(ok=True, data=dict(tasks=0)), dict(ok=False, error="invalid"),
                                    dict(ok=False, error="denied"), play._QUIT])
         self.assertIn("PAOS CONSOLE READY", self.err.getvalue())
-        self.assertEqual(self.run_pipe(b"system status", fresh=False), [replies[0], play._QUIT])
+        self.assertEqual(self.run_pipe(b"system status\n", fresh=False), [replies[0], play._QUIT])
         self.assertRaises(FileExistsError, self.run_pipe, b"quit\n")
         self.sha = "b"*64
         self.assertRaises(RuntimeError, self.run_pipe, b"", False)
         self.assertEqual(self.launch.call_count, 2)
+
+    def test_partial_approval_never_sent(self):
+        self.assertEqual(self.run_pipe(b"task approve 1"), [dict(ok=False, error="invalid"), play._QUIT])
+        self.assertEqual(self.sent, [b"quit\n"])
 
     def test_unsafe_and_long_lines_are_never_split(self):
         replies = self.run_pipe(b"abc\x03\n" + b"x"*256 + b"task run 1\nquit\n")

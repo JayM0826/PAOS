@@ -75,7 +75,7 @@ def _commands(source, process):
             line = data.removesuffix(b"\r")
             # Never forward control characters or execute the tail of a bad line.
             # 不向串口透传控制字符，超长行尾部也不作为新命令执行。
-            yield (line.decode("ascii") if len(line) <= agent_cli._LIMIT
+            yield (line.decode("ascii") if char and len(line) <= agent_cli._LIMIT
                    and all(32 <= c <= 126 for c in line) else None)
             data.clear()
         if not char:

@@ -91,6 +91,9 @@ def console(dispatch, input_stream, output_stream):
             line = ""
         quitting = False
         try:
+            # A truncated task number can target another task. / 截断的编号可能指向另一项任务。
+            if not line.endswith("\n"):
+                raise ValueError("incomplete command")
             request = parse(line)
         except ValueError:
             encoded = '{"ok":false,"error":"invalid"}'

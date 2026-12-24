@@ -99,11 +99,17 @@ class Console(unittest.TestCase):
         bad = {"ok": False, "error": "invalid"}
         self.assertEqual(replies, [bad, dispatch.return_value, bad])
 
+    def test_incomplete_commands(self):
+        for text in ("task approve 1", "file put note x", "file unprotect note"):
+            dispatch = Mock()
+            self.assertEqual(self.session(text, dispatch)[0], [dict(ok=False, error="invalid")])
+            dispatch.assert_not_called()
+
     def test_service_errors_pass_through(self):
         errors = [{"ok": False, "error": code}
                   for code in ("invalid", "denied", "unavailable", "uncertain", "full", "timeout")]
         dispatch = Mock(side_effect=errors)
-        replies, _ = self.session("\n".join(["task approve 1"] * len(errors)), dispatch)
+        replies, _ = self.session("\n".join(["task approve 1"] * len(errors)) + "\n", dispatch)
         self.assertEqual(replies, errors)
         self.assertEqual(dispatch.call_count, len(errors))
 
@@ -112,7 +118,7 @@ class Console(unittest.TestCase):
                         {"ok": False, "error": "private"}, {"ok": True, "data": float("nan")},
                         {"ok": False, "error": "invalid", "log": "private"}):
             dispatch = Mock(side_effect=[failure, {"ok": True, "data": None}])
-            replies, _ = self.session("task run 1\ntask receipt 1", dispatch)
+            replies, _ = self.session("task run 1\ntask receipt 1\n", dispatch)
             self.assertEqual(replies, [{"ok": False, "error": "uncertain"}, {"ok": True, "data": None}])
             self.assertEqual(dispatch.call_args_list, [call({"op": "task.run", "id": 1}),
                                                        call({"op": "task.receipt", "id": 1})])
@@ -122,7 +128,7 @@ class Console(unittest.TestCase):
             task = dict(cap="file.protect", status="done", result=result)
             for command, data in (("task receipt 1", task), ("task list", [task])):
                 reply = dict(ok=True, data=data)
-                replies, _ = self.session(command, Mock(return_value=reply))
+                replies, _ = self.session(command + "\n", Mock(return_value=reply))
                 self.assertEqual(replies, [reply if type(result) is int and result == 1
                                            else dict(ok=False, error="uncertain")])
 
