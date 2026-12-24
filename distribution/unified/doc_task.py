@@ -1,0 +1,133 @@
+"""One document, one classification and one local measurement on a private journal.
+独占日志上的单文档、单次分类、单次本地测量。
+"""
+from hashlib import sha256
+
+
+TEXT = "show memory"
+MODEL = "Qwen3.7-Plus"
+MAX_OUTPUT = 32
+_STEPS = {"approved": (1,), "queued": (2,), "uncertain": (3,), "classified": (4,),
+          "executing": (5,), "done": (6,), "revoked": (2, 3, 5)}
+
+
+def _require(ok):
+    if not ok:
+        raise ValueError("document task rejected")
+
+
+def _valid_result(value):
+    return type(value) is int and 0 <= value <= 1536
+
+
+def validate(record, snapshot):
+    """Check the entire binding on encode and recovery. / 写入及恢复时核对全部绑定。"""
+    if record is None:
+        return
+    _require(type(record) is dict and record.keys() == {
+        "identity", "document", "model", "calls", "max_output", "generation",
+        "status", "input_tokens", "output_tokens", "label", "result"})
+    text = snapshot["root"].get("demo")
+    _require(type(text) is str and text == TEXT
+             and type(record["identity"]) is str and record["identity"] == snapshot["identity"]
+             and type(record["document"]) is str
+             and record["document"] == sha256(text.encode()).hexdigest()
+             and type(record["model"]) is str and record["model"] == MODEL
+             and type(record["calls"]) is int and record["calls"] == 1
+             and type(record["max_output"]) is int and record["max_output"] == MAX_OUTPUT)
+    status, step = record["status"], record["generation"]
+    _require(type(status) is str and type(step) is int and step in _STEPS.get(status, ())
+             and step <= snapshot["generation"])
+    inputs, outputs = record["input_tokens"], record["output_tokens"]
+    _require(type(inputs) is int and type(outputs) is int)
+    if step >= 4:
+        _require(type(record["label"]) is str and record["label"] == "system"
+                 and 1 <= inputs <= 4096 and 1 <= outputs <= MAX_OUTPUT)
+    else:
+        _require(record["label"] is None and inputs == outputs == 0)
+    _require(_valid_result(record["result"]) if status == "done" else record["result"] is None)
+
+
+def _advance(pages, previous, status, **receipt):
+    record = dict(previous, generation=previous["generation"] + 1, status=status, **receipt)
+    pages._replace("ai", record)
+    return record
+
+
+def dispatch(pages, query):
+    """Operator only, after guest shutdown. Never re-send an uncertain call.
+    仅供操作员在来宾关机后调用。未决请求绝不重发。
+    """
+    from ..inference.provider import Reply
+
+    snapshot = pages._verified()
+    record = snapshot["ai"]
+    if record is None or record["status"] != "queued" or not callable(query):
+        return False
+    intent = _advance(pages, record, "uncertain")
+    try:
+        reply = query(snapshot["root"]["demo"])
+        if type(reply) is not Reply or reply.label != "system":
+            return False
+        inputs, outputs = reply.prompt_tokens, reply.completion_tokens
+        if not (type(inputs) is int and 1 <= inputs <= 4096 and type(outputs) is int
+                and 1 <= outputs <= intent["max_output"]):
+            return False
+    except Exception:
+        return False
+    _advance(pages, intent, "classified", label="system", input_tokens=inputs, output_tokens=outputs)
+    return True
+
+
+class Service:
+    """Serial desktop controls. The model cannot grant access or supply code.
+    桌面串行控制，模型不能授权或提供代码。
+    """
+
+    def __init__(self, pages, runner):
+        _require("ai" in pages._current() and callable(runner))
+        self._pages, self._runner = pages, runner
+        self._denied = False
+
+    def snapshot(self):
+        record = self._pages._current()["ai"]
+        if record is None:
+            return dict(status="absent", denied=self._denied, result=None,
+                        input_tokens=0, output_tokens=0)
+        return dict(status=record["status"], denied=self._denied, result=record["result"],
+                    input_tokens=record["input_tokens"], output_tokens=record["output_tokens"])
+
+    def handle(self, key):
+        snapshot = self._pages._verified()
+        record = snapshot["ai"]
+        self._denied = True
+        if type(key) is not str:
+            return False
+        if record is None:
+            text = snapshot["root"].get("demo")
+            if key not in ("g", "b") or text != TEXT:
+                return False
+            calls = 1 if key == "g" else 0
+            if not calls:
+                return False
+            self._pages._replace("ai", dict(
+                identity=snapshot["identity"], document=sha256(text.encode()).hexdigest(),
+                model=MODEL, calls=calls, max_output=MAX_OUTPUT, generation=1,
+                status="approved", label=None, result=None, input_tokens=0, output_tokens=0))
+        elif key == "x" and record["status"] in ("approved", "queued", "classified"):
+            _advance(self._pages, record, "revoked")
+        elif key == "r" and record["status"] == "approved":
+            _advance(self._pages, record, "queued")
+        elif key == "r" and record["status"] == "classified":
+            intent = _advance(self._pages, record, "executing")
+            try:
+                result = self._runner()
+            except Exception:
+                return False
+            if not _valid_result(result):
+                return False
+            _advance(self._pages, intent, "done", result=result)
+        else:
+            return False
+        self._denied = False
+        return True

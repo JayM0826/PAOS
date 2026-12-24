@@ -6,7 +6,7 @@ set -u
 umask 077
 ulimit -c 0
 export PATH=/bin:/usr/bin HOME=/state TMPDIR=/dev/shm
-unset PAOS_LOCAL_DISK PAOS_RECOVERY PAOS_METER PAOS_SHARED PAOS_SHARED_CUT
+unset PAOS_LOCAL_DISK PAOS_RECOVERY PAOS_METER PAOS_SHARED PAOS_SHARED_CUT PAOS_AI
 local_disk=no
 if [ "$#" = 1 ] && [ "$1" = local-disk ]; then local_disk=yes; fi
 
@@ -55,7 +55,12 @@ local_volume() {
                 marker=PAOS-JOURNAL-V1
                 export PAOS_SHARED=1
                 if [ "$tag" = PAOS-SHARED-250-cut ]; then export PAOS_SHARED_CUT=1; fi ;;
-            PAOS-METER-*|PAOS-SHARED-*) fail local-identity ;;
+            PAOS-AI-260)
+                [ "$core_lab" = yes ] || fail local-identity
+                serial=paos-ai-260
+                marker=PAOS-JOURNAL-V1
+                export PAOS_AI=1 ;;
+            PAOS-METER-*|PAOS-SHARED-*|PAOS-AI-*) fail local-identity ;;
             PAOS-RECOVERY-seed|PAOS-RECOVERY-check|PAOS-RECOVERY-prepare|PAOS-RECOVERY-commit|PAOS-RECOVERY-execute)
                 serial=paos-recover-240
                 marker=PAOS-JOURNAL-V1
@@ -73,7 +78,7 @@ local_volume() {
     mode=0600
     if [ "${PAOS_RECOVERY:-}" = check ]; then mode=0400; fi
     /busybox chmod "$mode" /dev/vda && /busybox chown 1101:1101 /dev/vda || fail local-owner
-    if [ "${PAOS_METER:-}" != 1 ] && [ "${PAOS_SHARED:-}" != 1 ]; then
+    if [ "${PAOS_METER:-}" != 1 ] && [ "${PAOS_SHARED:-}" != 1 ] && [ "${PAOS_AI:-}" != 1 ]; then
         export PAOS_LOCAL_DISK=1
     fi
 }
@@ -142,8 +147,8 @@ if [ -f /standalone-init ] &&
     [ -r /sys/class/dmi/id/product_serial ] &&
     [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ]; then
     case "$local_disk:$(/busybox cat /sys/class/dmi/id/product_serial)" in
-        no:PAOS-CORE-220|yes:PAOS-METER-245|yes:PAOS-SHARED-250|yes:PAOS-SHARED-250-cut) core_lab=yes ;;
-        *:PAOS-METER-*|*:PAOS-SHARED-*) fail local-identity ;;
+        no:PAOS-CORE-220|yes:PAOS-METER-245|yes:PAOS-SHARED-250|yes:PAOS-SHARED-250-cut|yes:PAOS-AI-260) core_lab=yes ;;
+        *:PAOS-METER-*|*:PAOS-SHARED-*|*:PAOS-AI-*) fail local-identity ;;
     esac
 fi
 while read -r module; do

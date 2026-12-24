@@ -164,7 +164,45 @@ def _statistics(c, name, stats):
     c.text(220, 562, "F7 Back to list", INK)
 
 
-def _documents(c, doc, ram_only, local_disk):
+def _document_task(c, data):
+    # Only the public sample is shown. / 仅显示固定公开样本。
+    status = data["status"]
+    c.text(550, 55, "F7  Back to list", TEAL)
+    c.rect(212, 114, 560, 332, WHITE, 16)
+    c.text(238, 140, "/demo", INK, 3)
+    c.text(504, 140, status.title(), ALERT if status in ("uncertain", "executing") else TEAL, 3)
+    c.text(238, 194, "Public sample only: show memory", INK)
+    c.text(238, 228, "Broker between boots. Live target:", MUTED)
+    c.text(238, 256, "Paratera / Qwen3.7-Plus", TEAL)
+    c.text(238, 290, "1 request / up to 32 output tokens", MUTED)
+    c.rect(238, 326, 508, 2, RULE)
+    if data["output_tokens"]:
+        c.text(238, 350, f"Tokens in {data['input_tokens']}    Out {data['output_tokens']}", MUTED)
+    else:
+        c.text(238, 350, "Core action: read available memory once", MUTED)
+    if status == "done":
+        c.text(238, 392, f"Available: {data['result']} MiB", INK, 3)
+    else:
+        hint = {
+            "absent": "Approval locks this sample permanently.",
+            "approved": "R Queue for broker",
+            "queued": "Shut down for broker handoff.",
+            "uncertain": "Request outcome unknown. No retry.",
+            "executing": "Core outcome unknown. No retry.",
+            "classified": "R Read available memory once",
+            "revoked": "Permission revoked.",
+        }
+        c.text(238, 396, hint[status], TEAL)
+    if data["denied"]:
+        c.text(220, 464, "Action denied", ALERT)
+    if status == "absent":
+        c.text(220, 508, "G Approve once    B Test zero budget", INK)
+    elif status in ("approved", "queued", "classified"):
+        c.text(220, 508, "X Revoke", INK)
+    c.text(220, 556, "F7 Back to list", TEAL)
+
+
+def _documents(c, doc, ram_only, local_disk, ai_ready=False, ai_locked=False):
     mode, status = doc["mode"], doc["status"]
     names, index = doc["names"], doc["index"]
     if local_disk:
@@ -211,7 +249,10 @@ def _documents(c, doc, ram_only, local_disk):
         c.text(220, 490, feedback[status], ALERT if status == "full" else TEAL)
         if names:
             c.text(528, 490, "Up/Down Select", MUTED)
-        c.text(220, 536, "N New   O Open   R Rename   D Delete" if names else "N New", INK)
+        if ai_ready:
+            c.text(686, 82, "A AI", TEAL)
+        actions = "N New   O Open   R Rename   D Delete" if names else "N New"
+        c.text(220, 536, "N New   Sample locked   A AI task" if ai_locked else actions, INK)
         if local_disk:
             c.text(220, 570, "W Open root /" if work else "W Open /work", TEAL)
             if names:
@@ -360,7 +401,11 @@ def render(side, desk, state, rows):
         elif app == "insights":
             _details(c, insights.lines(rows))
         elif app == "documents":
-            _documents(c, desk["documents"], ram_only, local_disk)
+            if "ai" in desk:
+                _document_task(c, desk["ai"])
+            else:
+                _documents(c, desk["documents"], ram_only, local_disk,
+                           desk.get("ai_ready"), desk.get("ai_locked"))
         elif app == "apps" and "meter" in desk:
             _meter(c, desk["meter"])
         elif app == "apps":

@@ -20,13 +20,16 @@ def _require(ok):
         raise ValueError("meter guest denied")
 
 
-def _identity(shared=False):
+def _identity(shared=False, intelligence=False):
     # PID 1 checks the privileged SMBIOS serial before dropping privileges.
     # PID 1 在降权前检查仅特权用户可读的 SMBIOS 序列号。
+    _require(type(shared) is bool and type(intelligence) is bool and (not intelligence or shared))
+    profile = "PAOS_AI" if intelligence else "PAOS_SHARED" if shared else "PAOS_METER"
     _require(sys.platform == "linux" and os.geteuid() == os.getegid() == 1101
-             and os.environ.get("PAOS_SHARED" if shared else "PAOS_METER") == "1"
-             and ("PAOS_METER" if shared else "PAOS_SHARED") not in os.environ
-             and ("PAOS_SHARED_CUT" not in os.environ or shared and os.environ["PAOS_SHARED_CUT"] == "1")
+             and os.environ.get(profile) == "1"
+             and os.environ.keys() & {"PAOS_AI", "PAOS_SHARED", "PAOS_METER"} == {profile}
+             and ("PAOS_SHARED_CUT" not in os.environ
+                  or profile == "PAOS_SHARED" and os.environ["PAOS_SHARED_CUT"] == "1")
              and "PAOS_LOCAL_DISK" not in os.environ and "PAOS_RECOVERY" not in os.environ)
     state = core_guest._STATE.lstat()
     _require(state.st_mode == stat.S_IFDIR | 0o700 and state.st_uid == 1101)
@@ -34,6 +37,8 @@ def _identity(shared=False):
 
 def _admit():
     serial = b"paos-shared-250" if os.environ.get("PAOS_SHARED") == "1" else b"paos-meter-245"
+    if os.environ.get("PAOS_AI") == "1":
+        serial = b"paos-ai-260"
     _require(Path("/standalone-init").is_file() and Path("/role").read_bytes() == b"desktop\n"
              and Path("/sys/class/dmi/id/sys_vendor").read_bytes() == b"QEMU\n")
     info = _DISK.lstat()
@@ -74,9 +79,9 @@ def _run(raw, pin):
 
 
 @contextmanager
-def _journal(shared=False):
+def _journal(shared=False, intelligence=False):
     """Keep the volume exclusive until desktop shutdown. / 独占虚拟盘直至桌面退出。"""
-    _identity(shared)
+    _identity(shared, intelligence)
     raw = core_guest._read("app", app_manifest.MAX_BYTES)
     pin = core_guest._read("pin", 64).decode("ascii")
     _verify(raw, pin)
@@ -106,7 +111,7 @@ def _cut(stage):
 
 
 @contextmanager
-def open_shared():
+def open_shared(*, intelligence=False):
     from ..standalone.disk import _Folder
     from .shared_store import Pages
 
@@ -115,7 +120,7 @@ def open_shared():
             _require(type(name) is str and name == "work")
             return _Folder(self._pages, name)
 
-    with _journal(shared=True) as (fd, raw, pin):
+    with _journal(shared=True, intelligence=intelligence) as (fd, raw, pin):
         hook = _cut if "PAOS_SHARED_CUT" in os.environ else lambda stage: None
-        pages = Pages(fd, raw, pin, _run, hook=hook)
+        pages = Pages(fd, raw, pin, _run, hook=hook, intelligence=intelligence)
         yield Files(pages, "root"), pages.meter

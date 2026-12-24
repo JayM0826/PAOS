@@ -80,8 +80,8 @@ def measure_once(api, actor, task, grant, *, view=None):
 
 
 class Session:
-    """Only a fresh physical Enter can request a sample.
-    仅将本机新按下的回车键映射为一次采样。
+    """Enter and approved document tasks share the same Core session.
+    本机回车和已授权的文档任务共用同一核心会话。
     """
 
     def __init__(self, api):
@@ -106,16 +106,16 @@ def event(*parts):
     print("STANDALONE", *parts, flush=True)
 
 
-def _workspace(files=None, meter=None):
+def _workspace(files=None, meter=None, intelligence=None):
     # Only unified Full ships the desk. Shared mode provides both adapters.
     # 仅统一 Full 包含桌面，共享模式同时提供两个适配器。
     if Path("/standalone-init").is_file():
         from ..unified.desk import Desk
-        desk = Desk(files=files, meter=meter)
+        desk = Desk(files=files, meter=meter, intelligence=intelligence)
         desk.local_disk = files is not None
         desk.shared = files is not None and meter is not None
         return desk
-    require(files is None and meter is None)
+    require(files is None and meter is None and intelligence is None)
     return None
 
 
@@ -160,9 +160,11 @@ def console(session, show, keys, desk=None):
                 keys.arm()
             except (OSError, ValueError):
                 idle()
-        if desk is not None and desk.active and "meter" in view:
-            import json
-            print("PAOS_METER", json.dumps(view["meter"], sort_keys=True), flush=True)
+        if desk is not None and desk.active:
+            for field in ("meter", "ai"):
+                if field in view:
+                    import json
+                    print("PAOS_" + field.upper(), json.dumps(view[field], sort_keys=True), flush=True)
         event(*message)
 
     display("READY", total, available, cpus, int(keys is not None))
@@ -181,6 +183,7 @@ def console(session, show, keys, desk=None):
         # 应用聚焦时，回车和 Q 也只能交给桌面处理。
         if desk is not None and (desk.active or key in ("f1", "f2", "f3", "f4", "f5", "f8", "f9")):
             require(desk.handle(key))
+            state["tasks"] = session.count
             display("DESK", "closed")
             continue
         if key == "q":
@@ -212,12 +215,13 @@ def run():
     try:
         with ExitStack() as stack:
             files = meter = None
-            modes = ("PAOS_LOCAL_DISK", "PAOS_METER", "PAOS_SHARED")
+            modes = ("PAOS_LOCAL_DISK", "PAOS_METER", "PAOS_SHARED", "PAOS_AI")
             require(sum(name in os.environ for name in modes) <= 1)
             require("PAOS_SHARED_CUT" not in os.environ or "PAOS_SHARED" in os.environ)
-            if "PAOS_SHARED" in os.environ:
+            ai = "PAOS_AI" in os.environ
+            if ai or "PAOS_SHARED" in os.environ:
                 from ..unified.meter_guest import open_shared
-                files, meter = stack.enter_context(open_shared())
+                files, meter = stack.enter_context(open_shared(intelligence=ai))
             elif "PAOS_LOCAL_DISK" in os.environ:
                 from .disk import volume
                 files = stack.enter_context(volume())
@@ -237,7 +241,13 @@ def run():
                 console(session, show, None, desk=_workspace(files) if files is not None else None)
             else:
                 with closing(keys):
-                    console(session, show, keys, desk=_workspace(files, meter))
+                    intelligence = None
+                    if ai:
+                        # A classified document may request just one local measurement.
+                        # 完成分类的文档只能请求一次本机内存采样。
+                        from ..unified.doc_task import Service
+                        intelligence = Service(files._pages, lambda: session.measure()[1])
+                    console(session, show, keys, desk=_workspace(files, meter, intelligence))
             requested_stop = True
     except (CoreError, OSError):
         if not requested_stop:
