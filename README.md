@@ -14,6 +14,12 @@
 
 [20 seconds of QEMU stills](showcase/paos-qemu.mp4?raw=true) · [Build from source](distribution/unified/README.md) · [Contribute](CONTRIBUTING.md)
 
+### Can a document ask PAOS to check memory?
+
+In Full QEMU, save `show memory` in F8 and approve one classification. A host broker handles the model request between boots. PAOS runs the approved Core task, saves the reading and refuses to repeat it after restart. The public demo runs offline. A separate trial used Qwen3.7-Plus.
+
+[Reproduce the three boots](distribution/unified/DOC-260.md) · [Measurements and limits](PROGRESS.md)
+
 ### Three experiments to inspect
 
 - [Recovery](distribution/unified/RECOVERY-240.md)　Eight Full boots and two forced stops. Five synthetic records recovered together on a dedicated volume. Revocation survived a restart.
