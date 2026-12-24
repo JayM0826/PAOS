@@ -10,6 +10,10 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+### Continue development on another computer
+
+Clone the repository with Git and open its root in Codex. Ask **“Take over PAOS, check the environment and report the current handover.”** No previous chat is required. With Python 3.11+ run `./bootstrap.ps1` on Windows or `bash bootstrap.sh` on Linux for an offline check. [Prepare dependencies, verify GitHub CI or build Core](management/TAKEOVER.md).
+
 ### Does a grant survive a reboot? · Batches 331–340
 
 The Full prototype now has a local domain for one owner and two fixed agents, `alpha` and `beta`. The owner can limit a grant to a document version, a number of uses and an expiry time. **Two QEMU boots verified the remaining use and the first receipt.** [Evidence and limits](https://github.com/JayM0826/PAOS/issues/484). This offline QEMU experiment uses a private `domain.1` volume. It does not verify hardware identity, multi-user isolation or online inference.

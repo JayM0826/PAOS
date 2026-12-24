@@ -1,5 +1,7 @@
 # Current priorities / 当前优先级
 
+[New machine bootstrap / 跨机初始化](TAKEOVER.md) · [#486](https://github.com/JayM0826/PAOS/issues/486). Recover context first. Verify exact main CI and ownership before writing. No automatic batch launch. / 先恢复上下文，写入前核对精确主线 CI 和协调权，不自动启动批次。
+
 ## [331–340](PLAN-331-340.md) · [Local authority / 本地授权](../spec/adr/ADR-062-local-domain.md)
 
 Stop at 340. Review [#484](https://github.com/JayM0826/PAOS/issues/484), main CI and [handover](HANDOVER.md). Keep originals, private domain volumes and unresolved receipts. The next package milestone needs separate authorization. / 止于 340。核对 #484、主线 CI 与交接，保留原介质、私有卷及未决记录。后续软件包里程碑另行授权。

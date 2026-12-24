@@ -1,5 +1,11 @@
 # Batch delivery and sessions / 批次交付与会话管理
 
+## Moving between machines / 跨机器接管
+
+Apply the [takeover procedure](TAKEOVER.md) on a new host, after a move or when local context conflicts with repository records. The coordinator checks a clean checkout, the handover baseline, public main and its latest push CI at the exact revision, open PRs and outstanding work. Track each host's setup and evidence separately. Record missing capabilities, changed dependencies and the independent review. Keep the old coordinator paused before transferring write ownership. No scheduler, credential migration or automatic batch transition.
+
+新机器、迁移环境或上下文冲突时执行[接管流程](TAKEOVER.md)。主进程核对干净的检出、交接基线、公开主线、精确提交最近一次推送 CI、未合并 PR 和待办。各机环境及证据分列，记录能力缺口、依赖变化和独立审核。先确认原协调者已停止写入，再移交写权限。不启动调度器，不迁移凭据，不自动进入下一批。
+
 ## Independent verification / 独立验证
 
 Apply the [QA procedure](QA.md) at each candidate. The main coordinator assigns Dot independent review and light tests, Codex Cloud bounded checks and the Linux lab full runtime and endurance tests. Record the exact SHA, required coverage and omissions before merge. No implicit long runs or autonomous merges.
