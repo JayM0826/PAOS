@@ -100,6 +100,8 @@ class Desk:
         storage = self.notes.storage
         if self._app == "documents":
             state["documents"] = self.documents.snapshot()
+            if getattr(self._intelligence, "resident", False) is True:
+                state["resident"] = True
             if self._show_ai:
                 state["ai"] = self._intelligence.snapshot()
             elif self._sample_selected(state["documents"]):

@@ -82,6 +82,15 @@ select_mode() {
             0x0001) networks=$((networks + 1)) ;;
         esac
     done
+    # Only the resident document lab combines a local journal with the relay NIC.
+    # 仅常驻文档台架允许本地日志盘与中继网卡并存。
+    if [ -r /sys/class/dmi/id/product_serial ] &&
+        [ "$(/busybox cat /sys/class/dmi/id/product_serial)" = PAOS-AI-270 ]; then
+        [ "$role" = desktop ] && [ "$blocks" = 1 ] && [ "$networks" = 1 ] &&
+            [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ] || fail ai-profile
+        durable=local
+        return 0
+    fi
     if [ "$blocks" = 0 ] && [ "$role" = desktop ]; then
         set -- /sys/block/vd*
         [ "$#" = 1 ] && [ ! -e "$1" ] && [ ! -L "$1" ] || fail disk-count

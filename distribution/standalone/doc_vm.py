@@ -34,7 +34,7 @@ def command(fd, disk, work, *, cut=False):
                    "-device", "virtio-blk-pci,drive=local,serial=paos-ai-260"]
 
 
-def _frame(frame, state, phase, receipt):
+def _frame(frame, state, phase, receipt, *, resident=False):
     width, height = frame.size
     require(width >= 800 and height >= 600, "workspace resolution")
     side = 1200 if width >= 1200 and height >= 900 else 800
@@ -44,11 +44,13 @@ def _frame(frame, state, phase, receipt):
                status="saved" if phase == "queue" else "ready")
     desk = dict(local_disk=True, offset=0, notes=dict(slot=1, text="", cursor=0, counts=[0, 0, 0]),
                 app="documents", documents=doc, ai=receipt)
+    if resident:
+        desk["resident"] = True
     expected = panel.pixels(state, side, desk=desk)
     require(all(actual[i::3] == expected[2-i::4] for i in range(3)), "document task frame mismatch")
 
 
-def _exercise(vm, deadline, phase, previous, log, lines):
+def _exercise(vm, deadline, phase, previous, log, lines, *, resident=False):
     log.write(b"\n".join(lines) + b"\n")
     total, available, _ = map(int, usb.READY.fullmatch(lines[1]).groups())
     state = dict(page=1, total=total, available=available, cpus=1, tasks=0,
@@ -65,18 +67,30 @@ def _exercise(vm, deadline, phase, previous, log, lines):
     for key in (_CREATE if phase == "queue" else ("f8",)):
         require(send(key) == [_FILES], "unexpected document event")
         log.write(_FILES + b"\n")
-    for key, status, denied in _PLAN[phase]:
+    plan = _PLAN[phase]
+    if resident and phase == "queue":
+        # Same live desktop through classification and execution.
+        # 分类与执行在同一次桌面会话中完成。
+        plan = plan[:-1] + (("r", "classified", False), ("r", "done", False))
+    for key, status, denied in plan:
         reply = send(key, 2)
         require(reply[0].startswith(_PREFIX) and reply[1] == _FILES, "missing AI receipt")
         payload = reply[0][len(_PREFIX):]
         receipt = dict(previous, status=status, denied=denied)
-        if (phase, key) == ("execute", "r"):
+        if resident and phase == "queue" and status == "classified":
+            usage = json.loads(payload.decode("ascii"))
+            for name, maximum in (("input_tokens", 4096), ("output_tokens", 32)):
+                value = usage[name]
+                require(type(value) is int and 1 <= value <= maximum, "invalid usage")
+                receipt[name] = value
+            previous = receipt
+        if status == "done" and phase != "restore":
             value = json.loads(payload.decode("ascii"))["result"]
             require(type(value) is int and 0 <= value <= total, "invalid memory result")
             receipt["result"] = value
         require(payload == json.dumps(receipt, sort_keys=True).encode("ascii"), "unexpected AI receipt")
         log.write(b"\n".join(reply) + b"\n")
-        _frame(vm.shot(f"{len(keys):03d}-{status}"), state, phase, receipt)
+        _frame(vm.shot(f"{len(keys):03d}-{status}"), state, phase, receipt, resident=resident)
         receipts.append(receipt)
 
     for key, expected in (("f7", [_FILES]), ("esc", [b"STANDALONE DESK home"]),

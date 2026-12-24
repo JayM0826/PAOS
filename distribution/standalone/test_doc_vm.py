@@ -31,18 +31,15 @@ class Controls(unittest.TestCase):
             d.command(21, 22, Path("/tmp/example"), cut=True)
 
 
-@unittest.skipUnless(sys.platform == "linux", "Linux journal")
-class Sessions(unittest.TestCase):
+class DesktopProbe:
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.runner = Mock(return_value=123)
         self.corrupt = False
 
-    def boot(self, usb, fd, folder, phase, value, raw, pin, *, machine, exercise):
-        self.assertIs(machine, d.command)
-        pages = shared_store.Pages(fd, raw, pin, d._never, intelligence=True)
+    def desktop(self, pages, service, phase, value, exercise):
         desk = Desk(files=disk._Folder(pages, "root"), meter=pages.meter,
-                    intelligence=d.doc_task.Service(pages, self.runner))
+                    intelligence=service)
         vm = Mock()
         state = dict(page=1, total=1400, available=1100, cpus=1, tasks=0, shared=True,
                      core=True, keyboard=True, status="ready", local_disk=True)
@@ -83,6 +80,14 @@ class Sessions(unittest.TestCase):
             power.assert_called_once()
             vm.process.kill.assert_not_called()
         return result
+
+
+@unittest.skipUnless(sys.platform == "linux", "Linux journal")
+class Sessions(DesktopProbe, unittest.TestCase):
+    def boot(self, usb, fd, folder, phase, value, raw, pin, *, machine, exercise):
+        self.assertIs(machine, d.command)
+        pages = shared_store.Pages(fd, raw, pin, d._never, intelligence=True)
+        return self.desktop(pages, d.doc_task.Service(pages, self.runner), phase, value, exercise)
 
     def sessions(self, stage, sha="a"*64):
         with patch.object(d.shared_vm, "_boot", side_effect=self.boot):

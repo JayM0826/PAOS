@@ -1,5 +1,25 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-24 · [261–270](management/PLAN-261-270.md) · [Resident task / 常驻任务](distribution/unified/RESIDENT-270.md)
+
+[CI, tests and timing / 集成检查、测试与耗时](https://github.com/JayM0826/PAOS/issues/474) · [ADR-057](spec/adr/ADR-057-resident-task.md). Full QEMU L3. No G/V promotion, physical activation or formal CTS run. / 仅 Full 仿真 L3。G、V 不变，未操作实机，未运行正式 CTS。
+
+Guest / 来宾 `4ec9fb7` · Full SHA-256 `d7c1a5fba289f70fbe0405f2cbd05194016fdab6a0bd334f4f01607b2aacc591` · bundle `b1e017a5227b6f4945c931bfa1848543e40b3b0cdfdbc4726d9519b435e5280f` · harness / 工具 `79cdd4f`.
+
+265 · One isolated TLS classification, one interrupted request retained as uncertain, one independent refusal suite. No UI or Core score at this gate. / 一次隔离 TLS 分类，一次中断保留未决状态，一套独立拒绝测试。此节点不统计界面和 Core。
+
+| Measure / 指标 | 270 · Full QEMU |
+|---|---|
+| Integration / 集成 | One Core reading per run after guest HTTPS and explicit confirmation. Guest admission, claim and settlement follow `measure_once`. The fixture used 48/1 tokens. One separate operator trial of Paratera Qwen3.7-Plus used 68/1, label system, no retry, price unknown. Both measured 1289 MiB. / 每轮来宾 HTTPS 分类并显式确认后，Core 经准入、认领和结算读取一次。替身输入输出为 48/1，另测并行科技一次，68/1，分类 system，未重试，金额未知。两轮均为 1289 MiB。 |
+| Usability / 可用性 | 10/10 actions per run. Six task frames before shutdown and two after restart. Across the scripted workflow including exit, 36 keys instead of the previous 42. The English panel waits for the network. / 每轮十项操作通过，关机前六帧、重启后两帧。含退出在内，脚本按键从 42 次降至 36 次。英文界面同步等待网络。 |
+| Reliability / 可靠性 | 1/1 ordinary restart per run without forwarding. Generation 8, receipt and disk digest unchanged. Zero recovery writes. Replay refused. Two unresolved module states covered, no hard power cut here. / 每轮一次正常重启，恢复时无转发。第 8 代、回执与盘摘要保持不变，零写入，拒绝重放。覆盖两类模块未决状态，未做强断。 |
+| Reproduction / 复现 | Independent 1/1 offline replay on a fresh volume using the verified image, 1268 MiB, 114.289 s. Primary offline 125.978 s. Different loads. / 独立复验一次，使用已核验镜像和新盘，1268 MiB、114.289 秒。主测 125.978 秒，负载不同。 |
+| Independence / 独立性 | No shutdown or host journal edit before the result. PAOS owns TLS, classification validation, action and persistence. QEMU supplies firmware, devices and keys. A trusted operator forwards encrypted traffic and supplies a volatile credential over a private local channel. / 返回结果前无需关机或宿主改盘。PAOS 负责 TLS、分类校验、执行和持久化。QEMU 提供固件、设备和按键。可信操作者转发加密流量并通过私有本地通道临时供应凭据。 |
+
+The VM report deliberately leaves `online_verified=false`. Live attribution requires separate operator evidence including the reviewed endpoint, certificate pin and one-use credential delivery. The lab receipt confirms channel completion only. The service shares the desktop process. Only the fixed public sample is eligible.
+
+仿真报告刻意保留 `online_verified=false`。线上来源须另核操作者的目的地、证书指纹和一次凭据交付记录。台架回执仅证明通道完成。服务与桌面共用进程，只接受固定公开样本。
+
 ## 2026-12-24 · [251–260](management/PLAN-251-260.md) · [Document task / 文档任务](distribution/unified/DOC-260.md)
 
 [Review, CI and regression / 审核、CI 与回归](https://github.com/JayM0826/PAOS/issues/472) · [ADR-056](spec/adr/ADR-056-document-task.md). Full QEMU L3 only. No G/V promotion or formal CTS run. / 仅 Full 仿真 L3。G、V 不变，未执行正式 CTS。

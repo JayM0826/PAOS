@@ -28,7 +28,7 @@ def _context(ca_pem):
     return ctx
 
 
-def _attempt(host, model, pin, ca_pem, read_key):
+def _attempt(host, model, pin, ca_pem, read_key, *, document=False):
     phase = "config"
     try:
         deadline = time.monotonic() + 25
@@ -37,6 +37,9 @@ def _attempt(host, model, pin, ca_pem, read_key):
                           and callable(read_key))
         provider._require(provider._target("https://" + host + _PATH, None) == (host, 443, _PATH))
         provider.validate_model(model)
+        provider._require(type(document) is bool)
+        if document:
+            provider._require(host == "llmapi.paratera.com" and model == "Qwen3.7-Plus")
         ctx = _context(ca_pem)
 
         # Transparent TCP relay only. The guest authenticates the origin, and
@@ -54,7 +57,7 @@ def _attempt(host, model, pin, ca_pem, read_key):
                 provider._remaining(deadline)
                 phase = "credential"
                 key = read_key()
-                body = provider._payload(model, key, _SAMPLE, 32, provider.SYSTEM)
+                body = provider._payload(model, key, "show memory" if document else _SAMPLE, 32, provider.SYSTEM)
                 provider._remaining(deadline)
                 phase = "https"
                 data = provider._exchange(tls, host, 443, _PATH, key, body, deadline)
@@ -68,11 +71,11 @@ def _attempt(host, model, pin, ca_pem, read_key):
         return phase
 
 
-def query(host, model, pin, ca_pem, read_key) -> provider.Reply:
+def query(host, model, pin, ca_pem, read_key, *, document=False) -> provider.Reply:
     """Caller owns admission, durable intent and a bounded credential callback.
     调用方负责准入、持久化意图和受限的凭据回调。失败后不重试。
     """
-    result = _attempt(host, model, pin, ca_pem, read_key)
+    result = _attempt(host, model, pin, ca_pem, read_key, document=document)
     if type(result) is provider.Reply:
         return result
     # Raise outside the sensitive frame and any active exception handler.

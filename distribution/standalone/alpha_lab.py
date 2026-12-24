@@ -36,6 +36,11 @@ def run(image, sha, evidence, config, read_key, serve):
     """The VM must finish successfully AND both single-use channels must close.
     来宾成功退出并且两个一次性通道均正常关闭后才算通过。
     """
+    return _channels(config, read_key, serve, lambda *paths: alpha_vm.run(image, sha, evidence, *paths))
+
+
+def _channels(config, read_key, serve, launch):
+    """Attach two fresh private listeners to one launch. / 每次启动使用两个新建私有监听端口。"""
     stop = threading.Event()
     active = {}
     lock = threading.Lock()
@@ -80,7 +85,7 @@ def run(image, sha, evidence, config, read_key, serve):
             thread.start()
             threads.append(thread)
         try:
-            result = alpha_vm.run(image, sha, evidence, *paths)
+            result = launch(*paths)
             # Only natural EOF counts. Cancellation can itself manufacture EOF.
             # 仅认可自然结束，主动取消也可能产生 EOF。
             for thread in threads:

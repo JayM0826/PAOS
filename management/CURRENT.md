@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [261–270](PLAN-261-270.md) · [Resident worker / 常驻工作线程](../distribution/unified/RESIDENT-270.md) · [Resume / 交接](HANDOVER.md)
+
+Stop at 270. Preserve the consumed trial. Prioritize responsive input and process isolation in the next proposal. / 止于 270，保留已消耗的实测记录。下一阶段建议优先解决界面响应和进程隔离。
+
 ## [251–260](PLAN-251-260.md) · [Document task / 文档任务](../distribution/unified/DOC-260.md) · [Resume / 交接](HANDOVER.md)
 
 Stop at 260. Keep the public fixture separate from the consumed live attempt. / 止于 260，公开替身与已消耗的线上请求隔离。
