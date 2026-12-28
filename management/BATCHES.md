@@ -16,6 +16,27 @@ The [eight engineering lines](PC-26-30.md) share one coordinator, one agent limi
 
 [Engineering memory / 研发记忆](README.md) · [Vision / 愿景](../VISION.md) · [Roadmap / 路线](../ROADMAP.md) · [Task record / 任务记录](TEMPLATE.md)
 
+## From batch 351 · AI responsibilities and autonomy / 第 351 批起的 AI 职责与自主能力
+
+[Architecture §1](../spec/en/PAOS-Architecture-v0.5-en.md#ai-roles) · [架构第 1 章](../spec/zh/PAOS-Architecture-v0.5-zh.md#ai-roles) · [ADR-064](../spec/adr/ADR-064-resident-goals.md)
+
+At intake and every five batches identify which of the six roles changed and which remain untested. Name the delegator and revocation path for the digital representative, the equivalent Core operation for unified interaction, the measured effect and override for resource management, the eligibility and budget decision for intelligence scheduling, each device's authority and recovery for coordination, and an independent caller for shared application intelligence. Record the scope and reason for any omission.
+
+立项及每五批复核时，标明六项角色中哪些有变化、哪些未验。数字代理人列明委托人与撤权方式；统一交互入口列明等价 Core 操作；系统资源管理者记录实测效果与接管方式；智能调度中心记录资格和预算决策；跨设备协调者逐设备记录权限与恢复；第三方公共智能服务提供独立调用方证据。缺项列明范围和原因。
+
+| Cumulative level / 累积等级 | Minimum review evidence / 最低评审证据 |
+|---|---|
+| A0 | Response without effects / 对话无系统操作 |
+| A1 | Intent, proposed action and unsupported request rejection / 意图、拟执行操作与不支持请求的拒绝 |
+| A2 | Scoped execution, denial after revocation and durable recovery / 授权执行、撤权拒绝、持久回执恢复 |
+| A3 | Derived plan, changed dependency, safe replanning, verified result and no duplicate on resume / 目标推导计划、依赖变化、安全重规划、结果核验、恢复不重复 |
+| A4 | Timed observation, measured policy adjustment, user stop and restoration / 定时观测、策略调整实测、用户中止与恢复 |
+| A5 | Long-term cross-profile delegation, partition and reconciliation without duplicate effects / 跨规格长期委托、网络分区及恢复核对，无重复效果 |
+
+For each scenario publish the revision, image, profile, entry point, actor, grants, model or deterministic path, operator help, redacted observations, failure cases and first missing proof. An independent reviewer checks the same build against the architecture. Claim only consecutive demonstrated levels on that path. Missing prerequisites leave the level unverified. Record partial higher behaviors separately. Repeat after relevant changes. Keep A0–A5 separate from L0–L5, model ratings, five product metrics, G/V, CTS and release decisions. No score confers authority.
+
+逐场景公布提交、镜像、规格、入口、主体、授权、模型或确定性路径、人工协助、脱敏观测、失败场景和首个证据缺口。独立评审人按架构复核同一构建。只认定同一路径连续验证的等级，缺少前置证据则保持未验证，较高等级的局部行为单列。相关改动后重验。A0–A5 与 L0–L5、模型评级、五项产品指标、G/V、CTS 和版本发布分别裁定。评分不产生授权。
+
 ## From batch 291 · What changed for users? / 第 291 批起的用户可见增益
 
 **What can an ordinary user do in PAOS today that they could not do in the previous version?**

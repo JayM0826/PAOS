@@ -24,9 +24,18 @@
 | [v0.8 Beta · Delegation / 委托](management/PLAN-321-380.md) | 321–330 | Run two scoped reads offline through a resident Core. Verify receipts and revocation after restart. / 经常驻 Core 离线执行两种受限读取，重启核对回执与撤权。 |
 | [v0.8 Beta review / 复核](management/PLAN-331-340.md) | 331–340 | Migrate Home safely. Verify authenticated local clients, concurrent tasks and service recovery. / 安全迁移 Home，验证本地客户端认证、并发任务与服务恢复。 |
 | External development / 开放开发 | 341–350 | Package outside the checkout and run two independent applications under isolation. / 仓库外打包，隔离运行两个独立应用。 |
-| v0.9 Alpha review / 复核 | 351–360 | Qualify a named PC and boot Edge and Micro independently. Retain the real LAN gate until verified. / 验证具名 PC、Edge 和 Micro 独立启动，真实局域网条件保留至验证通过。 |
-| v0.9 Beta review / 复核 | 361–380 | Exercise trusted LAN delegation, intelligence ratings, budgeted routing, updates, OTA recovery and endurance. / 验证可信局域网委托、智能评级、预算调度、升级、在线更新恢复和长测。 |
-| v1.0 | 381+ | Require formal CTS verdicts, target hardware qualification, security review, long-run evidence and a declared support lifecycle. / 要求正式 CTS 裁决、目标硬件验证、安全评审、长期运行证据及明确的支持周期。 |
+| [Resident goals / 常驻目标执行](management/PLAN-351-400.md) | 351–360 | Preview a plan offline, run only its authorized steps in Full and recover without replay. / 离线预览计划，在 Full 逐步核权执行，恢复时避免重放。 |
+| Hardware qualification / 硬件验证 | 361–370 | Verify virtual USB, PC readiness, standalone Edge and Micro, then review v0.9 Alpha evidence. / 验证虚拟 USB、PC 就绪条件及 Edge 和 Micro 独立运行，再复核 v0.9 Alpha 证据。 |
+| System resources and SDK / 系统资源与 SDK | 371–380 | Test scoped system access and recovery from an independent application. / 从独立应用验证受限系统访问及恢复。 |
+| AI and delegation / 智能与委托 | 381–390 | Route two apps within budgets and verify delegated actions across devices on a real LAN. / 在预算内为两个应用择路，在真实局域网验证跨设备委托。 |
+| Developer preview review / 开发者预览复核 | 391–400 | Verify updates, credential renewal, endurance and independent installation before reviewing v0.9 Beta. / 验证更新、凭据续期、长测与独立安装，再复核 v0.9 Beta。 |
+| v1.0 | Open / 待定 | Require formal CTS verdicts, target hardware qualification, security review, long-run evidence and a declared support lifecycle. / 要求正式 CTS 裁决、目标硬件验证、安全评审、长期运行证据及明确的支持周期。 |
+
+## [351–400 · AI roles and authorized work / AI 角色与授权执行](management/PLAN-351-400.md)
+
+Only 351–360 are in execution scope. A Full operator names a goal and a document. The resident service derives the required steps and requests each operation through Core under the selected agent's grants. Compare the result and recovery with manually submitted tasks at 350. Use the [A0–A5 criteria](management/BATCHES.md) for each demonstrated ability. Keep independent hardware and model trials separate.
+
+执行范围仅限 351–360。Full 操作员指定目标和文档，常驻服务推导所需步骤，按指定智能体的授权逐步经 Core 请求执行。与第 350 批手动逐项提交比较结果与恢复情况。逐项应用 [A0–A5 标准](management/BATCHES.md)，独立硬件和模型试验分列。
 
 ## [341–350 · Independent packages / 独立应用包](management/PLAN-341-350.md)
 

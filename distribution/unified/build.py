@@ -61,7 +61,7 @@ REGISTRY = {
                                               "event_task event_process service_launch native_transport home_text task_store task_queue "
                                               "agent_core agent_channel agent_service agent_store agent_cli agent_desktop "
                                               "domain_service domain_identity domain_peer domain_jobs domain_migrate "
-                                              "package_service package_store wasm_app"))),
+                                              "package_service package_store wasm_app goal_service goal_policy goal_planner"))),
     "mps2-an385": ((), (ELF,)),
     "micro": (("mps2-an385",), ()),
 }

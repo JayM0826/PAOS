@@ -133,6 +133,43 @@ The operator selects a fixed agent with `as`. The [SDK](../../sdk/python/README.
 
 操作员用 `as` 选择固定代理。[SDK](../../sdk/python/README.md) 只提交内部请求，例如 `client.task_run(1, grant=1)`。调用身份由可信宿主绑定，应用不得自行传入 `actor`。排队作业可能先于取消请求完成。中断后请先核对任务和回执，切勿重复提交。撤销授权不会解除已经生效的只读锁。
 
+## Resident goals / 常驻服务目标
+
+Use a fresh Full domain console and check for `goal list` in `help`. Only the trusted operator can submit, start, inspect or cancel a goal. The local planner derives the following steps without an online model. **Both guard and survey can lock a document.** Protection applies within this service.
+
+新建 Full 域版控制台会话，检查 `help` 中是否有 `goal list`。只有可信操作员可提交、启动、查看或取消目标。本地规划器离线推导以下步骤。**guard 与 survey 均可为文档加锁。** 保护范围限于本服务。
+
+| Goal / 目标 | Required grants in order / 所需授权顺序 |
+| --- | --- |
+| `audit` | `memory.read` → `file.inspect` |
+| `guard` | `file.inspect` → `file.protect` |
+| `survey` | `memory.read` → `file.inspect` → `file.protect` |
+
+`goal submit ACTOR GOAL NAME` creates a preview. Use `goal list` and `goal show ID` to review it. Check the actor and document revision before issuing grants. In this empty-volume example, replace goal ID 1 and grant IDs 1, 2, 3 with the numbers returned by the service. Each grant permits one use within 300 seconds.
+
+`goal submit ACTOR GOAL NAME` 创建预览。用 `goal list` 和 `goal show ID` 查看，核对主体及文档版本再授权。下例从空卷开始，将目标号 1 和授权号 1、2、3 分别替换为实际返回值。每项授权限 300 秒内使用一次。
+
+~~~text
+file put note hello
+goal submit alpha survey note
+goal list
+goal show 1
+grant issue alpha memory.read 1 300
+grant issue alpha file.inspect note 1 300
+grant issue alpha file.protect note 1 300
+grant list
+goal start 1 1 2 3
+goal show 1
+~~~
+
+`goal start ID G [G [G]]` queues work. Poll `goal show ID` until it settles. Check `task list`, `task receipt N`, `file protected` and `grant list`. Expect a memory reading in MiB, a 5-byte inspection, protection result 1 and no remaining uses. `goal cancel ID` requests cancellation. Check completed effects separately. Only the operator can unlock with `file unprotect note`.
+
+`goal start ID G [G [G]]` 将工作入队。重复查询 `goal show ID` 直到状态确定。用 `task list`、`task receipt N`、`file protected` 和 `grant list` 核实结果。预期读取可用内存（MiB），测得 5 字节，保护结果为 1，三项授权均已用尽。用 `goal cancel ID` 请求取消，另行核实已完成的操作。只有操作员可用 `file unprotect note` 解锁。
+
+After an interruption check the same volume and reconcile receipts first. Never replay an uncertain action. For a resumable goal, explicitly start the same ID with grants for the remaining steps only, in order. A plan cannot authorize itself.
+
+中断后先在原卷上核对回执，禁止重放未决操作。若目标允许恢复，使用原目标号显式启动，仅按顺序提供剩余步骤的授权号。计划不能自行授权。
+
 ## Protect a document / 保护文档
 
 Enter `task create file.protect demo`, inspect the returned task ID, then approve and run it. The service blocks writes to the protected document. A successful protection receipt has the integer result `1`. It records the action at execution time. Use `file protected` to check which names are currently locked.

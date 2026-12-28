@@ -26,6 +26,7 @@ _HELP = {
 
 
 _DOMAIN_SIMPLE = {"identity list": "identity.list", "grant list": "grant.list",
+                  "goal list": "goal.list",
                   "job list": "job.list", "legacy status": "legacy.status",
                   "pkg commit": "pkg.commit", "pkg abort": "pkg.abort",
                   "pkg list": "pkg.list", "pkg history": "pkg.history"}
@@ -38,16 +39,19 @@ _DOMAIN_HELP = {
                  "as ACTOR task create file.protect NAME", "as ACTOR task create memory.read",
                  "as ACTOR task show ID", "as ACTOR task receipt ID", "as ACTOR task run ID [grant G]",
                  "job submit ACTOR ID [grant G]", "job cancel J", "task cancel ID", "task access ID",
+                 "goal submit ACTOR GOAL NAME", "goal show ID", "goal start ID G [G [G]]", "goal cancel ID",
                  "pkg history N", "pkg begin PIN", "pkg chunk HEX", "pkg remove APP PIN", "pkg run APP PIN [NAME]"],
     "en": "Optional paos prefix. NAME [a-z][a-z0-9]{0,11}. TEXT 1-80 printable ASCII characters. "
           "Task IDs and history N 1-128. Operator only: check task access ID before approval. "
           "Use manual approval or a matching grant. Only the operator may unlock. "
           "Reboot to check uncertain results, never retry. Actors alpha/beta. "
+          "GOAL audit/guard/survey. Submit previews. Start with grants for remaining steps in order. "
           "USES and G 1-32, SECONDS 1-86400, J 1-128. APP has three dot-separated groups of 1-12 "
           "lowercase letters. PIN is 64 lowercase hex digits. HEX is 1-48 bytes in lowercase hex.",
     "zh": "可加 paos 前缀。NAME 匹配 [a-z][a-z0-9]{0,11}，TEXT 为 1 至 80 个可打印 ASCII 字符。"
           "任务号与历史序号 N 为 1 至 128。仅操作员可人工批准，请先用 task access ID 核对授权对象。"
           "可使用人工批准或匹配的授权。只有操作员可解锁。结果未决时重启核查，不重试。代理为 alpha 或 beta。"
+          "GOAL 可选 audit、guard、survey。submit 仅预览，start 按剩余步骤顺序指定授权。"
           "USES 和 G 为 1 至 32，SECONDS 为 1 至 86400，J 为 1 至 128。APP 含三段以点分隔的 1 至 12 个小写字母。"
           "PIN 为 64 位小写十六进制摘要。HEX 为 1 至 48 字节的小写十六进制编码。",
 }
@@ -118,6 +122,13 @@ def _domain_command(words):
     match words:
         case ["pkg", *args]:
             return _package(args)
+        case ["goal", "submit", ("alpha" | "beta") as actor,
+              ("audit" | "guard" | "survey") as goal, name] if re.fullmatch(_NAME, name):
+            return {"op": "goal.submit", "actor": actor, "goal": goal, "name": name}
+        case ["goal", ("show" | "cancel") as verb, goal_id]:
+            return {"op": "goal." + verb, "id": _number(goal_id)}
+        case ["goal", "start", goal_id, *grants] if 1 <= len(grants) <= 3 and len(set(grants)) == len(grants):
+            return {"op": "goal.start", "id": _number(goal_id), "grants": [_number(g, 32) for g in grants]}
         case ["identity", "rotate", ("alpha" | "beta") as actor]:
             return {"op": "identity.rotate", "actor": actor}
         case ["grant", "issue", ("alpha" | "beta") as actor, *target, uses, seconds]:
