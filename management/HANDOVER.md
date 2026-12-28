@@ -1,20 +1,22 @@
 # Integration handover / 集成交接
 
-Date / 日期 · 2026-12-24
-Branch / 分支 · `native/sdk341-350`
-Baseline / 基线 · `599d9ba55db3f86dc9fb4719ea95cc0611a50bda`
+Date / 日期 · 2026-12-28
+Branch / 分支 · `native/resident351-360`
+Baseline / 基线 · `a58ff84b482be05d42a4a02dc82496f309fd421d`
 
 ## Scope / 范围
 
 [New host / 新机器](TAKEOVER.md) · [#486](https://github.com/JayM0826/PAOS/issues/486). Bootstrap / 研发环境接管。
 
-[341–350](PLAN-341-350.md) · [ADR-063](../spec/adr/ADR-063-app-sdk.md) · [#488](https://github.com/JayM0826/PAOS/issues/488). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
+[351–360](PLAN-351-400.md) · [ADR-064](../spec/adr/ADR-064-resident-goals.md) · [#490](https://github.com/JayM0826/PAOS/issues/490). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
 
 ## Evidence / 证据
 
-[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). See #488 for independent tests, Linux runs, artifacts and CI. / 独立复验、Linux、制品与 CI 见 #488。
+[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). See #490 for independent tests, Linux runs, artifacts and CI. / 独立复验、Linux、制品与 CI 见 #490。
 
 ## Pending and blockers / 遗留与阻塞
+
+Inspect goal and task receipts after restart. Resume a verified prefix with only remaining grants. Never retry uncertainty. Keep a private pre-goal copy for older readers. / 重启核对目标和任务回执。确认前缀后仅用剩余授权显式续行，未决不重试。为旧版保留首次提交目标前的私有副本。
 
 Full only. Keep a private pre-import copy. Older readers reject extended domains. Removal retains history and version floors. No signing or general sandbox. / 仅 Full。导入前留私有副本，旧版拒读扩展卷，移除仍保留历史与版本下限。无签名及通用沙箱。
 
@@ -26,16 +28,16 @@ Keep the uncertain Meter volume from the first independent replay sealed. Run QE
 
 Verify main, CI and handoff records. Preserve interrupted sessions and unknown ledger outcomes without replay. Keep CI offline. Never infer live authority from the repository. Local inference requires hardware eligibility and opt-in. / 复核主线、CI 与交接记录，保留中断状态与未知账目，不重放。线上优先，CI 隔离，仓库不授予外发权限，本地需硬件达标并显式选择。
 
-Stop after 350. Keep fixed examples as regression fixtures. The 351–380 plan does not authorize implementation. / 止于 350，固定示例只留作回归。351–380 仅为规划。
+Stop after 360. Keep fixed examples as regression fixtures. The 361–400 plan does not authorize implementation. / 止于 360，固定示例只留作回归。361–400 仅为规划。
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 351
+- Batch / 批次 · 361
 - Agent limit / 子 Agent 上限 · 8
 - Milestone / 里程碑 · Virtual USB matrix / 虚拟 USB 矩阵
 - Acceptance / 验收 · Boot two sizes, verify input, display, storage and recovery / 两种容量启动并验证输入、显示、存储与恢复
 - Budget / 预算 · Await authorization, no activation or spending / 尚待授权，不激活设备或付费
 - Architecture / 架构 · Preserve media boundaries / 保留介质隔离
-- Evidence / 证据 · Issues 488 and exact main CI / 任务 488 与精确主线 CI
+- Evidence / 证据 · Issue 490 and exact main CI / 任务 490 与精确主线 CI
 - Blockers / 阻塞 · No hardware activation or credential replay / 不激活硬件或重放凭据
 - First step / 第一步 · Verify main and inventory scope / 先核对主线与盘点范围
