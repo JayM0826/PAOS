@@ -10,6 +10,12 @@
 
 **v0.8 Alpha · 开发者预览**　目前建议在 QEMU 中体验。普通电脑实机兼容性、整盘断电恢复和生产级安全仍待验证。
 
+### 让智能体测量一份文档 · 第 361–370 批
+
+[进入 Full 控制台](distribution/unified/AGENT_CLI.md#discover-and-delegate--发现与授权)，保存一份短文档，查看版本，授权 `alpha` 测量它。撤销剩余次数并重启后，再次调用应被拒绝，首次回执仍能查到文档字节数。
+
+开发者只用 Python 就能[在仓库外选择资源](sdk/resources/README.md)，由操作员审核命令。目前注册表包含三项内置操作。Edge 和 Micro 分别提供[独立启动检查](distribution/unified/profile_smoke.py)。[查看至第 450 批的路线](management/PLAN-361-450.md)。
+
 ### 把目标交给常驻智能体 · 第 351–360 批
 
 在 [Full 域版控制台](distribution/unified/AGENT_CLI.md#resident-goals--常驻服务目标)新建一份名为 `note` 的测试文档，输入 `goal submit alpha survey note`。本地规划器根据规则，为 `alpha` 推导出三个步骤，依次读取可用内存、测量文档大小、在本服务内保护该版本免受改写。提交目标只会生成计划供预览。操作员通过 `goal start` 提供授权后，后台工作线程逐步核验并记录结果。

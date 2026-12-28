@@ -6,7 +6,7 @@ import re
 import sys
 from threading import RLock
 
-from . import agent_channel, agent_cli, agent_core, agent_store
+from . import agent_channel, agent_cli, agent_core, agent_store, resource_registry
 from ..standalone.guest import memory
 
 
@@ -63,7 +63,7 @@ def validate(state):
                 or not (reading(task["cap"], result) if status == "done" else result is None)):
             raise ValueError("bad settlement")
         name = task["name"]
-        if task["cap"] in ("file.inspect", "file.protect"):
+        if task["cap"] in resource_registry.FILE_CAPS:
             if (not valid_name(name) or name not in files or not number(version)
                     or version > files[name]["version"]
                     or status in ("draft", "approved") and version != files[name]["version"]
@@ -141,13 +141,7 @@ class Service:
         if op == "system.status":
             return ok(dict(core="ready", tasks=len(tasks)))
         if op == "service.list":
-            return ok([dict(cap=cap, version=1, scope=scope, unit=unit,
-                            effect="protect" if cap == "file.protect" else "read",
-                            approval="once", outbound=False, input=argument)
-                       for cap, scope, unit, argument in (
-                           ("file.inspect", "file-version", "bytes", "name"),
-                           ("file.protect", "file-version", "locked", "name"),
-                           ("memory.read", "available", "MiB", None))])
+            return ok(resource_registry.services())
         if op == "file.list":
             return ok(sorted(files)) if owner else error()
         if op == "file.protected" and owner:
@@ -177,11 +171,9 @@ class Service:
             cap, name = req["cap"], req.get("name", "")
             if len(tasks) >= 128:
                 return error("full")
-            if cap in ("file.inspect", "file.protect") and name not in files:
+            if cap in resource_registry.FILE_CAPS and name not in files:
                 return error()
-            if cap == "file.protect" and (name in protected or any(
-                    t["cap"] == cap and t["name"] == name and t["status"] in ("approved", "draft")
-                    for t in tasks)):
+            if cap == "file.protect" and not resource_registry.can_protect(self.state, name):
                 return error()
             task = dict(id=len(tasks)+1, cap=cap, name=name, status="draft", result=None)
             tasks.append(task)

@@ -26,12 +26,13 @@ _HELP = {
 
 
 _DOMAIN_SIMPLE = {"identity list": "identity.list", "grant list": "grant.list",
-                  "goal list": "goal.list",
+                  "goal list": "goal.list", "resource list": "resource.list",
                   "job list": "job.list", "legacy status": "legacy.status",
                   "pkg commit": "pkg.commit", "pkg abort": "pkg.abort",
                   "pkg list": "pkg.list", "pkg history": "pkg.history"}
 _DOMAIN_HELP = {
     "commands": [*_HELP["commands"], *_DOMAIN_SIMPLE, "identity rotate ACTOR",
+                 "resource grant ACTOR CAP NAME VERSION USES SECONDS", "resource call ACTOR G",
                  "grant issue ACTOR file.inspect NAME USES SECONDS",
                  "grant issue ACTOR file.protect NAME USES SECONDS",
                  "grant issue ACTOR memory.read USES SECONDS", "grant revoke G",
@@ -45,12 +46,14 @@ _DOMAIN_HELP = {
           "Task IDs and history N 1-128. Operator only: check task access ID before approval. "
           "Use manual approval or a matching grant. Only the operator may unlock. "
           "Reboot to check uncertain results, never retry. Actors alpha/beta. "
+          "Use CAP NAME VERSION from resource list. For memory use memory.read - 0. "
           "GOAL audit/guard/survey. Submit previews. Start with grants for remaining steps in order. "
           "USES and G 1-32, SECONDS 1-86400, J 1-128. APP has three dot-separated groups of 1-12 "
           "lowercase letters. PIN is 64 lowercase hex digits. HEX is 1-48 bytes in lowercase hex.",
     "zh": "可加 paos 前缀。NAME 匹配 [a-z][a-z0-9]{0,11}，TEXT 为 1 至 80 个可打印 ASCII 字符。"
           "任务号与历史序号 N 为 1 至 128。仅操作员可人工批准，请先用 task access ID 核对授权对象。"
           "可使用人工批准或匹配的授权。只有操作员可解锁。结果未决时重启核查，不重试。代理为 alpha 或 beta。"
+          "从 resource list 核对 CAP NAME VERSION，内存用 memory.read - 0。"
           "GOAL 可选 audit、guard、survey。submit 仅预览，start 按剩余步骤顺序指定授权。"
           "USES 和 G 为 1 至 32，SECONDS 为 1 至 86400，J 为 1 至 128。APP 含三段以点分隔的 1 至 12 个小写字母。"
           "PIN 为 64 位小写十六进制摘要。HEX 为 1 至 48 字节的小写十六进制编码。",
@@ -58,7 +61,7 @@ _DOMAIN_HELP = {
 
 
 def _number(token, limit=128):
-    if not re.fullmatch("[1-9][0-9]{0,4}", token) or int(token) > limit:
+    if not re.fullmatch("[1-9][0-9]{0,18}", token) or int(token) > limit:
         raise ValueError("invalid number")
     return int(token)
 
@@ -122,6 +125,15 @@ def _domain_command(words):
     match words:
         case ["pkg", *args]:
             return _package(args)
+        case ["resource", "grant", ("alpha" | "beta") as actor, cap, name, version, uses, seconds]:
+            if (cap, name, version) == ("memory.read", "-", "0"):
+                target = {"cap": cap, "name": "", "version": 0}
+            else:
+                target = dict(_target([cap, name]), version=_number(version, 2**63 - 1))
+            return {"op": "resource.grant", "actor": actor, **target,
+                    "uses": _number(uses, 32), "seconds": _number(seconds, 86400)}
+        case ["resource", "call", ("alpha" | "beta") as actor, grant]:
+            return {"op": "resource.call", "actor": actor, "grant": _number(grant, 32)}
         case ["goal", "submit", ("alpha" | "beta") as actor,
               ("audit" | "guard" | "survey") as goal, name] if re.fullmatch(_NAME, name):
             return {"op": "goal.submit", "actor": actor, "goal": goal, "name": name}

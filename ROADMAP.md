@@ -25,17 +25,25 @@
 | [v0.8 Beta review / 复核](management/PLAN-331-340.md) | 331–340 | Migrate Home safely. Verify authenticated local clients, concurrent tasks and service recovery. / 安全迁移 Home，验证本地客户端认证、并发任务与服务恢复。 |
 | External development / 开放开发 | 341–350 | Package outside the checkout and run two independent applications under isolation. / 仓库外打包，隔离运行两个独立应用。 |
 | [Resident goals / 常驻目标执行](management/PLAN-351-400.md) | 351–360 | Preview a plan offline, run only its authorized steps in Full and recover without replay. / 离线预览计划，在 Full 逐步核权执行，恢复时避免重放。 |
-| Hardware qualification / 硬件验证 | 361–370 | Verify virtual USB, PC readiness, standalone Edge and Micro, then review v0.9 Alpha evidence. / 验证虚拟 USB、PC 就绪条件及 Edge 和 Micro 独立运行，再复核 v0.9 Alpha 证据。 |
-| System resources and SDK / 系统资源与 SDK | 371–380 | Test scoped system access and recovery from an independent application. / 从独立应用验证受限系统访问及恢复。 |
-| AI and delegation / 智能与委托 | 381–390 | Route two apps within budgets and verify delegated actions across devices on a real LAN. / 在预算内为两个应用择路，在真实局域网验证跨设备委托。 |
-| Developer preview review / 开发者预览复核 | 391–400 | Verify updates, credential renewal, endurance and independent installation before reviewing v0.9 Beta. / 验证更新、凭据续期、长测与独立安装，再复核 v0.9 Beta。 |
+| [Resource discovery and boot / 资源发现与启动](management/PLAN-361-450.md) | 361–370 | Inspect a selected file under a revocable grant, recover the receipt, reproduce from outside the repository and boot each profile separately. / 可撤权地检查选定文件，恢复回执，仓外复现，三规格独立启动。 |
+| Model and tools / 模型与工具 | 371–380 | Verify A2 with a real model and scoped file, process, network and device interfaces. / 用真实模型和限定范围的文件、进程、网络及设备接口联验 A2。 |
+| Replanning and SDK / 重规划与 SDK | 381–390 | Change a dependency during execution and check A3 with a persistent independent app. / 执行中改变依赖，用持久化独立应用核验 A3。 |
+| Memory and events / 记忆与事件 | 391–400 | Exercise user-controlled memory, event triggers, hardware recovery and cross-device delegation. / 验证用户可控记忆、事件触发、硬件恢复与跨设备委托。 |
+| Sustained operation / 持续运行 | 401–420 | Test A4 controls, real hardware stability and recovery over renewal. / 检验 A4 控制机制、实机稳定与跨续期恢复。 |
+| Distributed operation / 分布式运行 | 421–450 | Test A5 across hardware profiles, partitions and repeated failures. / 跨硬件规格验证 A5，覆盖网络分区及反复故障。 |
 | v1.0 | Open / 待定 | Require formal CTS verdicts, target hardware qualification, security review, long-run evidence and a declared support lifecycle. / 要求正式 CTS 裁决、目标硬件验证、安全评审、长期运行证据及明确的支持周期。 |
+
+## [361–450 · One resource from discovery to receipt / 从发现资源到核验回执](management/PLAN-361-450.md)
+
+Only 361–370 are in scope. A Full operator selects a live resource version, grants bounded access, checks the effect and revokes unused access. A developer can work from the same inventory outside the repository. Verify the PC candidate in emulation and record standalone Edge and Micro evidence separately. Later rows are proposals. Evaluate each scenario under the [A0–A5 rules](management/BATCHES.md).
+
+仅执行 361–370。Full 操作员选择当前资源版本、限权授权、核验效果并撤销剩余额度。开发者可在仓库外使用同一份资源清单。PC 候选镜像采用仿真验证，Edge 和 Micro 独立运行分别取证。后续批次仅规划，按 [A0–A5 规则](management/BATCHES.md)逐场景评定。
 
 ## [351–400 · AI roles and authorized work / AI 角色与授权执行](management/PLAN-351-400.md)
 
-Only 351–360 are in execution scope. A Full operator names a goal and a document. The resident service derives the required steps and requests each operation through Core under the selected agent's grants. Compare the result and recovery with manually submitted tasks at 350. Use the [A0–A5 criteria](management/BATCHES.md) for each demonstrated ability. Keep independent hardware and model trials separate.
+The previous window covered 351–360. A Full operator names a goal and a document. The resident service derives the required steps and requests each operation through Core under the selected agent's grants. Compare the result and recovery with manually submitted tasks at 350. Use the [A0–A5 criteria](management/BATCHES.md) for each demonstrated ability. Keep independent hardware and model trials separate.
 
-执行范围仅限 351–360。Full 操作员指定目标和文档，常驻服务推导所需步骤，按指定智能体的授权逐步经 Core 请求执行。与第 350 批手动逐项提交比较结果与恢复情况。逐项应用 [A0–A5 标准](management/BATCHES.md)，独立硬件和模型试验分列。
+上一阶段范围为 351–360。Full 操作员指定目标和文档，常驻服务推导所需步骤，按指定智能体的授权逐步经 Core 请求执行。与第 350 批手动逐项提交比较结果与恢复情况。逐项应用 [A0–A5 标准](management/BATCHES.md)，独立硬件和模型试验分列。
 
 ## [341–350 · Independent packages / 独立应用包](management/PLAN-341-350.md)
 

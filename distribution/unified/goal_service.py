@@ -3,7 +3,7 @@ from copy import deepcopy
 from queue import Queue
 from threading import Thread
 
-from . import domain_identity, domain_peer, goal_planner, goal_policy
+from . import domain_identity, domain_peer, goal_planner, goal_policy, resource_registry
 from .agent_service import error, number, ok
 
 
@@ -76,9 +76,7 @@ class Goals:
             remaining = row["caps"][len(row["tasks"]):]
             require(len(d.links) + len(remaining) <= 128)
             if "file.protect" in remaining:
-                require(name not in d.state["protected"] and not any(
-                    t["cap"] == "file.protect" and t["name"] == name and t["status"] in ("draft", "approved")
-                    for t in d.state["tasks"]))
+                require(resource_registry.can_protect(d.state, name))
             goal_policy.check(d.identity, row["actor"], row["epoch"], name, row["version"], remaining, grants,
                               watermark=d.identity)
         finally:
@@ -138,37 +136,8 @@ class Goals:
             return False
         done = [d.state["tasks"][n-1]["cap"] for n in row["tasks"]]
         cap = goal_planner.next_step(row["goal"], row["name"], done)
-        actor, n = row["actor"], len(d.links)+1
-        req = dict(op="task.run", id=n, grant=grants[0])
-
-        def dispatch(peer, request):
-            require(peer == actor and request == req)
-            name = "" if cap == "memory.read" else row["name"]
-            version = row["version"] if name else None
-            before = d.identity["clock"]
-            try:
-                domain_identity.consume(d.identity, grants[0], peer, cap, name, version)
-            except ValueError:
-                if before != d.identity["clock"]:
-                    d._save()
-                return error()
-            # No visible draft. The first commit binds intent, debit and goal.
-            # 首次提交同时记录意图、扣次和目标，不暴露草稿。
-            d.core.bind_task(n, peer)
-            require(d.core.approve(n, cap))
-            d.links.append(dict(actor=peer, epoch=row["epoch"], grant=grants[0], goal=row["id"]))
-            d.state["versions"].append(version)
-            d.state["tasks"].append(dict(id=n, cap=cap, name=name, status="approved", result=None))
-            row["tasks"].append(n)
-            row["status"] = "uncertain"
-
-            def settle(value):
-                goal_policy.verify_result(cap, value, len(d.state["files"][row["name"]]["text"]))
-                row["status"] = "done" if len(row["tasks"]) == len(row["caps"]) else "paused"
-
-            return d._apply(dict(op="task.run", id=n), False, settle=settle)
-
-        reply = domain_peer.invoke(actor, req, dispatch)
+        name = "" if cap == "memory.read" else row["name"]
+        reply = execute_granted(d, row["actor"], grants[0], cap, name, row["version"] if name else None, row)
         if reply == error():
             return False
         require(reply.get("ok") and reply["data"]["status"] == "done")
@@ -194,3 +163,44 @@ class Goals:
                         break
             with self.d.lock:
                 self.active.discard(row["id"])
+
+
+def execute_granted(d, actor, gid, cap, name, version, row=None):
+    """Caller holds the domain lock and validated the resource and task capacity."""
+    n = len(d.links) + 1
+    req = dict(op="task.run", id=n, grant=gid)
+
+    def dispatch(peer, request):
+        require(peer == actor and request == req)
+        before = d.identity["clock"]
+        try:
+            domain_identity.consume(d.identity, gid, peer, cap, name, version)
+        except ValueError:
+            if before != d.identity["clock"]:
+                d._save()
+            return error()
+        # No visible draft. The first commit binds intent, debit and goal.
+        # 首次提交同时记录意图、扣次和目标，不暴露草稿。
+        d.core.bind_task(n, peer)
+        require(d.core.approve(n, cap))
+        link = dict(actor=peer, epoch=d.identity["agents"][peer]["epoch"], grant=gid)
+        if row is not None:
+            link["goal"] = row["id"]
+        d.links.append(link)
+        d.state["versions"].append(version)
+        d.state["tasks"].append(dict(id=n, cap=cap, name=name, status="approved", result=None))
+        if row is not None:
+            row["tasks"].append(n)
+            row["status"] = "uncertain"
+
+        def settle(value):
+            goal_policy.verify_result(cap, value, len(d.state["files"][name]["text"]) if name else 0)
+            if row is not None:
+                row["status"] = "done" if len(row["tasks"]) == len(row["caps"]) else "paused"
+
+        return d._apply(dict(op="task.run", id=n), False, settle=settle)
+
+    reply = domain_peer.invoke(actor, req, dispatch)
+    if reply.get("error") == "uncertain":
+        d.stopped = True
+    return reply
