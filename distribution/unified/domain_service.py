@@ -4,7 +4,7 @@ from threading import RLock
 from . import agent_service, domain_identity as ids, domain_peer, domain_migrate
 from .agent_service import error, number, ok
 from .domain_jobs import Jobs
-from . import package_service
+from . import package_service, goal_service
 
 
 def new_state():
@@ -18,7 +18,7 @@ def require(value):
 
 
 def validate(state):
-    require(type(state) is dict and state.keys() - {"packages"} == {"schema", "identity", "bindings", "legacy", "base"}
+    require(type(state) is dict and state.keys() - {"packages", "goals"} == {"schema", "identity", "bindings", "legacy", "base"}
             and state["schema"] == "domain.1")
     identity, base, links, old = (state[k] for k in ("identity", "base", "bindings", "legacy"))
     ids.validate(identity)
@@ -40,7 +40,9 @@ def validate(state):
                 prior["status"] = "revoked"
             require(link is None and prior == task and version == archive["versions"][i])
             continue
-        require(type(link) is dict and link.keys() == {"actor", "epoch", "grant"})
+        require(type(link) is dict and link.keys() - {"goal"} == {"actor", "epoch", "grant"})
+        if "goal" in link:
+            require("goals" in state and number(link["goal"]))
         actor, epoch, gid = link["actor"], link["epoch"], link["grant"]
         require(type(actor) is str and actor in identity["agents"] and number(epoch))
         current = identity["agents"][actor]["epoch"]
@@ -51,6 +53,8 @@ def validate(state):
             require((actor, epoch, task["cap"], task["name"], version) ==
                     (g["actor"], g["epoch"], g["cap"], g["name"], g["version"]))
             counts[gid-1] += 1
+    if "goals" in state:
+        goal_service.validate(state)
     require(counts == [g["uses"] - g["remaining"] for g in grants])
 
 
@@ -75,8 +79,10 @@ class Domain(agent_service.Service):
                     require(runtime.approve(task["id"], task["cap"]))
         self.packages = package_service.Packages(self)
         self.jobs = Jobs(self.as_agent)
+        self.goals = goal_service.Goals(self)
 
     def close(self):
+        self.goals.close()
         self.jobs.close()
         with self.lock:
             self.stopped = True
@@ -150,7 +156,7 @@ class Domain(agent_service.Service):
         op = request["op"]
         if op == "agent.request" and request.keys() == {"op", "actor", "request"}:
             return self.as_agent(request["actor"], request["request"])
-        if op.startswith(("pkg.", "grant.", "job.", "legacy.", "identity.")) or op == "task.access":
+        if op.startswith(("goal.", "pkg.", "grant.", "job.", "legacy.", "identity.")) or op == "task.access":
             return self._dispatch(request, owner=True)
         if op == "desktop":
             with self.lock:
@@ -173,6 +179,8 @@ class Domain(agent_service.Service):
     def _operator(self, req):
         op, actor, n = req["op"], req.get("actor"), req.get("id")
         fields = req.keys() - {"op"}
+        if op.startswith("goal."):
+            return self.goals.command(req)
         if op.startswith("pkg."):
             return self.packages.command(req)
         if op == "identity.list" and not fields:
@@ -184,7 +192,8 @@ class Domain(agent_service.Service):
             return ok(domain_migrate.summary(self.domain["legacy"]))
         if op == "task.access" and fields == {"id"} and number(n) and n <= len(self.links):
             link = self.links[n-1]
-            return ok(dict(link, version=self.state["versions"][n-1])) if link else error()
+            return ok(dict(actor=link["actor"], epoch=link["epoch"], grant=link["grant"],
+                               version=self.state["versions"][n-1])) if link else error()
         if op == "job.list" and not fields:
             return ok(self.jobs.list())
         if not op.startswith(("grant.", "job.", "legacy.", "identity.")):

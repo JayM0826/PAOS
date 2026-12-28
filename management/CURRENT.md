@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [351–360](PLAN-351-400.md) · [ADR-064](../spec/adr/ADR-064-resident-goals.md) · [#490](https://github.com/JayM0826/PAOS/issues/490)
+
+Full has three bounded offline goals. Review [evidence](../PROGRESS.md) before the proposed USB matrix at 361. Stop at 360. / Full 支持三类离线受限目标。先复核[证据](../PROGRESS.md)。止于 360，第 361 批虚拟 USB 仅为提案。
+
 ## [341–350](PLAN-341-350.md) · [ADR-063](../spec/adr/ADR-063-app-sdk.md) · [#488](https://github.com/JayM0826/PAOS/issues/488)
 
 Stop at 350. Full offline SDK and package preview reached guest verification. Review [results](../PROGRESS.md) before proposing virtual USB coverage at 351. / 止于 350。Full 离线 SDK 与应用包预览已完成来宾验证。先审阅[实测](../PROGRESS.md)，351 虚拟 USB 仅为提案。

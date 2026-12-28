@@ -10,6 +10,14 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+### Delegate a goal to a resident agent · Batches 351–360
+
+In the [Full domain console](distribution/unified/AGENT_CLI.md#resident-goals--常驻服务目标), create a test document named `note` and try `goal submit alpha survey note`. A local rule planner works out three steps for `alpha` — sample available memory, measure the document and protect that revision against edits within the service. Submission only previews the plan. The operator supplies grants with `goal start`, then a background worker checks each step and records its result.
+
+The service remembers progress across restarts. The queue lives in memory. After reboot, check the receipts and explicitly start the remaining steps with valid grants. An uncertain step blocks further execution. The three goals (`audit`, `guard`, `survey`) work offline without a model call.
+
+The [351–400 roadmap](management/PLAN-351-400.md) puts planning, delegated resource access and recovery at the center of development. Evaluate the six AI roles against observable behavior on the A0–A5 scale. [Design and limits](spec/adr/ADR-064-resident-goals.md) · [Test records](PROGRESS.md)
+
 ### Build an app outside the PAOS checkout
 
 Copy the [single-file SDK](sdk/apps/paos_app.py) to an empty directory. With Python 3.11+ you can build and inspect an API 1 package offline.
@@ -45,7 +53,7 @@ Boot the Full image in the private QEMU lab with a dedicated Agent volume. Use t
 
 The original console is a single-owner experiment with a fixed local worker. The original Home volume stays separate. No online model, public RPC, persistent Agent identity or general filesystem access is required or demonstrated here.
 
-[Start the console](distribution/unified/AGENT_CLI.md) · [Python SDK preview](sdk/python/README.md) · [Six principles](spec/en/PAOS-Architecture-v0.5-en.md#ai-principals) · [321–380 roadmap](management/PLAN-321-380.md) · [Evidence](PROGRESS.md)
+[Start the console](distribution/unified/AGENT_CLI.md) · [Python SDK preview](sdk/python/README.md) · [Six principles](spec/en/PAOS-Architecture-v0.5-en.md#ai-principals) · [Original 321–380 plan](management/PLAN-321-380.md) · [Evidence](PROGRESS.md)
 
 [![A saved memory comparison after a virtual reboot](assets/paos-unified.png)](showcase/paos-qemu.mp4?raw=true)
 

@@ -127,6 +127,32 @@ These principles apply §§2, 6–10, 16, 27 and 41–44 together. The AI princi
 
 [ADR-063](../adr/ADR-063-app-sdk.md) defines the Full preview application package. For each run the owner selects a reviewed package and authorizes one local reading through Core. An optional bounded WebAssembly expression receives only the integer reading. Removal prevents future starts and preserves history. The package digest identifies reviewed bytes and does not authenticate the publisher.
 
+### Six roles of AI and autonomy levels A0–A5
+
+<a id="ai-roles"></a>
+
+These roles describe system responsibilities. They do not create privileges. A user delegates work, Core enforces the limits and the executor checks every action. The kernel maintains scheduling, memory protection and safe operation even when inference is unavailable.
+
+1. **Digital representative.** Act under a distinct, revocable identity. Show the delegator, purpose, scope and receipts. Stop when authority ends.
+2. **Unified interaction.** Translate a goal from speech, a desktop, the CLI or an application into the same inspectable tasks. Keep consent independent of the input channel.
+3. **System resource manager.** Observe and adjust exposed processes, compute, storage, networking, power and peripherals within policy. Verify outcomes and preserve a user override.
+4. **Intelligence scheduler.** Match service requirements to rated configurations, data destinations, budgets and latency. Normally choose an authorized online model. Local inference requires eligible hardware and explicit selection. Loss of connectivity does not change eligibility.
+5. **Cross-device coordinator.** Discover, authorize and coordinate Full, Edge and Micro capabilities within a trusted domain. Each target retains local safety controls and reconciles interruptions.
+6. **Shared intelligence service for applications.** Give third parties a provider-independent interface for declared needs, consent, metering and receipts. No application inherits a system grant or provider key.
+
+Evaluate a named scenario on one build and profile. Each level requires its own evidence and all lower levels on that path. Record missing evidence explicitly. Independent demonstrations on different builds do not establish an integrated level.
+
+| Level | Observable acceptance |
+|---|---|
+| A0 · Conversational assistant | Answer a request without invoking a system effect. |
+| A1 · System assistant | Interpret a supported intent, surface the proposed operation and reject unsupported requests. |
+| A2 · Authorized executor | Bind an agent and resource to bounded authority. Demonstrate success, denial after revocation and recovery with receipts. |
+| A3 · Autonomous task executor | Derive a multi-step plan from an outcome, handle a changed dependency by safely replanning, verify the outcome and resume without repeating effects. |
+| A4 · System manager | Observe changes over a declared duration, adapt resources within policy, measure benefit, accept interruption and demonstrate safe restoration. |
+| A5 · Distributed intelligent system | Maintain a long-term goal across independently booted profiles, enforce delegation at each device, recover from partitions and reconcile results without duplicate effects. |
+
+[ADR-064](../adr/ADR-064-resident-goals.md) bounds the first Full planner experiment. A fixed vocabulary and ordered steps alone cannot prove A3. Autonomy levels describe behavior separately from §§41–44 model ratings and evidence quality.
+
 ### Product strategy and openness
 
 The first product turns an existing compatible device into a personal assistant alongside the user’s phone. Real tasks, total cost, reliability and user experience determine value. Measurements across hardware ports guide PAOS ONE, an open reference device. The mobile product line aims to offer an independent alternative to Android and iOS. Other ports follow their own Profiles and hardware tests. See §§25, 29–30 and 36–40.

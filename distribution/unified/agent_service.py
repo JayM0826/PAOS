@@ -134,7 +134,7 @@ class Service:
                 self.stopped = True
                 return error("uncertain")
 
-    def _apply(self, req, owner):
+    def _apply(self, req, owner, *, settle=None):
         tasks, files = self.state["tasks"], self.state["files"]
         protected = self.state["protected"]
         op = req["op"]
@@ -221,6 +221,8 @@ class Service:
             if not reading(cap, result):
                 self.stopped = True
                 return error("uncertain")
+            if settle is not None:
+                settle(result)
             task.update(status="done", result=result)
             if cap == "file.protect":
                 protected.append(name)

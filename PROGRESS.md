@@ -1,5 +1,16 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-28 · [351–360](management/PLAN-351-400.md) · [ADR-064](spec/adr/ADR-064-resident-goals.md) · [#490](https://github.com/JayM0826/PAOS/issues/490)
+
+`a58ff84` · [Run the console](distribution/unified/AGENT_CLI.md) · [VM exercise](distribution/standalone/goal_vm.py). Deterministic goal planning on Full, with a resident worker for the domain session. No general A3 or profile promotion. No live inference or formal CTS. / Full 域会话内常驻工作线程按依赖推导步骤。无通用 A3 或规格晋级，无线上推理及正式 CTS。
+
+| Gate / 节点 | Integration / 集成 | Interaction / 交互 | Recovery / 恢复 | Reproduction / 复验 | Dependencies / 依赖 |
+|---|---|---|---|---|---|
+| 355 Linux L2 | 2/2 audit reads / 两项读取 | 3/3 preview, start, inspect via owner API / 操作员接口预览、启动、查看 | 1/1 reopened after completion, 1/1 stopped before start / 完成后重开及启动前中断 | Independent preview + audit 2/2 / 独立预览和审计 | Private Linux volume, Rust CLI, synthetic document and test clock / 私有卷、Rust、合成文档与测试时钟 |
+| 360 Full L3 | 3/3 survey actions / 三项巡检 | 5/5 including reopen and denied repeat / 含重开与拒绝重跑 | 1/1 cold restart, 2/2 Linux lost acknowledgements / 冷重启及两项 Linux 丢失应答 | Independent survey and restore on Linux 2/2, guest evidence separate / 独立 Linux 巡检与恢复，来宾单列 | QEMU, firmware, virtual USB, serial operator and restart / 仿真、固件、虚拟介质、串口及重启 |
+
+Full image `fcea50ce1fe88282365d9a29cb967d437602dd369daae0ad0cabc832e874fc59`. Survey sampled 1273 MiB, inspected five bytes and protected the revision. Both boots showed the same receipts and one remaining use per grant. Dot unavailable, independent agent review. Cloud 24/24 with simulated VM. See #490 for Linux series, fixes, archive and CI. / 巡检采样 1273 MiB、检查 5 字节并保护该版本。两次启动回执相同，每项授权均剩一次。Dot 不可用，独立 Agent 复核。云端 24 项通过，虚拟机使用替身。长测、修复、归档和 CI 见 #490。
+
 ## 2026-12-24 · [341–350](management/PLAN-341-350.md) · [ADR-063](spec/adr/ADR-063-app-sdk.md) · [#488](https://github.com/JayM0826/PAOS/issues/488)
 
 Implementation `123eea2` · [SDK](sdk/README.md) · [Full serial](distribution/unified/AGENT_CLI.md). Five product measures below count scoped actions and scenarios, not test totals. Independent agent on a prepared Linux bench, two cold boots in 104.344 s, 32 + 28 commands, zero USB writes. Dot unavailable. / 下表按范围内操作及场景计数，不作测试总数。Dot 不可用，独立审核 Agent 在预置 Linux 台架上两次冷启动耗时 104.344 秒，32 + 28 条命令，USB 写入为零。

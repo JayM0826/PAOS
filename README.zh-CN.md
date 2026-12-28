@@ -10,6 +10,14 @@
 
 **v0.8 Alpha · 开发者预览**　目前建议在 QEMU 中体验。普通电脑实机兼容性、整盘断电恢复和生产级安全仍待验证。
 
+### 把目标交给常驻智能体 · 第 351–360 批
+
+在 [Full 域版控制台](distribution/unified/AGENT_CLI.md#resident-goals--常驻服务目标)新建一份名为 `note` 的测试文档，输入 `goal submit alpha survey note`。本地规划器根据规则，为 `alpha` 推导出三个步骤，依次读取可用内存、测量文档大小、在本服务内保护该版本免受改写。提交目标只会生成计划供预览。操作员通过 `goal start` 提供授权后，后台工作线程逐步核验并记录结果。
+
+服务保存执行进度，队列仅存在于内存。重启后，先核对回执，再用有效授权显式启动剩余步骤。如果某一步结果未决，后续执行会被阻止。三种目标（`audit`、`guard`、`survey`）均可离线运行，无需调用模型。
+
+[第 351–400 批路线](management/PLAN-351-400.md)将任务规划、用户授权下的资源访问和中断恢复列为研发重点。按实际可观察的行为，用 A0–A5 标准评价 AI 的六个核心角色。[设计与限制](spec/adr/ADR-064-resident-goals.md) · [实测记录](PROGRESS.md)
+
 ### 在 PAOS 仓库外开发应用
 
 将[单文件 SDK](sdk/apps/paos_app.py) 复制到空目录，用 Python 3.11 或更高版本离线构建并审查 API 1 软件包。
@@ -45,7 +53,7 @@ python3 -B -m distribution.standalone.domain_vm "$image" "$lab/domain" --sha256 
 
 原控制台为单用户实验，使用固定本地工作进程，原 Home 卷保持独立。该实验未接入线上模型，也未验证公共远程接口、长期智能体身份或通用文件系统访问。
 
-[启动终端](distribution/unified/AGENT_CLI.md) · [Python SDK 预览](sdk/python/README.md) · [六条原则](spec/zh/PAOS-Architecture-v0.5-zh.md#ai-principals) · [第 321–380 批路线](management/PLAN-321-380.md) · [实测记录](PROGRESS.md)
+[启动终端](distribution/unified/AGENT_CLI.md) · [Python SDK 预览](sdk/python/README.md) · [六条原则](spec/zh/PAOS-Architecture-v0.5-zh.md#ai-principals) · [第 321–380 批原计划](management/PLAN-321-380.md) · [实测记录](PROGRESS.md)
 
 [![三规格仿真中重启后查看保存的内存对比](assets/paos-unified.png)](showcase/paos-qemu.mp4?raw=true)
 

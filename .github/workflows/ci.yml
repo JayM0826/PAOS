@@ -155,6 +155,12 @@ jobs:
             distribution.unified.test_package_store \
             distribution.unified.test_package_service \
             distribution.unified.test_package_domain \
+            distribution.unified.test_goal_cli \
+            distribution.unified.test_goal_planner \
+            distribution.unified.test_goal_policy \
+            distribution.unified.test_goal_recovery \
+            distribution.unified.test_goals_domain \
+            distribution.standalone.test_goal_vm \
             distribution.unified.test_wasm_app \
             distribution.standalone.test_package_vm \
             distribution.unified.test_domain_identity \
