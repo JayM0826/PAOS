@@ -72,7 +72,7 @@ def _edge(image, digest):
     fabric = lab.fabric
     with ExitStack() as stack:
         usb = lab.snapshot(stack, image, 192 * run.MIB, digest)
-        root = Path(stack.enter_context(tempfile.TemporaryDirectory(dir="/dev/shm")))
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=Path("/dev/shm").resolve(strict=True))))
         window = provision.LaunchWindow("once")
         disks = root / "volumes"
         pins = provision.create(disks, window=window)
