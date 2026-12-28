@@ -10,6 +10,12 @@
 
 **v0.8 Alpha · 开发者预览**　目前建议在 QEMU 中体验。普通电脑实机兼容性、整盘断电恢复和生产级安全仍待验证。
 
+### 文档改了，任务如何继续 · 第 381–390 批
+
+[试一次巡检](distribution/unified/AGENT_CLI.md#replan-after-an-edit--编辑后重新规划)。先采样内存、测量文档，再于写保护生效前修改文档。旧检查回执留在历史中。核对新版并重新授权后，系统可在重启后完成任务，无需重复采样内存。
+
+[仓库外审核工具](sdk/replan/README.md)可建议下一条命令，授权由操作员掌握。Full 控制台还可查询线程、网络接口和块设备数量。[范围与验收](management/PLAN-381-390.md)。
+
 ### 先看懂模型的建议，再授权执行 · 第 371–380 批
 
 在 [Full 控制台](distribution/unified/AGENT_CLI.md#review-a-plan--审核计划)试用 `plan ask alpha note How many bytes are in this document?`。系统列出当前文档版本可用的工具。操作员转交模型建议，核对动作并单独授权。执行前可取消，重启后可查任务回执。

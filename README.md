@@ -10,6 +10,12 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+### Resume a task after an edit · Batches 381–390
+
+[Try a survey](distribution/unified/AGENT_CLI.md#replan-after-an-edit--编辑后重新规划). Sample memory, measure a document and change it before protection. The old inspection stays in history. Review the new revision and supply fresh grants. After reboot, the service can finish without sampling memory twice.
+
+The [external reviewer](sdk/replan/README.md) suggests the next command without granting access. The Full console also reports thread, network interface and block device counts. [Scope and verification](management/PLAN-381-390.md).
+
 ### Review a model proposal before it runs · Batches 371–380
 
 [Try the Full console](distribution/unified/AGENT_CLI.md#review-a-plan--审核计划) with `plan ask alpha note How many bytes are in this document?`. The console shows which tools apply to the current revision. The operator brings back a label, checks the action and supplies a matching grant. Cancel before execution or inspect the task receipt after restart.

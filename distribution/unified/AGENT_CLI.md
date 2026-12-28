@@ -230,6 +230,60 @@ After an interruption check the same volume and reconcile receipts first. Never 
 
 中断后先在原卷上核对回执，禁止重放未决操作。若目标允许恢复，使用原目标号显式启动，仅按顺序提供剩余步骤的授权号。计划不能自行授权。
 
+## Replan after an edit / 编辑后重新规划
+
+Use a **fresh Full domain volume**. Only the operator can step through a goal or approve a revision change. Each `goal step ID G` waits for one step and returns the updated goal. Check each reply before continuing. Substitute the observed goal, task and grant IDs. The final step locks the current document within this service.
+
+使用**空白 Full 域卷**。只有操作员能逐步执行目标或批准版本变化。`goal step ID G` 等待一步完成并返回更新后的目标。逐条核对响应，按实际返回的目标号、任务号及授权号操作。最后一步将对当前文档施加服务内写保护。
+
+~~~text
+file put note hello
+goal submit alpha survey note
+resource grant alpha memory.read - 0 1 300
+goal step 1 1
+resource grant alpha file.inspect note 1 1 300
+goal step 1 2
+task receipt 2
+file put note updated
+resource list
+quit
+~~~
+
+Reopen the same volume. Confirm that the inspection measured five bytes on revision 1 and the inventory now shows revision 2. Review the change before entering `goal replan ID VERSION`. Supply the **current newer** file version. This updates the goal without issuing grants or running tasks. The memory sample remains part of the goal. The old inspection moves to `superseded` and remains available as a historical receipt.
+
+重开原卷。核对第 1 版的检查回执为 5 字节，资源清单已显示第 2 版。审查变更后再输入 `goal replan ID VERSION`，版本号必须为**当前且更新**的文档版本。重规划只更新目标，不授权、不执行。目标保留原内存采样，旧检查任务号移入 `superseded`，历史回执仍可查询。
+
+~~~text
+goal show 1
+task receipt 2
+resource list
+goal replan 1 2
+resource grant alpha file.inspect note 2 1 300
+goal step 1 3
+task receipt 3
+resource grant alpha file.protect note 2 1 300
+goal step 1 4
+goal show 1
+task list
+file protected
+~~~
+
+Before granting protection, check the new seven-byte result. Expect one memory sample, two inspections and one lock. If a reply is lost, check the goal and receipts on the same volume. Do not repeat an uncertain operation.
+
+授权保护前请确认新检查结果为 7 字节。预期共采样内存一次、检查两次、加锁一次。若回包丢失，请在原卷核对目标和回执，禁止重放未决操作。
+
+## Read resource counts / 查看资源计数
+
+The operator can query three read-only snapshots when the guest exposes the required counters. These commands disclose counts without identifiers and grant no control over processes, interfaces or devices.
+
+来宾提供对应计数时，操作员可查询三种只读快照。命令仅返回数量，不披露标识符，也不授予进程、接口或设备控制权。
+
+| Command / 命令 | Count / 计数范围 |
+| --- | --- |
+| `resource status process` | Threads in the current service process / 当前服务进程的线程数 |
+| `resource status network` | Visible network interfaces including loopback / 可见网络接口数，含回环接口 |
+| `resource status device` | Whole block devices including virtual disks, excluding partitions / 整块设备数，含虚拟磁盘，不含分区 |
+
 ## Protect a document / 保护文档
 
 Enter `task create file.protect demo`, inspect the returned task ID, then approve and run it. The service blocks writes to the protected document. A successful protection receipt has the integer result `1`. It records the action at execution time. Use `file protected` to check which names are currently locked.
