@@ -10,6 +10,12 @@
 
 **v0.8 Alpha · 开发者预览**　目前建议在 QEMU 中体验。普通电脑实机兼容性、整盘断电恢复和生产级安全仍待验证。
 
+### 先看懂模型的建议，再授权执行 · 第 371–380 批
+
+在 [Full 控制台](distribution/unified/AGENT_CLI.md#review-a-plan--审核计划)试用 `plan ask alpha note How many bytes are in this document?`。系统列出当前文档版本可用的工具。操作员转交模型建议，核对动作并单独授权。执行前可取消，重启后可查任务回执。
+
+[线上适配器](distribution/inference/PLAN.md)只在明确批准后发送固定公开问题，来宾保持离线。[独立 Python 示例](sdk/plans/README.md)可在仓库外预览待审核命令。[范围与 A2 验收条件](management/PLAN-371-380.md)。
+
 ### 让智能体测量一份文档 · 第 361–370 批
 
 [进入 Full 控制台](distribution/unified/AGENT_CLI.md#discover-and-delegate--发现与授权)，保存一份短文档，查看版本，授权 `alpha` 测量它。撤销剩余次数并重启后，再次调用应被拒绝，首次回执仍能查到文档字节数。

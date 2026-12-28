@@ -1,5 +1,22 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-28 · [371–380](management/PLAN-371-380.md) · [ADR-066](spec/adr/ADR-066-plan-review.md) · [#494](https://github.com/JayM0826/PAOS/issues/494)
+
+Implementation `aca8fe3` · [Console](distribution/unified/AGENT_CLI.md) · [Two boots](distribution/standalone/plan_vm.py). At 370 the operator chose the tool directly. Here an external suggestion is checked against the session inventory, then an independent operator grant. / 370 由操作员直接选工具，本轮先按会话清单校验外部建议，再核对操作员独立授权。
+
+| Gate / 节点 | Integration / 集成 | Interaction / 交互 | Recovery / 恢复 | Reproduction / 复验 | Dependencies / 依赖 |
+|---|---|---|---|---|---|
+| 375 L2 | 3 tools / 三项工具 | Preview, select, cancel, grant and run / 预览、选择、取消、授权与执行 | Lost intent acknowledgement stays uncertain / 意图确认丢失后保持未决 | 9 Linux domain cases / Linux 域九项 | Rust Core, private volume, test clock / 私有卷与测试时钟 |
+| 380 Full L3 | 1 inspection, 5 bytes / 检查一次，五字节 | 31 + 16 commands / 两次启动命令 | Revoked with two uses, denied again after restart, receipt restored / 剩两次撤权，重启仍拒绝并恢复回执 | Two QEMU boots, zero USB writes / 仿真双启动，USB 零写入 | UEFI, synthetic note, operator bridge / 合成文档、操作员转交 |
+
+Full USB SHA-256 `27ff2b4f9eeb8eeecad7abd5d47f289e550ba855d681c043d86a5abe353c6a59`. In the [Full exercise](distribution/standalone/plan_vm.py), alpha received a three-use file.inspect grant on note v1 for 3600 seconds. A0 preview had no effect. A1 recorded inspect and rejected an injected unsupported proposal. A2 required explicit operator review, blocked replay and execution after cancellation and restored the receipt and denial. This rates only the assisted local path. One separate pinned TLS trial of Paratera Qwen3.7-Plus selected inspect for the fixed public byte-count question, 74 input and 1 output tokens. A one-time pricing exception applied, cost unknown. Its checked label was relayed to the guest. The guest cannot attest provenance. The model itself was not tested on an unsupported question. No autonomous guest inference or budget settlement claim.
+
+Full 中 alpha 获得 note 第 1 版的三次检查授权，有效期 3600 秒。A0 预览无副作用，A1 记录检查建议并拒绝注入的不支持项，A2 在操作员审核后执行，阻断重放和取消后的调用，重启恢复回执与拒绝。仅评定本地辅助路径。另经固定证书的 TLS 单次调用并行科技 Qwen3.7-Plus，公开字节数问题返回 inspect，输入 74、输出 1 token。临时免核费率，金额未知。核对标签后转交来宾。来宾无法自证来源，未对该模型测试不支持问题，不声称来宾自主推理或费用结算。
+
+Separate L2 Linux run, same source. An isolated Codex model session proposed inspect, memory, unsupported and protect. Using an external SDK preview and explicit grants, the owner measured 5 bytes and 11315 MiB, rejected transfer and protected the revision. Receipt and revocation survived reopening. Across both gates delegation, interaction and resource management changed. Online scheduling remains operator controlled. Cross-device authority and direct app inference remain unverified. No A3, new process, network or device access, hardware or formal CTS claim. See #494 for joint regressions and CI.
+
+同源码另作 Linux L2 验证。隔离 Codex 模型会话建议检查、内存、不支持和保护。仓外 SDK 预览后独立授权，实测五字节及 11315 MiB，拒绝传输并保护该版本，重开卷后恢复回执与撤权状态。两阶段涉及委托、交互与资源管理。线上调度仍由操作员控制，跨设备授权与应用直连推理未验证。不宣称 A3、新进程或网络设备权限、实机及正式 CTS。联合回归和 CI 见 #494。
+
 ## 2026-12-28 · [361–370](management/PLAN-361-450.md) · [ADR-065](spec/adr/ADR-065-resource-discovery.md) · [#492](https://github.com/JayM0826/PAOS/issues/492)
 
 [Full console](distribution/unified/AGENT_CLI.md) · [External example](sdk/resources/README.md) · [Reproduce](distribution/standalone/resource_vm.py). On entry the operator had to assemble grants and tasks manually. The registry now connects the operator to the same Core execution path as goals. / 原需操作员手工组合授权和任务，现通过注册表调用与目标执行相同的 Core 路径。

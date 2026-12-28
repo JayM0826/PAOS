@@ -155,6 +155,11 @@ jobs:
             distribution.unified.test_package_store \
             distribution.unified.test_package_service \
             distribution.unified.test_package_domain \
+            distribution.unified.test_plan_cli \
+            distribution.unified.test_plan_sdk \
+            distribution.unified.test_plans_domain \
+            distribution.standalone.test_plan_vm \
+            distribution.inference.test_plan_trial \
             distribution.unified.test_resource_registry \
             distribution.unified.test_resource_cli \
             distribution.unified.test_resource_sdk \

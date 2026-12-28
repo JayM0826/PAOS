@@ -4,7 +4,7 @@ from threading import RLock
 from . import agent_service, domain_identity as ids, domain_peer, domain_migrate
 from .agent_service import error, number, ok
 from .domain_jobs import Jobs
-from . import package_service, goal_service, resource_registry
+from . import package_service, goal_service, resource_registry, plan_service
 
 
 def new_state():
@@ -79,6 +79,7 @@ class Domain(agent_service.Service):
                     require(runtime.approve(task["id"], task["cap"]))
         self.packages = package_service.Packages(self)
         self.jobs = Jobs(self.as_agent)
+        self.plans = plan_service.Plans(self)
         self.goals = goal_service.Goals(self)
 
     def close(self):
@@ -156,7 +157,7 @@ class Domain(agent_service.Service):
         op = request["op"]
         if op == "agent.request" and request.keys() == {"op", "actor", "request"}:
             return self.as_agent(request["actor"], request["request"])
-        if op.startswith(("resource.", "goal.", "pkg.", "grant.", "job.", "legacy.", "identity.")) or op == "task.access":
+        if op.startswith(("plan.", "resource.", "goal.", "pkg.", "grant.", "job.", "legacy.", "identity.")) or op == "task.access":
             return self._dispatch(request, owner=True)
         if op == "desktop":
             with self.lock:
@@ -179,6 +180,8 @@ class Domain(agent_service.Service):
     def _operator(self, req):
         op, actor, n = req["op"], req.get("actor"), req.get("id")
         fields = req.keys() - {"op"}
+        if op.startswith("plan."):
+            return self.plans.command(req)
         if op == "resource.list" and not fields:
             return ok(resource_registry.discover(self.state))
         if op == "resource.grant" and fields == {"actor", "cap", "name", "version", "uses", "seconds"}:

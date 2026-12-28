@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [371–380](PLAN-371-380.md) · [ADR-066](../spec/adr/ADR-066-plan-review.md) · [#494](https://github.com/JayM0826/PAOS/issues/494)
+
+Full plans require independent operator review. A2 is limited to the assisted scenarios in [evidence](../PROGRESS.md). Inspect #494 for Linux and CI. Stop at 380. / Full 计划需要操作员独立审核。A2 仅限[实测](../PROGRESS.md)的辅助场景。Linux 与 CI 见 #494。止于 380。
+
 ## [361–370](PLAN-361-450.md) · [ADR-065](../spec/adr/ADR-065-resource-discovery.md) · [#492](https://github.com/JayM0826/PAOS/issues/492)
 
 Full operators can discover a document version, grant inspection and verify persistent revocation. Check [evidence](../PROGRESS.md) and #492. Stop at 370. The next proposal needs a separately approved model trial. / Full 操作员可发现文档版本、授权检查并验证撤权持久性。复核[证据](../PROGRESS.md)及 #492。止于 370，下一阶段模型联验需另核授权。
