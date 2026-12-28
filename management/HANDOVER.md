@@ -1,18 +1,18 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-28
-Branch / 分支 · `native/planner371-380`
-Baseline / 基线 · `aca8fe3cca63aaeea8407b3666ed9d8421bbed2d`
+Branch / 分支 · `native/replan381-390`
+Baseline / 基线 · `d522b6aa371300e32b8fec834a10df34e2c23784`
 
 ## Scope / 范围
 
 [New host / 新机器](TAKEOVER.md) · [#486](https://github.com/JayM0826/PAOS/issues/486). Bootstrap / 研发环境接管。
 
-[371–380](PLAN-371-380.md) · [ADR-066](../spec/adr/ADR-066-plan-review.md) · [#494](https://github.com/JayM0826/PAOS/issues/494). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
+[381–390](PLAN-381-390.md) · [ADR-067](../spec/adr/ADR-067-goal-replanning.md) · [#496](https://github.com/JayM0826/PAOS/issues/496). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
 
 ## Evidence / 证据
 
-[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). See #494 for independent tests, Linux runs, artifacts and CI. / 独立复验、Linux、制品与 CI 见 #494。
+[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). See #496 for independent tests, Linux runs, artifacts and CI. / 独立复验、Linux、制品与 CI 见 #496。
 
 ## Pending and blockers / 遗留与阻塞
 
@@ -28,16 +28,16 @@ Keep the uncertain Meter volume from the first independent replay sealed. Run QE
 
 Verify main, CI and handoff records. Preserve interrupted sessions and unknown ledger outcomes without replay. Keep CI offline. Never infer live authority from the repository. Local inference requires hardware eligibility and opt-in. / 复核主线、CI 与交接记录，保留中断状态与未知账目，不重放。线上优先，CI 隔离，仓库不授予外发权限，本地需硬件达标并显式选择。
 
-Plans expire at restart and IDs can be reused. Reconcile durable task receipts, access and grants. No automatic replay. The one public model trial used a temporary pricing exception. It grants no further calls. Stop at 380. / 重启清空计划，编号可复用。核对持久任务回执、访问记录及授权，不自动重放。一次公开模型联验临时免核费率，未授权后续调用。止于 380。
+Keep a private copy before replanning. Older builds reject superseded inspections. Confirm current revision and task IDs before resuming. Uncertain work cannot be replayed. Plan IDs are session-local. Stop at 390. / 重规划前保留私有副本，旧版拒读含被替代回执的卷。恢复前核对当前版本与任务号，未决不重放。计划号限当前会话。止于 390。
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 381
+- Batch / 批次 · 391
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · Changed dependencies and replanning / 依赖变化与重新规划
-- Acceptance / 验收 · Detect a changed revision, require fresh approval and avoid duplicate effects / 识别版本变化，要求重新批准，避免重复执行
+- Milestone / 里程碑 · Inspectable and erasable event memory / 可查可删的事件记忆
+- Acceptance / 验收 · Verify scoped recall, deletion and denial across restart / 验证限定范围的查询、删除与重启后拒绝
 - Budget / 预算 · Await authorization, no activation or spending / 尚待授权，不激活设备或付费
-- Architecture / 架构 · Proposals cannot grant or renew authority / 提案不能授予或续期权限
-- Evidence / 证据 · Issue 494 and exact main CI / 任务 494 与精确主线 CI
+- Architecture / 架构 · Remembered data grants no authority / 记忆内容不授予权限
+- Evidence / 证据 · Issue 496 and exact main CI / 任务 496 与精确主线 CI
 - Blockers / 阻塞 · No inherited live trial or hardware permission / 不继承实测或硬件权限
-- First step / 第一步 · Verify main and review stale scope refusals / 核对主线并检查旧作用域拒绝
+- First step / 第一步 · Verify main and define retention boundaries / 核对主线并界定留存范围
