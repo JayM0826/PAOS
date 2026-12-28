@@ -160,6 +160,39 @@ Only the operator can run `resource list`, `resource grant ACTOR CAP NAME VERSIO
 
 仅操作员可执行 `resource list`、`resource grant ACTOR CAP NAME VERSION USES SECONDS` 和 `resource call ACTOR G`。发现资源不授予权限。文档操作使用列表中的 `file.inspect` 或 `file.protect`，读取可用内存用 `memory.read - 0`。调用范围由授权 G 决定。结果未决时禁止重复调用。
 
+## Review a plan / 审核计划
+
+On a fresh Full domain volume, use a synthetic document and enter each line separately. Only the trusted operator can use these commands. `plan ask ACTOR NAME TEXT` creates a session preview. Use a file name or `-` for available memory, and 1–80 printable ASCII characters of nonblank text. Check the returned actor, version and available tools. This console walkthrough uses a manually supplied label and makes no model request.
+
+在空白 Full 域卷上用合成文档逐行操作。下列计划命令仅限可信操作员。`plan ask ACTOR NAME TEXT` 创建本次会话的预览。NAME 用文件名，查询可用内存则用 `-`。TEXT 为 1 至 80 个可打印 ASCII 字符，不能全为空格。核对返回的主体、版本及可用工具。本例手工输入建议标签，不调用模型。
+
+```text
+file put note hello
+plan ask alpha note How many bytes are in this file?
+plan show 1
+plan select 1 inspect
+plan show 1
+```
+
+`plan select ID LABEL` records a proposal. Accept only a listed tool that matches your request. `inspect` measures bytes, `protect` applies a service-local write lock, and `memory` reads available MiB. Use `unsupported` when no tool fits. Never paste a model response as a command. To stop before execution use `plan cancel ID`. Canceling a plan leaves any separate grant in place.
+
+`plan select ID LABEL` 记录建议。只选择清单中与原请求相符的工具。`inspect` 测量字节数，`protect` 在本服务内加写保护，`memory` 读取可用内存（MiB）。无适用工具时用 `unsupported`。禁止把模型回复直接粘贴为命令。执行前可用 `plan cancel ID` 取消计划，已经单独签发的授权仍需另行撤销。
+
+After review, grant one inspection for 300 seconds and run it. Replace each example number with the observed value. Plan IDs (1–32), grant IDs and task IDs are separate. Expect five bytes. Use the task ID from the receipt to check the grant binding.
+
+审核后，签发 300 秒内有效的一次检查授权并执行。计划号（1 至 32）、授权号与任务号各自编号，示例数字请替换为实际值。预期返回 5 字节。用回执中的任务号核对授权绑定。
+
+```text
+resource grant alpha file.inspect note 1 1 300
+plan run 1 1
+task access 1
+task receipt 1
+```
+
+Plans expire when the session ends. After restarting on the same volume, use `task list`, `task access ID`, `task receipt ID` and `grant list` to reconcile the outcome. Never replay an uncertain operation.
+
+计划随会话结束而失效。使用原卷重启后，用 `task list`、`task access ID`、`task receipt ID` 和 `grant list` 核对结果。未决操作禁止重放。
+
 ## Resident goals / 常驻服务目标
 
 Use a fresh Full domain console and check for `goal list` in `help`. Only the trusted operator can submit, start, inspect or cancel a goal. The local planner derives the following steps without an online model. **Both guard and survey can lock a document.** Protection applies within this service.

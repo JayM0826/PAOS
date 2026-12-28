@@ -10,6 +10,12 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+### Review a model proposal before it runs · Batches 371–380
+
+[Try the Full console](distribution/unified/AGENT_CLI.md#review-a-plan--审核计划) with `plan ask alpha note How many bytes are in this document?`. The console shows which tools apply to the current revision. The operator brings back a label, checks the action and supplies a matching grant. Cancel before execution or inspect the task receipt after restart.
+
+The [online adapter](distribution/inference/PLAN.md) sends only a fixed public question under explicit approval. The guest stays offline. The [standalone Python example](sdk/plans/README.md) previews commands for review. [Scope and A2 criteria](management/PLAN-371-380.md).
+
 ### Let an agent measure one document · Batches 361–370
 
 [Start in the Full console](distribution/unified/AGENT_CLI.md#discover-and-delegate--发现与授权). Save a short document, discover its version and let `alpha` measure it. Revoke the remaining uses and restart. The next call should be denied, while the first receipt still shows the byte count.

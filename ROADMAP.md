@@ -26,7 +26,7 @@
 | External development / 开放开发 | 341–350 | Package outside the checkout and run two independent applications under isolation. / 仓库外打包，隔离运行两个独立应用。 |
 | [Resident goals / 常驻目标执行](management/PLAN-351-400.md) | 351–360 | Preview a plan offline, run only its authorized steps in Full and recover without replay. / 离线预览计划，在 Full 逐步核权执行，恢复时避免重放。 |
 | [Resource discovery and boot / 资源发现与启动](management/PLAN-361-450.md) | 361–370 | Inspect a selected file under a revocable grant, recover the receipt, reproduce from outside the repository and boot each profile separately. / 可撤权地检查选定文件，恢复回执，仓外复现，三规格独立启动。 |
-| Model and tools / 模型与工具 | 371–380 | Verify A2 with a real model and scoped file, process, network and device interfaces. / 用真实模型和限定范围的文件、进程、网络及设备接口联验 A2。 |
+| [Model and tools / 模型与工具](management/PLAN-371-380.md) | 371–380 | Review a model proposal, authorize one live resource operation and verify A2 through revocation and recovery. Deny process, network and device actions. / 审核模型建议，授权一次实时资源操作，通过撤权与恢复联验 A2。拒绝进程、网络与设备操作。 |
 | Replanning and SDK / 重规划与 SDK | 381–390 | Change a dependency during execution and check A3 with a persistent independent app. / 执行中改变依赖，用持久化独立应用核验 A3。 |
 | Memory and events / 记忆与事件 | 391–400 | Exercise user-controlled memory, event triggers, hardware recovery and cross-device delegation. / 验证用户可控记忆、事件触发、硬件恢复与跨设备委托。 |
 | Sustained operation / 持续运行 | 401–420 | Test A4 controls, real hardware stability and recovery over renewal. / 检验 A4 控制机制、实机稳定与跨续期恢复。 |
@@ -35,9 +35,15 @@
 
 ## [361–450 · One resource from discovery to receipt / 从发现资源到核验回执](management/PLAN-361-450.md)
 
-Only 361–370 are in scope. A Full operator selects a live resource version, grants bounded access, checks the effect and revokes unused access. A developer can work from the same inventory outside the repository. Verify the PC candidate in emulation and record standalone Edge and Micro evidence separately. Later rows are proposals. Evaluate each scenario under the [A0–A5 rules](management/BATCHES.md).
+The 361–370 baseline lets a Full operator discover a version, issue a limited grant and verify the receipt after restart. Keep PC emulation and independent Edge and Micro boot evidence separate from AI ratings.
 
-仅执行 361–370。Full 操作员选择当前资源版本、限权授权、核验效果并撤销剩余额度。开发者可在仓库外使用同一份资源清单。PC 候选镜像采用仿真验证，Edge 和 Micro 独立运行分别取证。后续批次仅规划，按 [A0–A5 规则](management/BATCHES.md)逐场景评定。
+第 361–370 批基线允许 Full 操作员发现版本、限权授权并在重启后核验回执。PC 仿真和 Edge、Micro 独立启动证据与 AI 评级分列。
+
+### [371–380 · Review a proposed tool / 审核拟用工具](management/PLAN-371-380.md)
+
+Only 371–380 are in scope. Given a question about a document, can the operator review a suggested operation, check the target and grant exactly that access? Compare the operator-assisted online trial with isolated reproduction under the [A0–A5 rules](management/BATCHES.md). Apply [ADR-066](spec/adr/ADR-066-plan-review.md). Batches 381–450 remain proposals.
+
+仅执行 371–380。用户提出关于文档的问题后，操作员能否审核建议操作、核对目标并只授权该项访问？依照 [A0–A5 规则](management/BATCHES.md)分别评估操作员协助的线上试验与隔离复现，遵循 [ADR-066](spec/adr/ADR-066-plan-review.md)。381–450 仍为规划。
 
 ## [351–400 · AI roles and authorized work / AI 角色与授权执行](management/PLAN-351-400.md)
 
