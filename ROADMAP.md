@@ -27,7 +27,7 @@
 | [Resident goals / 常驻目标执行](management/PLAN-351-400.md) | 351–360 | Preview a plan offline, run only its authorized steps in Full and recover without replay. / 离线预览计划，在 Full 逐步核权执行，恢复时避免重放。 |
 | [Resource discovery and boot / 资源发现与启动](management/PLAN-361-450.md) | 361–370 | Inspect a selected file under a revocable grant, recover the receipt, reproduce from outside the repository and boot each profile separately. / 可撤权地检查选定文件，恢复回执，仓外复现，三规格独立启动。 |
 | [Model and tools / 模型与工具](management/PLAN-371-380.md) | 371–380 | Review a model proposal, authorize one live resource operation and verify A2 through revocation and recovery. Deny process, network and device actions. / 审核模型建议，授权一次实时资源操作，通过撤权与恢复联验 A2。拒绝进程、网络与设备操作。 |
-| Replanning and SDK / 重规划与 SDK | 381–390 | Change a dependency during execution and check A3 with a persistent independent app. / 执行中改变依赖，用持久化独立应用核验 A3。 |
+| [Replanning and SDK / 重规划与 SDK](management/PLAN-381-390.md) | 381–390 | Check A3 on a changed document across restart. Verify independent SDK use and package upgrade separately. / 文档变化后跨重启核验 A3，另验独立 SDK 和应用包升级。 |
 | Memory and events / 记忆与事件 | 391–400 | Exercise user-controlled memory, event triggers, hardware recovery and cross-device delegation. / 验证用户可控记忆、事件触发、硬件恢复与跨设备委托。 |
 | Sustained operation / 持续运行 | 401–420 | Test A4 controls, real hardware stability and recovery over renewal. / 检验 A4 控制机制、实机稳定与跨续期恢复。 |
 | Distributed operation / 分布式运行 | 421–450 | Test A5 across hardware profiles, partitions and repeated failures. / 跨硬件规格验证 A5，覆盖网络分区及反复故障。 |
@@ -41,9 +41,15 @@ The 361–370 baseline lets a Full operator discover a version, issue a limited 
 
 ### [371–380 · Review a proposed tool / 审核拟用工具](management/PLAN-371-380.md)
 
-Only 371–380 are in scope. Given a question about a document, can the operator review a suggested operation, check the target and grant exactly that access? Compare the operator-assisted online trial with isolated reproduction under the [A0–A5 rules](management/BATCHES.md). Apply [ADR-066](spec/adr/ADR-066-plan-review.md). Batches 381–450 remain proposals.
+Given a question about a document, can the operator review a suggested operation, check the target and grant exactly that access? Compare the operator-assisted online trial with isolated reproduction under the [A0–A5 rules](management/BATCHES.md). Apply [ADR-066](spec/adr/ADR-066-plan-review.md).
 
-仅执行 371–380。用户提出关于文档的问题后，操作员能否审核建议操作、核对目标并只授权该项访问？依照 [A0–A5 规则](management/BATCHES.md)分别评估操作员协助的线上试验与隔离复现，遵循 [ADR-066](spec/adr/ADR-066-plan-review.md)。381–450 仍为规划。
+用户提出关于文档的问题后，操作员能否审核建议操作、核对目标并只授权该项访问？依照 [A0–A5 规则](management/BATCHES.md)分别评估操作员协助的线上试验与隔离复现，遵循 [ADR-066](spec/adr/ADR-066-plan-review.md)。
+
+### [381–390 · Recover after a dependency changes / 依赖变化后的恢复](management/PLAN-381-390.md)
+
+Which completed steps can Full keep after a document changes? Apply [ADR-067](spec/adr/ADR-067-goal-replanning.md) to preserve the goal-wide memory sample, repeat inspection under fresh authority and verify protection after restart. Record operator decisions. Limit new system queries to read-only counts. Stop at 390. Batches 391–450 remain proposals.
+
+文档变化后，Full 可以保留哪些已完成步骤？按 [ADR-067](spec/adr/ADR-067-goal-replanning.md) 保留目标级内存采样，重新授权检查，重启后验证保护效果。记录操作员决策。新增系统查询仅限只读计数。止于 390，391–450 仍为规划。
 
 ## [351–400 · AI roles and authorized work / AI 角色与授权执行](management/PLAN-351-400.md)
 

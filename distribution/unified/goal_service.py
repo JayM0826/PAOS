@@ -17,7 +17,7 @@ def validate(domain):
     require(type(rows) is list and 1 <= len(rows) <= 32)
     seen = set()
     for i, row in enumerate(rows, 1):
-        require(type(row) is dict and row.keys() == {
+        require(type(row) is dict and row.keys() - {"superseded"} == {
             "id", "goal", "actor", "epoch", "name", "version", "caps", "tasks", "status"})
         name, actor, version = row["name"], row["actor"], row["version"]
         caps = goal_planner.compile_goal(row["goal"], name)
@@ -27,6 +27,27 @@ def validate(domain):
         require(name in base["files"] and number(version) and version <= base["files"][name]["version"])
         tasks = row["tasks"]
         require(type(tasks) is list and len(tasks) <= len(caps))
+        # Superseded inspections remain billed, ordered and owned by this goal.
+        # 已替代的检查仍计入扣次，保留其顺序和目标归属。
+        prior = row.get("superseded", [])
+        if "superseded" in row:
+            require(type(prior) is list and 0 < len(prior) <= len(base["tasks"])
+                    and row["goal"] in ("guard", "survey"))
+            if row["goal"] == "survey":
+                require(tasks and number(tasks[0]) and tasks[0] <= len(base["tasks"])
+                        and base["tasks"][tasks[0]-1]["status"] == "done")
+        previous = tasks[0] if prior and row["goal"] == "survey" else 0
+        revision = 0
+        for n in prior:
+            require(number(n) and previous < n <= len(base["tasks"]) and n not in seen)
+            link, task = domain["bindings"][n-1], base["tasks"][n-1]
+            require(link and link.get("goal") == i and link["actor"] == actor and link["epoch"] == row["epoch"]
+                    and link["grant"] is not None and task["cap"] == "file.inspect"
+                    and task["name"] == name and task["status"] == "done")
+            previous = n
+            require(revision < base["versions"][n-1] < version)
+            revision = base["versions"][n-1]
+            seen.add(n)
         status = "preview"
         last = 0
         for n, cap in zip(tasks, caps):
@@ -38,7 +59,7 @@ def validate(domain):
             require(link and link.get("goal") == i and link["actor"] == actor and link["epoch"] == row["epoch"]
                     and link["grant"] is not None and task["cap"] == cap)
             if cap != "memory.read":
-                require(task["name"] == name and base["versions"][n-1] == version)
+                require(n > previous and task["name"] == name and base["versions"][n-1] == version)
             status = "uncertain" if task["status"] == "uncertain" else "paused"
         if len(tasks) == len(caps) and status == "paused":
             status = "done"
@@ -66,7 +87,7 @@ class Goals:
     def view(self, row):
         return dict(deepcopy(row), status="queued") if row["id"] in self.active else deepcopy(row)
 
-    def _check(self, row, grants):
+    def _check(self, row, grants, *, single=False):
         d = self.d
         before = d.identity["clock"]
         try:
@@ -77,11 +98,35 @@ class Goals:
             require(len(d.links) + len(remaining) <= 128)
             if "file.protect" in remaining:
                 require(resource_registry.can_protect(d.state, name))
-            goal_policy.check(d.identity, row["actor"], row["epoch"], name, row["version"], remaining, grants,
+            goal_policy.check(d.identity, row["actor"], row["epoch"], name, row["version"],
+                              remaining[:1] if single else remaining, grants,
                               watermark=d.identity)
         finally:
             if before != d.identity["clock"]:
                 d._save()
+
+    def _replan(self, row, version):
+        d = self.d
+        name = row["name"]
+        if (not number(version) or version <= row["version"]
+                or d.state["files"][name]["version"] != version
+                or d.identity["agents"][row["actor"]]["epoch"] != row["epoch"]):
+            return error()
+        caps = goal_planner.compile_goal(row["goal"], name)
+        if "file.protect" in caps and not resource_registry.can_protect(d.state, name):
+            return error()
+        # Only a goal-wide memory sample is independent of the document revision.
+        # 仅目标级内存采样不依赖文档版本。
+        keep = 1 if row["tasks"] and caps[0] == "memory.read" else 0
+        if len(d.links) + len(caps) - keep > 128:
+            return error()
+        obsolete = row["tasks"][keep:]
+        if obsolete:
+            row.setdefault("superseded", []).extend(obsolete)
+        row.update(version=version, caps=caps, tasks=row["tasks"][:keep],
+                   status="paused" if keep else "preview")
+        d._save()
+        return ok(self.view(row))
 
     def command(self, req):
         op, n = req["op"], req.get("id")
@@ -117,6 +162,13 @@ class Goals:
             self.active.discard(n)
             self.d._save()
             return ok(True)
+        if n not in self.active:
+            if op == "goal.replan" and fields == {"id", "version"}:
+                return self._replan(row, req["version"])
+            if op == "goal.step" and fields == {"id", "grant"}:
+                if self._step(row, [req["grant"]], single=True):
+                    return ok(self.view(row))
+                return error()
         if op == "goal.start" and fields == {"id", "grants"} and n not in self.active:
             grants = deepcopy(req["grants"])
             try:
@@ -128,10 +180,10 @@ class Goals:
             return ok(self.view(row))
         return error()
 
-    def _step(self, row, grants):
+    def _step(self, row, grants, *, single=False):
         d = self.d
         try:
-            self._check(row, grants)
+            self._check(row, grants, single=single)
         except ValueError:
             return False
         done = [d.state["tasks"][n-1]["cap"] for n in row["tasks"]]

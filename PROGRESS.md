@@ -1,5 +1,22 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-28 · [381–390](management/PLAN-381-390.md) · [ADR-067](spec/adr/ADR-067-goal-replanning.md) · [#496](https://github.com/JayM0826/PAOS/issues/496)
+
+Implementation `d522b6a` · [Full console](distribution/unified/AGENT_CLI.md) · [Guest test](distribution/standalone/replan_vm.py). At 380 a session proposal ended on restart. Persistent goals now permit controlled revision changes. / 第 380 批的会话提案随重启结束。本轮扩展持久目标，允许经确认的版本变化。
+
+| Gate / 节点 | Integration / 集成 | Interaction / 交互 | Recovery / 恢复 | Reproduction / 复验 | Dependencies / 依赖 |
+|---|---|---|---|---|---|
+| 385 L2 | Survey and package upgrade / 巡检与应用升级 | External review plus owner grants / 仓外建议与人工授权 | Three opens, no duplicate receipt / 三次开卷无重复回执 | Linux Rust Core, v1 5×2, v2 7×3 / 两版计算核对 | Private volume and isolated SDK build / 私有卷与独立 SDK 构建 |
+| 390 Full L3 | One memory sample, two inspections, one protection / 一次采样、两次检查、一次保护 | 31 + 35 commands / 两次启动命令 | Same disk, active tasks 1,3,4 and historical 2 / 同卷保留历史任务 2 | Two QEMU boots, zero USB writes / 仿真双启动，USB 零写入 | UEFI, synthetic document, explicit revision and grants / 合成文档、显式版本与授权 |
+
+Full image `b863e5ba14bcaaeeec4a86800bb243aff062f9b9e2b756f2a121ce1c372bfaf1`. A0–A3 evidence is limited to the operator-assisted rule planner. On one alpha survey of note the guest previewed three steps without effects, rejected unsupported input and enforced revocation. When revision 1 changed, the owner selected revision 2. The planner retained the 1268 MiB sample and invalidated the five-byte inspection. After restart, fresh grants allowed an eleven-byte check and protection. Editing and repeated execution failed as required. Both boots reported four service threads, one network interface and one block device. No process control or device writes through these counters.
+
+A0–A3 证据限操作员辅助的规则规划。alpha 对 note 的同一次巡检先无副作用预览三步，拒绝不支持的输入并执行撤权。操作员确认文档变为第 2 版，规划器保留 1268 MiB 内存采样，将五字节检查归入历史。重启后用新授权核验十一字节并保护，后续编辑和重复执行均被拒绝。两次均观测服务线程四个、网络接口一个、块设备一个。计数接口不控制进程或写设备。
+
+At both gates the operator delegates and revokes, Core records each step and the owner can stop before the next step. [Package upgrade](distribution/unified/test_replan_package.py) and [external SDK review](sdk/replan/README.md) are separate from guest evidence. No new inference scheduling, cross-device authority, independent application intelligence, live model, hardware or formal CTS evidence. See #496 for CI and joint regressions.
+
+两次评审均由操作员委托和撤权，Core 逐步记账，下一步前可停止。应用升级与仓外 SDK 审核独立于来宾证据。无新增推理调度、跨设备授权、应用自主智能、真实模型、实机或正式 CTS 证据。CI 与联合回归见 #496。
+
 ## 2026-12-28 · [371–380](management/PLAN-371-380.md) · [ADR-066](spec/adr/ADR-066-plan-review.md) · [#494](https://github.com/JayM0826/PAOS/issues/494)
 
 Implementation `aca8fe3` · [Console](distribution/unified/AGENT_CLI.md) · [Two boots](distribution/standalone/plan_vm.py). At 370 the operator chose the tool directly. Here an external suggestion is checked against the session inventory, then an independent operator grant. / 370 由操作员直接选工具，本轮先按会话清单校验外部建议，再核对操作员独立授权。

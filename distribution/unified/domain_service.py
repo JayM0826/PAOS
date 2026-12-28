@@ -4,7 +4,7 @@ from threading import RLock
 from . import agent_service, domain_identity as ids, domain_peer, domain_migrate
 from .agent_service import error, number, ok
 from .domain_jobs import Jobs
-from . import package_service, goal_service, resource_registry, plan_service
+from . import package_service, goal_service, resource_registry, plan_service, resource_status
 
 
 def new_state():
@@ -182,6 +182,11 @@ class Domain(agent_service.Service):
         fields = req.keys() - {"op"}
         if op.startswith("plan."):
             return self.plans.command(req)
+        if op == "resource.status" and fields == {"kind"}:
+            try:
+                return ok(resource_status.snapshot(req["kind"]))
+            except ValueError:
+                return error()
         if op == "resource.list" and not fields:
             return ok(resource_registry.discover(self.state))
         if op == "resource.grant" and fields == {"actor", "cap", "name", "version", "uses", "seconds"}:
