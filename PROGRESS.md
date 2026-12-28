@@ -1,5 +1,18 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-28 · [361–370](management/PLAN-361-450.md) · [ADR-065](spec/adr/ADR-065-resource-discovery.md) · [#492](https://github.com/JayM0826/PAOS/issues/492)
+
+[Full console](distribution/unified/AGENT_CLI.md) · [External example](sdk/resources/README.md) · [Reproduce](distribution/standalone/resource_vm.py). On entry the operator had to assemble grants and tasks manually. The registry now connects the operator to the same Core execution path as goals. / 原需操作员手工组合授权和任务，现通过注册表调用与目标执行相同的 Core 路径。
+
+| Gate / 节点 | Integration / 集成 | Interaction / 交互 | Recovery / 恢复 | Reproduction / 复验 | Dependencies / 依赖 |
+|---|---|---|---|---|---|
+| 365 L2 | 3 built-ins, shared intent and debit / 三项内置操作，共用意图与扣次 | Owner selects version and actor / 操作员选版本与主体 | Lost acknowledgement stays uncertain / 丢失确认保持未决 | 24 Linux domain and goal cases / Linux 域和目标 24 项 | Private volume and Rust CLI / 私有卷与 Rust |
+| 370 L3 Full | 1/1 inspection of five bytes / 一次检查返回五字节 | 17 + 14 console commands / 两次启动命令 | 1/1 receipt restored, revoked with two uses left, stale access denied / 回执恢复，剩两次撤权，旧版拒绝 | Two QEMU boots, zero USB writes / 仿真双启动，USB 零写入 | UEFI guest, synthetic file and trusted operator / UEFI 来宾、合成文档、可信操作员 |
+
+Build `ac41a4f`, manifest `38eeaae537f4addf467a01078574bb9ae1d5384efd52dc21acd5a0edf067100b`. Host probe fix `9590e2a` resolves the shared memory alias before private directory checks. Edge independently reached UART wait and Micro passed v3 health. No independent peer service or hardware claim. See #492 for archive, joint tests and CI. / 构建后仅修正宿主探针共享内存路径，保留权限检查。Edge 独立到达串口等待，Micro 独立通过 v3 健康检查，未证明独立协作服务或实机兼容。归档、联合测试与 CI 见 #492。
+
+At both gates delegation, interaction and resource control are limited to local grants, receipt lookup and bounded actions. The external example previews a command only. No new scheduling, autonomous planning, cross-device authority or app inference evidence. No AI level promotion. / 两次评估中，代理、交互与资源管理仅涉及本地授权、回执和受限操作。仓外示例只预览命令，调度、自主规划、跨设备权限与应用智能无新增证据，不上调 AI 等级。
+
 ## 2026-12-28 · [351–360](management/PLAN-351-400.md) · [ADR-064](spec/adr/ADR-064-resident-goals.md) · [#490](https://github.com/JayM0826/PAOS/issues/490)
 
 `a58ff84` · [Run the console](distribution/unified/AGENT_CLI.md) · [VM exercise](distribution/standalone/goal_vm.py). Deterministic goal planning on Full, with a resident worker for the domain session. No general A3 or profile promotion. No live inference or formal CTS. / Full 域会话内常驻工作线程按依赖推导步骤。无通用 A3 或规格晋级，无线上推理及正式 CTS。

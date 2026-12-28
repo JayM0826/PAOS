@@ -12,6 +12,8 @@ import os
 import re
 import time
 
+from .resource_registry import FILE_CAPS
+
 
 _ACTORS = ("alpha", "beta")
 _MAX = 2**63 - 1
@@ -36,7 +38,7 @@ def _scope(actor, cap, name, version):
     if cap == "memory.read":
         _require(name == "" and version is None)
     else:
-        _require(cap in ("file.inspect", "file.protect") and _integer(version)
+        _require(cap in FILE_CAPS and _integer(version)
                  and re.fullmatch("[a-z][a-z0-9]{0,11}", name))
 
 

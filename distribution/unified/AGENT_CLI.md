@@ -133,6 +133,33 @@ The operator selects a fixed agent with `as`. The [SDK](../../sdk/python/README.
 
 操作员用 `as` 选择固定代理。[SDK](../../sdk/python/README.md) 只提交内部请求，例如 `client.task_run(1, grant=1)`。调用身份由可信宿主绑定，应用不得自行传入 `actor`。排队作业可能先于取消请求完成。中断后请先核对任务和回执，切勿重复提交。撤销授权不会解除已经生效的只读锁。
 
+## Discover and delegate / 发现与授权
+
+On a **fresh domain volume**, enter each line separately. Check that `resource list` includes `file.inspect` for `note` at version 1. Review the grant and task numbers as you go. On a reused volume substitute the actual version and IDs. The grant and task use separate counters.
+
+在**空白域卷**上逐行输入。先确认 `resource list` 中有 `note` 第 1 版的 `file.inspect`。逐步核对授权号和任务号，两者分别计数。在已有卷上请使用实际版本和编号。
+
+```text
+file put note Hello
+resource list
+resource grant alpha file.inspect note 1 2 900
+grant list
+resource call alpha 1
+task access 1
+task receipt 1
+grant revoke 1
+resource call alpha 1
+task receipt 1
+```
+
+The first call measures five bytes. Revocation blocks the second call even though the 900-second grant initially allowed two uses. The previous receipt remains readable. Rewriting the document changes its version. Discover it again and review the new scope before granting access.
+
+首次调用测得 5 字节。授权原本允许在 900 秒内使用两次，撤销后第二次调用应被拒绝，原回执仍可查看。改写文档会改变版本，请重新发现资源，核对新范围后再授权。
+
+Only the operator can run `resource list`, `resource grant ACTOR CAP NAME VERSION USES SECONDS` and `resource call ACTOR G`. Discovery gives no authority. For a document use the listed `file.inspect` or `file.protect` entry. For available memory use `memory.read - 0`. The call takes its scope from grant G. Never repeat an uncertain call.
+
+仅操作员可执行 `resource list`、`resource grant ACTOR CAP NAME VERSION USES SECONDS` 和 `resource call ACTOR G`。发现资源不授予权限。文档操作使用列表中的 `file.inspect` 或 `file.protect`，读取可用内存用 `memory.read - 0`。调用范围由授权 G 决定。结果未决时禁止重复调用。
+
 ## Resident goals / 常驻服务目标
 
 Use a fresh Full domain console and check for `goal list` in `help`. Only the trusted operator can submit, start, inspect or cancel a goal. The local planner derives the following steps without an online model. **Both guard and survey can lock a document.** Protection applies within this service.

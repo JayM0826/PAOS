@@ -10,6 +10,12 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+### Let an agent measure one document · Batches 361–370
+
+[Start in the Full console](distribution/unified/AGENT_CLI.md#discover-and-delegate--发现与授权). Save a short document, discover its version and let `alpha` measure it. Revoke the remaining uses and restart. The next call should be denied, while the first receipt still shows the byte count.
+
+Developers can [select a resource outside the checkout](sdk/resources/README.md) with Python alone. The operator reviews the command. The registry covers three built-in operations. Edge and Micro have separate [boot checks](distribution/unified/profile_smoke.py). [Roadmap to 450](management/PLAN-361-450.md).
+
 ### Delegate a goal to a resident agent · Batches 351–360
 
 In the [Full domain console](distribution/unified/AGENT_CLI.md#resident-goals--常驻服务目标), create a test document named `note` and try `goal submit alpha survey note`. A local rule planner works out three steps for `alpha` — sample available memory, measure the document and protect that revision against edits within the service. Submission only previews the plan. The operator supplies grants with `goal start`, then a background worker checks each step and records its result.

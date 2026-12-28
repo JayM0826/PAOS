@@ -4,7 +4,7 @@ from threading import RLock
 from . import agent_service, domain_identity as ids, domain_peer, domain_migrate
 from .agent_service import error, number, ok
 from .domain_jobs import Jobs
-from . import package_service, goal_service
+from . import package_service, goal_service, resource_registry
 
 
 def new_state():
@@ -156,7 +156,7 @@ class Domain(agent_service.Service):
         op = request["op"]
         if op == "agent.request" and request.keys() == {"op", "actor", "request"}:
             return self.as_agent(request["actor"], request["request"])
-        if op.startswith(("goal.", "pkg.", "grant.", "job.", "legacy.", "identity.")) or op == "task.access":
+        if op.startswith(("resource.", "goal.", "pkg.", "grant.", "job.", "legacy.", "identity.")) or op == "task.access":
             return self._dispatch(request, owner=True)
         if op == "desktop":
             with self.lock:
@@ -179,6 +179,26 @@ class Domain(agent_service.Service):
     def _operator(self, req):
         op, actor, n = req["op"], req.get("actor"), req.get("id")
         fields = req.keys() - {"op"}
+        if op == "resource.list" and not fields:
+            return ok(resource_registry.discover(self.state))
+        if op == "resource.grant" and fields == {"actor", "cap", "name", "version", "uses", "seconds"}:
+            if not resource_registry.available(self.state, req["cap"], req["name"], req["version"]):
+                return error()
+            issue = dict(req, op="grant.issue")
+            del issue["version"]
+            return self._operator(issue)
+        if op == "resource.call" and fields == {"actor", "grant"}:
+            gid = req["grant"]
+            grants = self.identity["grants"]
+            if not number(gid) or gid > len(grants) or len(self.links) >= 128:
+                return error()
+            g = grants[gid-1]
+            if (type(actor) is not str or actor != g["actor"] or not resource_registry.available(
+                    self.state, g["cap"], g["name"], g["version"] or 0)):
+                return error()
+            return goal_service.execute_granted(self, actor, gid, g["cap"], g["name"], g["version"])
+        if op.startswith("resource."):
+            return error()
         if op.startswith("goal."):
             return self.goals.command(req)
         if op.startswith("pkg."):

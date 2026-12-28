@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [361–370](PLAN-361-450.md) · [ADR-065](../spec/adr/ADR-065-resource-discovery.md) · [#492](https://github.com/JayM0826/PAOS/issues/492)
+
+Full operators can discover a document version, grant inspection and verify persistent revocation. Check [evidence](../PROGRESS.md) and #492. Stop at 370. The next proposal needs a separately approved model trial. / Full 操作员可发现文档版本、授权检查并验证撤权持久性。复核[证据](../PROGRESS.md)及 #492。止于 370，下一阶段模型联验需另核授权。
+
 ## [351–360](PLAN-351-400.md) · [ADR-064](../spec/adr/ADR-064-resident-goals.md) · [#490](https://github.com/JayM0826/PAOS/issues/490)
 
 Full has three bounded offline goals. Review [evidence](../PROGRESS.md) before the proposed USB matrix at 361. Stop at 360. / Full 支持三类离线受限目标。先复核[证据](../PROGRESS.md)。止于 360，第 361 批虚拟 USB 仅为提案。
