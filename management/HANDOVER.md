@@ -1,18 +1,18 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-28
-Branch / 分支 · `native/resident351-360`
-Baseline / 基线 · `a58ff84b482be05d42a4a02dc82496f309fd421d`
+Branch / 分支 · `native/resources361-370`
+Baseline / 基线 · `9590e2a9bd4c586025a206b78eb88f49deddaf81`
 
 ## Scope / 范围
 
 [New host / 新机器](TAKEOVER.md) · [#486](https://github.com/JayM0826/PAOS/issues/486). Bootstrap / 研发环境接管。
 
-[351–360](PLAN-351-400.md) · [ADR-064](../spec/adr/ADR-064-resident-goals.md) · [#490](https://github.com/JayM0826/PAOS/issues/490). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
+[361–370](PLAN-361-450.md) · [ADR-065](../spec/adr/ADR-065-resource-discovery.md) · [#492](https://github.com/JayM0826/PAOS/issues/492). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
 
 ## Evidence / 证据
 
-[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). See #490 for independent tests, Linux runs, artifacts and CI. / 独立复验、Linux、制品与 CI 见 #490。
+[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). See #492 for independent tests, Linux runs, artifacts and CI. / 独立复验、Linux、制品与 CI 见 #492。
 
 ## Pending and blockers / 遗留与阻塞
 
@@ -28,16 +28,16 @@ Keep the uncertain Meter volume from the first independent replay sealed. Run QE
 
 Verify main, CI and handoff records. Preserve interrupted sessions and unknown ledger outcomes without replay. Keep CI offline. Never infer live authority from the repository. Local inference requires hardware eligibility and opt-in. / 复核主线、CI 与交接记录，保留中断状态与未知账目，不重放。线上优先，CI 隔离，仓库不授予外发权限，本地需硬件达标并显式选择。
 
-Stop after 360. Keep fixed examples as regression fixtures. The 361–400 plan does not authorize implementation. / 止于 360，固定示例只留作回归。361–400 仅为规划。
+After restart compare task receipt, task access and grant list. Never retry uncertain work. Only trusted operators can issue grants. Stop at 370. / 重启后核对任务回执、访问记录和授权清单。未决不重试，只有可信操作员可签发授权。止于 370。
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 361
+- Batch / 批次 · 371
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · Virtual USB matrix / 虚拟 USB 矩阵
-- Acceptance / 验收 · Boot two sizes, verify input, display, storage and recovery / 两种容量启动并验证输入、显示、存储与恢复
+- Milestone / 里程碑 · Model-assisted planning / 模型辅助规划
+- Acceptance / 验收 · Validate a proposed tool against live inventory and operator scope before execution / 执行前对照实时资源与用户授权校验工具提案
 - Budget / 预算 · Await authorization, no activation or spending / 尚待授权，不激活设备或付费
-- Architecture / 架构 · Preserve media boundaries / 保留介质隔离
-- Evidence / 证据 · Issue 490 and exact main CI / 任务 490 与精确主线 CI
-- Blockers / 阻塞 · No hardware activation or credential replay / 不激活硬件或重放凭据
-- First step / 第一步 · Verify main and inventory scope / 先核对主线与盘点范围
+- Architecture / 架构 · Model output cannot issue grants / 模型输出不可签发授权
+- Evidence / 证据 · Issue 492 and exact main CI / 任务 492 与精确主线 CI
+- Blockers / 阻塞 · No inferred model budget or hardware permissions / 不推定模型预算或硬件权限
+- First step / 第一步 · Verify main and review inventory limits / 先核对主线和资源边界
