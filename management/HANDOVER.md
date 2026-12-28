@@ -1,18 +1,18 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2026-12-28
-Branch / 分支 · `native/resources361-370`
-Baseline / 基线 · `9590e2a9bd4c586025a206b78eb88f49deddaf81`
+Branch / 分支 · `native/planner371-380`
+Baseline / 基线 · `aca8fe3cca63aaeea8407b3666ed9d8421bbed2d`
 
 ## Scope / 范围
 
 [New host / 新机器](TAKEOVER.md) · [#486](https://github.com/JayM0826/PAOS/issues/486). Bootstrap / 研发环境接管。
 
-[361–370](PLAN-361-450.md) · [ADR-065](../spec/adr/ADR-065-resource-discovery.md) · [#492](https://github.com/JayM0826/PAOS/issues/492). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
+[371–380](PLAN-371-380.md) · [ADR-066](../spec/adr/ADR-066-plan-review.md) · [#494](https://github.com/JayM0826/PAOS/issues/494). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
 
 ## Evidence / 证据
 
-[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). See #492 for independent tests, Linux runs, artifacts and CI. / 独立复验、Linux、制品与 CI 见 #492。
+[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). See #494 for independent tests, Linux runs, artifacts and CI. / 独立复验、Linux、制品与 CI 见 #494。
 
 ## Pending and blockers / 遗留与阻塞
 
@@ -28,16 +28,16 @@ Keep the uncertain Meter volume from the first independent replay sealed. Run QE
 
 Verify main, CI and handoff records. Preserve interrupted sessions and unknown ledger outcomes without replay. Keep CI offline. Never infer live authority from the repository. Local inference requires hardware eligibility and opt-in. / 复核主线、CI 与交接记录，保留中断状态与未知账目，不重放。线上优先，CI 隔离，仓库不授予外发权限，本地需硬件达标并显式选择。
 
-After restart compare task receipt, task access and grant list. Never retry uncertain work. Only trusted operators can issue grants. Stop at 370. / 重启后核对任务回执、访问记录和授权清单。未决不重试，只有可信操作员可签发授权。止于 370。
+Plans expire at restart and IDs can be reused. Reconcile durable task receipts, access and grants. No automatic replay. The one public model trial used a temporary pricing exception. It grants no further calls. Stop at 380. / 重启清空计划，编号可复用。核对持久任务回执、访问记录及授权，不自动重放。一次公开模型联验临时免核费率，未授权后续调用。止于 380。
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 371
+- Batch / 批次 · 381
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · Model-assisted planning / 模型辅助规划
-- Acceptance / 验收 · Validate a proposed tool against live inventory and operator scope before execution / 执行前对照实时资源与用户授权校验工具提案
+- Milestone / 里程碑 · Changed dependencies and replanning / 依赖变化与重新规划
+- Acceptance / 验收 · Detect a changed revision, require fresh approval and avoid duplicate effects / 识别版本变化，要求重新批准，避免重复执行
 - Budget / 预算 · Await authorization, no activation or spending / 尚待授权，不激活设备或付费
-- Architecture / 架构 · Model output cannot issue grants / 模型输出不可签发授权
-- Evidence / 证据 · Issue 492 and exact main CI / 任务 492 与精确主线 CI
-- Blockers / 阻塞 · No inferred model budget or hardware permissions / 不推定模型预算或硬件权限
-- First step / 第一步 · Verify main and review inventory limits / 先核对主线和资源边界
+- Architecture / 架构 · Proposals cannot grant or renew authority / 提案不能授予或续期权限
+- Evidence / 证据 · Issue 494 and exact main CI / 任务 494 与精确主线 CI
+- Blockers / 阻塞 · No inherited live trial or hardware permission / 不继承实测或硬件权限
+- First step / 第一步 · Verify main and review stale scope refusals / 核对主线并检查旧作用域拒绝
