@@ -70,6 +70,20 @@ class Reopen(unittest.TestCase):
         self.assertEqual(result["tasks"], self.service.state["tasks"])
         self.core.execute.assert_called_once()
 
+    def test_transient_blank_from_pc_capture(self):
+        capture = self.vm.shot.side_effect
+        def delayed(label):
+            self.vm.shot.side_effect = capture
+            raise RuntimeError("blank framebuffer")
+        self.vm.shot.side_effect = delayed
+        self.exercise()
+
+    def test_other_capture_errors_are_fatal(self):
+        self.vm.shot.side_effect = RuntimeError("capture failed")
+        with self.assertRaisesRegex(RuntimeError, "capture failed"):
+            self.exercise()
+        self.assertEqual(self.vm.shot.call_count, 1)
+
     def test_dead_core(self):
         self.fault = "core"
         with self.assertRaisesRegex(gui.Failure, "unexpected reply"):
