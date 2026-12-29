@@ -28,7 +28,9 @@ class Boundaries(unittest.TestCase):
         tick = "UNIFIED EDGE HEALTH 2 LOW"
         good = _EDGE[:5] + [_FOUND, tick] + _EDGE[5:]
         self.assertEqual(check._boundary(_DESK, good, 1, [], True), (2, 2))
-        for lines in (_EDGE[:4] + _EDGE[5:], _EDGE[:-1] + [tick, _FOUND, _EDGE[-1]],
+        trailing = _EDGE[:-1] + [tick, _FOUND, _EDGE[-1]]
+        self.assertEqual(check._boundary(_DESK, trailing, 1, [], True), (2, 2))
+        for lines in (_EDGE[:4] + _EDGE[5:], trailing[:-1], trailing[:-1] + [_FOUND, _EDGE[-1]],
                       _EDGE[:3] + _EDGE[2:], _EDGE[:6] + _EDGE[7:]):
             self.assertRaises(ValueError, check._boundary, _DESK, lines, 1, [], True)
 
@@ -78,6 +80,21 @@ class Logs(unittest.TestCase):
         log = self.root/"reconnect/launch-01/edge.log"
         self.write(log, log.read_bytes().replace(b"NORMAL", b"LOW"))
         self.assertRaises(ValueError, check.inspect, self.root, _PIN, pin)
+
+    def test_final_discovery_is_not_an_expiration_or_a_task(self):
+        before = check.inspect(self.root, _PIN)
+        path = self.root/"reconnect/launch-01/edge.log"
+        self.write(path, path.read_bytes().replace(b"RESIDENT PEER DONE 2",
+                   b"UNIFIED EDGE HEALTH 2 LOW\r\nUNIFIED PEER FOUND\r\nRESIDENT PEER DONE 2"))
+        evidence = path.with_name("evidence.json")
+        data = _data(1, True)
+        data["health"] = 2
+        self.write(evidence, _encode(data))
+        after = check.inspect(self.root, _PIN)
+        self.assertEqual(after["trailing_discoveries"], 1)
+        for key in ("expired_discoveries", "pairings", "reconnect_completions"):
+            self.assertEqual(after[key], before[key])
+        self.assertRaises(ValueError, check.inspect, self.root, _PIN, before["log_sha256"])
 
     def test_unfinished_or_corrupt(self):
         pending = self.root/"reconnect/pending"

@@ -40,7 +40,6 @@ def _boundary(desktop, edge, boot, routes, reconnect):
     # A health tick may expire a discovery without completing a task.
     # 健康检查可使发现失效，发现本身不代表任务完成。
     indices = [i for i, line in enumerate(edge) if line == "UNIFIED PEER PAIRED"]
-    _require(edge[-2] != "UNIFIED PEER FOUND")
     if reconnect:
         _require(any(line.startswith("UNIFIED EDGE HEALTH ")
                      for line in edge[indices[0]+1:indices[1]]))
@@ -71,7 +70,7 @@ def inspect(sequence, pin, expected=None):
         folder = acquire(reconcile._parent(stack, root, checks), root.name)
         health._names(folder, ("pair", "reconnect"))
         seen = set()
-        expired = 0
+        expired = trailing = 0
         for name, count in (("pair", continuity.BOOTS), ("reconnect", 1)):
             reconnect = name == "reconnect"
             trial = acquire(folder, name)
@@ -90,7 +89,12 @@ def inspect(sequence, pin, expected=None):
                                        role, state["devices"][role], boot)
                         for role in ("desktop", "edge")]
                 counters = _boundary(*logs, boot, routes, reconnect)
-                expired += logs[1].count("UNIFIED PEER FOUND") - counters[1]
+                # The directory still ticks before STOP. A final discovery does
+                # not imply a pairing, task or expiry. _joint requires DONE.
+                # 停止前仍可发现候选，单列计数，不视为配对、任务或过期。
+                pending = int(logs[1][-2] == "UNIFIED PEER FOUND")
+                trailing += pending
+                expired += logs[1].count("UNIFIED PEER FOUND") - counters[1] - pending
                 span = health._launch(read(launch, "evidence.json"), pin, boot, reconnect, *counters)
             _require(len(routes) == state["completed"])
         _require(all(check() for check in checks))
@@ -99,7 +103,8 @@ def inspect(sequence, pin, expected=None):
                 pinned=expected is not None, cold_completions=continuity.BOOTS,
                 before=routes[0], after=routes[1], reconnect_completions=2,
                 errors_between=1, completion_span_ms=span, pairings=counters[1],
-                expired_discoveries=expired, volumes_checked=False, physical="not_run", authenticity="unverified",
+                expired_discoveries=expired, trailing_discoveries=trailing,
+                volumes_checked=False, physical="not_run", authenticity="unverified",
                 automatic_retry=False)
 
 
