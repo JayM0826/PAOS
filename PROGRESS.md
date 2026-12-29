@@ -4,6 +4,8 @@
 
 The paused run stopped with boot 12 pending. It remains separate. A clean sequence on the same build completed 21 boots and a reconnect. The host checker initially rejected a final discovery before shutdown. Fix `5cf1121` counts the two trailing discoveries separately from 16 expirations. Original logs passed with two completed tasks and exactly one intervening error. The 30,801 ms interval measures completion spacing. / 暂停时第 12 次启动未决，原卷独立保留。同构建新卷完成 21 次启动和重连。宿主检查器原先误拒停止前的发现记录，修正后将两次末尾发现与 16 次过期分列。原日志复验确认两次任务完成之间有一次错误。30,801 毫秒为两次完成的间隔。
 
+The first extracted-package run stopped at a blank PC frame. Host fix `d5d286e` handles the capture API exception for that transient frame only. The deadline and pixel comparison are unchanged. See #498 for the fresh package run. / 首次解压复验因 PC 空白帧中断。宿主修复只处理这一瞬态截图异常，时限与像素比对不变。新包复验见 #498。
+
 Implementation `420fbe8` · [Console](distribution/unified/AGENT_CLI.md) · [Guest check](distribution/standalone/memory_vm.py). At 390 an operator submitted the survey. A saved preference can now stage a preview on a matching file edit. / 390 由操作员提交巡检，本轮允许已保存的偏好在匹配编辑时生成预览。
 
 | Gate / 节点 | Integration / 集成 | Interaction / 交互 | Recovery / 恢复 | Reproduction / 复验 | Dependencies / 依赖 |
