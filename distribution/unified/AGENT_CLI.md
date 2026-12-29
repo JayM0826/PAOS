@@ -230,6 +230,50 @@ After an interruption check the same volume and reconcile receipts first. Never 
 
 中断后先在原卷上核对回执，禁止重放未决操作。若目标允许恢复，使用原目标号显式启动，仅按顺序提供剩余步骤的授权号。计划不能自行授权。
 
+## Remember a file watch / 记住文件观察规则
+
+On a fresh Full domain volume, use an existing synthetic document. The trusted operator chooses an actor, a goal (`survey`, `audit` or `guard`) and the document to watch. The preference survives restart. Store up to eight watches. Setting an existing watch updates it and clears any pending arm. A watch alone cannot grant access. Only `survey` and `audit` begin with a memory sample.
+
+在空白 Full 域卷上先创建合成文档。可信操作员指定主体、目标（`survey`、`audit` 或 `guard`）和要观察的文档。偏好在重启后保留，最多八条。重新设置已有规则会更新偏好并清除待用的自动采样状态。观察规则本身不授予权限。仅 `survey` 和 `audit` 以内存采样开始。
+
+~~~text
+file put note hello
+memory set alpha survey note
+memory list
+memory show alpha note
+resource grant alpha memory.read - 0 1 300
+memory arm alpha note 1
+file put note revised
+memory show alpha note
+goal list
+task list
+grant list
+~~~
+
+Verify the returned grant number before arming. Here grant 1 permits one sample of available memory within 300 seconds. Arming applies only to the next edit in this session, without automatic retries. Check the goal and task receipts after the edit. File inspection and protection need separate grants. If the result is uncertain, stop and reconcile the original volume.
+
+启用自动采样前核对返回的授权号。示例中授权 1 允许在 300 秒内采样一次可用内存。自动采样仅对本次会话中的下一次编辑有效，不自动重试。编辑后核对目标与任务回执。检查文档和加写保护分别需要额外授权。结果未决时请停止并核对原卷。
+
+~~~text
+resource grant alpha file.inspect note 2 1 300
+goal step 1 2
+file put note latest
+memory show alpha note
+resource list
+memory suggest alpha note 3 recheck
+goal show 1
+~~~
+
+The `remaining` field previews the steps for the new revision. Here it contains inspection and protection. A stop suggestion returns an empty list. Neither suggestion changes the goal. / `remaining` 预览新版所需步骤，本例为检查和保护。停止建议返回空列表。两种建议都不修改目标。
+
+Check that the current revision is 3 and the goal ID is 1. The last two commands illustrate an offline suggestion and a separate inspection of the goal. The labels `recheck` and `stop` convey advice only. Review the change before using `goal replan 1 3`. To stop a goal, use `goal cancel ID`. Revoke any unused grants with `grant revoke G`.
+
+确认当前版本为 3，目标号为 1。末两条命令分别演示离线建议和独立查看目标。`recheck` 与 `stop` 仅表达建议。审查变更后再决定是否使用 `goal replan 1 3`。要停止目标，请使用 `goal cancel ID`。剩余授权请用 `grant revoke G` 单独撤销。
+
+Use `memory pause alpha note` to suspend observation and `memory resume alpha note` to resume it. Edits during the pause are not replayed. To remove the preference, enter `memory forget alpha note` and check `memory list` after restart. This is logical deletion. Earlier snapshots and task receipts may retain history.
+
+用 `memory pause alpha note` 暂停观察，用 `memory resume alpha note` 恢复。暂停期间的编辑不补发。要移除偏好，请输入 `memory forget alpha note`，重启后用 `memory list` 核对。这是逻辑删除，旧快照和任务回执仍可能保留历史。
+
 ## Replan after an edit / 编辑后重新规划
 
 Use a **fresh Full domain volume**. Only the operator can step through a goal or approve a revision change. Each `goal step ID G` waits for one step and returns the updated goal. Check each reply before continuing. Substitute the observed goal, task and grant IDs. The final step locks the current document within this service.

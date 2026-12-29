@@ -4,7 +4,7 @@ from threading import RLock
 from . import agent_service, domain_identity as ids, domain_peer, domain_migrate
 from .agent_service import error, number, ok
 from .domain_jobs import Jobs
-from . import package_service, goal_service, resource_registry, plan_service, resource_status
+from . import package_service, goal_service, resource_registry, plan_service, resource_status, event_memory
 
 
 def new_state():
@@ -18,7 +18,7 @@ def require(value):
 
 
 def validate(state):
-    require(type(state) is dict and state.keys() - {"packages", "goals"} == {"schema", "identity", "bindings", "legacy", "base"}
+    require(type(state) is dict and state.keys() - {"packages", "goals", "memories"} == {"schema", "identity", "bindings", "legacy", "base"}
             and state["schema"] == "domain.1")
     identity, base, links, old = (state[k] for k in ("identity", "base", "bindings", "legacy"))
     ids.validate(identity)
@@ -55,6 +55,8 @@ def validate(state):
             counts[gid-1] += 1
     if "goals" in state:
         goal_service.validate(state)
+    if "memories" in state:
+        event_memory.validate(state)
     require(counts == [g["uses"] - g["remaining"] for g in grants])
 
 
@@ -81,6 +83,10 @@ class Domain(agent_service.Service):
         self.jobs = Jobs(self.as_agent)
         self.plans = plan_service.Plans(self)
         self.goals = goal_service.Goals(self)
+        self.memory = event_memory.Memory(self)
+
+    def _commit_file(self, name):
+        self.memory.edited(name)
 
     def close(self):
         self.goals.close()
@@ -157,7 +163,7 @@ class Domain(agent_service.Service):
         op = request["op"]
         if op == "agent.request" and request.keys() == {"op", "actor", "request"}:
             return self.as_agent(request["actor"], request["request"])
-        if op.startswith(("plan.", "resource.", "goal.", "pkg.", "grant.", "job.", "legacy.", "identity.")) or op == "task.access":
+        if op.startswith(("memory.", "plan.", "resource.", "goal.", "pkg.", "grant.", "job.", "legacy.", "identity.")) or op == "task.access":
             return self._dispatch(request, owner=True)
         if op == "desktop":
             with self.lock:
@@ -180,6 +186,8 @@ class Domain(agent_service.Service):
     def _operator(self, req):
         op, actor, n = req["op"], req.get("actor"), req.get("id")
         fields = req.keys() - {"op"}
+        if op.startswith("memory."):
+            return self.memory.command(req)
         if op.startswith("plan."):
             return self.plans.command(req)
         if op == "resource.status" and fields == {"kind"}:
@@ -243,9 +251,11 @@ class Domain(agent_service.Service):
                 result = dict(id=gid)
             elif op == "grant.revoke" and fields == {"id"}:
                 ids.revoke(self.identity, n)
+                self.memory.disarm(n)
                 result = True
             elif op == "identity.rotate" and fields == {"actor"}:
                 ids.rotate(self.identity, actor)
+                self.memory.rotate(actor)
                 result = True
             else:
                 return error()

@@ -27,7 +27,7 @@ _HELP = {
 
 
 _DOMAIN_SIMPLE = {"identity list": "identity.list", "grant list": "grant.list",
-                  "goal list": "goal.list", "resource list": "resource.list",
+                  "goal list": "goal.list", "resource list": "resource.list", "memory list": "memory.list",
                   "job list": "job.list", "legacy status": "legacy.status",
                   "pkg commit": "pkg.commit", "pkg abort": "pkg.abort",
                   "pkg list": "pkg.list", "pkg history": "pkg.history"}
@@ -44,6 +44,9 @@ _DOMAIN_HELP = {
                  "job submit ACTOR ID [grant G]", "job cancel J", "task cancel ID", "task access ID",
                  "plan ask ACTOR NAME TEXT", "plan select ID LABEL", "plan show ID",
                  "plan run ID G", "plan cancel ID",
+                 "memory set ACTOR GOAL NAME", "memory show ACTOR NAME", "memory arm ACTOR NAME G",
+                 "memory suggest ACTOR NAME VERSION recheck|stop", "memory pause ACTOR NAME",
+                 "memory resume ACTOR NAME", "memory forget ACTOR NAME",
                  "goal step ID G", "goal replan ID VERSION",
                  "goal submit ACTOR GOAL NAME", "goal show ID", "goal start ID G [G [G]]", "goal cancel ID",
                  "pkg history N", "pkg begin PIN", "pkg chunk HEX", "pkg remove APP PIN", "pkg run APP PIN [NAME]"],
@@ -54,6 +57,7 @@ _DOMAIN_HELP = {
           "Use CAP NAME VERSION from resource list. For memory use memory.read - 0. "
           "Plan ID 1-32. Use - for memory. LABEL inspect/protect/memory/unsupported. "
           "Selection previews only. Check the scope before run. "
+          "Memory watches edits. Arm allows one granted memory sample this session. Suggestions only advise. "
           "Goal ID 1-32. Step uses one grant. Replan for a newer revision. "
           "GOAL audit/guard/survey. Submit previews. Start with grants for remaining steps in order. "
           "USES and G 1-32, SECONDS 1-86400, J 1-128. APP has three dot-separated groups of 1-12 "
@@ -64,6 +68,7 @@ _DOMAIN_HELP = {
           "从 resource list 核对 CAP NAME VERSION，内存用 memory.read - 0。"
           "计划号为 1 至 32，内存用 -。LABEL 可选 inspect、protect、memory、unsupported。"
           "选择只生成预览，执行前核对范围。"
+          "memory 观察编辑，arm 仅限本次会话中一次已授权的内存采样。suggest 只提供建议。"
           "目标号为 1 至 32。step 使用单个授权，replan 针对新版本。"
           "GOAL 可选 audit、guard、survey。submit 仅预览，start 按剩余步骤顺序指定授权。"
           "USES 和 G 为 1 至 32，SECONDS 为 1 至 86400，J 为 1 至 128。APP 含三段以点分隔的 1 至 12 个小写字母。"
@@ -136,6 +141,18 @@ def _domain_command(words):
     match words:
         case ["pkg", *args]:
             return _package(args)
+        case ["memory", "set", ("alpha" | "beta") as actor,
+              ("audit" | "guard" | "survey") as goal, name] if re.fullmatch(_NAME, name):
+            return {"op": "memory.set", "actor": actor, "goal": goal, "name": name}
+        case ["memory", ("show" | "pause" | "resume" | "forget") as verb,
+              ("alpha" | "beta") as actor, name] if re.fullmatch(_NAME, name):
+            return {"op": "memory." + verb, "actor": actor, "name": name}
+        case ["memory", "arm", ("alpha" | "beta") as actor, name, grant] if re.fullmatch(_NAME, name):
+            return {"op": "memory.arm", "actor": actor, "name": name, "grant": _number(grant, 32)}
+        case ["memory", "suggest", ("alpha" | "beta") as actor, name,
+              version, ("recheck" | "stop") as label] if re.fullmatch(_NAME, name):
+            return {"op": "memory.suggest", "actor": actor, "name": name,
+                    "version": _number(version, 2**63 - 1), "label": label}
         case ["resource", "status", ("process" | "network" | "device") as kind]:
             return {"op": "resource.status", "kind": kind}
         case ["resource", "grant", ("alpha" | "beta") as actor, cap, name, version, uses, seconds]:

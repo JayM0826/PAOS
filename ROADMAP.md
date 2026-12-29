@@ -28,7 +28,7 @@
 | [Resource discovery and boot / 资源发现与启动](management/PLAN-361-450.md) | 361–370 | Inspect a selected file under a revocable grant, recover the receipt, reproduce from outside the repository and boot each profile separately. / 可撤权地检查选定文件，恢复回执，仓外复现，三规格独立启动。 |
 | [Model and tools / 模型与工具](management/PLAN-371-380.md) | 371–380 | Review a model proposal, authorize one live resource operation and verify A2 through revocation and recovery. Deny process, network and device actions. / 审核模型建议，授权一次实时资源操作，通过撤权与恢复联验 A2。拒绝进程、网络与设备操作。 |
 | [Replanning and SDK / 重规划与 SDK](management/PLAN-381-390.md) | 381–390 | Check A3 on a changed document across restart. Verify independent SDK use and package upgrade separately. / 文档变化后跨重启核验 A3，另验独立 SDK 和应用包升级。 |
-| Memory and events / 记忆与事件 | 391–400 | Exercise user-controlled memory, event triggers, hardware recovery and cross-device delegation. / 验证用户可控记忆、事件触发、硬件恢复与跨设备委托。 |
+| [Memory and events / 记忆与事件](management/PLAN-391-400.md) | 391–400 | Remember one document rule, trigger a bounded step and review a changed dependency. Check cross-device recovery separately. / 记住一条文档规则，触发受限步骤，复核依赖变化。另验跨设备恢复。 |
 | Sustained operation / 持续运行 | 401–420 | Test A4 controls, real hardware stability and recovery over renewal. / 检验 A4 控制机制、实机稳定与跨续期恢复。 |
 | Distributed operation / 分布式运行 | 421–450 | Test A5 across hardware profiles, partitions and repeated failures. / 跨硬件规格验证 A5，覆盖网络分区及反复故障。 |
 | v1.0 | Open / 待定 | Require formal CTS verdicts, target hardware qualification, security review, long-run evidence and a declared support lifecycle. / 要求正式 CTS 裁决、目标硬件验证、安全评审、长期运行证据及明确的支持周期。 |
@@ -47,9 +47,15 @@ Given a question about a document, can the operator review a suggested operation
 
 ### [381–390 · Recover after a dependency changes / 依赖变化后的恢复](management/PLAN-381-390.md)
 
-Which completed steps can Full keep after a document changes? Apply [ADR-067](spec/adr/ADR-067-goal-replanning.md) to preserve the goal-wide memory sample, repeat inspection under fresh authority and verify protection after restart. Record operator decisions. Limit new system queries to read-only counts. Stop at 390. Batches 391–450 remain proposals.
+Which completed steps can Full keep after a document changes? Apply [ADR-067](spec/adr/ADR-067-goal-replanning.md) to preserve the goal-wide memory sample, repeat inspection under fresh authority and verify protection after restart. Record operator decisions. Limit new system queries to read-only counts.
 
-文档变化后，Full 可以保留哪些已完成步骤？按 [ADR-067](spec/adr/ADR-067-goal-replanning.md) 保留目标级内存采样，重新授权检查，重启后验证保护效果。记录操作员决策。新增系统查询仅限只读计数。止于 390，391–450 仍为规划。
+文档变化后，Full 可以保留哪些已完成步骤？按 [ADR-067](spec/adr/ADR-067-goal-replanning.md) 保留目标级内存采样，重新授权检查，重启后验证保护效果。记录操作员决策。新增系统查询仅限只读计数。
+
+### [391–400 · Remember a preference across boots / 跨重启保留偏好](management/PLAN-391-400.md)
+
+Can Full remember how to respond to a document edit without retaining permission to act on the next boot? Under [ADR-068](spec/adr/ADR-068-event-memory.md), test preview, a single authorized observation, pause, deletion and review after a second edit. Keep model provenance and cross-device reconnection evidence separate. Stop at 400. Batches 401–450 remain proposals.
+
+Full 能否记住文档修改时的处理偏好，又避免将自动执行许可带入下次启动？依据 [ADR-068](spec/adr/ADR-068-event-memory.md)，验证预览、一次授权观测、暂停、删除及再次修改后的复核。模型来源与跨设备重连分别取证。止于 400，401–450 仍为规划。
 
 ## [351–400 · AI roles and authorized work / AI 角色与授权执行](management/PLAN-351-400.md)
 

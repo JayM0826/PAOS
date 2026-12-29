@@ -105,7 +105,8 @@ class Goals:
             if before != d.identity["clock"]:
                 d._save()
 
-    def _replan(self, row, version):
+    def propose_revision(self, row, version):
+        row = deepcopy(row)
         d = self.d
         name = row["name"]
         if (not number(version) or version <= row["version"]
@@ -125,8 +126,27 @@ class Goals:
             row.setdefault("superseded", []).extend(obsolete)
         row.update(version=version, caps=caps, tasks=row["tasks"][:keep],
                    status="paused" if keep else "preview")
-        d._save()
+        return ok(row)
+
+    def _replan(self, row, version):
+        proposal = self.propose_revision(row, version)
+        if not proposal["ok"]:
+            return proposal
+        row.update(proposal["data"])
+        self.d._save()
         return ok(self.view(row))
+
+    def preview(self, actor, goal, name):
+        """Stage a goal in the caller's transaction. / 在调用方事务内暂存目标。"""
+        caps = goal_planner.compile_goal(goal, name)
+        agents = self.d.identity["agents"]
+        if type(actor) is not str or actor not in agents or name not in self.d.state["files"] or len(self.rows) >= 32:
+            raise ValueError("invalid preview")
+        row = dict(id=len(self.rows)+1, goal=goal, actor=actor, epoch=agents[actor]["epoch"],
+                   name=name, version=self.d.state["files"][name]["version"], caps=caps, tasks=[], status="preview")
+        self.rows.append(row)
+        self.d.domain["goals"] = self.rows
+        return row
 
     def command(self, req):
         op, n = req["op"], req.get("id")
@@ -136,18 +156,10 @@ class Goals:
         if op == "goal.list" and not fields:
             return ok([self.view(row) for row in self.rows])
         if op == "goal.submit" and fields == {"actor", "goal", "name"}:
-            actor, name = req["actor"], req["name"]
-            agents = self.d.identity["agents"]
             try:
-                caps = goal_planner.compile_goal(req["goal"], name)
+                row = self.preview(req["actor"], req["goal"], req["name"])
             except ValueError:
                 return error()
-            if type(actor) is not str or actor not in agents or name not in self.d.state["files"] or len(self.rows) >= 32:
-                return error()
-            row = dict(id=len(self.rows)+1, goal=req["goal"], actor=actor, epoch=agents[actor]["epoch"],
-                       name=name, version=self.d.state["files"][name]["version"], caps=caps, tasks=[], status="preview")
-            self.rows.append(row)
-            self.d.domain["goals"] = self.rows
             self.d._save()
             return ok(self.view(row))
         if not number(n) or n > len(self.rows):

@@ -155,6 +155,11 @@ jobs:
             distribution.unified.test_package_store \
             distribution.unified.test_package_service \
             distribution.unified.test_package_domain \
+            distribution.unified.test_memory_cli \
+            distribution.unified.test_memory_domain \
+            distribution.unified.test_recovery_check \
+            distribution.standalone.test_memory_vm \
+            distribution.inference.test_replan_trial \
             distribution.unified.test_replan_cli \
             distribution.unified.test_resource_status \
             distribution.unified.test_replan_domain \
