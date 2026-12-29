@@ -10,6 +10,12 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+### Remember a file watch · Batches 391–400
+
+[Try the Full console](distribution/unified/AGENT_CLI.md#remember-a-file-watch--记住文件观察规则). Ask PAOS to remember a survey for one document. An edit creates a preview. With a separate one-time trigger, it can sample available memory. After another edit, compare the proposed steps with the saved goal before approving a revision.
+
+Preferences survive restart. Triggers expire with the session. [Model suggestions](distribution/inference/REPLAN.md) stay separate from execution. [Scope and recovery](management/PLAN-391-400.md).
+
 ### Resume a task after an edit · Batches 381–390
 
 [Try a survey](distribution/unified/AGENT_CLI.md#replan-after-an-edit--编辑后重新规划). Sample memory, measure a document and change it before protection. The old inspection stays in history. Review the new revision and supply fresh grants. After reboot, the service can finish without sampling memory twice.

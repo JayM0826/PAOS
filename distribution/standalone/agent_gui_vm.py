@@ -22,7 +22,7 @@ def _wait_frame(vm, deadline, label, tasks, index):
         require(vm.process.poll() is None, "emulator stopped")
         try:
             frame = vm.shot(label)
-        except Failure as exc:
+        except RuntimeError as exc:
             if str(exc) == "blank framebuffer":
                 continue
             raise

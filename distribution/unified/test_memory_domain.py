@@ -1,0 +1,302 @@
+"""Linux owner events and one-shot authority across real Core restarts.
+在 Linux 真实核心重启前后核验所有者事件与一次性授权。
+"""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from copy import deepcopy
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from ..assistant import core
+from . import agent_core, agent_store, domain_identity, domain_service
+
+
+@unittest.skipUnless(sys.platform == "linux" and os.getenv("PAOS_CORE_CLI"), "Linux + Rust Core")
+class MemoryDomain(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(core, "CLI", os.environ["PAOS_CORE_CLI"]))
+        self.clock = self.enterContext(patch.object(domain_identity, "_now", return_value=1000))
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.path = self.root / "domain.img"
+        self.path.write_bytes(agent_store.blank())
+        self.scope = dict(actor="alpha", name="note")
+        self.calls = []
+
+    @contextmanager
+    def boot(self, goal=None):
+        with agent_store.Store(self.path) as store, agent_core.Runtime(self.root) as runtime:
+            execute = runtime.execute
+
+            def trace(n, cap, read):
+                self.calls.append((n, cap))
+                return execute(n, cap, read)
+
+            runtime.execute = trace
+            self.d = domain_service.Domain(store, runtime)
+            try:
+                if goal:
+                    self.put("first")
+                    self.ask("memory.set", **self.scope, goal=goal)
+                yield
+            finally:
+                self.d.close()
+
+    def ask(self, op, **fields):
+        reply = self.d.user(dict(op=op, **fields))
+        self.assertIs(reply["ok"], True, (op, reply))
+        return reply["data"]
+
+    def deny(self, op, **fields):
+        self.assertEqual(self.d.user(dict(op=op, **fields)), dict(ok=False, error="denied"))
+
+    def put(self, text):
+        return self.ask("file.put", name="note", text=text)
+
+    def grant(self, cap="memory.read", actor="alpha"):
+        name = "" if cap == "memory.read" else "note"
+        return self.ask("grant.issue", cap=cap, name=name, actor=actor, seconds=60, uses=2)["id"]
+
+    def arm(self):
+        gid = self.grant()
+        self.ask("memory.arm", **self.scope, grant=gid)
+        return gid
+
+    def test_owner_only_exact_scope(self):
+        with self.boot("survey"):
+            original = self.ask("memory.show", **self.scope)
+            for op, fields in (("list", {}), ("show", self.scope), ("pause", self.scope),
+                               ("resume", self.scope), ("forget", self.scope),
+                               ("set", dict(self.scope, goal="audit")),
+                               ("arm", dict(self.scope, grant=1)),
+                               ("suggest", dict(self.scope, version=1, label="recheck"))):
+                req = dict(op="memory." + op, **fields)
+                self.assertFalse(self.d.as_agent("alpha", req)["ok"])
+                self.deny(**req, extra=True)
+            self.deny("memory.show", actor="beta", name="note")
+            for fields in (dict(name="absent"), dict(actor="user"), dict(actor=[]),
+                           dict(name="../note"), dict(name=True), dict(goal="upload")):
+                self.deny("memory.set", **(dict(self.scope, goal="audit") | fields))
+            self.assertEqual(self.ask("memory.show", **self.scope), original)
+            self.assertEqual(self.ask("task.list"), [])
+
+    def test_armed_grant_is_not_restored(self):
+        with self.boot("audit"):
+            self.arm()
+            self.assertEqual(self.ask("goal.list"), [])
+        with self.boot():
+            self.put("second")
+            self.assertEqual(self.ask("goal.show", id=1)["status"], "preview")
+            self.assertEqual(self.ask("task.list"), [])
+            self.assertEqual(self.ask("grant.list")[0]["remaining"], 2)
+
+    def test_paused_watch_is_quiet_and_resume_needs_new_arm(self):
+        with self.boot("survey"):
+            self.arm()
+            self.ask("memory.pause", **self.scope)
+            self.put("second")
+            self.assertEqual(self.ask("goal.list"), [])
+            self.ask("memory.resume", **self.scope)
+            self.assertEqual(self.ask("goal.list"), [])
+            self.put("third")
+            self.assertEqual(self.ask("goal.show", id=1)["version"], 3)
+            self.assertEqual(self.ask("task.list"), [])
+            self.assertEqual(self.ask("grant.list")[0]["remaining"], 2)
+
+    def test_competing_writes_share_only_one_authorized_read(self):
+        with self.boot("audit"), ThreadPoolExecutor(max_workers=2) as pool:
+            self.arm()
+            self.ask("file.put", name="other", text="no trigger")
+            self.assertEqual(self.ask("goal.list"), [])
+            list(pool.map(self.put, ["second", "third"]))
+            self.assertEqual(self.calls, [(1, "memory.read")])
+            self.assertEqual(self.ask("grant.list")[0]["remaining"], 1)
+            self.assertEqual(len(self.ask("goal.list")), 1)
+            self.assertEqual(self.ask("goal.show", id=1)["tasks"], [1])
+
+    def test_armed_grants_are_rechecked_before_debit(self):
+        with self.boot("audit"):
+            for gid in (True, 1.0, 0, "1", [], self.grant(actor="beta"), self.grant("file.inspect")):
+                self.deny("memory.arm", **self.scope, grant=gid)
+            self.ask("grant.revoke", id=self.arm())
+            self.put("second")
+            self.assertEqual(self.ask("task.list"), [])
+            self.assertEqual([g["remaining"] for g in self.ask("grant.list")], [2, 2, 2])
+
+    def test_expired_arm_cannot_execute(self):
+        with self.boot("audit"):
+            self.arm()
+            self.clock.return_value = 1060
+            self.put("second")
+            self.assertEqual(self.ask("task.list"), [])
+            self.assertEqual(self.ask("grant.list")[0]["remaining"], 2)
+
+    def test_identity_rotation_prevents_inherited_trigger(self):
+        with self.boot("survey"):
+            self.arm()
+            self.ask("identity.rotate", actor="alpha")
+            self.put("second")
+            self.assertEqual(self.ask("goal.list"), [])
+            self.assertEqual(self.ask("task.list"), [])
+            self.assertTrue(self.ask("grant.list")[0]["revoked"])
+
+    def test_lost_intent_ack_never_replays(self):
+        with self.boot("survey"):
+            self.arm()
+            save = self.d.store.save
+
+            def lose_ack(snapshot):
+                save(snapshot)
+                if snapshot["base"]["tasks"] and snapshot["base"]["tasks"][0]["status"] == "uncertain":
+                    raise OSError("lost acknowledgement")
+
+            with patch.object(self.d.store, "save", lose_ack):
+                reply = self.d.user(dict(op="file.put", name="note", text="second"))
+                self.assertEqual(reply, dict(ok=False, error="uncertain"))
+        with self.boot():
+            self.assertEqual(self.ask("goal.show", id=1)["status"], "uncertain")
+            self.assertEqual(self.ask("grant.list")[0]["remaining"], 1)
+            self.deny("goal.step", id=1, grant=1)
+            self.put("third")
+            self.assertEqual(self.calls, [])
+
+    def test_suggestion_is_read_only_then_forget_preserves_existing_receipts(self):
+        with self.boot("survey"):
+            expected = dict(self.scope, goal="survey", epoch=1, enabled=True, version=1, goal_id=None, armed=False)
+            self.assertEqual(self.ask("memory.list"), [expected])
+            self.arm()
+            self.assertEqual(self.ask("memory.show", **self.scope), dict(expected, armed=True))
+            self.assertEqual(self.put("second"), dict(name="note", version=2))
+            self.assertEqual(self.ask("memory.show", **self.scope), dict(expected, version=2, goal_id=1))
+            receipt = self.ask("task.receipt", id=1)
+            self.ask("goal.step", id=1, grant=self.grant("file.inspect"))
+            self.put("third")
+            self.assertEqual(self.ask("memory.show", **self.scope), dict(expected, version=3, goal_id=1))
+            before = deepcopy(self.d.domain)
+            for label in ("recheck", "stop"):
+                self.assertEqual(self.ask("memory.suggest", **self.scope, version=3, label=label),
+                                 dict(label=label, goal_id=1, version=3,
+                                      remaining=["file.inspect", "file.protect"] if label == "recheck" else []))
+            for label in ("run", "recheck\nquit", True, []):
+                self.deny("memory.suggest", **self.scope, version=3, label=label)
+            for version in (1, 2, 4, 3.0, True):
+                self.deny("memory.suggest", **self.scope, version=version, label="recheck")
+            self.assertEqual(self.d.domain, before)
+        with self.boot():
+            self.assertEqual(self.ask("memory.show", **self.scope), dict(expected, version=3, goal_id=1))
+            row = self.ask("goal.replan", id=1, version=3)
+            self.assertEqual((row["tasks"], row["superseded"]), ([1], [2]))
+            self.deny("goal.step", id=1, grant=2)
+            self.assertIs(self.ask("memory.forget", **self.scope), True)
+            self.assertNotIn("memories", self.d.domain)
+        with self.boot():
+            self.deny("memory.show", **self.scope)
+            self.assertEqual(self.ask("memory.list"), [])
+            self.put("fourth")
+            self.assertEqual(self.ask("goal.list"), [row])
+            self.assertEqual(self.ask("task.receipt", id=1), receipt)
+            self.assertEqual(self.calls, [(1, "memory.read"), (2, "file.inspect")])
+
+    def test_memory_validation_rejects_invented_authority_and_forged_references(self):
+        with self.boot("audit"):
+            self.put("second")
+            for update in (dict(armed=True), dict(grant=1), dict(enabled=1), dict(actor="beta"),
+                           dict(epoch=True), dict(goal_id=True), dict(goal_id=2), dict(version=1),
+                           dict(version=True), dict(version=3)):
+                forged = deepcopy(self.d.domain)
+                forged["memories"][0].update(update)
+                with self.assertRaises(ValueError):
+                    domain_service.validate(forged)
+            forged = deepcopy(self.d.domain)
+            forged["memories"] *= 2
+            with self.assertRaises(ValueError):
+                domain_service.validate(forged)
+
+    def test_recreated_watch_never_recovers_a_forgotten_arm(self):
+        with self.boot("survey"):
+            self.arm()
+            self.ask("memory.forget", **self.scope)
+            self.put("second")
+            self.assertEqual(self.ask("goal.list"), [])
+            self.ask("memory.set", **self.scope, goal="audit")
+            self.put("third")
+            self.assertEqual(self.ask("goal.show", id=1)["status"], "preview")
+            self.assertEqual(self.ask("grant.list")[0]["remaining"], 2)
+            self.assertEqual(self.calls, [])
+
+    def test_lost_file_commit_ack_never_dispatches_delayed_arm(self):
+        with self.boot("survey"):
+            self.arm()
+            save = self.d.store.save
+
+            def lose_ack(snapshot):
+                save(snapshot)
+                if snapshot["base"]["files"]["note"]["version"] == 2:
+                    raise OSError("lost edit acknowledgement")
+
+            with patch.object(self.d.store, "save", lose_ack):
+                reply = self.d.user(dict(op="file.put", name="note", text="second"))
+                self.assertEqual(reply, dict(ok=False, error="uncertain"))
+        with self.boot():
+            watch = self.ask("memory.show", **self.scope)
+            self.assertEqual((watch["version"], watch["goal_id"], watch["armed"]), (2, 1, False))
+            self.assertEqual(self.ask("goal.show", id=1)["status"], "preview")
+            self.assertEqual(self.ask("grant.list")[0]["remaining"], 2)
+            self.assertEqual(self.calls, [])
+
+    def test_capacity_does_not_evict_preferences_or_drop_writes(self):
+        with self.boot("survey"):
+            for i in range(8):
+                name = "f" + str(i)
+                self.ask("file.put", name=name, text="initial")
+                if i < 7:
+                    self.ask("memory.set", actor="alpha", goal="audit", name=name)
+            expected = self.ask("memory.list")
+            self.assertEqual(len(expected), 8)
+            self.deny("memory.set", actor="beta", goal="audit", name="f7")
+            self.assertEqual(self.ask("memory.list"), expected)
+            for _ in range(32):
+                self.ask("goal.submit", **self.scope, goal="audit")
+            self.arm()
+            self.assertEqual(self.put("capacity"), dict(name="note", version=2))
+            self.assertEqual(self.ask("memory.show", **self.scope),
+                             dict(expected[0], enabled=False, version=2, armed=False))
+            self.assertEqual(self.ask("grant.list")[0]["remaining"], 2)
+        with self.boot():
+            self.assertEqual(len(self.ask("goal.list")), 32)
+            self.assertEqual(self.ask("task.list"), [])
+            self.assertFalse(self.ask("memory.show", **self.scope)["enabled"])
+
+    def test_trigger_cannot_share_a_grant_or_retarget_to_a_different_action(self):
+        with self.boot("audit"):
+            other = dict(actor="alpha", name="next")
+            self.ask("file.put", name="next", text="initial")
+            self.ask("memory.set", **other, goal="survey")
+            gid = self.arm()
+            self.deny("memory.arm", **self.scope, grant=gid)
+            self.deny("memory.arm", **other, grant=gid)
+            view = self.ask("memory.set", **self.scope, goal="guard")
+            self.assertFalse(view["armed"])
+            self.deny("memory.arm", **self.scope, grant=gid)
+            self.put("changed")
+            self.assertEqual(self.ask("goal.show", id=1)["goal"], "guard")
+            self.assertEqual(self.calls, [])
+
+    def test_same_file_watches_have_separate_actors_grants_and_receipts(self):
+        with self.boot("audit"):
+            other = dict(actor="beta", name="note")
+            self.ask("memory.set", **other, goal="survey")
+            self.arm()
+            self.ask("memory.arm", **other, grant=self.grant(actor="beta"))
+            self.put("changed")
+            self.assertEqual(self.calls, [(1, "memory.read"), (2, "memory.read")])
+            for i, scope in enumerate((self.scope, other), 1):
+                self.assertEqual(self.ask("memory.show", **scope)["goal_id"], i)
+                self.assertEqual(self.ask("goal.show", id=i)["tasks"], [i])
+                self.assertEqual(self.ask("task.access", id=i),
+                                 dict(actor=scope["actor"], epoch=1, grant=i, version=None))
+            self.ask("identity.rotate", actor="alpha")
+            self.assertEqual([m["actor"] for m in self.ask("memory.list")], ["beta"])

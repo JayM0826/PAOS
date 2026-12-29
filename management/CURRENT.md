@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [391–400](PLAN-391-400.md) · [ADR-068](../spec/adr/ADR-068-event-memory.md) · [#498](https://github.com/JayM0826/PAOS/issues/498)
+
+Full remembers scoped file watches. Check [results](../PROGRESS.md) and #498 for the one-shot trigger and recovery checks. Stop at 400. / Full 持久保存文件观察偏好。单次触发与恢复核验见[实测](../PROGRESS.md)和 #498。止于 400。
+
 ## [381–390](PLAN-381-390.md) · [ADR-067](../spec/adr/ADR-067-goal-replanning.md) · [#496](https://github.com/JayM0826/PAOS/issues/496)
 
 Full survey can replan on a reviewed revision change. Read [results](../PROGRESS.md) and #496. Stop at 390. / Full 巡检可在操作员确认版本变化后重规划。复核[实测](../PROGRESS.md)与 #496，止于 390。

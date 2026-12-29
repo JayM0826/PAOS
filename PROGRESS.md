@@ -1,5 +1,26 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-29 · [391–400](management/PLAN-391-400.md) · [ADR-068](spec/adr/ADR-068-event-memory.md) · [#498](https://github.com/JayM0826/PAOS/issues/498)
+
+The paused run stopped with boot 12 pending. It remains separate. A clean sequence on the same build completed 21 boots and a reconnect. The host checker initially rejected a final discovery before shutdown. Fix `5cf1121` counts the two trailing discoveries separately from 16 expirations. Original logs passed with two completed tasks and exactly one intervening error. The 30,801 ms interval measures completion spacing. / 暂停时第 12 次启动未决，原卷独立保留。同构建新卷完成 21 次启动和重连。宿主检查器原先误拒停止前的发现记录，修正后将两次末尾发现与 16 次过期分列。原日志复验确认两次任务完成之间有一次错误。30,801 毫秒为两次完成的间隔。
+
+The first extracted-package run stopped at a blank PC frame. Host fix `d5d286e` handles the capture API exception for that transient frame only. The deadline and pixel comparison are unchanged. See #498 for the fresh package run. / 首次解压复验因 PC 空白帧中断。宿主修复只处理这一瞬态截图异常，时限与像素比对不变。新包复验见 #498。
+
+Implementation `420fbe8` · [Console](distribution/unified/AGENT_CLI.md) · [Guest check](distribution/standalone/memory_vm.py). At 390 an operator submitted the survey. A saved preference can now stage a preview on a matching file edit. / 390 由操作员提交巡检，本轮允许已保存的偏好在匹配编辑时生成预览。
+
+| Gate / 节点 | Integration / 集成 | Interaction / 交互 | Recovery / 恢复 | Reproduction / 复验 | Dependencies / 依赖 |
+|---|---|---|---|---|---|
+| 395 L2 | One commit for file and preview / 文件和预览同次提交 | Set, inspect, pause, resume, forget / 设置、查询、暂停、恢复、遗忘 | Lost acknowledgement cannot replay / 丢失确认不重放 | 15 Linux domain tests / Linux 域测试 15 项 | Rust Core, test clock and private volume / Rust 核心、测试时钟与私有卷 |
+| 400 Full L3 | One automatic sample, two inspections, one protection / 自动采样一次、检查两次、保护一次 | 30 + 31 console commands / 两次启动命令 | Same volume, one sample receipt after restart / 同卷重启保留一张采样回执 | Two QEMU boots, zero USB writes / 仿真双启动，USB 零写入 | UEFI, synthetic note, operator grants / 合成文档与操作员授权 |
+
+Full USB SHA-256 `4c61f53b8277b234d13b47aca10b9a17cd7a4c14c0bcffe09c60d78f17347422`. The owner armed alpha for one memory sample on editing note. The guest measured 1270 MiB. After a five-byte inspection the document changed. The operator relayed a recheck suggestion and approved revision 3 after reboot. Fresh grants covered inspection of seven bytes and protection. Forget removed the watch while preserving receipts. Deletion is logical. The service supports eight structured watches, with no arbitrary model memory or background polling.
+
+Full 中操作员为 alpha 启用一次编辑触发的内存采样，实测 1270 MiB。检查五字节后文档变化，操作员转交复查建议，重启后确认第 3 版，重新授权检查七字节并保护。遗忘逻辑删除偏好，保留回执。限八条结构化规则，无任意模型记忆或后台轮询。
+
+An independent Codex model session chose recheck when inspection was permitted and stop when forbidden. Only recheck entered this guest exercise. A relayed label cannot prove model origin. Paratera was tested with isolated responses only. No A4 claim. Timed observation and measured policy adjustment are outstanding. At both gates, delegation, Core interaction and resource effects were scoped to local operator decisions. No new scheduling authority, application inference or remote memory sharing. See #498 for the separate three-profile reconnect and CI checks. No physical activation or formal CTS.
+
+独立 Codex 模型会话在允许复查时选择 recheck，在禁止时选择 stop。来宾只接收转交的 recheck，无法自证来源。并行科技适配器仅隔离测试。未达 A4，尚缺定时观测与策略调整实测。两次评审中的委托、Core 交互及资源效果限本地操作员决策。无新增调度权限、应用推理或远程记忆共享。三规格重连及 CI 单独记录于 #498。无实机或正式 CTS。
+
 ## 2026-12-28 · [381–390](management/PLAN-381-390.md) · [ADR-067](spec/adr/ADR-067-goal-replanning.md) · [#496](https://github.com/JayM0826/PAOS/issues/496)
 
 Implementation `d522b6a` · [Full console](distribution/unified/AGENT_CLI.md) · [Guest test](distribution/standalone/replan_vm.py). At 380 a session proposal ended on restart. Persistent goals now permit controlled revision changes. / 第 380 批的会话提案随重启结束。本轮扩展持久目标，允许经确认的版本变化。

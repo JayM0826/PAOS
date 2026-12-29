@@ -1,18 +1,18 @@
 # Integration handover / 集成交接
 
-Date / 日期 · 2026-12-28
-Branch / 分支 · `native/replan381-390`
-Baseline / 基线 · `d522b6aa371300e32b8fec834a10df34e2c23784`
+Date / 日期 · 2026-12-29
+Branch / 分支 · `native/memory391-400`
+Baseline / 基线 · `d5d286e93412c1e34ecd22555781310ae0b35e33`
 
 ## Scope / 范围
 
 [New host / 新机器](TAKEOVER.md) · [#486](https://github.com/JayM0826/PAOS/issues/486). Bootstrap / 研发环境接管。
 
-[381–390](PLAN-381-390.md) · [ADR-067](../spec/adr/ADR-067-goal-replanning.md) · [#496](https://github.com/JayM0826/PAOS/issues/496). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
+[391–400](PLAN-391-400.md) · [ADR-068](../spec/adr/ADR-068-event-memory.md) · [#498](https://github.com/JayM0826/PAOS/issues/498). One local coordinator, at most eight workers, no continuous mode or BatchRelay. / 本地统一协调，最多八个子任务，不开持续模式或 BatchRelay。
 
 ## Evidence / 证据
 
-[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). See #496 for independent tests, Linux runs, artifacts and CI. / 独立复验、Linux、制品与 CI 见 #496。
+[Results / 实测](../PROGRESS.md) · [Reproduce / 复验](../distribution/unified/AGENT_CLI.md). See #498 for independent tests, Linux runs, artifacts and CI. / 独立复验、Linux、制品与 CI 见 #498。
 
 ## Pending and blockers / 遗留与阻塞
 
@@ -28,16 +28,16 @@ Keep the uncertain Meter volume from the first independent replay sealed. Run QE
 
 Verify main, CI and handoff records. Preserve interrupted sessions and unknown ledger outcomes without replay. Keep CI offline. Never infer live authority from the repository. Local inference requires hardware eligibility and opt-in. / 复核主线、CI 与交接记录，保留中断状态与未知账目，不重放。线上优先，CI 隔离，仓库不授予外发权限，本地需硬件达标并显式选择。
 
-Keep a private copy before replanning. Older builds reject superseded inspections. Confirm current revision and task IDs before resuming. Uncertain work cannot be replayed. Plan IDs are session-local. Stop at 390. / 重规划前保留私有副本，旧版拒读含被替代回执的卷。恢复前核对当前版本与任务号，未决不重放。计划号限当前会话。止于 390。
+Keep a private copy before enabling a watch. Older builds reject extended volumes. After restart, inspect memory, goals, receipts and grants separately. Forget removes a preference logically. It does not erase historical receipts or revoke independent grants. Reconcile uncertain effects before further work. Stop at 400. / 启用观察前保留私有副本，旧版拒读扩展卷。重启后分别查看记忆、目标、回执与授权。遗忘仅逻辑删除偏好，历史回执和独立授权仍保留。未决效果先核对。止于 400。
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 391
+- Batch / 批次 · 401
 - Agent limit / 子 Agent 上限 · 8
-- Milestone / 里程碑 · Inspectable and erasable event memory / 可查可删的事件记忆
-- Acceptance / 验收 · Verify scoped recall, deletion and denial across restart / 验证限定范围的查询、删除与重启后拒绝
+- Milestone / 里程碑 · Sustained observation and user control / 持续观测与用户控制
+- Acceptance / 验收 · Measure policy changes, stop and recovery over time / 跨时间验证策略变化、停止与恢复
 - Budget / 预算 · Await authorization, no activation or spending / 尚待授权，不激活设备或付费
-- Architecture / 架构 · Remembered data grants no authority / 记忆内容不授予权限
-- Evidence / 证据 · Issue 496 and exact main CI / 任务 496 与精确主线 CI
+- Architecture / 架构 · Memory cannot confer authority / 记忆不授予权限
+- Evidence / 证据 · Issue 498 and exact main CI / 任务 498 与精确主线 CI
 - Blockers / 阻塞 · No inherited live trial or hardware permission / 不继承实测或硬件权限
-- First step / 第一步 · Verify main and define retention boundaries / 核对主线并界定留存范围
+- First step / 第一步 · Verify main and define timed observation bounds / 核对主线并限定观测时间

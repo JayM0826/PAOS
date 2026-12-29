@@ -25,7 +25,7 @@ class _PlanReply(provider._Reply):
     labels = LABELS
 
 
-def _proposal(target, proxy_port, pin):
+def _proposal(target, proxy_port, pin, question):
     quote = trial.run_trial(target)
     if (target.endpoint, target.model) != (ENDPOINT, MODEL):
         raise ValueError("unexpected planning service")
@@ -33,10 +33,11 @@ def _proposal(target, proxy_port, pin):
         tunnel_trial.Route(ENDPOINT, proxy_port).host()
         if type(pin) is not str or not re.fullmatch("[0-9a-f]{64}", pin):
             raise ValueError("expected approved certificate digest")
-    digest = _fingerprint("resource-plan-v1", target.config, SAMPLE, SYSTEM, LABELS,
+    sample, instructions, reply_type = question
+    digest = _fingerprint("resource-plan-v1", target.config, sample, instructions, reply_type.labels,
                           proxy_port, pin)
     return dict(quote, config=digest, endpoint=ENDPOINT, model=MODEL, revision=target.revision,
-                sample=SAMPLE, instructions=SYSTEM, proxy_port=proxy_port, pin=pin)
+                sample=sample, instructions=instructions, proxy_port=proxy_port, pin=pin)
 
 
 def run_plan(target: Target, approval: trial.Approval | None = None, *,
@@ -44,7 +45,17 @@ def run_plan(target: Target, approval: trial.Approval | None = None, *,
     """Default to a quote. A settlement proposes a label and never grants access.
     默认仅报价。结算只返回建议标签，不授予权限。
     """
-    proposal = _proposal(target, proxy_port, pin)
+    return _run(target, approval, proxy_port=proxy_port, pin=pin, replan=False)
+
+
+def _run(target, approval, *, proxy_port, pin, replan):
+    # Only these two public scenarios can reach the transport. / 仅允许两种固定公开场景。
+    if replan:
+        from . import replan_trial
+        question = replan_trial.SAMPLE, replan_trial.SYSTEM, replan_trial._ReplanReply
+    else:
+        question = SAMPLE, SYSTEM, _PlanReply
+    proposal = _proposal(target, proxy_port, pin, question)
     if approval is None:
         return proposal
     config = proposal["config"]
@@ -61,14 +72,14 @@ def run_plan(target: Target, approval: trial.Approval | None = None, *,
     def send(tls=None):
         nonlocal started
         key = trial.operator._read_key(approval.key_file)
-        body = provider._payload(MODEL, key, SAMPLE, target.max_tokens, SYSTEM)
+        body = provider._payload(MODEL, key, proposal["sample"], target.max_tokens, proposal["instructions"])
         host, port, path = provider._target(ENDPOINT, None)
-        if proposal != _proposal(target, proxy_port, pin):
+        if proposal != _proposal(target, proxy_port, pin, question):
             raise ValueError("changed proposal")
         provider._remaining(deadline)
         ledger.start(invocation, binding)
         started = True
-        if ledger.state(invocation) != "STARTED" or proposal != _proposal(target, proxy_port, pin):
+        if ledger.state(invocation) != "STARTED" or proposal != _proposal(target, proxy_port, pin, question):
             raise ValueError("changed dispatch")
         if tls is None:
             return provider._post(host, port, path, key, body, None, deadline)
@@ -86,7 +97,7 @@ def run_plan(target: Target, approval: trial.Approval | None = None, *,
                 if actual != pin:
                     raise ValueError("certificate changed")
                 raw = send(tls)
-        reply = tunnel_trial._decode(raw, MODEL, _PlanReply)
+        reply = tunnel_trial._decode(raw, MODEL, question[2])
         provider._remaining(deadline)
         charge = target.cost(reply.prompt_tokens, reply.completion_tokens)
         ledger.settle(invocation, binding, charge)
@@ -106,7 +117,12 @@ def run_plan(target: Target, approval: trial.Approval | None = None, *,
 
 
 def main(argv=None):
-    parser = trial.operator._Parser(prog="python -m distribution.inference.plan_trial", allow_abbrev=False)
+    return _main(argv, replan=False)
+
+
+def _main(argv, *, replan):
+    module = "replan_trial" if replan else "plan_trial"
+    parser = trial.operator._Parser(prog="python -m distribution.inference." + module, allow_abbrev=False)
     parser.add_argument("--revision", required=True)
     for name in ("input-rate", "output-rate"):
         parser.add_argument("--" + name, required=True, type=int)
@@ -126,7 +142,7 @@ def main(argv=None):
         if not args.online and any(v is not None for v in grant.values()):
             raise ValueError("unexpected approval")
         approval = trial.Approval(**grant) if args.online else None
-        result = run_plan(target, approval, proxy_port=args.proxy_port, pin=args.pin)
+        result = _run(target, approval, proxy_port=args.proxy_port, pin=args.pin, replan=replan)
         print(json.dumps(result, sort_keys=True, allow_nan=False))
         return int(args.online and result["state"] != "SETTLED")
     except Exception:

@@ -134,6 +134,9 @@ class Service:
                 self.stopped = True
                 return error("uncertain")
 
+    def _commit_file(self, name):
+        self._save()
+
     def _apply(self, req, owner, *, settle=None):
         tasks, files = self.state["tasks"], self.state["files"]
         protected = self.state["protected"]
@@ -163,7 +166,7 @@ class Service:
                 if task["name"] == name and task["status"] in ("draft", "approved"):
                     self._revoke(task)
             files[name] = dict(text=text, version=version)
-            self._save()
+            self._commit_file(name)
             return ok(dict(name=name, version=version))
         if op == "task.list":
             return ok([dict(t) for t in tasks])
