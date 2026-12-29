@@ -2,6 +2,8 @@
 
 ## 2026-12-29 · [391–400](management/PLAN-391-400.md) · [ADR-068](spec/adr/ADR-068-event-memory.md) · [#498](https://github.com/JayM0826/PAOS/issues/498)
 
+The paused run stopped with boot 12 pending. It remains separate. A clean sequence on the same build completed 21 boots and a reconnect. The host checker initially rejected a final discovery before shutdown. Fix `5cf1121` counts the two trailing discoveries separately from 16 expirations. Original logs passed with two completed tasks and exactly one intervening error. The 30,801 ms interval measures completion spacing. / 暂停时第 12 次启动未决，原卷独立保留。同构建新卷完成 21 次启动和重连。宿主检查器原先误拒停止前的发现记录，修正后将两次末尾发现与 16 次过期分列。原日志复验确认两次任务完成之间有一次错误。30,801 毫秒为两次完成的间隔。
+
 Implementation `420fbe8` · [Console](distribution/unified/AGENT_CLI.md) · [Guest check](distribution/standalone/memory_vm.py). At 390 an operator submitted the survey. A saved preference can now stage a preview on a matching file edit. / 390 由操作员提交巡检，本轮允许已保存的偏好在匹配编辑时生成预览。
 
 | Gate / 节点 | Integration / 集成 | Interaction / 交互 | Recovery / 恢复 | Reproduction / 复验 | Dependencies / 依赖 |
