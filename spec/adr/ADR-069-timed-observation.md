@@ -21,7 +21,7 @@ An observation reads only local metadata. It never calls Core, never debits a gr
 2. **One writer / 单一写入者** · Observations are appended under the same domain writer as the edit they follow. A tick never dispatches work, so a restart has nothing to replay. / 观测与后续编辑同用域写入者追加。tick 不派发工作，重启无可重放。
 3. **Clock / 时钟** · Use the domain identity clock only. Tests replace it explicitly. A clock that does not advance produces no observation. / 仅使用域身份时钟。测试显式替换。时钟不走则不产生观测。
 4. **No authority / 不授权** · A changed version seen by an observation sets a review flag in the view. Review, arms, grants and execution remain separate owner decisions under ADR-068. / 观测发现版本变化仅在视图中置复核标记。复核、预置、授权与执行仍按 ADR-068 由操作员另行决定。
-5. **Control / 控制** · Stop, pause and forget each keep prior observations and receipts. Pause keeps the schedule; stop clears it; forget removes the preference. Actor rotation clears schedules tied to the old generation. / 中止、暂停与遗忘均保留既往观测与回执。暂停保留时间表，中止清除时间表，遗忘删除偏好。主体轮换清除旧代次的时间表。
+5. **Control / 控制** · Stop and pause keep prior observations and receipts. Stop clears the schedule; forget removes the preference and its observations while task receipts remain. Actor rotation clears schedules tied to the old generation. / 中止与暂停保留既往观测与回执。中止清除时间表，遗忘删除偏好及其观测，任务回执仍保留。主体轮换清除旧代次的时间表。
 
 ## Recovery and evidence / 恢复与证据
 
