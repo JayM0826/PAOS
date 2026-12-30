@@ -8,11 +8,13 @@ import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
 from ..assistant import core
-from . import agent_core, agent_store, domain_identity, domain_service
+from . import agent_core, agent_store, domain_identity, domain_service, event_memory
 
 
 @unittest.skipUnless(sys.platform == "linux" and os.getenv("PAOS_CORE_CLI"), "Linux + Rust Core")
@@ -20,6 +22,9 @@ class MemoryDomain(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(core, "CLI", os.environ["PAOS_CORE_CLI"]))
         self.clock = self.enterContext(patch.object(domain_identity, "_now", return_value=1000))
+        # Deterministic tests drive ticks through operator commands only.
+        # 确定性测试仅由操作员命令驱动 tick，常驻用例另行启动计时线程。
+        self.enterContext(patch.object(domain_service, "Thread"))
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.path = self.root / "domain.img"
         self.path.write_bytes(agent_store.blank())
@@ -379,3 +384,68 @@ class MemoryDomain(unittest.TestCase):
                     domain_service.validate(forged)
             self.ask("identity.rotate", actor="alpha")
             self.assertEqual(self.ask("memory.list"), [])
+
+    def test_reschedule_after_cap_runs_again(self):
+        with self.boot("survey"):
+            self.ask("memory.schedule", **self.scope, every=1, until=1200)
+            for i in range(16):
+                self.clock.return_value = 1000 + i
+                self.ask("memory.show", **self.scope)
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["schedule"], view["count"], len(view["observations"])), (None, 16, 16))
+            view = self.ask("memory.schedule", **self.scope, every=1, until=1200)
+            self.assertEqual((view["count"], len(view["observations"])), (16, 8))
+            for i in range(8):
+                self.clock.return_value = 1020 + i
+                self.ask("memory.show", **self.scope)
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["schedule"], view["count"], len(view["observations"])), (None, 24, 16))
+            self.ask("memory.schedule", **self.scope, every=60, until=1200)
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["schedule"]["every"], view["count"]), (60, 25))
+
+    def test_pause_suspends_schedule_and_stop_survives_pause(self):
+        with self.boot("survey"):
+            self.ask("memory.schedule", **self.scope, every=60, until=1200)
+            self.ask("memory.show", **self.scope)
+            self.ask("memory.pause", **self.scope)
+            self.clock.return_value = 1120
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["count"], view["schedule"]["every"]), (1, 60))
+            self.ask("memory.resume", **self.scope)
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["count"], view["schedule"]["last"]), (2, 1120))
+            self.ask("memory.pause", **self.scope)
+            stopped = self.ask("memory.stop", **self.scope)
+            self.assertEqual((stopped["schedule"], stopped["stopped"], stopped["enabled"]), (None, 1120, False))
+            self.ask("memory.resume", **self.scope)
+            self.assertIsNone(self.ask("memory.show", **self.scope)["schedule"])
+        with self.boot():
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["schedule"], view["stopped"], view["enabled"]), (None, 1120, True))
+
+    def test_pre_extension_volume_still_reads_and_schedules(self):
+        with self.boot("survey"):
+            row = self.d.domain["memories"][0]
+            for key in event_memory._EXT:
+                row.pop(key)
+            domain_service.validate(self.d.domain)
+            self.assertNotIn("schedule", self.ask("memory.list")[0])
+            view = self.ask("memory.schedule", **self.scope, every=60, until=1200)
+            self.assertEqual((view["count"], view["schedule"]["every"]), (0, 60))
+
+    def test_resident_timer_observes_without_operator_input(self):
+        def real():
+            return int(time.time())
+
+        with self.boot("survey"), patch.object(domain_identity, "_now", real):
+            self.ask("memory.schedule", **self.scope, every=1, until=real() + 60)
+            threading.Thread(target=self.d._observe, daemon=True).start()
+            time.sleep(2.5)
+            view = self.ask("memory.show", **self.scope)
+            self.assertGreaterEqual(view["count"], 2)
+            self.assertEqual(self.ask("task.list"), [])
+            self.assertEqual(self.ask("grant.list"), [])
+            self.assertIsNone(self.ask("memory.stop", **self.scope)["schedule"])
+        with self.boot():
+            self.assertEqual(self.ask("task.list"), [])

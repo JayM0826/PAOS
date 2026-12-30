@@ -1,5 +1,5 @@
 """One serialized domain writer. / 本地统一卷的唯一串行写入者。"""
-from threading import RLock
+from threading import Condition, RLock, Thread
 
 from . import agent_service, domain_identity as ids, domain_peer, domain_migrate
 from .agent_service import error, number, ok
@@ -84,6 +84,46 @@ class Domain(agent_service.Service):
         self.plans = plan_service.Plans(self)
         self.goals = goal_service.Goals(self)
         self.memory = event_memory.Memory(self)
+        # Resident timed observation under the same writer lock. / 同一写锁下的常驻定时观测。
+        self._cond = Condition(self.lock)
+        self._timer = Thread(target=self._observe, name="paos-observe", daemon=True)
+        self._timer.start()
+
+    def _wake(self):
+        """Re-evaluate due times after a schedule change. Caller holds the lock.
+        / 时间表变化后重算到期时刻，调用方持有锁。"""
+        self._cond.notify_all()
+
+    def _observe(self):
+        """Wait for due times instead of polling. One observation per due row;
+        a missed period collapses into one sample and a clock rollback waits.
+        / 等待到期而非轮询。每条到期规则只观测一次；错过周期合并为一次采样，时钟回拨先等待。"""
+        while True:
+            with self._cond:
+                if self.stopped:
+                    return
+                try:
+                    now = ids._now()
+                except ValueError:
+                    now = None
+                due = self.memory.next_due()
+                if due is None or now is None:
+                    self._cond.wait()
+                    continue
+                if due > now:
+                    self._cond.wait(due - now)
+                    continue
+                try:
+                    self.memory.tick()
+                except Exception:
+                    # Fail closed like the operator path. / 与操作员路径一致，失败即停。
+                    self.stopped = True
+                    return
+                if self.stopped:
+                    return
+                if self.memory.next_due() == 0:
+                    # Rollback or repeated refusal: retry after a pause. / 回拨或持续拒绝：暂停后重试。
+                    self._cond.wait(1.0)
 
     def _commit_file(self, name):
         self.memory.edited(name)
@@ -91,8 +131,10 @@ class Domain(agent_service.Service):
     def close(self):
         self.goals.close()
         self.jobs.close()
-        with self.lock:
+        with self._cond:
             self.stopped = True
+            self._cond.notify_all()
+        self._timer.join(timeout=5)
 
     def _bind(self, actor):
         item = self.identity["agents"][actor]

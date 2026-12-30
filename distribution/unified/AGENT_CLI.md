@@ -289,9 +289,9 @@ memory stop alpha note
 memory show alpha note
 ~~~
 
-Check `schedule`, `count`, `review`, `observations` and `stopped` in the reply. A changed document version seen by an observation only sets `review`; inspection, grants and execution remain separate operator decisions. Replace `1800000000` with a Unix time above the guest clock. Emulated ticks do not establish real-time endurance.
+Check `schedule`, `count`, `review`, `observations` and `stopped` in the reply. A resident service thread records due observations without any operator command; a missed period collapses into one sample. `memory pause` suspends scheduled ticks until `memory resume`; stop is permanent until a new explicit schedule. A changed document version seen by an observation only sets `review`; inspection, grants and execution remain separate operator decisions. Replace `1800000000` with a Unix time above the guest clock. Emulated ticks do not establish real-time endurance.
 
-在回复中核对 `schedule`、`count`、`review`、`observations` 与 `stopped`。观测发现文档版本变化时仅置 `review` 标记，检查、授权与执行仍由操作员另行决定。请将 `1800000000` 替换为晚于来宾时钟的 Unix 时间。仿真 tick 不能证明实时长时运行。
+在回复中核对 `schedule`、`count`、`review`、`observations` 与 `stopped`。常驻服务线程无需操作员命令即记录到期观测；错过的周期合并为一次采样。`memory pause` 暂停定时观测，`memory resume` 后继续；中止在新的显式时间表前始终有效。观测发现文档版本变化时仅置 `review` 标记，检查、授权与执行仍由操作员另行决定。请将 `1800000000` 替换为晚于来宾时钟的 Unix 时间。仿真 tick 不能证明实时长时运行。
 
 ## Replan after an edit / 编辑后重新规划
 

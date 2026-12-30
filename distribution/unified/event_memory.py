@@ -77,6 +77,7 @@ class Memory:
         self.rows[:] = [r for r in self.rows if r["actor"] != actor]
         self.arms = {k: v for k, v in self.arms.items() if k[0] != actor}
         self._sync()
+        self.d._wake()
 
     def disarm(self, grant):
         self.arms = {k: v for k, v in self.arms.items() if v != grant}
@@ -154,18 +155,27 @@ class Memory:
             # A measured adjustment records the prior interval and count. / 实测调整记录旧间隔与计数。
             row["changes"].append(dict(at=now, every=prior["every"], count=row["count"]))
             del row["changes"][:-_CHANGES]
-            if len(row["observations"]) >= _OBSERVATIONS:
-                del row["observations"][:-(_OBSERVATIONS // 2)]
+        if len(row["observations"]) >= _OBSERVATIONS:
+            # Keep recent audit evidence and make room for the next run. / 保留近期审计证据，为下一轮腾出空间。
+            del row["observations"][:-(_OBSERVATIONS // 2)]
         row.update(schedule=dict(every=every, until=until, last=None), stopped=None, review=False)
         self._sync()
         d._save()
+        d._wake()
         return ok(self._view(row))
+
+    def next_due(self):
+        """Earliest due time for the resident timer, or None.
+        / 常驻计时器的最早到期时刻，无时间表则为空。"""
+        due = [0 if r["schedule"]["last"] is None else r["schedule"]["last"] + r["schedule"]["every"]
+               for r in self.rows if r.get("schedule") is not None and r["enabled"]]
+        return min(due) if due else None
 
     def tick(self):
         """Record due observations only. Never dispatch, debit or arm.
         / 仅记录到期观测，不派发、不扣次、不预置。"""
         d = self.d
-        active = [r for r in self.rows if r.get("schedule") is not None]
+        active = [r for r in self.rows if r.get("schedule") is not None and r["enabled"]]
         if not active:
             return
         before = d.identity["clock"]
@@ -187,7 +197,7 @@ class Memory:
                         row["schedule"] = None  # Missing file or reached cap. / 文件缺失或已达上限。
                         changed = True
                         continue
-                    obs.append(dict(at=now, version=file["version"], bytes=len(file["text"])))
+                    obs.append(dict(at=now, version=file["version"], bytes=len(file["text"].encode("ascii"))))
                     row["count"] += 1
                     if len(obs) >= 2 and obs[-1]["version"] != obs[-2]["version"]:
                         row["review"] = True  # Flag only. Review stays with the owner. / 仅置标记，复核仍归操作员。
@@ -268,4 +278,5 @@ class Memory:
         self.arms.pop(key, None)
         self._sync()
         self.d._save()
+        self.d._wake()
         return ok(True if op == "memory.forget" else self._view(row))
