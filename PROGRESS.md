@@ -1,19 +1,17 @@
 # PAOS development evidence and remaining work
 
-## 2026-12-30 · [401–410](management/PLAN-401-410.md) · [ADR-069](spec/adr/ADR-069-timed-observation.md) · tracking issue pending
+## 2026-12-30 · [401–410](management/PLAN-401-410.md) · [ADR-069](spec/adr/ADR-069-timed-observation.md) · [#500](https://github.com/JayM0826/PAOS/issues/500)
 
 Implementation `d674832` · [Console](distribution/unified/AGENT_CLI.md) · [Guest check](distribution/standalone/memory_vm.py). At 400 an operator started each survey or armed one edit-triggered sample. The owner can now schedule a bounded observation of one watched document. Ticks record time, revision and byte count only. / 第 400 批由操作员逐次发起巡检或预置一次编辑采样。现可为观察规则设定有界定时观测，tick 仅记录时刻、版本与字节数。
 
 | Gate / 节点 | Integration / 集成 | Interaction / 交互 | Recovery / 恢复 | Reproduction / 复验 | Dependencies / 依赖 |
 |---|---|---|---|---|---|
 | 405 L2 | Schedule fields committed with the domain write / 时间表字段随域写入提交 | Set, adjust, stop, list, show / 设定、调整、中止、查看 | Stopped or expired stays cleared; observations persist / 中止或过期保持清除，观测保留 | Real Rust Core domain tests, 20 passed / 真实核心域测试 20 项通过 | Rust 1.100.1, Mock runtime, test clock / Rust 1.100.1、替身运行时与测试时钟 |
-| 410 | Not rated independently / 未独立评级 | Guest script extended offline only / 来宾脚本仅离线扩展 | Two-boot QEMU guest run not executed / 双启动来宾未在 QEMU 运行 | 1089 unified tests OK, 118 skipped / 统一回归 1089 项通过，跳过 118 项 | PC build environment not provisioned / 未准备打包环境 |
+| 410 | Resident worker under domain writer lock / 同一写锁下常驻 | 4 s idle, five records at first query / 静默 4 秒首次查询见 5 条 | Stopped watch restored, USB writes 0 / 重启保持中止，USB 零写入 | Full QEMU twice, 50 focused tests / 双启动及 50 项专项 | Offline, emulated x86-64 / 离线仿真 |
 
-Observations never confer authority: no Core task, no debit, no arm or network. A changed revision only sets `review`. Expiry, the 16-observation cap and stop each clear the schedule; only stop records a stop time. On WSL Linux with Rust 1.100.1, `cargo fmt --check`, `cargo build --workspace --locked`, `cargo test --workspace --locked` and `cargo clippy --workspace --all-targets --locked -- -D warnings` passed; `test_memory_domain` passed 20 tests against the real Core with a deterministic clock.
+Preserved 04c08c6. Independent review reproduced a due tick racing stop and worker leakage on timer startup failure. Both corrected and rechecked in e391cdb. Also covered rollback, failed writes, pause and a new schedule after 16 samples. No activation, grant, task or network from observation. No A4, endurance or formal CTS claim. / 保留 04c08c6。独立审核复现到期采样抢先于停止及计时线程启动失败遗留工作线程，修复与复核见 e391cdb。覆盖回拨、写入异常、暂停与 16 次后重设。观测不激活设备、不授权、不派发任务、不联网。未评 A4，未做长测及正式 CTS。
 
-观测不授权：无 Core 任务、不扣次、不预置、不联网。版本变化仅置 `review`。过期、16 次上限与中止均清除时间表，仅中止记录时刻。WSL Linux、Rust 1.100.1 下格式、构建、测试与时钟告警检查全部通过；`test_memory_domain` 以确定性时钟对真实核心通过 20 项。
-
-A4 is rated only for this deterministic local path. Real-time endurance, QEMU guest boots and formal CTS remain `not_run`. Push, PR and the tracking issue are pending: `gh` was unavailable on this host. Work was sequential in one coordinator session. / A4 仅评定该确定性本地路径。实时长时、QEMU 来宾启动与正式 CTS 仍未运行。推送、PR 与跟踪任务待补办——本机无 `gh`。工作由单一协调会话顺序完成。
+Linux Rust 1.100.1 fmt, build, workspace tests and strict Clippy passed. Full image SHA-256 `c1c6e32d0ae0677dd3edfe1b9d1df6b8335b5e20015c2d7e91d51dc892831480`. Excluded interrupted low-space run. Retested extended attributes on ext4. See #500 for counts and main verification. / Linux 格式、构建、工作区测试与严格 Clippy 通过。低空间中断不计，扩展属性改用 ext4 复验。计数与主线验证见 #500。
 
 ## 2026-12-29 · [391–400](management/PLAN-391-400.md) · [ADR-068](spec/adr/ADR-068-event-memory.md) · [#498](https://github.com/JayM0826/PAOS/issues/498)
 
