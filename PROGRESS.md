@@ -1,5 +1,20 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-30 · [401–410](management/PLAN-401-410.md) · [ADR-069](spec/adr/ADR-069-timed-observation.md) · tracking issue pending
+
+Implementation `d674832` · [Console](distribution/unified/AGENT_CLI.md) · [Guest check](distribution/standalone/memory_vm.py). At 400 an operator started each survey or armed one edit-triggered sample. The owner can now schedule a bounded observation of one watched document. Ticks record time, revision and byte count only. / 第 400 批由操作员逐次发起巡检或预置一次编辑采样。现可为观察规则设定有界定时观测，tick 仅记录时刻、版本与字节数。
+
+| Gate / 节点 | Integration / 集成 | Interaction / 交互 | Recovery / 恢复 | Reproduction / 复验 | Dependencies / 依赖 |
+|---|---|---|---|---|---|
+| 405 L2 | Schedule fields committed with the domain write / 时间表字段随域写入提交 | Set, adjust, stop, list, show / 设定、调整、中止、查看 | Stopped or expired stays cleared; observations persist / 中止或过期保持清除，观测保留 | Real Rust Core domain tests, 20 passed / 真实核心域测试 20 项通过 | Rust 1.100.1, Mock runtime, test clock / Rust 1.100.1、替身运行时与测试时钟 |
+| 410 | Not rated independently / 未独立评级 | Guest script extended offline only / 来宾脚本仅离线扩展 | Two-boot QEMU guest run not executed / 双启动来宾未在 QEMU 运行 | 1089 unified tests OK, 118 skipped / 统一回归 1089 项通过，跳过 118 项 | PC build environment not provisioned / 未准备打包环境 |
+
+Observations never confer authority: no Core task, no debit, no arm or network. A changed revision only sets `review`. Expiry, the 16-observation cap and stop each clear the schedule; only stop records a stop time. On WSL Linux with Rust 1.100.1, `cargo fmt --check`, `cargo build --workspace --locked`, `cargo test --workspace --locked` and `cargo clippy --workspace --all-targets --locked -- -D warnings` passed; `test_memory_domain` passed 20 tests against the real Core with a deterministic clock.
+
+观测不授权：无 Core 任务、不扣次、不预置、不联网。版本变化仅置 `review`。过期、16 次上限与中止均清除时间表，仅中止记录时刻。WSL Linux、Rust 1.100.1 下格式、构建、测试与时钟告警检查全部通过；`test_memory_domain` 以确定性时钟对真实核心通过 20 项。
+
+A4 is rated only for this deterministic local path. Real-time endurance, QEMU guest boots and formal CTS remain `not_run`. Push, PR and the tracking issue are pending: `gh` was unavailable on this host. Work was sequential in one coordinator session. / A4 仅评定该确定性本地路径。实时长时、QEMU 来宾启动与正式 CTS 仍未运行。推送、PR 与跟踪任务待补办——本机无 `gh`。工作由单一协调会话顺序完成。
+
 ## 2026-12-29 · [391–400](management/PLAN-391-400.md) · [ADR-068](spec/adr/ADR-068-event-memory.md) · [#498](https://github.com/JayM0826/PAOS/issues/498)
 
 The paused run stopped with boot 12 pending. It remains separate. A clean sequence on the same build completed 21 boots and a reconnect. The host checker initially rejected a final discovery before shutdown. Fix `5cf1121` counts the two trailing discoveries separately from 16 expirations. Original logs passed with two completed tasks and exactly one intervening error. The 30,801 ms interval measures completion spacing. / 暂停时第 12 次启动未决，原卷独立保留。同构建新卷完成 21 次启动和重连。宿主检查器原先误拒停止前的发现记录，修正后将两次末尾发现与 16 次过期分列。原日志复验确认两次任务完成之间有一次错误。30,801 毫秒为两次完成的间隔。
