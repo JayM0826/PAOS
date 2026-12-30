@@ -4,6 +4,7 @@
 An external label is a suggestion only. / 外部标签仅提供建议，不能证明来源。
 """
 import json
+import time
 from pathlib import Path
 
 from distribution.constellation.machines import require
@@ -15,7 +16,8 @@ _GRANT_CAPS = ["memory.read", "file.inspect", "file.inspect", "file.protect"]
 _CONTENT = "revised"
 _BINDINGS = [(1, None), (2, 2), (3, 3), (4, 3)]
 _MEMORY = dict(actor="alpha", goal="survey", name="note", epoch=1, enabled=True,
-               version=1, goal_id=None)
+               version=1, goal_id=None, schedule=None, count=0, review=False,
+               observations=[], changes=[], stopped=None)
 
 
 def _balances(grants, restored):
@@ -76,9 +78,40 @@ def _exercise(process, deadline, previous, label):
         ask("grant revoke 1", True)
         ask("resource call alpha 1", error="denied")
         goal = paused
+        # ADR-069: timed observation records local metadata only. / 定时观测仅记录本地元数据。
+        until = int(time.time()) + 3600
+        ask("memory schedule alpha note 1 " + str(until),
+            dict(current, schedule=dict(every=1, until=until, last=None)))
+        # No serial input while the resident timer runs. The next command can
+        # account for at most one sample. / 静置期间不发命令，下一条命令至多补记一次。
+        start = time.monotonic()
+        time.sleep(4)
+        idle_ms = int((time.monotonic() - start) * 1000)
+        observed = ask("memory show alpha note")
+        rows = observed["observations"]
+        require(observed["count"] == len(rows) >= 3 and idle_ms >= 4000
+                and all(type(r["at"]) is int and r["version"] == 3
+                        and r["bytes"] == len(_CONTENT) for r in rows)
+                and all(a["at"] < b["at"] for a, b in zip(rows, rows[1:]))
+                and observed["schedule"] == dict(every=1, until=until, last=rows[-1]["at"])
+                and observed["review"] is False, "resident idle observations missing")
+        changed = ask("memory schedule alpha note 7200 " + str(until))
+        count = changed["count"]
+        require(count >= len(rows) and changed["observations"][:len(rows)] == rows
+                and len(changed["changes"]) == 1 and changed["changes"][0]["every"] == 1
+                and changed["changes"][0]["count"] == count, "measured adjustment missing")
+        adjusted = ask("memory show alpha note")
+        require(adjusted["schedule"]["every"] == 7200 and adjusted["count"] == count + 1
+                and len(adjusted["observations"]) == count + 1 and adjusted["review"] is False,
+                "adjusted observation missing")
+        stopped = ask("memory stop alpha note")
+        require(stopped["schedule"] is None and type(stopped["stopped"]) is int
+                and stopped["count"] == adjusted["count"]
+                and stopped["observations"] == adjusted["observations"], "user stop missing")
     else:
-        old_ids, old_grants, old_tasks = previous
+        old_ids, old_grants, old_tasks, old_watch = previous
         require(agent_vm._equal(ids, old_ids), "changed identities")
+        current = old_watch
         ask("memory list", [current])
         ask("memory show alpha note", current)
         ask("goal list", [paused])
@@ -119,7 +152,9 @@ def _exercise(process, deadline, previous, label):
     ask("quit", dict(quit=True))
     require(agent_vm._line(process, deadline) == b"PAOS EXIT agent 0", "missing console exit")
     return dict(commands=commands, tasks=tasks, restored=restored, goal=goal,
-                remaining=[r["remaining"] for r in grants], _proof=(ids, grants))
+                remaining=[r["remaining"] for r in grants], watch=stopped if not restored else None,
+                idle=None if restored else dict(milliseconds=idle_ms, samples_at_first_query=len(rows)),
+                _proof=(ids, grants))
 
 
 def _verify(saved, boot):
@@ -128,14 +163,15 @@ def _verify(saved, boot):
     if boot["restored"]:
         require("memories" not in saved, "forgotten watch persisted")
     else:
-        require(agent_vm._equal(saved.get("memories"), [dict(_MEMORY, version=3, goal_id=1)]),
+        require(agent_vm._equal(saved.get("memories"),
+                                [{k: v for k, v in boot["watch"].items() if k != "armed"}]),
                 "watch journal mismatch")
     require(saved.get("schema") == "domain.1" and saved["legacy"] is None
             and agent_vm._equal(saved["base"]["files"], files)
             and saved["base"]["protected"] == (["note"] if boot["restored"] else [])
             and agent_vm._equal(saved["identity"], dict(ids, grants=grants, clock=saved["identity"]["clock"]))
             and agent_vm._equal(saved.get("goals"), [boot["goal"]]), "memory journal mismatch")
-    return ids, grants, boot["tasks"]
+    return ids, grants, boot["tasks"], boot["watch"]
 
 
 def run(image, sha, evidence, *, label=None):

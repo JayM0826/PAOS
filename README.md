@@ -10,6 +10,12 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+### Observe a document while the console is idle · Batches 401–410
+
+In the [Full console](distribution/unified/AGENT_CLI.md#schedule-a-timed-observation--设定定时观测), schedule a watch and leave the keyboard alone. While the service runs, it records the time, document version and byte count. Pause and resume the watch, or stop its timer and reopen the same volume to check that it stayed stopped.
+
+Each watch holds up to 16 observations. Sampling grants no access, runs no model and starts no task. This preview covers [bounded local observation](management/PLAN-401-410.md). Sustained autonomous operation remains unverified.
+
 ### Remember a file watch · Batches 391–400
 
 [Try the Full console](distribution/unified/AGENT_CLI.md#remember-a-file-watch--记住文件观察规则). Ask PAOS to remember a survey for one document. An edit creates a preview. With a separate one-time trigger, it can sample available memory. After another edit, compare the proposed steps with the saved goal before approving a revision.

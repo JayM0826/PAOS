@@ -1,5 +1,5 @@
 """One serialized domain writer. / 本地统一卷的唯一串行写入者。"""
-from threading import RLock
+from threading import Condition, RLock, Thread
 
 from . import agent_service, domain_identity as ids, domain_peer, domain_migrate
 from .agent_service import error, number, ok
@@ -81,18 +81,72 @@ class Domain(agent_service.Service):
                     require(runtime.approve(task["id"], task["cap"]))
         self.packages = package_service.Packages(self)
         self.jobs = Jobs(self.as_agent)
-        self.plans = plan_service.Plans(self)
-        self.goals = goal_service.Goals(self)
-        self.memory = event_memory.Memory(self)
+        try:
+            self.plans = plan_service.Plans(self)
+            self.goals = goal_service.Goals(self)
+            self.memory = event_memory.Memory(self)
+            # Resident timed observation under the same writer lock. / 同一写锁下的常驻定时观测。
+            self._cond = Condition(self.lock)
+            self._timer = Thread(target=self._observe, name="paos-observe", daemon=True)
+            self._timer.start()
+        except BaseException:
+            self.stopped = True
+            if hasattr(self, "goals"):
+                self.goals.close()
+            self.jobs.close()
+            raise
+
+    def _wake(self):
+        """Re-evaluate due times after a schedule change. Caller holds the lock.
+        / 时间表变化后重算到期时刻，调用方持有锁。"""
+        self._cond.notify_all()
+
+    def _observe(self):
+        """Wait for due times instead of polling. One observation per due row;
+        a missed period collapses into one sample and a clock rollback waits.
+        / 等待到期而非轮询。每条到期规则只观测一次；错过周期合并为一次采样，时钟回拨先等待。"""
+        while True:
+            with self._cond:
+                if self.stopped:
+                    return
+                try:
+                    due = self.memory.next_due()
+                    if due is None:
+                        self._cond.wait()
+                        continue
+                    try:
+                        now = ids._now()
+                    except (ValueError, OverflowError, OSError):
+                        self._cond.wait(1)
+                        continue
+                    if now < self.identity["clock"]:
+                        # A positive deadline can also be overdue after rollback.
+                        # 时钟回拨后，已过期的非零截止时间同样需要退避。
+                        self._cond.wait(1)
+                        continue
+                    if due > now:
+                        self._cond.wait(due - now)
+                        continue
+                    self.memory.tick()
+                    # The clock may have changed again inside tick().
+                    # tick 内时钟仍可能变化，未推进则等待。
+                    if not self.stopped and self.memory.next_due() == due:
+                        self._cond.wait(1)
+                except Exception:
+                    # Fail closed like the operator path. / 与操作员路径一致，失败即停。
+                    self.stopped = True
+                    return
 
     def _commit_file(self, name):
         self.memory.edited(name)
 
     def close(self):
+        with self._cond:
+            self.stopped = True
+            self._cond.notify_all()
+        self._timer.join()
         self.goals.close()
         self.jobs.close()
-        with self.lock:
-            self.stopped = True
 
     def _bind(self, actor):
         item = self.identity["agents"][actor]
@@ -185,6 +239,10 @@ class Domain(agent_service.Service):
 
     def _operator(self, req):
         op, actor, n = req["op"], req.get("actor"), req.get("id")
+        # A cancellation holding the writer lock wins over an unrecorded due tick.
+        # 停止指令先取得写锁时，不再补记到期观测。
+        if op not in ("memory.stop", "memory.pause", "memory.forget", "identity.rotate"):
+            self.memory.tick()
         fields = req.keys() - {"op"}
         if op.startswith("memory."):
             return self.memory.command(req)

@@ -157,6 +157,7 @@ jobs:
             distribution.unified.test_package_domain \
             distribution.unified.test_memory_cli \
             distribution.unified.test_memory_domain \
+            distribution.unified.test_timer410 \
             distribution.unified.test_recovery_check \
             distribution.standalone.test_memory_vm \
             distribution.inference.test_replan_trial \

@@ -80,6 +80,9 @@ class Sessions(unittest.TestCase):
         self.assertEqual(second["goal"]["superseded"], [2])
         self.assertEqual(second["remaining"], [1, 1, 1, 1])
         self.assertEqual(first["suggestion"], "fixture")
+        self.assertGreaterEqual(first["idle"]["samples_at_first_query"], 3)
+        self.assertGreaterEqual(first["idle"]["milliseconds"], 4000)
+        self.assertIsNone(second["idle"])
         saved = (self.root / "report.json").read_text()
         self.assertEqual(json.loads(saved), report)
         with agent_store.Store(self.root / "agent.img") as store:
@@ -104,6 +107,10 @@ class Sessions(unittest.TestCase):
             with self.assertRaisesRegex(Failure, "unexpected plan label"):
                 self.sessions(label)
         self.assertFalse(self.root.exists())
+
+    def test_operator_tick_alone_is_not_idle_evidence(self):
+        with patch("distribution.unified.domain_service.Thread"):
+            self.reject(None, "resident idle observations missing")
 
     def test_stale_suggestion(self):
         self.reject("memory suggest alpha note 2 recheck", "expected rejection")

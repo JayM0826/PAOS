@@ -1,5 +1,18 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-30 · [401–410](management/PLAN-401-410.md) · [ADR-069](spec/adr/ADR-069-timed-observation.md) · [#500](https://github.com/JayM0826/PAOS/issues/500)
+
+Implementation `d674832` · [Console](distribution/unified/AGENT_CLI.md) · [Guest check](distribution/standalone/memory_vm.py). At 400 an operator started each survey or armed one edit-triggered sample. The owner can now schedule a bounded observation of one watched document. Ticks record time, revision and byte count only. / 第 400 批由操作员逐次发起巡检或预置一次编辑采样。现可为观察规则设定有界定时观测，tick 仅记录时刻、版本与字节数。
+
+| Gate / 节点 | Integration / 集成 | Interaction / 交互 | Recovery / 恢复 | Reproduction / 复验 | Dependencies / 依赖 |
+|---|---|---|---|---|---|
+| 405 L2 | Schedule fields committed with the domain write / 时间表字段随域写入提交 | Set, adjust, stop, list, show / 设定、调整、中止、查看 | Stopped or expired stays cleared; observations persist / 中止或过期保持清除，观测保留 | Real Rust Core domain tests, 20 passed / 真实核心域测试 20 项通过 | Rust 1.100.1, Mock runtime, test clock / Rust 1.100.1、替身运行时与测试时钟 |
+| 410 | Resident worker under domain writer lock / 同一写锁下常驻 | 4 s idle, five records at first query / 静默 4 秒首次查询见 5 条 | Stopped watch restored, USB writes 0 / 重启保持中止，USB 零写入 | Full QEMU twice, 50 focused tests / 双启动及 50 项专项 | Offline, emulated x86-64 / 离线仿真 |
+
+Preserved 04c08c6. Independent review reproduced a due tick racing stop and worker leakage on timer startup failure. Both corrected and rechecked in e391cdb. Also covered rollback, failed writes, pause and a new schedule after 16 samples. No activation, grant, task or network from observation. No A4, endurance or formal CTS claim. / 保留 04c08c6。独立审核复现到期采样抢先于停止及计时线程启动失败遗留工作线程，修复与复核见 e391cdb。覆盖回拨、写入异常、暂停与 16 次后重设。观测不激活设备、不授权、不派发任务、不联网。未评 A4，未做长测及正式 CTS。
+
+Linux Rust 1.100.1 fmt, build, workspace tests and strict Clippy passed. Full image SHA-256 `c1c6e32d0ae0677dd3edfe1b9d1df6b8335b5e20015c2d7e91d51dc892831480`. Excluded interrupted low-space run. Retested extended attributes on ext4. See #500 for counts and main verification. / Linux 格式、构建、工作区测试与严格 Clippy 通过。低空间中断不计，扩展属性改用 ext4 复验。计数与主线验证见 #500。
+
 ## 2026-12-29 · [391–400](management/PLAN-391-400.md) · [ADR-068](spec/adr/ADR-068-event-memory.md) · [#498](https://github.com/JayM0826/PAOS/issues/498)
 
 The paused run stopped with boot 12 pending. It remains separate. A clean sequence on the same build completed 21 boots and a reconnect. The host checker initially rejected a final discovery before shutdown. Fix `5cf1121` counts the two trailing discoveries separately from 16 expirations. Original logs passed with two completed tasks and exactly one intervening error. The 30,801 ms interval measures completion spacing. / 暂停时第 12 次启动未决，原卷独立保留。同构建新卷完成 21 次启动和重连。宿主检查器原先误拒停止前的发现记录，修正后将两次末尾发现与 16 次过期分列。原日志复验确认两次任务完成之间有一次错误。30,801 毫秒为两次完成的间隔。
