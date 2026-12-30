@@ -11,10 +11,95 @@ from tempfile import TemporaryDirectory
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from ..assistant import core
 from . import agent_core, agent_store, domain_identity, domain_service, event_memory
+
+
+class ObservationCodec(unittest.TestCase):
+    """Exercise snapshots without requiring a Linux VM or Rust Core."""
+
+    def setUp(self):
+        self.clock = self.enterContext(patch.object(domain_identity, "_now", return_value=1000))
+        self.state = domain_service.new_state()
+        self.state["base"]["files"]["note"] = dict(version=1, text="first")
+        self.restore()
+        self.command("set", goal="survey")
+
+    def restore(self):
+        self.state = deepcopy(self.state)
+        domain_service.validate(self.state)
+        self.memory = event_memory.Memory(SimpleNamespace(
+            domain=self.state, identity=self.state["identity"], state=self.state["base"],
+            _wake=Mock(), _save=Mock(side_effect=lambda: domain_service.validate(self.state))))
+
+    def command(self, action, **kwargs):
+        result = self.memory.command(dict(op="memory." + action, actor="alpha", name="note", **kwargs))
+        self.assertTrue(result["ok"], action)
+        return result["data"]
+
+    def test_schedule_snapshot_expiry_and_rollback_stop(self):
+        reply = self.command("schedule", every=86400, until=1001)
+        self.memory.tick()
+        self.assertEqual(self.memory.next_due(), 1002)
+        self.assertIsNone(reply["schedule"]["last"])
+        self.assertEqual(reply["observations"], [])
+        self.clock.return_value = 999
+        self.assertEqual(self.command("stop")["stopped"], 1000)
+        self.restore()
+        self.assertIsNone(self.memory.next_due())
+        self.assertEqual(self.command("show")["count"], 1)
+
+    def test_resume_after_expiry_never_samples(self):
+        self.command("schedule", every=1, until=1010)
+        self.command("pause")
+        self.restore()
+        self.assertIsNone(self.memory.next_due())
+        self.clock.return_value = 1011
+        self.command("resume")
+        self.memory.tick()
+        self.restore()
+        self.assertIsNone(self.memory.next_due())
+        self.assertEqual(self.command("show")["count"], 0)
+
+    def test_repeated_caps_survive_reload(self):
+        for start in (0, 16, 24):
+            self.command("schedule", every=1, until=1100)
+            self.restore()
+            for _ in range(8 if start else 16):
+                self.memory.tick()
+                self.clock.return_value += 1
+            self.assertIsNone(self.memory.next_due())
+            self.restore()
+            view = self.command("show")
+            self.assertEqual(view["count"], self.clock.return_value - 1000)
+            self.assertEqual(len(view["observations"]), 16)
+
+    def test_reject_invalid_history(self):
+        self.command("schedule", every=1, until=1010)
+        self.memory.tick()
+        for update in (dict(observations=None), dict(count=2**63), dict(count=2),
+                       dict(observations=[dict(at=1000, version=1, bytes=4)]),
+                       dict(observations=[dict(at=1001, version=1, bytes=5)]),
+                       dict(schedule=dict(every=1, until=605801, last=1000)),
+                       dict(schedule=dict(every=1, until=1010, last=999)),
+                       dict(changes=[dict(at=1000, every=1, count=2)])):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                forged = deepcopy(self.state)
+                forged["memories"][0].update(update)
+                domain_service.validate(forged)
+
+    def test_failed_second_sample_never_saves_partial_tick(self):
+        self.command("schedule", every=1, until=1010)
+        self.memory.command(dict(op="memory.set", actor="beta", name="note", goal="survey"))
+        self.memory.command(dict(op="memory.schedule", actor="beta", name="note", every=1, until=1010))
+        self.memory.rows[1]["count"] = None  # inject a fault during the second update
+        self.memory.d._save.reset_mock()
+        with self.assertRaises(TypeError):
+            self.memory.tick()
+        self.memory.d._save.assert_not_called()
 
 
 @unittest.skipUnless(sys.platform == "linux" and os.getenv("PAOS_CORE_CLI"), "Linux + Rust Core")

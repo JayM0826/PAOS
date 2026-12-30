@@ -1,4 +1,6 @@
 """Owner preferences persist. Arms never do. / 持久保存偏好，单次触发仅限当前会话。"""
+from copy import deepcopy
+
 from . import domain_identity as ids, goal_planner, goal_policy
 from .agent_service import error, number, ok, valid_name
 
@@ -16,7 +18,7 @@ def require(condition):
 
 
 def _count(n):
-    return type(n) is int and n >= 0
+    return type(n) is int and 0 <= n < 2**63
 
 
 def _interval(n):
@@ -42,23 +44,42 @@ def validate(domain):
             require(number(n) and n <= len(goals))
             require(all(row[k] == goals[n-1][k] for k in ("actor", "epoch", "goal", "name")))
         if _EXT <= row.keys():
-            schedule, obs, changes = row["schedule"], row["observations"], row["changes"]
-            require(schedule is None or (type(schedule) is dict and schedule.keys() == _SCHEDULE
-                    and _interval(schedule["every"]) and number(schedule["until"])
-                    and (schedule["last"] is None or number(schedule["last"]))))
-            require(type(row["review"]) is bool and _count(row["count"])
-                    and row["count"] >= len(obs)
-                    and (row["stopped"] is None or number(row["stopped"]))
-                    and (schedule is None or row["stopped"] is None))
-            require(type(obs) is list and len(obs) <= _OBSERVATIONS)
-            for o in obs:
-                require(type(o) is dict and o.keys() == {"at", "version", "bytes"} and number(o["at"])
-                        and number(o["version"]) and o["version"] <= files[name]["version"]
-                        and _count(o["bytes"]))
-            require(type(changes) is list and len(changes) <= _CHANGES)
-            for c in changes:
-                require(type(c) is dict and c.keys() == {"at", "every", "count"} and number(c["at"])
-                        and _interval(c["every"]) and _count(c["count"]))
+            _validate_history(row, files[name], domain["identity"]["clock"])
+
+
+def _validate_history(row, file, clock):
+    schedule, obs, changes = row["schedule"], row["observations"], row["changes"]
+    total, stopped = row["count"], row["stopped"]
+    require(type(obs) is list and len(obs) <= _OBSERVATIONS)
+    # A full window discards its oldest half only on explicit rescheduling.
+    # 仅在手动重设已满的时间表时，丢弃较早的一半记录。
+    half = _OBSERVATIONS // 2
+    require(type(row["review"]) is bool and _count(total)
+            and (total == len(obs) or (total > len(obs) >= half and (total - len(obs)) % half == 0)))
+    at = version = 0
+    for o in obs:
+        require(type(o) is dict and o.keys() == {"at", "version", "bytes"}
+                and number(o["at"]) and at <= o["at"] <= clock
+                and number(o["version"]) and version <= o["version"] <= file["version"]
+                and number(o["bytes"]) and o["bytes"] <= 80
+                and (o["version"] != file["version"] or o["bytes"] == len(file["text"])))
+        at, version = o["at"], o["version"]
+    require(stopped is None or (schedule is None and number(stopped) and at <= stopped <= clock))
+    if schedule is not None:
+        require(type(schedule) is dict and schedule.keys() == _SCHEDULE
+                and _interval(schedule["every"]) and number(schedule["until"])
+                and schedule["until"] <= clock + 604800
+                and (len(obs) < _OBSERVATIONS or schedule["last"] is None)
+                and total < 2**63 - 1)
+        last = schedule["last"]
+        require(last is None or (number(last) and last == at <= schedule["until"]))
+    require(type(changes) is list and len(changes) <= _CHANGES)
+    changed_at = count = 0
+    for c in changes:
+        require(type(c) is dict and c.keys() == {"at", "every", "count"}
+                and number(c["at"]) and changed_at <= c["at"] <= clock
+                and _interval(c["every"]) and _count(c["count"]) and count <= c["count"] <= total)
+        changed_at, count = c["at"], c["count"]
 
 
 class Memory:
@@ -83,7 +104,7 @@ class Memory:
         self.arms = {k: v for k, v in self.arms.items() if v != grant}
 
     def _view(self, row):
-        return dict(row, armed=(row["actor"], row["name"]) in self.arms)
+        return dict(deepcopy(row), armed=(row["actor"], row["name"]) in self.arms)
 
     def _linked(self, row):
         return self.d.goals.rows[row["goal_id"]-1] if row["goal_id"] else None
@@ -135,7 +156,7 @@ class Memory:
         return ok(self._view(row))
 
     def _schedule(self, row, every, until):
-        if not (_interval(every) and number(until)):
+        if not (_interval(every) and number(until)) or row.get("count", 0) == 2**63 - 1:
             return error()
         d = self.d
         before = d.identity["clock"]
@@ -167,9 +188,14 @@ class Memory:
     def next_due(self):
         """Earliest due time for the resident timer, or None.
         / 常驻计时器的最早到期时刻，无时间表则为空。"""
-        due = [0 if r["schedule"]["last"] is None else r["schedule"]["last"] + r["schedule"]["every"]
-               for r in self.rows if r.get("schedule") is not None and r["enabled"]]
-        return min(due) if due else None
+        due = []
+        for row in self.rows:
+            schedule = row.get("schedule")
+            if row["enabled"] and schedule is not None:
+                if schedule["last"] is None:
+                    return 0
+                due.append(min(schedule["until"] + 1, schedule["last"] + schedule["every"]))
+        return min(due, default=None)
 
     def tick(self):
         """Record due observations only. Never dispatch, debit or arm.
@@ -184,30 +210,28 @@ class Memory:
         except ValueError:
             return
         changed = False
-        try:
-            for row in active:
-                schedule = row["schedule"]
-                if now > schedule["until"]:
-                    row["schedule"] = None  # Expired. / 已过期。
+        for row in active:
+            schedule = row["schedule"]
+            if now > schedule["until"]:
+                row["schedule"] = None  # Expired. / 已过期。
+                changed = True
+            elif schedule["last"] is None or now >= schedule["last"] + schedule["every"]:
+                file = d.state["files"].get(row["name"])
+                obs = row["observations"]
+                if file is None or len(obs) >= _OBSERVATIONS:
+                    row["schedule"] = None  # Missing file or reached cap. / 文件缺失或已达上限。
                     changed = True
-                elif schedule["last"] is None or now >= schedule["last"] + schedule["every"]:
-                    file = d.state["files"].get(row["name"])
-                    obs = row["observations"]
-                    if file is None or len(obs) >= _OBSERVATIONS:
-                        row["schedule"] = None  # Missing file or reached cap. / 文件缺失或已达上限。
-                        changed = True
-                        continue
-                    obs.append(dict(at=now, version=file["version"], bytes=len(file["text"].encode("ascii"))))
-                    row["count"] += 1
-                    if len(obs) >= 2 and obs[-1]["version"] != obs[-2]["version"]:
-                        row["review"] = True  # Flag only. Review stays with the owner. / 仅置标记，复核仍归操作员。
-                    if len(obs) >= _OBSERVATIONS:
-                        row["schedule"] = None  # The cap pauses the schedule. / 达上限即暂停时间表。
-                    schedule["last"] = now
-                    changed = True
-        finally:
-            if changed or before != d.identity["clock"]:
-                d._save()
+                    continue
+                obs.append(dict(at=now, version=file["version"], bytes=len(file["text"].encode("ascii"))))
+                row["count"] += 1
+                if len(obs) >= 2 and obs[-1]["version"] != obs[-2]["version"]:
+                    row["review"] = True  # Flag only. Review stays with the owner. / 仅置标记，复核仍归操作员。
+                if len(obs) >= _OBSERVATIONS or row["count"] == 2**63 - 1:
+                    row["schedule"] = None  # The cap pauses the schedule. / 达上限即暂停时间表。
+                schedule["last"] = now
+                changed = True
+        if changed or before != d.identity["clock"]:
+            d._save()
 
     def command(self, req):
         op, fields = req["op"], req.keys() - {"op"}
@@ -265,7 +289,8 @@ class Memory:
             try:
                 row["stopped"] = ids.observe(self.d.identity)
             except ValueError:
-                return error()
+                # Stopping needs no fresh authority. / 时钟回拨不阻止停用。
+                row["stopped"] = self.d.identity["clock"]
             row["schedule"] = None
         elif op == "memory.forget":
             self.rows.remove(row)

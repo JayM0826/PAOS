@@ -80,24 +80,34 @@ def _exercise(process, deadline, previous, label):
         goal = paused
         # ADR-069: timed observation records local metadata only. / 定时观测仅记录本地元数据。
         until = int(time.time()) + 3600
-        ask("memory schedule alpha note 3600 " + str(until),
-            dict(current, schedule=dict(every=3600, until=until, last=None)))
+        ask("memory schedule alpha note 1 " + str(until),
+            dict(current, schedule=dict(every=1, until=until, last=None)))
+        # No serial input while the resident timer runs. The next command can
+        # account for at most one sample. / 静置期间不发命令，下一条命令至多补记一次。
+        start = time.monotonic()
+        time.sleep(4)
+        idle_ms = int((time.monotonic() - start) * 1000)
         observed = ask("memory show alpha note")
-        require(observed["schedule"]["until"] == until and observed["schedule"]["last"] is not None
-                and observed["count"] == 1 and len(observed["observations"]) == 1
-                and observed["observations"][0]["version"] == 3
-                and observed["observations"][0]["bytes"] == len(_CONTENT)
-                and observed["review"] is False, "scheduled observation missing")
-        ask("memory schedule alpha note 7200 " + str(until))
+        rows = observed["observations"]
+        require(observed["count"] == len(rows) >= 3 and idle_ms >= 4000
+                and all(type(r["at"]) is int and r["version"] == 3
+                        and r["bytes"] == len(_CONTENT) for r in rows)
+                and all(a["at"] < b["at"] for a, b in zip(rows, rows[1:]))
+                and observed["schedule"] == dict(every=1, until=until, last=rows[-1]["at"])
+                and observed["review"] is False, "resident idle observations missing")
+        changed = ask("memory schedule alpha note 7200 " + str(until))
+        count = changed["count"]
+        require(count >= len(rows) and changed["observations"][:len(rows)] == rows
+                and len(changed["changes"]) == 1 and changed["changes"][0]["every"] == 1
+                and changed["changes"][0]["count"] == count, "measured adjustment missing")
         adjusted = ask("memory show alpha note")
-        require(adjusted["schedule"]["every"] == 7200 and adjusted["count"] == 2
-                and len(adjusted["observations"]) == 2 and len(adjusted["changes"]) == 1
-                and adjusted["changes"][0]["every"] == 3600
-                and adjusted["changes"][0]["count"] == 1 and adjusted["review"] is False,
-                "measured adjustment missing")
+        require(adjusted["schedule"]["every"] == 7200 and adjusted["count"] == count + 1
+                and len(adjusted["observations"]) == count + 1 and adjusted["review"] is False,
+                "adjusted observation missing")
         stopped = ask("memory stop alpha note")
         require(stopped["schedule"] is None and type(stopped["stopped"]) is int
-                and stopped["count"] == 2 and len(stopped["observations"]) == 2, "user stop missing")
+                and stopped["count"] == adjusted["count"]
+                and stopped["observations"] == adjusted["observations"], "user stop missing")
     else:
         old_ids, old_grants, old_tasks, old_watch = previous
         require(agent_vm._equal(ids, old_ids), "changed identities")
@@ -143,6 +153,7 @@ def _exercise(process, deadline, previous, label):
     require(agent_vm._line(process, deadline) == b"PAOS EXIT agent 0", "missing console exit")
     return dict(commands=commands, tasks=tasks, restored=restored, goal=goal,
                 remaining=[r["remaining"] for r in grants], watch=stopped if not restored else None,
+                idle=None if restored else dict(milliseconds=idle_ms, samples_at_first_query=len(rows)),
                 _proof=(ids, grants))
 
 

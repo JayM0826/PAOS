@@ -81,13 +81,20 @@ class Domain(agent_service.Service):
                     require(runtime.approve(task["id"], task["cap"]))
         self.packages = package_service.Packages(self)
         self.jobs = Jobs(self.as_agent)
-        self.plans = plan_service.Plans(self)
-        self.goals = goal_service.Goals(self)
-        self.memory = event_memory.Memory(self)
-        # Resident timed observation under the same writer lock. / 同一写锁下的常驻定时观测。
-        self._cond = Condition(self.lock)
-        self._timer = Thread(target=self._observe, name="paos-observe", daemon=True)
-        self._timer.start()
+        try:
+            self.plans = plan_service.Plans(self)
+            self.goals = goal_service.Goals(self)
+            self.memory = event_memory.Memory(self)
+            # Resident timed observation under the same writer lock. / 同一写锁下的常驻定时观测。
+            self._cond = Condition(self.lock)
+            self._timer = Thread(target=self._observe, name="paos-observe", daemon=True)
+            self._timer.start()
+        except BaseException:
+            self.stopped = True
+            if hasattr(self, "goals"):
+                self.goals.close()
+            self.jobs.close()
+            raise
 
     def _wake(self):
         """Re-evaluate due times after a schedule change. Caller holds the lock.
@@ -103,38 +110,43 @@ class Domain(agent_service.Service):
                 if self.stopped:
                     return
                 try:
-                    now = ids._now()
-                except ValueError:
-                    now = None
-                due = self.memory.next_due()
-                if due is None or now is None:
-                    self._cond.wait()
-                    continue
-                if due > now:
-                    self._cond.wait(due - now)
-                    continue
-                try:
+                    due = self.memory.next_due()
+                    if due is None:
+                        self._cond.wait()
+                        continue
+                    try:
+                        now = ids._now()
+                    except (ValueError, OverflowError, OSError):
+                        self._cond.wait(1)
+                        continue
+                    if now < self.identity["clock"]:
+                        # A positive deadline can also be overdue after rollback.
+                        # 时钟回拨后，已过期的非零截止时间同样需要退避。
+                        self._cond.wait(1)
+                        continue
+                    if due > now:
+                        self._cond.wait(due - now)
+                        continue
                     self.memory.tick()
+                    # The clock may have changed again inside tick().
+                    # tick 内时钟仍可能变化，未推进则等待。
+                    if not self.stopped and self.memory.next_due() == due:
+                        self._cond.wait(1)
                 except Exception:
                     # Fail closed like the operator path. / 与操作员路径一致，失败即停。
                     self.stopped = True
                     return
-                if self.stopped:
-                    return
-                if self.memory.next_due() == 0:
-                    # Rollback or repeated refusal: retry after a pause. / 回拨或持续拒绝：暂停后重试。
-                    self._cond.wait(1.0)
 
     def _commit_file(self, name):
         self.memory.edited(name)
 
     def close(self):
-        self.goals.close()
-        self.jobs.close()
         with self._cond:
             self.stopped = True
             self._cond.notify_all()
-        self._timer.join(timeout=5)
+        self._timer.join()
+        self.goals.close()
+        self.jobs.close()
 
     def _bind(self, actor):
         item = self.identity["agents"][actor]
@@ -226,8 +238,11 @@ class Domain(agent_service.Service):
                 return error("uncertain")
 
     def _operator(self, req):
-        self.memory.tick()
         op, actor, n = req["op"], req.get("actor"), req.get("id")
+        # A cancellation holding the writer lock wins over an unrecorded due tick.
+        # 停止指令先取得写锁时，不再补记到期观测。
+        if op not in ("memory.stop", "memory.pause", "memory.forget", "identity.rotate"):
+            self.memory.tick()
         fields = req.keys() - {"op"}
         if op.startswith("memory."):
             return self.memory.command(req)

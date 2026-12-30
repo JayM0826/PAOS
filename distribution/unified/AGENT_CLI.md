@@ -276,22 +276,35 @@ Use `memory pause alpha note` to suspend observation and `memory resume alpha no
 
 ## Schedule a timed observation / 设定定时观测
 
-Only the operator can schedule an observation of one existing watch. `memory schedule ACTOR NAME EVERY UNTIL` records local metadata — time, document version and byte count — on later operator commands. It never calls Core, never debits a grant and never arms an action. `EVERY` is 1–86400 seconds. `UNTIL` is a Unix time above the current clock and at most one week ahead. Scheduling again with a new interval records the prior interval and observation count. Up to 16 observations are retained; reaching the cap pauses the schedule. `memory stop ACTOR NAME` clears the schedule at once and records the stop. A stopped or expired schedule stays cleared after restart; observations and receipts remain.
+On a fresh Full domain volume, the trusted operator can schedule a watch. Replace `UNTIL` with a Unix timestamp in seconds later than the guest clock and at most 604800 seconds ahead. If the clocks agree, run `date -d '+10 minutes' +%s` on the Linux host just before scheduling. Choose an interval of 1–86400 seconds.
 
-仅操作员可为一条已有观察规则设定定时观测。`memory schedule ACTOR NAME EVERY UNTIL` 在后续操作员命令时记录本地元数据——时刻、文档版本与字节数。观测不调用 Core、不扣授权次数、不预置动作。`EVERY` 为 1 至 86400 秒，`UNTIL` 为晚于当前时钟且不超过一周的 Unix 时间。以新间隔再次设定会记录旧间隔与观测计数。至多保留 16 次观测，达到上限即暂停时间表。`memory stop ACTOR NAME` 立即清除时间表并记录中止时刻。中止或过期的时间表在重启后保持清除，观测与回执仍保留。
+在新 Full 域卷上，由可信操作员设定时间表。把 `UNTIL` 换成以秒计的 Unix 时间戳，须晚于来宾时钟且最多提前 604800 秒。若两端时钟一致，可在设定前在 Linux 主机运行 `date -d '+10 minutes' +%s` 取得该值。间隔可选 1 至 86400 秒。
 
 ~~~text
 file put note hello
 memory set alpha survey note
-memory schedule alpha note 3600 1800000000
+memory schedule alpha note 5 UNTIL
+~~~
+
+Leave the console idle for 12 seconds, then enter the following commands one at a time. The first observation is due immediately. The resident timer records time, version and byte count without reading the document into a model. Missed periods collapse into one observation. A version change between samples raises `review`. Inspection, grants and execution remain separate decisions.
+
+让控制台空闲 12 秒，再逐行输入以下命令。首次观测立即到期。常驻计时器记录时刻、版本与字节数，不向模型发送文档。错过的周期合并为一次观测。两次观测间版本变化会置位 `review`。检查、授权与执行仍需另行决定。
+
+~~~text
 memory show alpha note
+memory pause alpha note
+memory resume alpha note
 memory stop alpha note
 memory show alpha note
 ~~~
 
-Check `schedule`, `count`, `review`, `observations` and `stopped` in the reply. A resident service thread records due observations without any operator command; a missed period collapses into one sample. `memory pause` suspends scheduled ticks until `memory resume`; stop is permanent until a new explicit schedule. A changed document version seen by an observation only sets `review`; inspection, grants and execution remain separate operator decisions. Replace `1800000000` with a Unix time above the guest clock. Emulated ticks do not establish real-time endurance.
+Check `count` and `observations`. Pause suspends both scheduled observations and edit triggers and drops any pending arm. Resume continues a valid schedule without rearming. Stop clears the timer and pending arm, records `stopped` and leaves the watch itself in place. Reopen the same volume and check that `schedule` is null. Restart and resume cannot restore a stopped schedule.
 
-在回复中核对 `schedule`、`count`、`review`、`observations` 与 `stopped`。常驻服务线程无需操作员命令即记录到期观测；错过的周期合并为一次采样。`memory pause` 暂停定时观测，`memory resume` 后继续；中止在新的显式时间表前始终有效。观测发现文档版本变化时仅置 `review` 标记，检查、授权与执行仍由操作员另行决定。请将 `1800000000` 替换为晚于来宾时钟的 Unix 时间。仿真 tick 不能证明实时长时运行。
+核对 `count` 和 `observations`。暂停同时挂起定时观测和编辑触发，并取消待用的单次动作。恢复仅继续有效时间表，不重新预置动作。中止会清除时间表和待用动作、记录 `stopped`，保留观察规则本身。重开同一卷确认 `schedule` 为空。重启和恢复均无法还原已中止的时间表。
+
+At 16 observations the schedule clears. Explicitly schedule again to retain the newest eight and continue the cumulative count. Replacing an active schedule records the previous interval and count in `changes`. Repeating `memory set` resets the watch history. See [ADR-069](../../spec/adr/ADR-069-timed-observation.md) before migrating a volume.
+
+观测记录达到 16 条时清除时间表。显式重设时间表后保留最近八条，累计次数继续递增。替换有效时间表时，旧间隔和计数记入 `changes`。再次执行 `memory set` 会重置观察历史。迁移卷前请阅读 [ADR-069](../../spec/adr/ADR-069-timed-observation.md)。
 
 ## Replan after an edit / 编辑后重新规划
 
