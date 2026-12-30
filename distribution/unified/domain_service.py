@@ -184,6 +184,7 @@ class Domain(agent_service.Service):
                 return error("uncertain")
 
     def _operator(self, req):
+        self.memory.tick()
         op, actor, n = req["op"], req.get("actor"), req.get("id")
         fields = req.keys() - {"op"}
         if op.startswith("memory."):

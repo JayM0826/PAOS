@@ -165,7 +165,8 @@ class MemoryDomain(unittest.TestCase):
 
     def test_suggestion_is_read_only_then_forget_preserves_existing_receipts(self):
         with self.boot("survey"):
-            expected = dict(self.scope, goal="survey", epoch=1, enabled=True, version=1, goal_id=None, armed=False)
+            expected = dict(self.scope, goal="survey", epoch=1, enabled=True, version=1, goal_id=None, armed=False,
+                            schedule=None, count=0, review=False, observations=[], changes=[], stopped=None)
             self.assertEqual(self.ask("memory.list"), [expected])
             self.arm()
             self.assertEqual(self.ask("memory.show", **self.scope), dict(expected, armed=True))
@@ -300,3 +301,81 @@ class MemoryDomain(unittest.TestCase):
                                  dict(actor=scope["actor"], epoch=1, grant=i, version=None))
             self.ask("identity.rotate", actor="alpha")
             self.assertEqual([m["actor"] for m in self.ask("memory.list")], ["beta"])
+
+    def test_schedule_bounds_and_owner_only(self):
+        with self.boot("survey"):
+            for every, until in ((0, 1100), (86401, 1100), (60, 1000), (60, 1000 + 604801),
+                                 (60.0, 1100), (60, True), ("60", 1100), (60, 2**63)):
+                self.deny("memory.schedule", **self.scope, every=every, until=until)
+            request = dict(op="memory.schedule", **self.scope, every=60, until=1100)
+            self.assertFalse(self.d.as_agent("alpha", request)["ok"])
+            view = self.ask("memory.schedule", **self.scope, every=60, until=1100)
+            self.assertEqual(view["schedule"], dict(every=60, until=1100, last=None))
+
+    def test_tick_observes_without_authority_and_stop_persists(self):
+        with self.boot("survey"):
+            self.assertEqual(self.ask("task.list"), [])
+            self.ask("memory.schedule", **self.scope, every=60, until=1200)
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["count"], view["review"]), (1, False))
+            self.assertEqual(view["schedule"], dict(every=60, until=1200, last=1000))
+            self.assertEqual(view["observations"], [dict(at=1000, version=1, bytes=5)])
+            self.clock.return_value = 1059
+            self.assertEqual(self.ask("memory.show", **self.scope)["count"], 1)
+            self.clock.return_value = 1120
+            self.assertEqual(self.ask("memory.show", **self.scope)["count"], 2)
+            self.put("second")
+            self.clock.return_value = 1180
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["count"], view["review"]), (3, True))
+            stopped = self.ask("memory.stop", **self.scope)
+            self.assertEqual((stopped["schedule"], stopped["stopped"], stopped["count"]), (None, 1180, 3))
+            self.deny("memory.stop", **self.scope)
+            self.assertEqual(self.ask("task.list"), [])
+            self.assertEqual(self.ask("grant.list"), [])
+        with self.boot():
+            self.assertEqual(self.ask("memory.show", **self.scope), stopped)
+            self.assertEqual(self.ask("task.list"), [])
+
+    def test_policy_adjustment_records_prior_interval(self):
+        with self.boot("survey"):
+            self.ask("memory.schedule", **self.scope, every=60, until=1200)
+            self.ask("memory.show", **self.scope)
+            view = self.ask("memory.schedule", **self.scope, every=30, until=1200)
+            self.assertEqual(view["changes"], [dict(at=1000, every=60, count=1)])
+            self.assertEqual(view["schedule"], dict(every=30, until=1200, last=None))
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["count"], view["schedule"]["last"]), (2, 1000))
+
+    def test_expiry_and_cap_clear_the_schedule(self):
+        with self.boot("survey"):
+            self.ask("memory.schedule", **self.scope, every=60, until=1005)
+            self.ask("memory.show", **self.scope)
+            self.clock.return_value = 1006
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["schedule"], view["stopped"], view["count"]), (None, None, 1))
+            self.ask("memory.schedule", **self.scope, every=1, until=1200)
+            for i in range(16):
+                self.clock.return_value = 1006 + i
+                self.ask("memory.show", **self.scope)
+            view = self.ask("memory.show", **self.scope)
+            self.assertEqual((view["schedule"], view["count"], len(view["observations"])), (None, 16, 16))
+
+    def test_rotation_clears_schedule_and_validation_rejects_forgery(self):
+        with self.boot("survey"):
+            self.ask("memory.schedule", **self.scope, every=60, until=1200)
+            self.ask("memory.show", **self.scope)
+            for update in (dict(schedule=dict(every=0, until=1200, last=None)),
+                           dict(schedule=dict(every=60, until=1200, last=True)),
+                           dict(schedule=[]), dict(count=True), dict(count=0), dict(review=1),
+                           dict(stopped=1000),
+                           dict(observations=[dict(at=1000, version=1, bytes=5, extra=1)]),
+                           dict(observations=[dict(at=1000, version=9, bytes=5)]),
+                           dict(observations=[dict(at=1000, version=1, bytes=-1)]),
+                           dict(changes=[dict(at=1000, every=60)])):
+                forged = deepcopy(self.d.domain)
+                forged["memories"][0].update(update)
+                with self.assertRaises(ValueError):
+                    domain_service.validate(forged)
+            self.ask("identity.rotate", actor="alpha")
+            self.assertEqual(self.ask("memory.list"), [])

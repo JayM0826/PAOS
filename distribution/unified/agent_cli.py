@@ -47,6 +47,7 @@ _DOMAIN_HELP = {
                  "memory set ACTOR GOAL NAME", "memory show ACTOR NAME", "memory arm ACTOR NAME G",
                  "memory suggest ACTOR NAME VERSION recheck|stop", "memory pause ACTOR NAME",
                  "memory resume ACTOR NAME", "memory forget ACTOR NAME",
+                  "memory schedule ACTOR NAME EVERY UNTIL", "memory stop ACTOR NAME",
                  "goal step ID G", "goal replan ID VERSION",
                  "goal submit ACTOR GOAL NAME", "goal show ID", "goal start ID G [G [G]]", "goal cancel ID",
                  "pkg history N", "pkg begin PIN", "pkg chunk HEX", "pkg remove APP PIN", "pkg run APP PIN [NAME]"],
@@ -58,6 +59,7 @@ _DOMAIN_HELP = {
           "Plan ID 1-32. Use - for memory. LABEL inspect/protect/memory/unsupported. "
           "Selection previews only. Check the scope before run. "
           "Memory watches edits. Arm allows one granted memory sample this session. Suggestions only advise. "
+           "Schedule observes local metadata on owner activity. Stop clears it. Observations never grant. "
           "Goal ID 1-32. Step uses one grant. Replan for a newer revision. "
           "GOAL audit/guard/survey. Submit previews. Start with grants for remaining steps in order. "
           "USES and G 1-32, SECONDS 1-86400, J 1-128. APP has three dot-separated groups of 1-12 "
@@ -69,6 +71,7 @@ _DOMAIN_HELP = {
           "计划号为 1 至 32，内存用 -。LABEL 可选 inspect、protect、memory、unsupported。"
           "选择只生成预览，执行前核对范围。"
           "memory 观察编辑，arm 仅限本次会话中一次已授权的内存采样。suggest 只提供建议。"
+           "schedule 随操作员活动观测本地元数据，stop 立即清除时间表。观测不授予权限。"
           "目标号为 1 至 32。step 使用单个授权，replan 针对新版本。"
           "GOAL 可选 audit、guard、survey。submit 仅预览，start 按剩余步骤顺序指定授权。"
           "USES 和 G 为 1 至 32，SECONDS 为 1 至 86400，J 为 1 至 128。APP 含三段以点分隔的 1 至 12 个小写字母。"
@@ -144,9 +147,12 @@ def _domain_command(words):
         case ["memory", "set", ("alpha" | "beta") as actor,
               ("audit" | "guard" | "survey") as goal, name] if re.fullmatch(_NAME, name):
             return {"op": "memory.set", "actor": actor, "goal": goal, "name": name}
-        case ["memory", ("show" | "pause" | "resume" | "forget") as verb,
+        case ["memory", ("show" | "pause" | "resume" | "forget" | "stop") as verb,
               ("alpha" | "beta") as actor, name] if re.fullmatch(_NAME, name):
             return {"op": "memory." + verb, "actor": actor, "name": name}
+        case ["memory", "schedule", ("alpha" | "beta") as actor, name, every, until] if re.fullmatch(_NAME, name):
+            return {"op": "memory.schedule", "actor": actor, "name": name,
+                    "every": _number(every, 86400), "until": _number(until, 2**63 - 1)}
         case ["memory", "arm", ("alpha" | "beta") as actor, name, grant] if re.fullmatch(_NAME, name):
             return {"op": "memory.arm", "actor": actor, "name": name, "grant": _number(grant, 32)}
         case ["memory", "suggest", ("alpha" | "beta") as actor, name,

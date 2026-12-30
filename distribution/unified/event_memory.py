@@ -1,13 +1,26 @@
 """Owner preferences persist. Arms never do. / 持久保存偏好，单次触发仅限当前会话。"""
-from . import goal_planner, goal_policy
+from . import domain_identity as ids, goal_planner, goal_policy
 from .agent_service import error, number, ok, valid_name
 
 _LIMIT = 8
+_OBSERVATIONS = 16
+_CHANGES = 8
+_BASE = {"actor", "name", "goal", "epoch", "version", "enabled", "goal_id"}
+_EXT = {"schedule", "count", "review", "observations", "changes", "stopped"}
+_SCHEDULE = {"every", "until", "last"}
 
 
 def require(condition):
     if not condition:
         raise ValueError("invalid file watch")
+
+
+def _count(n):
+    return type(n) is int and n >= 0
+
+
+def _interval(n):
+    return number(n) and n <= 86400
 
 
 def validate(domain):
@@ -16,8 +29,7 @@ def validate(domain):
     require(type(rows) is list and 1 <= len(rows) <= _LIMIT)
     seen = set()
     for row in rows:
-        require(type(row) is dict and row.keys() == {
-            "actor", "name", "goal", "epoch", "version", "enabled", "goal_id"})
+        require(type(row) is dict and row.keys() in (_BASE, _BASE | _EXT))
         actor, name, n = row["actor"], row["name"], row["goal_id"]
         goal_planner.compile_goal(row["goal"], name)
         require(type(actor) is str and actor in agents and name in files and (actor, name) not in seen)
@@ -29,6 +41,24 @@ def validate(domain):
         if n is not None:
             require(number(n) and n <= len(goals))
             require(all(row[k] == goals[n-1][k] for k in ("actor", "epoch", "goal", "name")))
+        if _EXT <= row.keys():
+            schedule, obs, changes = row["schedule"], row["observations"], row["changes"]
+            require(schedule is None or (type(schedule) is dict and schedule.keys() == _SCHEDULE
+                    and _interval(schedule["every"]) and number(schedule["until"])
+                    and (schedule["last"] is None or number(schedule["last"]))))
+            require(type(row["review"]) is bool and _count(row["count"])
+                    and row["count"] >= len(obs)
+                    and (row["stopped"] is None or number(row["stopped"]))
+                    and (schedule is None or row["stopped"] is None))
+            require(type(obs) is list and len(obs) <= _OBSERVATIONS)
+            for o in obs:
+                require(type(o) is dict and o.keys() == {"at", "version", "bytes"} and number(o["at"])
+                        and number(o["version"]) and o["version"] <= files[name]["version"]
+                        and _count(o["bytes"]))
+            require(type(changes) is list and len(changes) <= _CHANGES)
+            for c in changes:
+                require(type(c) is dict and c.keys() == {"at", "every", "count"} and number(c["at"])
+                        and _interval(c["every"]) and _count(c["count"]))
 
 
 class Memory:
@@ -103,6 +133,72 @@ class Memory:
         self.arms[row["actor"], row["name"]] = gid
         return ok(self._view(row))
 
+    def _schedule(self, row, every, until):
+        if not (_interval(every) and number(until)):
+            return error()
+        d = self.d
+        before = d.identity["clock"]
+        try:
+            now = ids.observe(d.identity)
+            if not now < until <= now + 604800:
+                return error()
+        except ValueError:
+            return error()
+        finally:
+            if before != d.identity["clock"]:
+                d._save()
+        if "schedule" not in row:
+            row.update(schedule=None, count=0, review=False, observations=[], changes=[], stopped=None)
+        prior = row["schedule"]
+        if prior is not None:
+            # A measured adjustment records the prior interval and count. / 实测调整记录旧间隔与计数。
+            row["changes"].append(dict(at=now, every=prior["every"], count=row["count"]))
+            del row["changes"][:-_CHANGES]
+            if len(row["observations"]) >= _OBSERVATIONS:
+                del row["observations"][:-(_OBSERVATIONS // 2)]
+        row.update(schedule=dict(every=every, until=until, last=None), stopped=None, review=False)
+        self._sync()
+        d._save()
+        return ok(self._view(row))
+
+    def tick(self):
+        """Record due observations only. Never dispatch, debit or arm.
+        / 仅记录到期观测，不派发、不扣次、不预置。"""
+        d = self.d
+        active = [r for r in self.rows if r.get("schedule") is not None]
+        if not active:
+            return
+        before = d.identity["clock"]
+        try:
+            now = ids.observe(d.identity)
+        except ValueError:
+            return
+        changed = False
+        try:
+            for row in active:
+                schedule = row["schedule"]
+                if now > schedule["until"]:
+                    row["schedule"] = None  # Expired. / 已过期。
+                    changed = True
+                elif schedule["last"] is None or now >= schedule["last"] + schedule["every"]:
+                    file = d.state["files"].get(row["name"])
+                    obs = row["observations"]
+                    if file is None or len(obs) >= _OBSERVATIONS:
+                        row["schedule"] = None  # Missing file or reached cap. / 文件缺失或已达上限。
+                        changed = True
+                        continue
+                    obs.append(dict(at=now, version=file["version"], bytes=len(file["text"])))
+                    row["count"] += 1
+                    if len(obs) >= 2 and obs[-1]["version"] != obs[-2]["version"]:
+                        row["review"] = True  # Flag only. Review stays with the owner. / 仅置标记，复核仍归操作员。
+                    if len(obs) >= _OBSERVATIONS:
+                        row["schedule"] = None  # The cap pauses the schedule. / 达上限即暂停时间表。
+                    schedule["last"] = now
+                    changed = True
+        finally:
+            if changed or before != d.identity["clock"]:
+                d._save()
+
     def command(self, req):
         op, fields = req["op"], req.keys() - {"op"}
         if op == "memory.list" and not fields:
@@ -125,11 +221,14 @@ class Memory:
                 row = {}
                 self.rows.append(row)
             row.update(actor=actor, name=name, epoch=agents[actor]["epoch"], goal=req["goal"],
-                       version=files[name]["version"], enabled=True, goal_id=None)
+                       version=files[name]["version"], enabled=True, goal_id=None,
+                       schedule=None, count=0, review=False, observations=[], changes=[], stopped=None)
         elif row is None:
             return error()
         elif op == "memory.arm" and fields == scope | {"grant"}:
             return self._arm(row, req["grant"])
+        elif op == "memory.schedule" and fields == scope | {"every", "until"}:
+            return self._schedule(row, req["every"], req["until"])
         elif op == "memory.suggest" and fields == scope | {"version", "label"}:
             goal = self._linked(row)
             version, label = req["version"], req["label"]
@@ -150,6 +249,14 @@ class Memory:
             return error()
         elif op == "memory.show":
             return ok(self._view(row))
+        elif op == "memory.stop":
+            if "schedule" not in row or row["schedule"] is None:
+                return error()
+            try:
+                row["stopped"] = ids.observe(self.d.identity)
+            except ValueError:
+                return error()
+            row["schedule"] = None
         elif op == "memory.forget":
             self.rows.remove(row)
         elif op == "memory.pause" and row["enabled"]:

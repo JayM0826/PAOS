@@ -10,12 +10,15 @@ from . import agent_cli
 class MemoryCommands(unittest.TestCase):
     def test_only_domain_operator_can_use_memory(self):
         samples = {"memory list": {"op": "memory.list"}}
-        for verb in ("show", "pause", "resume", "forget"):
+        for verb in ("show", "pause", "resume", "forget", "stop"):
             samples[f"memory {verb} beta file2"] = dict(op="memory." + verb, actor="beta", name="file2")
         for goal in ("audit", "guard", "survey"):
             samples[f"memory set alpha {goal} note"] = dict(op="memory.set", actor="alpha", goal=goal, name="note")
         for g in (1, 32):
             samples[f"memory arm alpha note {g}"] = dict(op="memory.arm", actor="alpha", name="note", grant=g)
+        for every, until in ((1, 2**63-1), (86400, 90000)):
+            samples[f"memory schedule alpha note {every} {until}"] = dict(
+                op="memory.schedule", actor="alpha", name="note", every=every, until=until)
         for v, label in ((1, "stop"), (2**63-1, "recheck")):
             samples[f"memory suggest beta note {v} {label}"] = dict(
                 op="memory.suggest", actor="beta", name="note", version=v, label=label)
@@ -35,6 +38,9 @@ class MemoryCommands(unittest.TestCase):
         for bad in ("0", "-1", "01", "+1", "1.0", "1;quit", str(2**63)):
             lines.extend([f"arm alpha note {bad}", f"suggest beta note {bad} stop"])
         lines.append("arm alpha note 33")
+        lines.extend(["schedule alpha note 86401 90000", "schedule alpha note 0 90000",
+                      "schedule alpha note 60", "schedule alpha note 60 90000 extra",
+                      "schedule alpha note 3600 " + str(2**63), "stop alpha note 1"])
         writer, out = Mock(), io.StringIO()
         text = "".join(f"memory {line}\n" for line in lines) + "memory arm alpha note 1"
         agent_cli.console(writer, io.StringIO(text), out, domain=True)
