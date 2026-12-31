@@ -29,6 +29,19 @@ class Toolkit(TestCase):
     def build(self, quota=paos.DEFAULT_QUOTA):
         return paos.package(self.src, self.module, self.pkg, quota)
 
+    def test_scoped_snapshot_packages(self):
+        for cap in ("documents.read", "resources.read", "files.read", "process.read",
+                    "network.read", "devices.read", "events.read"):
+            with self.subTest(cap=cap):
+                (self.src / "manifest.json").write_text(
+                    json.dumps(dict(self.manifest, cap=cap)), encoding="utf-8")
+                self.build()
+                self.assertEqual(paos.inspect(self.pkg)["cap"], cap)
+                self.pkg.unlink()
+        for cap in ("files.write", "network.connect", ["events.read"], "devices.read "):
+            with self.assertRaises(ValueError):
+                paos.validate(dict(self.manifest, cap=cap))
+
     def test_stream_package_and_reopen(self):
         asset = self.src / "asset.bin"
         asset.write_bytes(bytes(range(256)) * 40960)

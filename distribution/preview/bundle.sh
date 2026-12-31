@@ -4,7 +4,7 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
-[[ $# == 3 ]] || { echo 'bundle.sh ABS_EMPTY_DIR ABS_BUILT_USB_IMAGE ABS_EXAMPLES_DIR' >&2; exit 2; }
+[[ $# == 4 ]] || { echo 'bundle.sh ABS_EMPTY_DIR ABS_BUILT_USB_IMAGE ABS_EXAMPLES_DIR ABS_PROBES_DIR' >&2; exit 2; }
 cd "$(dirname "$0")/../.."
 python3 -IB - "$@" <<'PY'
 import json
@@ -18,7 +18,7 @@ sys.path.insert(0, os.getcwd())
 from distribution.preview import make_disk
 from sdk.preview import paos
 
-out, image, packages = map(Path, sys.argv[1:])
+out, image, packages, probes = map(Path, sys.argv[1:])
 
 
 def require(ok):
@@ -35,7 +35,7 @@ def include(src, dst):
         shutil.copyfileobj(f, g)
 
 
-for path in (out, image, packages):
+for path in (out, image, packages, probes):
     require(path.is_absolute() and path.resolve() == path)
 require(out.is_dir() and packages.is_dir() and not any(out.iterdir())
         and out.stat().st_uid == os.geteuid() and not out.stat().st_mode & 0o077)
@@ -62,6 +62,15 @@ for app in ("inspector", "monitor"):
     info = paos.inspect(out / rel)
     manifest = json.loads((out / sources / app / "manifest.json").read_text(encoding="utf-8"))
     require({key: info[key] for key in ("id", "version", "cap", "tool")} == manifest)
+for name in ("build.sh", "main.rs"):
+    src = Path("examples/developer430") / name
+    include(src, src)
+for kind in ("files", "process", "network", "devices", "events"):
+    rel = Path("examples") / (kind + ".paos")
+    include(probes / rel.name, rel)
+    info = paos.inspect(out / rel)
+    require(info["cap"] == kind + ".read" and info["tool"] == "probe." + kind
+            and info["id"] == "org.example." + kind)
 make_disk.create(out / "blank.img")
 PY
 cd "$1"

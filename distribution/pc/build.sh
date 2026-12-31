@@ -169,7 +169,7 @@ PY
         install -m755 "$preview" "$root/bin/paos-runner"
         install -m644 distribution/preview/init.sh "$root/preview.sh"
         mkdir "$root/distribution/preview"
-        for module in service packages broker documents; do
+        for module in service packages broker documents system_views; do
             install -m644 "distribution/preview/$module.py" "$root/distribution/preview/"
         done
         inputs+=(distribution/preview/init.sh)

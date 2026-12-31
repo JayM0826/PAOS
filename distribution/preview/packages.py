@@ -15,6 +15,9 @@ import re
 import stat
 
 
+# Standalone SDK and guest share this PAOS2 contract. / SDK 与来宾使用同一包契约。
+CAPABILITIES = ("documents.read", "resources.read", "files.read", "process.read",
+                "network.read", "devices.read", "events.read")
 MAGIC = b"PAOS2\n"
 WASM = b"\x00asm\x01\x00\x00\x00"
 QUOTA = 64 * 1024**2
@@ -49,7 +52,7 @@ def _validate(m):
     _check(type(m) is dict and m.keys() == _FIELDS
            and type(m["id"]) is str and _ID.fullmatch(m["id"])
            and type(m["tool"]) is str and _TOOL.fullmatch(m["tool"])
-           and m["cap"] in ("documents.read", "resources.read")
+           and m["cap"] in CAPABILITIES
            and type(m["version"]) is int and 0 < m["version"] < 2**63
            and type(m["wasm"]) is int and len(WASM) <= m["wasm"] <= MAX_MODULE
            and type(m["asset"]) is int and 0 <= m["asset"] < 2**63)

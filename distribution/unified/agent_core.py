@@ -137,7 +137,9 @@ class Runtime:
     def app_snapshot(self, n, pin, cap, callback):
         """API 2 receipt counts delivered snapshot bytes. / API 2 回执为快照字节数。"""
         return self._app_request(n, pin, cap, callback,
-                                 {"documents.read": (1, 2**21), "resources.read": (1, 2**21)}, 2**63-1)
+                                 {key: (1, 2**21) for key in (
+                                     "documents.read", "resources.read", "files.read",
+                                     "process.read", "network.read", "devices.read", "events.read")}, 2**63-1)
 
     def _app_request(self, n, pin, cap, callback, caps, maximum):
         with self._operation(n, cap, caps) as active:

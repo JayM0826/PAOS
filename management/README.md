@@ -69,3 +69,18 @@ At a task boundary, before a planned pause, on a blocker or before context trans
 The integrator alone consolidates parallel results into CURRENT and HANDOVER after each batch. At milestones, update PROGRESS with measured evidence and remaining gaps. Keep summaries short. Link logs by commit and run ID. Never publish secrets, private paths, raw chats or personal data. A surprise interruption can lose unrecorded work. Inspect Git before resuming.
 
 每批结束后由集成人统一更新 CURRENT 和 HANDOVER，避免并行覆盖。里程碑完成时将实测结果和缺口写入 PROGRESS。摘要保持简短，用提交和运行编号引用日志。不得公开密钥、私有路径、原始对话或个人数据。意外中断可能丢失未记录信息，恢复时先查 Git。
+
+## Product acceptance from 421 / 第 421 批起产品验收
+
+Track these eight gates against one identifiable build. Record commands, failures and remaining gaps. A test on a different image or a simulated device cannot close a hardware gate. / 八项标准绑定同一可识别构建，记录命令、失败及缺口。其他镜像的结果不得拼接，仿真不得替代硬件。
+
+1. Download a verified image and create bootable USB media on an authorized target. / 下载可校验镜像并在获准介质上制作启动盘。
+2. Boot a named ordinary PC independently and document recovery. / 在指定普通电脑独立启动并记录救援方法。
+3. Build a new application outside the OS tree using the exported SDK. / 使用导出 SDK 在仓库外开发新应用，无需修改系统源码。
+4. Install, grant only the intended scope and verify denial outside it. / 安装并按范围授权，验证越界拒绝。
+5. Submit a natural-language task to the AI. / 用自然语言向 AI 提交任务。
+6. Observe the model discovering tools, planning and using authorized resources. / 验证模型自主发现工具、规划并操作获准资源。
+7. Inspect progress, revoke access and interrupt work, verifying final effects. / 查看进度、撤权、中断并检查最终副作用。
+8. Reboot and verify application, data, identity and task recovery without implicit privilege restoration or repeated effects. / 重启验证应用、数据、身份和任务恢复，不静默恢复临时权限或重复执行。
+
+[421–450 roadmap / 路线](PLAN-421-450.md). A partial gate remains open. / 部分通过仍须保留缺口。

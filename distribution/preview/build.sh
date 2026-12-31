@@ -22,6 +22,7 @@ fi
 for app in inspector monitor; do
     python3 -IB sdk/preview/paos.py build "examples/developer420/$app" "$dest/packages/$app.paos" "${flags[@]}"
 done
+bash examples/developer430/build.sh "$PWD/sdk/preview" "$dest/probes"
 bash distribution/pc/build.sh "$dest/full" "$CARGO_TARGET_DIR/release/paos" \
     --developer "$CARGO_TARGET_DIR/release/paos-runner"
-bash distribution/preview/bundle.sh "$dest/bundle" "$dest/full/paos-live-x86_64.img" "$dest/packages"
+bash distribution/preview/bundle.sh "$dest/bundle" "$dest/full/paos-live-x86_64.img" "$dest/packages" "$dest/probes"
