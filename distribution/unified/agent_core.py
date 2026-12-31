@@ -73,9 +73,9 @@ class Runtime:
         return self._stack.__exit__(*args)
 
     @contextmanager
-    def _operation(self, n, cap):
+    def _operation(self, n, cap, caps=_CAPS):
         if (type(n) is not int or not 0 < n < 2**63 or type(cap) is not str
-                or cap not in _CAPS or not self._lock.acquire(blocking=False)):
+                or cap not in caps or not self._lock.acquire(blocking=False)):
             yield False
             return
         try:
@@ -132,10 +132,18 @@ class Runtime:
         """Trusted host supplies a verified package digest and a local read callback.
         可信宿主提供已核验的包摘要及本地读取回调，跨启动的去重由持久历史负责。
         """
-        with self._operation(n, cap) as active:
-            if (not active or n > 128 or n in self._app_history or type(pin) is not str
+        return self._app_request(n, pin, cap, callback, {k: _CAPS[k] for k in ("file.inspect", "memory.read")}, 128)
+
+    def app_snapshot(self, n, pin, cap, callback):
+        """API 2 receipt counts delivered snapshot bytes. / API 2 回执为快照字节数。"""
+        return self._app_request(n, pin, cap, callback,
+                                 {"documents.read": (1, 2**21), "resources.read": (1, 2**21)}, 2**63-1)
+
+    def _app_request(self, n, pin, cap, callback, caps, maximum):
+        with self._operation(n, cap, caps) as active:
+            if (not active or n > maximum or n in self._app_history or type(pin) is not str
                     or not re.fullmatch("[0-9a-f]{64}", pin)
-                    or cap not in ("file.inspect", "memory.read") or not callable(callback)):
+                    or not callable(callback)):
                 return None
             # Reserve before the first write. Never fall back to a generic agent.
             # 首次写入前即占用编号，任何失败都不得回退至通用智能体。
@@ -154,10 +162,10 @@ class Runtime:
             task, grant = f"app.task.{n}", f"app.permit.{n}"
             self._write("trusted_grant", id=grant, actor="operator", task=task,
                         service=service, **dict(self._bindings, device_fingerprint=pin))
-            return self._dispatch(task, grant, service, cap, callback)
+            return self._dispatch(task, grant, service, cap, callback, caps)
         return None
 
-    def _dispatch(self, task, grant, service, cap, callback):
+    def _dispatch(self, task, grant, service, cap, callback, caps=_CAPS):
         self._write("submit", id=task, actor="operator", priority=1,
                     steps=[dict(service=service, grant=grant)])
         claim = self._api.call("claim", id=task)
@@ -168,7 +176,7 @@ class Runtime:
             value = callback()
         except Exception:
             value = None
-        low, high = _CAPS[cap]
+        low, high = caps[cap]
         if type(value) is not int or not low <= value <= high:
             self._write("interrupt", id=task, index=0)
             return None

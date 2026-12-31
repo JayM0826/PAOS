@@ -1,5 +1,19 @@
 # PAOS development evidence and remaining work
 
+## 2026-12-31 · [411–420](management/PLAN-411-420.md) · [#503](https://github.com/JayM0826/PAOS/issues/503)
+
+Implementation `ab685e6` on `e72b8c2`. [Source and checks](management/PLAN-411-420.md) · [Security boundary](spec/adr/ADR-070-full-preview.md). User-visible change from 410: install and change third-party Rust logic without rebuilding Full. / 在第 410 批基础上，用户可安装和修改独立 Rust 应用，无需重建系统。
+
+| Check / 检查 | Evidence / 证据 |
+|---|---|
+| Integration / 集成 | Linux real Rust Core and separate Wasmi child processes. 35 preview tests including simultaneous distinct PIDs, late revocation and a failed startup. / Linux 真实核心和独立进程，35 项含双进程重叠、在途撤权与启动异常。 |
+| Interaction / 交互 | Two independent agent trials used RC1 and a separately supplied SDK guide. First results within 55 s and 43 s, modified tools within 92 s and 72 s. Scripted on prepared Linux, not human or empty-machine timing. / 两次独立 Agent 试用使用 RC1 与补充指南，预装环境脚本计时，不代表真人首次安装。 |
+| Recovery / 恢复 | RC2 QEMU reboot restored both applications and histories but no grants. Inspector on FIXME changed 0 → 1 → 0 over update and rollback. Revocation blocked owner and delegated calls. / 双启动保留安装与报告，不恢复授权。升级和回滚改变待办识别，撤权后阻止所有者和受托调用。 |
+| Reproduction / 复验 | RC2 registered nine IDs, checked a 16 MiB attachment, rejected a malformed upgrade and ran a watch. 101 monitor runs in 300.523 s, then one after reboot. / 九个标识含测试别名，16 MiB 附件仅校验，拒绝损坏升级，观察触发，五分钟 101 次及重启后一次。 |
+| Dependencies / 依赖 | Linux QEMU, Rust, Python and OVMF. Windows launcher uses WSL. Local independent review substituted for unavailable Dot. No remote Codex Cloud run claimed. / Windows 通过 WSL；独立本地审核替代不可用的 Dot，不计 Codex Cloud 成绩。 |
+
+Review found missing-scope shutdown and interrupted upload residue. Both fixed and retested. RC1 omitted the SDK guide and self-test. The private archive adds both, launch instructions and notices. Use #503 for final digest and CI. No public binary, online model, hardware, A4 or formal CTS claim. / 已修复目录不存在导致退出及中断上传残留。最终归档补齐指南、自测、启动说明与依赖声明。最终摘要与 CI 见 #503。未公开二进制、未实测模型与硬件，不授予 A4 或正式 CTS。
+
 ## 2026-12-30 · [401–410](management/PLAN-401-410.md) · [ADR-069](spec/adr/ADR-069-timed-observation.md) · [#500](https://github.com/JayM0826/PAOS/issues/500)
 
 Implementation `d674832` · [Console](distribution/unified/AGENT_CLI.md) · [Guest check](distribution/standalone/memory_vm.py). At 400 an operator started each survey or armed one edit-triggered sample. The owner can now schedule a bounded observation of one watched document. Ticks record time, revision and byte count only. / 第 400 批由操作员逐次发起巡检或预置一次编辑采样。现可为观察规则设定有界定时观测，tick 仅记录时刻、版本与字节数。

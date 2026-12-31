@@ -10,6 +10,14 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+## Build an app outside PAOS · Developer Preview 1 candidate
+
+Install two Rust applications in the same Full x86-64 VM. Let the inspector read a synthetic document collection, modify its task rule and roll back. Or grant the monitor access to guest CPU, available memory and disk readings. Reboot to compare snapshots. Reports survive, permissions expire with the session.
+
+[Start here](distribution/preview/START.md) · [SDK](sdk/preview/README.md) · [App sources](examples/developer420/README.md) · [Build and verify](management/PLAN-411-420.md) · [Evidence](https://github.com/JayM0826/PAOS/issues/503)
+
+This is an offline **source preview**. The unsigned QEMU bundle is private. The separate application disk and Wasm processes support scoped snapshots. The AI role exercises explicit delegation with no live model. No native Linux binaries, GUI toolkit or physical PC support is claimed.
+
 ### Observe a document while the console is idle · Batches 401–410
 
 In the [Full console](distribution/unified/AGENT_CLI.md#schedule-a-timed-observation--设定定时观测), schedule a watch and leave the keyboard alone. While the service runs, it records the time, document version and byte count. Pause and resume the watch, or stop its timer and reopen the same volume to check that it stayed stopped.
