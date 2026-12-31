@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [411–420](PLAN-411-420.md) · [ADR-070](../spec/adr/ADR-070-full-preview.md) · [#503](https://github.com/JayM0826/PAOS/issues/503)
+
+Full DP1 private QEMU candidate. Follow the [public SDK](../sdk/preview/README.md) and [verification record](../PROGRESS.md). Check public binary rights separately. Stop at 420. / Full 首个私有预览候选，按公开 SDK 与验收记录复核，二进制公开分发另审。止于 420。
+
 ## [401–410](PLAN-401-410.md) · [ADR-069](../spec/adr/ADR-069-timed-observation.md) · [#500](https://github.com/JayM0826/PAOS/issues/500)
 
 Full stores a bounded timed observation per watch. Ticks record local metadata only; stop, expiry and the observation cap clear the schedule. Check [results](../PROGRESS.md). Verify the exact merge and CI via #500. Stop at 410. / Full 为观察规则保存有界定时观测，tick 仅记录本地元数据，中止、过期与上限均清除时间表。复核[实测](../PROGRESS.md)。通过 #500 复核合并及主线 CI，止于 410。
