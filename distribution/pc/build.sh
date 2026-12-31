@@ -64,6 +64,12 @@ if [[ $# == 1 && $1 == --self-test ]]; then
     exit
 fi
 
+preview=
+if [[ $# == 4 && $3 == --developer ]]; then
+    preview=$4
+    [[ $preview == /* && -x $preview && -f $preview && ! -L $preview ]] || fail 'need reviewed app runner'
+    set -- "$1" "$2" --unified
+fi
 [[ ( $# == 2 || ( $# == 3 && ( $3 == --probe-crash || $3 == --fabric || $3 == --assistant || $3 == --resident || $3 == --standalone || $3 == --unified || $3 == --unified-edge ) ) ) &&
    $EUID != 0 && $(uname -sm) == 'Linux x86_64' ]] ||
     fail 'expected nonroot Linux build with optional --probe-crash, --fabric, --assistant, --resident, --standalone, --unified or --unified-edge'
@@ -158,6 +164,15 @@ PY
         done
         inputs+=(distribution/standalone/init.sh distribution/fabric/panel_assets.py
                  distribution/assistant/assets.py /usr/share/fonts/truetype/wqy/wqy-microhei.ttc)
+    fi
+    if [[ -n $preview ]]; then
+        install -m755 "$preview" "$root/bin/paos-runner"
+        install -m644 distribution/preview/init.sh "$root/preview.sh"
+        mkdir "$root/distribution/preview"
+        for module in service packages broker documents; do
+            install -m644 "distribution/preview/$module.py" "$root/distribution/preview/"
+        done
+        inputs+=(distribution/preview/init.sh)
     fi
     sources=()
     for module in "$root"/distribution/*/*.py; do sources+=("${module#"$root/"}"); done
@@ -275,6 +290,7 @@ record_input() {
 record_input "$kernel" "vmlinuz-$release"
 record_input "$config" "config-$release"
 record_input "$cli" paos
+if [[ -n $preview ]]; then record_input "$preview" paos-runner; fi
 record_input /bin/busybox busybox
 drivers=(xhci_pci hid_generic usbhid sd_mod usb_storage bochs ahci)
 lock=/usr/local/share/paos/container-build-lock.txt

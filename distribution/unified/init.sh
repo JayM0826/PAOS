@@ -82,6 +82,14 @@ select_mode() {
             0x0001) networks=$((networks + 1)) ;;
         esac
     done
+    if [ -f /preview.sh ] && [ -r /sys/class/dmi/id/product_serial ] &&
+        [ "$(/busybox cat /sys/class/dmi/id/product_serial)" = PAOS-DP420 ]; then
+        [ "$role" = desktop ] && [ "$blocks" = 1 ] && [ "$networks" = 0 ] &&
+            [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ] || fail preview
+        durable=yes
+        preview=yes
+        return 0
+    fi
     # Only the resident document lab combines a local journal with the relay NIC.
     # 仅常驻文档台架允许本地日志盘与中继网卡并存。
     if [ -r /sys/class/dmi/id/product_serial ] &&
@@ -312,6 +320,10 @@ for list in /durable-load /load; do
         /busybox insmod "$module" || fail driver
     done < "$list" || fail list
 done
+if [ "${preview:-no}" = yes ]; then
+    . /preview.sh
+    fail preview-return
+fi
 if [ "$durable" = probe ]; then
     alpha_session
     fail alpha-return

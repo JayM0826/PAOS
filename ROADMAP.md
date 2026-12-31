@@ -29,7 +29,8 @@
 | [Model and tools / 模型与工具](management/PLAN-371-380.md) | 371–380 | Review a model proposal, authorize one live resource operation and verify A2 through revocation and recovery. Deny process, network and device actions. / 审核模型建议，授权一次实时资源操作，通过撤权与恢复联验 A2。拒绝进程、网络与设备操作。 |
 | [Replanning and SDK / 重规划与 SDK](management/PLAN-381-390.md) | 381–390 | Check A3 on a changed document across restart. Verify independent SDK use and package upgrade separately. / 文档变化后跨重启核验 A3，另验独立 SDK 和应用包升级。 |
 | [Memory and events / 记忆与事件](management/PLAN-391-400.md) | 391–400 | Remember one document rule, trigger a bounded step and review a changed dependency. Check cross-device recovery separately. / 记住一条文档规则，触发受限步骤，复核依赖变化。另验跨设备恢复。 |
-| Sustained operation / 持续运行 | 401–420 | Test A4 controls, real hardware stability and recovery over renewal. / 检验 A4 控制机制、实机稳定与跨续期恢复。 |
+| [Observation / 观测](management/PLAN-401-410.md) | 401–410 | Bounded watches and stop recovery / 有界观测和中止恢复 |
+| [Full developer preview / 开发者预览](management/PLAN-411-420.md) | 411–420 | Run two third-party applications, revoke and recover in one VM / 在同一虚拟机运行两个外部应用，验证撤权和恢复 |
 | Distributed operation / 分布式运行 | 421–450 | Test A5 across hardware profiles, partitions and repeated failures. / 跨硬件规格验证 A5，覆盖网络分区及反复故障。 |
 | v1.0 | Open / 待定 | Require formal CTS verdicts, target hardware qualification, security review, long-run evidence and a declared support lifecycle. / 要求正式 CTS 裁决、目标硬件验证、安全评审、长期运行证据及明确的支持周期。 |
 

@@ -23,6 +23,7 @@ jobs:
           python-version: '3.12'
       - run: python -B -W error -m unittest tools.test_takeover
       - run: python -I -B -S -W error -m unittest discover -s sdk/apps
+      - run: python -I -B -W error sdk/preview/test_preview_sdk.py
       - if: runner.os == 'Windows'
         run: |
           ./bootstrap.ps1 --install --verify --json
@@ -139,6 +140,24 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Full SDK and isolated app processes / 通用应用与独立进程
+        if: matrix.arch == 'x86_64'
+        timeout-minutes: 10
+        run: |
+          rustup target add wasm32-unknown-unknown
+          export CARGO_HOME="$RUNNER_TEMP/preview-cargo"
+          export PAOS_CORE_CLI="$PWD/target/debug/paos"
+          export PAOS_EXAMPLES="$(mktemp -d)"
+          export PAOS_RUNNER="$PWD/runtime/paos-runner/target/release/paos-runner"
+          manifest=runtime/paos-runner/Cargo.toml
+          cargo fmt --manifest-path "$manifest" -- --check
+          cargo build --manifest-path "$manifest" --release --locked
+          cargo test --manifest-path "$manifest" --release --locked
+          cargo clippy --manifest-path "$manifest" --all-targets --locked -- -D warnings
+          for app in inspector monitor; do
+            python3 -IB sdk/preview/paos.py build "examples/developer420/$app" "$PAOS_EXAMPLES/$app.paos"
+          done
+          python3 -B -W error -m unittest discover -s distribution/preview -t .
       - name: Local delegation with Rust Core, no VM / 本地委托与 Rust Core 无虚拟机联验
         timeout-minutes: 5
         run: |

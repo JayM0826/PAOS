@@ -1,5 +1,9 @@
 # Developer SDK and bindings
 
+## [Full Developer Preview 1 · Rust and Wasm / Rust 应用开发](preview/README.md)
+
+Start here for PAOS2 packages, document and system snapshots, private reports and external development. Use a new developer volume. The older API 1 below remains separate. / 新应用从此处开始，使用 PAOS2 包、授权快照及独立报告。需要全新的开发者卷，不继承下面的 API 1 卷。
+
 ## [Application SDK 1.0 preview / 应用 SDK 1.0 预览](apps/README.md)
 
 Build a declarative or restricted WebAssembly package offline with [paos_app.py](apps/paos_app.py). This tool targets the Full operator console. The Python client below targets the task service. / 使用单文件工具离线构建声明式或受限 WebAssembly 应用包，经 Full 操作员终端导入。下方 Python 客户端面向任务服务。

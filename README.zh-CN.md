@@ -10,6 +10,14 @@
 
 **v0.8 Alpha · 开发者预览**　目前建议在 QEMU 中体验。普通电脑实机兼容性、整盘断电恢复和生产级安全仍待验证。
 
+## 在仓库外开发 PAOS 应用 · 首个开发者预览候选版
+
+在同一台 Full x86-64 虚拟机中安装两个 Rust 应用。让文档巡检器检查一组测试文档，修改待办识别规则，再回滚。也可以授权资源监视器读取来宾 CPU、可用内存与磁盘空间，重启后比较变化。报告保留，权限随会话结束失效。
+
+[快速启动](distribution/preview/START.md) · [开放 SDK](sdk/preview/README.md) · [应用源码](examples/developer420/README.md) · [构建与复验](management/PLAN-411-420.md) · [验收记录](https://github.com/JayM0826/PAOS/issues/503)
+
+当前为离线源码预览。未签名 QEMU 包仅供私有验证。独立应用卷与 Wasm 工作进程通过授权快照提供资源。AI 角色验证明确委托，未调用线上模型。暂不支持任意 Linux 程序、GUI 工具包或实机安装。
+
 ### 在控制台空闲时定时观测文档 · 第 401–410 批
 
 在 [Full 控制台](distribution/unified/AGENT_CLI.md#schedule-a-timed-observation--设定定时观测)为文档设置时间表，随后放下键盘。只要服务仍在运行，就能按时记录观测时刻、文档版本和字节数。可以暂停和恢复观察，也可以中止定时观测，再重开同一卷确认它保持中止。
