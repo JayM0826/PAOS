@@ -22,19 +22,25 @@ The tool creates a 256 MiB ext4 file labeled `PAOS420` without mounting it. It c
 
 ## Private candidate / 私有候选包
 
-Use the already reviewed preview boot image, Debian OVMF and two packages named `inspector.paos` and `monitor.paos`. Supply absolute paths. Create a fresh output directory for each attempt. A failed assembly is incomplete. Check all inputs and the SDK before running guest tests.
+Use the already reviewed preview boot image, Debian OVMF and two packages named `inspector.paos` and `monitor.paos`. Set `image` to the boot image and `examples` to the directory containing those two packages. Use absolute paths. Build five additional read probes with Rust and the wasm32-unknown-unknown target. Create a fresh output directory for each attempt. A failed assembly is incomplete. Check all inputs and the SDK before running guest tests.
 
-准备已审核的预览版启动镜像、Debian OVMF，以及名为 `inspector.paos` 和 `monitor.paos` 的两个包。传入绝对路径。每次组装都使用新的空目录，失败的产物不可用。来宾测试前核对全部输入及 SDK。
+准备已审核的预览版启动镜像、Debian OVMF，以及名为 `inspector.paos` 和 `monitor.paos` 的两个包。使用绝对路径，`image` 指向镜像，`examples` 指向这两个应用所在目录。另用 Rust 和 wasm32-unknown-unknown 目标构建五个读取示例。每次组装都使用新的空目录，失败的产物不可用。来宾测试前核对全部输入及 SDK。
 
 ~~~sh
+stage=$(mktemp -d)
+bash examples/developer430/build.sh "$PWD/sdk/preview" "$stage/probes"
 rc=$(mktemp -d)
-bash distribution/preview/bundle.sh "$rc" "$image" "$examples"
+bash distribution/preview/bundle.sh "$rc" "$image" "$examples" "$stage/probes"
 (cd "$rc" && sha256sum --strict -c SHA256SUMS)
 ~~~
 
-The private directory includes the boot image, fresh template, OVMF files, SDK, two example packages, source and a GNU checksum manifest. The builder compares package declarations with the source manifests. It cannot attest a source-to-binary relationship, runtime behavior or provenance. Keep the directory private pending license and release review.
+The private directory includes the boot image, fresh template, OVMF files, SDK, seven example packages, source and a GNU checksum manifest. The builder compares package declarations with the source manifests. It cannot attest a source-to-binary relationship, runtime behavior or provenance. Keep the directory private pending license and release review.
 
-私有目录包含启动镜像、空卷模板、OVMF 文件、SDK、两个应用包、示例源码及 GNU 校验清单。组装工具核对包声明和源码清单，不能证明源码与二进制对应、运行行为或制品来源。许可及发布审核前请保持私有。
+私有目录包含启动镜像、空卷模板、OVMF 文件、SDK、七个应用包、示例源码及 GNU 校验清单。组装工具核对包声明和源码清单，不能证明源码与二进制对应、运行行为或制品来源。许可及发布审核前请保持私有。
+
+See [START.md](START.md) for a delegated `call probe.process` and a revocation check. The five new scopes address a single file (`files.read`, e.g. `work/note.txt`) or guest snapshots (`process.read`, `network.read`, `devices.read`, `events.read`, all using `-`). The latter disclose counts or session events. No sockets, arbitrary filesystem paths or device controls are exposed.
+
+委托调用 `call probe.process` 与撤权验证见 [START.md](START.md)。新增读取能力包括单文件 `files.read`（例如 `work/note.txt`），以及使用 `-` 授权的来宾快照 `process.read`、`network.read`、`devices.read`、`events.read`。后四项提供数量或会话事件。应用不能直接使用套接字、任意文件系统路径或设备控制接口。
 
 ## Storage model / 存储模型
 

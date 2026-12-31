@@ -129,12 +129,24 @@ class Supervisor:
         return list(self.recent) + [{k: v for k, v in j.items() if k != "output"}
                                     for j, _, _ in self.active.values()]
 
+    def _catalog(self):
+        # Rebuild under the launch lock so upgrades cannot leave stale bindings.
+        # 在启动锁内按当前安装清单重新索引，避免升级后沿用旧绑定。
+        apps = self.store.list()
+        catalog = {app["tool"]: app for app in apps}
+        require(len(catalog) == len(apps))
+        return catalog
+
     def handle(self, args, payload=None):
         with self.lock:
             require(not self.closed)
             match args:
                 case ["list"]:
                     return self.store.list()
+                case ["tools"]:
+                    catalog = self._catalog()
+                    return [{k: catalog[tool][k] for k in ("id", "tool", "cap", "pin")}
+                            for tool in sorted(catalog)]
                 case ["tasks"]:
                     return self._tasks()
                 case ["task", number]:
@@ -156,7 +168,8 @@ class Supervisor:
                     self.watches.pop(name, None)
                     return getattr(self.store, args[0])(name)
                 case ["put", scope, name, _]:
-                    put(self.broker.root, scope, name, payload)
+                    if put(self.broker.root, scope, name, payload):
+                        self.broker.record_event("put")
                     events = []
                     for key in tuple(self.watches):
                         if self.watches[key] != scope:
@@ -201,9 +214,10 @@ class Supervisor:
                     job, thread = self._launch(self.store.get(name), "owner")
                     if args[0] == "start":
                         return job["n"]
-                case ["invoke", tool]:
-                    app, = [a for a in self.store.list() if a["tool"] == tool]
-                    job, thread = self._launch(app, "ai")
+                case ["invoke" | "call", tool]:
+                    catalog = self._catalog()
+                    require(tool in catalog)
+                    job, thread = self._launch(catalog[tool], "ai")
                 case _:
                     raise ValueError
         thread.join()

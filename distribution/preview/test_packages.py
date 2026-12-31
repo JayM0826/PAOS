@@ -36,6 +36,19 @@ class Packages(unittest.TestCase):
         self.path.write_bytes(data)
         return self.store.install(self.path, sha256(data).hexdigest())
 
+    def test_sdk_and_store_snapshot_contract(self):
+        from sdk.preview import paos
+        self.assertEqual(paos.CAPABILITIES, packages.CAPABILITIES)
+        for cap in paos.CAPABILITIES:
+            with self.subTest(cap=cap):
+                self.assertEqual(self.install(_wire(cap=cap))["cap"], cap)
+                self.assertEqual(packages.Store(self.root).get(_APP)["cap"], cap)
+                self.store.uninstall(_APP)
+        for cap in ("network.connect", "files.write", ["events.read"]):
+            with self.assertRaises(ValueError):
+                self.install(_wire(cap=cap))
+        self.assertEqual(self.store.list(), [])
+
     def test_upgrade_rollback_and_remove_preserve_external_data(self):
         history = self.base / "reports"
         history.write_bytes(b"retain")

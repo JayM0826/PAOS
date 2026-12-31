@@ -19,7 +19,9 @@ _FILES = 128
 _TEXT = 512 * 1024
 _REPORT = 256 * 1024
 _HISTORY = 8
-_LOG = _HISTORY * (_REPORT * 6 + 1024)
+_LOG = _HISTORY * (_REPORT * 6 + 2048)
+_VIEWS = ("process.read", "network.read", "devices.read")
+_CAPS = ("documents.read", "files.read", "resources.read", "events.read", *_VIEWS)
 _ACTORS = ("owner", "ai")
 
 
@@ -40,13 +42,30 @@ def _digest(value):
 
 def _identity(app):
     _check(type(app) is dict and type(app.get("version")) is int and 1 <= app["version"] < 2**63
-           and app.get("cap") in ("documents.read", "resources.read"))
+           and app.get("cap") in _CAPS)
     return _identifier(app.get("id")), _digest(app.get("pin")), app["version"], app["cap"]
 
 
 def _scope(cap, name):
-    _check(type(name) is str and (name == "-" if cap == "resources.read"
-           else re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name)))
+    _check(type(name) is str and cap in _CAPS)
+    if cap == "files.read":
+        name, _, leaf = name.partition("/")
+        _leaf(leaf)
+    if cap in ("documents.read", "files.read"):
+        _check(re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,63}", name))
+    else:
+        _check(name == "-")
+
+
+def _leaf(name):
+    _check(type(name) is str and name not in ("", ".", "..") and name.isprintable()
+           and len(name.encode()) <= 255 and "/" not in name and "\\" not in name)
+
+
+def _single(name, body):
+    _leaf(name)
+    _check(type(body) is bytes and len(body) <= _TEXT and "\0" not in body.decode())
+    return f"file\t{name.encode().hex()}\t{body.hex()}\n".encode()
 
 
 def _text(value):
@@ -162,6 +181,7 @@ class Broker:
         self.root = Path(root)
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._grants = {}
+        self._events = []
         with _directory(self.root) as fd:
             self._volume = _key(os.fstat(fd))
             for name in ("docs", "reports"):
@@ -184,7 +204,7 @@ class Broker:
     def _directory_key(self, scope):
         if scope == "-":
             return None
-        with self._folder("docs") as docs, _directory(scope, docs) as folder:
+        with self._folder("docs") as docs, _directory(scope.partition("/")[0], docs) as folder:
             key = _key(os.fstat(folder))
             _check(key[0] == self._volume[0])
             return key
@@ -286,12 +306,28 @@ class Broker:
                 pass
             os.fsync(folder)
 
+    def record_event(self, kind):
+        """Only a bounded count of writes, no actor, path or text. / 仅记录有限写入次数。"""
+        _check(type(kind) is str and kind == "put")
+        self._events = (self._events + [kind + "\n"])[-32:]
+
     def _sample(self, grant):
-        if grant.directory is None:
+        cap = grant.identity[-1]
+        if cap == "events.read":
+            return _single("events.txt", "".join(self._events).encode())
+        if cap in _VIEWS:
+            from .system_views import sample
+            (name, text), = sample(cap)
+            _check(name == cap.partition(".")[0] + ".json" and type(text) is str)
+            return _single(name, text.encode())
+        if cap == "resources.read":
             with self._folder("reports") as volume:
                 return _resources(volume)
-        with self._folder("docs") as docs, _directory(grant.scope, docs) as folder:
+        collection, _, leaf = grant.scope.partition("/")
+        with self._folder("docs") as docs, _directory(collection, docs) as folder:
             _check(_key(os.fstat(folder)) == grant.directory)
+            if cap == "files.read":
+                return _single(leaf, _read(folder, leaf, _TEXT))
             return _documents(folder)
 
     def _capture(self, app, actor):

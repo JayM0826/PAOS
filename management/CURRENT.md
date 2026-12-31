@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [421–430](PLAN-421-450.md) · [#505](https://github.com/JayM0826/PAOS/issues/505)
+
+Full offline candidate with a dynamic tool catalog and scoped reads. Next proposed work is model planning through this catalog. Stop at 430. / Full 离线候选已接入动态目录和限定读取，建议下一阶段对接模型规划。停在 430。
+
 ## [411–420](PLAN-411-420.md) · [ADR-070](../spec/adr/ADR-070-full-preview.md) · [#503](https://github.com/JayM0826/PAOS/issues/503)
 
 Full DP1 private QEMU candidate. Follow the [public SDK](../sdk/preview/README.md) and [verification record](../PROGRESS.md). Check public binary rights separately. Stop at 420. / Full 首个私有预览候选，按公开 SDK 与验收记录复核，二进制公开分发另审。止于 420。

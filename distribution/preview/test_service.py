@@ -91,6 +91,48 @@ class SupervisorTests(Volume):
         self.addCleanup(gate.set)
         return gate, entered, proc
 
+    def test_tool_discovery_is_current_and_not_a_grant(self):
+        app, = self.call("list")
+        self.assertEqual(self.call("tools"), [dict(id=DOC, tool="document.inspect",
+                                                    cap="documents.read", pin=app["pin"])])
+        with self.assertRaises(ValueError):
+            self.call("call", "document.inspect")
+        self.grant(DOC, "ai")
+        for wrong in ("document", "DOCUMENT.INSPECT", DOC):
+            with self.assertRaises(ValueError):
+                self.call("call", wrong)
+        with patch.object(self.s.store, "list", return_value=[app, dict(app, id=MONITOR)]):
+            for cmd in (("tools",), ("call", app["tool"]), ("invoke", app["tool"])):
+                with self.assertRaises(ValueError):
+                    self.call(*cmd)
+        self.core.app_snapshot.assert_not_called()
+        self.popen.assert_not_called()
+        gate, _, _ = self.hold()
+        gate.set()
+        self.assertEqual(self.call("call", app["tool"]), "result")
+        self.assertEqual(self.call("task", "1")["actor"], "ai")
+        self.core.app_snapshot.assert_called_once()
+        self.call("revoke", DOC, "owner")
+        with self.assertRaises(ValueError):
+            self.call("call", app["tool"])
+        self.call("uninstall", DOC)
+        self.assertEqual(self.call("tools"), [])
+
+    def test_only_changed_published_puts_are_counted(self):
+        with patch.object(self.s.broker, "record_event") as record:
+            self.edit(b"hello")
+            with self.assertRaises(ValueError):
+                self.edit(b"bad\x00")
+            with patch("distribution.preview.documents._publish", side_effect=OSError):
+                with self.assertRaises(OSError):
+                    self.edit(b"changed")
+            record.assert_not_called()
+            self.edit(b"changed")
+            self.edit(b"changed")
+            record.assert_called_once_with("put")
+            self.edit(b"", "empty")
+            self.assertEqual(record.call_count, 2)
+
     def test_cancel_drops_even_a_successful_late_reply(self):
         _, entered, proc = self.hold()
         n = self.call("start", DOC)
@@ -232,7 +274,8 @@ class ExternalApplications(Volume):
         with self.assertRaises(ValueError):
             self.call("invoke", "document.inspect")
         self.grant(DOC, "ai")
-        report = self.call("invoke", "document.inspect")
+        tool, = [row for row in self.call("tools") if row["id"] == DOC]
+        report = self.call("call", tool["tool"])
         self.assertIn("todo=1", report)
         self.call("revoke", DOC, "owner")
         self.assertEqual(self.edit(b"no launch"), [])

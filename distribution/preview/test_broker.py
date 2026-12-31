@@ -254,3 +254,71 @@ class Resources(unittest.TestCase):
         self.assertFalse(self.b.changed(_DOC, "owner"))
         documents.put(self.root, "notes", "other", b"new")
         self.assertTrue(self.b.changed(_DOC, "owner"))
+
+    def test_file_isolation_and_recheck(self):
+        app = dict(_DOC, cap="files.read")
+        scope = "notes/" + self.file.name
+        for invalid in ("notes", "notes/.", "notes/..", "notes/", "notes//x", "notes/../x",
+                        "notes/a\\b", "notes/a\n", "notes/" + "x"*256, "../x", "/x", "-"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.b.grant(app, "owner", invalid, 10)
+        self.b.grant(app, "owner", scope, 10)
+        with self.assertRaises(ValueError):
+            self.b.grant(app, "ai", "notes/other", 10)
+        self.b.grant(app, "ai", scope, 10)
+        other = self.docs / "other"
+        other.write_bytes(b"not visible")
+        token, data = self.b.snapshot(app, "ai")
+        self.assertEqual(data, broker._single(self.file.name, self.file.read_bytes()) + b"prior\t\n")
+        other.write_bytes(b"edited")
+        self.b.commit(app, "ai", token, "done")
+        token, _ = self.b.snapshot(app, "ai")
+        self.file.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            self.b.commit(app, "ai", token, "stale")
+        self.file.unlink()
+        self.file.symlink_to(other)
+        with self.assertRaises(ValueError):
+            self.b.snapshot(app, "ai")
+        self.b = broker.Broker(self.root)
+        self.assertEqual(self.b.history(app), ["done"])
+        self.b.grant(app, "owner", "notes/other", 10)
+        self.b.grant(app, "ai", "notes/other", 10)
+        self.assertTrue(self.b.snapshot(app, "ai")[1].endswith(b"prior\t\n"))
+
+    def test_bounded_session_events(self):
+        app = dict(_SYS, cap="events.read")
+        with self.assertRaises(ValueError):
+            self.b.record_event("put private")
+        self.b.grant(app, "owner", "-", 30)
+        for _ in range(40):
+            self.b.record_event("put")
+        token, data = self.b.snapshot(app, "owner")
+        self.assertEqual(data, broker._single("events.txt", b"put\n"*32) + b"prior\t\n")
+        self.b.commit(app, "owner", token, "ok")
+        self.b = broker.Broker(self.root)
+        with self.assertRaises(ValueError):
+            self.b.snapshot(app, "owner")
+        self.b.grant(app, "owner", "-", 30)
+        self.assertEqual(self.b.snapshot(app, "owner")[1],
+                         broker._single("events.txt", b"") + b"prior\t6f6b\n")
+
+    def test_system_views_gated_and_revocable(self):
+        for cap in ("network.read", "process.read", "devices.read"):
+            app = dict(_SYS, cap=cap)
+            name = cap.split(".")[0] + ".json"
+            with patch("distribution.preview.system_views.sample", return_value=[(name, "{}")]) as sample:
+                with self.assertRaises(ValueError):
+                    self.b.grant(app, "owner", "notes", 30)
+                with self.assertRaises(ValueError):
+                    self.b.snapshot(app, "owner")
+                sample.assert_not_called()
+                self.b.grant(app, "owner", "-", 30)
+                self.b.grant(app, "ai", "-", 30)
+                token, raw = self.b.snapshot(app, "ai")
+                sample.assert_called_once_with(cap)
+                self.assertEqual(raw, broker._single(name, b"{}") + b"prior\t\n")
+                self.b.revoke(app, "owner")
+                with self.assertRaises(ValueError):
+                    self.b.commit(app, "ai", token, "late")
+                self.assertEqual(self.b.history(app), [])

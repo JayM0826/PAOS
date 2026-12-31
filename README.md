@@ -10,6 +10,12 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+## Explore system resources in one Full VM
+
+Run `tools` to inspect installed capabilities. Grant one application access to a single document or an aggregate view of processes, network interfaces, block devices or write events. Use `call` to exercise a delegated tool, then revoke access and reboot. This offline preview uses an operator to request delegation. It has no external network connection or model planner.
+
+[Try the console](distribution/preview/START.md) · [Probe source](examples/developer430/main.rs) · [421–450 roadmap](management/PLAN-421-450.md)
+
 ## Build an app outside PAOS · Developer Preview 1 candidate
 
 Install two Rust applications in the same Full x86-64 VM. Let the inspector read a synthetic document collection, modify its task rule and roll back. Or grant the monitor access to guest CPU, available memory and disk readings. Reboot to compare snapshots. Reports survive, permissions expire with the session.

@@ -8,9 +8,9 @@ from .broker import (_FILES, _TEXT, _check, _directory, _entries, _publish,
                      _scope, _version)
 
 
-def put(root: Path, scope: str, name: str, raw: bytes) -> None:
-    """Create or replace one UTF-8 document in a broker-initialized volume.
-    在代理初始化过的卷内新建或替换 UTF-8 文档。
+def put(root: Path, scope: str, name: str, raw: bytes) -> bool:
+    """Publish one UTF-8 document and report a change only after success.
+    仅在 UTF-8 文档发布成功后返回其内容是否已变化。
     """
     _scope("documents.read", scope)
     _check(type(name) is str and name not in ("", ".", "..") and name.isprintable()
@@ -28,11 +28,13 @@ def put(root: Path, scope: str, name: str, raw: bytes) -> None:
         with _directory(scope, docs) as folder:
             _check(os.fstat(folder).st_dev == device)
             before = _version(os.fstat(folder))
-            sizes = {key: len(body) for key, body in _entries(folder)}
-            sizes[name] = len(raw)
-            _check(len(sizes) <= _FILES and sum(sizes.values()) <= _TEXT)
+            current = dict(_entries(folder))
+            changed = current.get(name) != raw
+            current[name] = raw
+            _check(len(current) <= _FILES and sum(map(len, current.values())) <= _TEXT)
 
             def recheck():
                 _check(_version(os.fstat(folder)) == before)
 
             _publish(docs, folder, name, raw, recheck)
+            return changed

@@ -11,6 +11,9 @@ import tempfile
 
 
 SDK = Path(__file__).resolve().parent
+# Standalone SDK and guest share this PAOS2 contract. / SDK 与来宾使用同一包契约。
+CAPABILITIES = ("documents.read", "resources.read", "files.read", "process.read",
+                "network.read", "devices.read", "events.read")
 MAGIC = b"PAOS2\n"
 WASM = b"\x00asm\x01\0\0\0"
 MAX_WASM = 8 << 20
@@ -46,7 +49,7 @@ def validate(data, packaged=False):
                 all(re.fullmatch("[a-z]{1,24}", seg) for seg in name.split(".")),
                 f"invalid {key}")
     require(type(data["version"]) is int and 1 <= data["version"] < 2**63, "invalid version")
-    require(data["cap"] in ("documents.read", "resources.read"), "invalid capability")
+    require(data["cap"] in CAPABILITIES, "invalid capability")
     if packaged:
         require(type(data["wasm"]) is int and len(WASM) <= data["wasm"] <= MAX_WASM,
                 "invalid module length")

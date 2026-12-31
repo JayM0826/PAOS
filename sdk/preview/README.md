@@ -91,13 +91,38 @@ quit
 | `grant ID owner\|ai SCOPE TTL`, `revoke ID owner\|ai` | TTL in seconds (1–86400). Use `-` for resources. / 期限单位为秒，范围 1–86400。系统资源范围使用 `-`。 |
 | `run ID`, `start ID`, `tasks`, `task N`, `cancel N` | Run synchronously or start, query and cancel session tasks. / 同步运行，或启动、查询和取消会话内任务。 |
 | `watch ID`, `unwatch ID` | Subscribe to document updates through `put` after owner approval. / 获所有者授权后订阅经 `put` 写入的文档事件。 |
-| `list`, `invoke TOOL` | Discover tools, then request an independently authorized local AI call. / 发现工具，再请求单独授权的本地 AI 调用。 |
+| `list`, `tools`, `call TOOL` (`invoke TOOL`) | Discover tools, then request an independently authorized local AI call. / 发现工具，再请求单独授权的本地 AI 调用。 |
 | `history ID`, `logs ID`, `forget ID` | Review reports or logically remove current package history. Revocation alone retains reports. / 查看或逻辑删除当前包的历史报告，仅撤销权限仍保留报告。 |
 | `quit` | Shut down and wait for QEMU to exit. / 关机并等待 QEMU 退出。 |
 
 For scripted use, pass commands on stdin. JSON replies go to stdout and `READY` goes to stderr. On a denied request piped input stops. For expected denials use `with live.Console(bundle, session) as vm:` and check `vm.call("run", app_id)` from Python with `live.py` on the import path. Call from one owner thread only.
 
 脚本可通过标准输入传入命令。JSON 回复写入标准输出，`READY` 写入标准错误。管道输入遇拒绝立即停止。如需验证预期拒绝，可将 `live.py` 所在目录加入 Python 导入路径，用 `with live.Console(bundle, session) as vm:` 检查 `vm.call("run", app_id)` 的结果。仅支持单一操作者线程。
+
+## Choose a narrower snapshot · 缩小读取范围
+
+Each manifest requests one capability. The five additional read capabilities below use the same Rust ABI as documents. Each successful capture supplies exactly one `Input.files` entry and leaves `Input.resources` empty. Names are logical labels inside the guest. Modules receive no path, socket, process handle or device handle.
+
+每份清单声明一项能力。下面五项新增读取能力沿用文档的 Rust 接口。采集成功时 `Input.files` 只有一项，`Input.resources` 为空。名称只代表来宾内的逻辑条目。模块不会获得路径、套接字、进程或设备句柄。
+
+| Manifest `cap` / 清单能力 | Grant scope / 授权范围 | Entry and contents / 条目及内容 |
+|---|---|---|
+| `files.read` | `work/note.txt` | `note.txt` from the `work` collection, UTF-8 only. Use one existing name from `put`. / 仅获取 `work` 集合中经 `put` 写入的一份 UTF-8 文件。 |
+| `process.read` | `-` | `process.json` · `processes` counts visible processes. / 可见进程数。 |
+| `network.read` | `-` | `network.json` · `interfaces` and `non_loopback` count interfaces. Neither proves connectivity. / 接口总数与非回环接口数，不能据此判断联网状态。 |
+| `devices.read` | `-` | `devices.json` · `block_devices` counts block devices including virtual devices, excluding partitions. / 块设备数，含虚拟设备，不含分区。 |
+| `events.read` | `-` | `events.txt` · up to 32 recent `put` changes in this session, one line per change. / 当前会话最多 32 条近期 `put` 变更，每行一条。 |
+
+For example, before building a fresh snapshot project, change `cap` to `files.read` in `manifest.json` and replace the generated handler with the function below, keeping `paos::export!(app);`. After installation use `put work note.txt note.txt` with a synthetic file, then `grant ID owner work/note.txt 300` and `run ID`. Substitute the installed ID. Granting a whole collection requires a different capability, `documents.read`.
+
+例如，在构建新项目之前将 `manifest.json` 中的 `cap` 改成 `files.read`，用下方函数替换生成的处理函数，保留 `paos::export!(app);`。安装后用 `put work note.txt note.txt` 导入合成样本，再执行 `grant ID owner work/note.txt 300` 和 `run ID`。请换成实际应用标识。读取整个集合需另用 `documents.read`。
+
+```rust
+fn app(input: &paos::Input) -> String {
+    let [file] = input.files.as_slice() else { return "missing file".into() };
+    format!("bytes={}", file.text.len())
+}
+```
 
 ## Preview contract · 预览契约
 

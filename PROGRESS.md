@@ -1,5 +1,11 @@
 # PAOS development evidence and remaining work
 
+## [421–430](management/PLAN-421-450.md) · [#505](https://github.com/JayM0826/PAOS/issues/505)
+
+Implementation 199b8db on 1ed16a8. Full QEMU boot 207d3152. Linux 45 preview and 11 Core adapter tests passed. SDK 9 each on Windows and Linux. Joint test on the extracted package restored five tools and reports after reboot, dropped grants and event stream. A user file named network.json reported length and lines only. Two changed writes, two duplicate puts ignored. Existing inspector upgrade and rollback yielded 0 → 1 → 0. Stress rejected a damaged upgrade. / 同一 Full 镜像双启动恢复五个工具及报告，未恢复授权或事件流。同名文件仅报告长度和行数。两次有效写入，忽略两次重复。原有巡检器升级及回滚通过，拒绝损坏升级。
+
+Gates 3–4 demonstrated with the exported SDK and offline guest. Gates 7–8 partial. No USB or PC qualification, live planning or public binary. Dot unavailable, local independent agent substituted. Cloud environment visible without a dispatch interface. See issue for exact CI and soak results. / 第 3、4 项有离线开发验证，第 7、8 项部分完成。未验收实机或模型规划，未公开二进制。Dot 由独立本地 Agent 替补，云环境可见但无派发入口。CI 和采样结果见跟踪记录。
+
 ## 2026-12-31 · [411–420](management/PLAN-411-420.md) · [#503](https://github.com/JayM0826/PAOS/issues/503)
 
 Implementation `ab685e6` on `e72b8c2`. [Source and checks](management/PLAN-411-420.md) · [Security boundary](spec/adr/ADR-070-full-preview.md). User-visible change from 410: install and change third-party Rust logic without rebuilding Full. / 在第 410 批基础上，用户可安装和修改独立 Rust 应用，无需重建系统。
