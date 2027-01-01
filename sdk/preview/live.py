@@ -233,15 +233,37 @@ def main(argv):
     parser.add_argument("session")
     args = parser.parse_args(argv[1:])
     with Console(args.bundle, args.session) as vm:
+        if argv[0] == "desktop":
+            import desktop
+            from controller import Controller
+            desktop.launch(Controller(vm))
+            return 0
+        if argv[0] == "wire":
+            print("READY", flush=True)
+            for raw in sys.stdin:
+                args = json.loads(raw)
+                _require(isinstance(args, list) and args, "expected arguments")
+                try:
+                    result = vm.call(*args)
+                except (ValueError, OSError):
+                    if not vm._ready:
+                        raise
+                    result = dict(ok=False, error="invalid local input")
+                print(json.dumps(result), flush=True)
+                if args == ["quit"]:
+                    break
+            return 0
+        from controller import Controller
+        controller = Controller(vm)
         print("READY", file=sys.stderr, flush=True)
         for line in sys.stdin:
-            command = split(line)
-            if not command:
+            if not line.strip():
                 continue
-            reply = vm.call(*command)
+            command = line.strip()
+            reply = vm.call("quit") if command == "quit" else controller.execute(line)
             print(json.dumps(reply), flush=True)
             if not reply["ok"] and not sys.stdin.isatty():
                 return 1
-            if command == ["quit"]:
+            if command == "quit":
                 break
     return 0

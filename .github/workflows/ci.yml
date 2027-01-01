@@ -23,7 +23,7 @@ jobs:
           python-version: '3.12'
       - run: python -B -W error -m unittest tools.test_takeover
       - run: python -I -B -S -W error -m unittest discover -s sdk/apps
-      - run: python -I -B -W error sdk/preview/test_preview_sdk.py
+      - run: python -I -B -W error -m unittest discover -s sdk/preview
       - if: runner.os == 'Windows'
         run: |
           ./bootstrap.ps1 --install --verify --json

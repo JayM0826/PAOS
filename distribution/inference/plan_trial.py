@@ -48,9 +48,12 @@ def run_plan(target: Target, approval: trial.Approval | None = None, *,
     return _run(target, approval, proxy_port=proxy_port, pin=pin, replan=False)
 
 
-def _run(target, approval, *, proxy_port, pin, replan):
-    # Only these two public scenarios can reach the transport. / 仅允许两种固定公开场景。
-    if replan:
+def _run(target, approval, *, proxy_port, pin, replan, preview=False):
+    # Only fixed public scenarios can reach the transport. / 仅允许固定公开场景。
+    if preview and not replan:
+        from . import preview_plan
+        question = preview_plan.SAMPLE, preview_plan.SYSTEM, preview_plan._PreviewReply
+    elif replan:
         from . import replan_trial
         question = replan_trial.SAMPLE, replan_trial.SYSTEM, replan_trial._ReplanReply
     else:

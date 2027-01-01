@@ -80,6 +80,54 @@ logs org.example.process
 quit
 ~~~
 
+## One plan in the desktop or CLI / 桌面和命令行执行同一计划
+
+After the two installs above, quit the CLI and reopen **the same session**. Use one interface at a time. For the desktop on Windows, use PowerShell 7 with Windows Python 3.11+ and Tk, keeping the WSL prerequisites above. For Linux, use Python with Tk and a graphical display.
+
+按上文装好两个应用后退出命令行，重新打开**同一会话**。同一时间只用一个界面。Windows 桌面需要 PowerShell 7、Windows 版 Python 3.11+ 和 Tk，并保留上文的 WSL 环境。Linux 桌面需安装 Python 的 Tk 组件并具备图形显示环境。
+
+~~~powershell
+.\Start-PAOS.ps1 -Distribution Ubuntu -Session first -Resume -Desktop
+~~~
+
+~~~sh
+python3 -IB sdk/paos.py desktop . session
+~~~
+
+The graphical console runs on the operator's computer. Both interfaces use the same controller and VM. At the command prompt or in the desktop command bar, verify the installed tools and their pins before granting access. The final command previews two steps without executing them. You can also use `plan 查看进程数量和可用内存`.
+
+图形控制台运行在操作员电脑上。两个入口共用控制器和虚拟机。在命令行或桌面命令栏中先核对已安装工具及摘要，再授权。最后一条命令只预览两步计划，也可以输入 `plan 查看进程数量和可用内存`。
+
+~~~text
+tools
+grant org.example.process owner - 300
+grant org.example.process ai - 300
+grant org.example.monitor owner - 300
+grant org.example.monitor ai - 300
+plan Count processes and show memory
+~~~
+
+Review the order and package digests. Type `next` once. Replace N with the returned task number and poll only `task N` until its status is `done`. Check the process report. Then submit the second step, using its own number M. Stop on any error or uncertain reply and inspect `tasks` and the reports.
+
+检查顺序及包摘要。只输入一次 `next`，用返回的任务编号替换 N，仅重复查询 `task N`，直到状态为 `done`。核对进程报告后再提交第二步，使用新编号 M。如有错误或结果不明，先停止提交，查看 `tasks` 与报告。
+
+~~~text
+next
+task N
+logs org.example.process
+next
+task M
+logs org.example.monitor
+~~~
+
+Try planning again and enter `abort` before `next`. No step should start. During execution, abort requests cancellation of the active step and discards pending steps. It cannot undo a completed operation. Review `tasks` and `logs` after cancellation. On restart, recheck history and grant again only if needed.
+
+重新规划，在 `next` 前输入 `abort`，应没有新任务启动。执行中使用此命令会请求取消当前步骤并丢弃待办步骤，已完成的操作无法撤回。取消后核对 `tasks` 和 `logs`。重启后先检查历史，按需重新授权。
+
+The bundle uses offline rules for supported read requests. The separate online test adapter requires explicit approval and checks verified rates and a spending cap by default. Only for a single fixed public sample of unknown cost may the operator explicitly enable `--allow-unpriced-test` for one request. This option is off by default. Neither interface sends these prompts to a model. Never put credentials in the bundle or the guest.
+
+包内用离线规则解析受支持的读取请求。独立线上测试适配器须单独授权，默认核验费率和费用上限。仅在固定公开样本的费用未知时，操作员可显式启用 `--allow-unpriced-test` 进行一次请求。此选项默认关闭。两个界面都不会将这里的提示词发送给模型。不要将凭据放入包内或来宾系统。
+
 ## Five read scopes / 五种读取范围
 
 Each example in `examples/` needs its own reviewed digest. Install before granting. Replace `process` in the example's package, ID and tool with the matching name below. For the file example, first import a synthetic sample with `put work note.txt note.txt` and use `work/note.txt` for both grants. The local file must exist in the Linux working directory.
