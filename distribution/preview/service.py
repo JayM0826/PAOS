@@ -219,9 +219,9 @@ class Supervisor:
                     catalog = self._catalog()
                     require(tool in catalog and catalog[tool]["pin"] == pin)
                     return self._launch(catalog[tool], "ai")[0]["n"]
-                case ["invoke" | "call", tool]:
+                case ["invoke" | "call", tool] | ["call", tool, _]:
                     catalog = self._catalog()
-                    require(tool in catalog)
+                    require(tool in catalog and (len(args) == 2 or catalog[tool]["pin"] == args[2]))
                     job, thread = self._launch(catalog[tool], "ai")
                 case _:
                     raise ValueError

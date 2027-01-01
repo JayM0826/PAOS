@@ -18,6 +18,12 @@ The guest draws its own screen and reads a USB keyboard. Press **G** to grant th
 
 [Clean setup](distribution/preview/CLEAN.md) · [Launch](distribution/preview/START.md) · [Evidence and limits](management/PLAN-441-450.md). Private x86-64 UEFI candidate, tested in QEMU. The operator console below is a separate mode of the same image.
 
+### Ask PAOS inside the guest
+
+Press **T**, type `memory and processes`, and press **Enter**. Check the two proposed reads. Press **Y** once to run both, or **Esc** to cancel. The guest discovers installed tools and uses the SDK's offline rules. The Windows viewer forwards only supported keys. Use English letters and spaces (48 characters maximum) and check the displayed goal before confirming. No model or network is needed.
+
+[Guest acceptance](management/PLAN-451.md) · [Result screenshot](assets/paos-task-451.png)
+
 ## Plan a task from the desktop or CLI
 
 Try `plan Count processes and show memory` after installing the process probe and monitor. Review the selected tools and run one authorized step at a time with `next`. Both interfaces use the same controller. The graphical console runs on the operator computer. The applications run inside Full.

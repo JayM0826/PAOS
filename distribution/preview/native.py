@@ -9,10 +9,16 @@ import sys
 import time
 
 from .service import Runtime, Supervisor, require
+from sdk.preview.planner import plan
 
 APPS = (("monitor", "Resource monitor", "resources.read", "resource.monitor"),
         ("process", "Process count", "process.read", "probe.process"))
 KEYS = {2: "1", 3: "2", 34: "g", 19: "r", 47: "v", 35: "h", 16: "q"}
+
+
+for first, letters in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")):
+    KEYS.update(enumerate(letters, first))
+KEYS.update({1: "esc", 14: "backspace", 28: "enter", 57: " "})
 
 
 def provision(service, directory):
@@ -50,6 +56,11 @@ class Seat:
         self.mode = mode
         self.index = self.offset = 0
         self.expires = {}
+        self.page = "home"
+        self.goal = ""
+        self.invalid = False
+        self.steps = []
+        self.results = []
 
     @property
     def app(self):
@@ -58,7 +69,75 @@ class Seat:
     def reports(self):
         return self.service.handle(["history", self.app])
 
+    def propose(self):
+        rows = plan(self.service.handle(["tools"]), self.goal)
+        allowed = {("org.example." + name, cap, tool) for name, _, cap, tool in APPS}
+        require(all((r["id"], r["cap"], r["tool"]) in allowed for r in rows))
+        return rows
+
+    def execute_once(self):
+        # The seat is the exclusive writer. Preserve a separate manual grant.
+        # 桌面是唯一写入端，已有手动授权独立保留。
+        steps, self.steps = self.steps, []
+        self.page = "result"
+        self.complete = False
+        self.results = []
+        require(steps and self.propose() == steps)
+        for row in steps:
+            app = row["id"]
+            existing = self.expires.get(app, 0) > time.monotonic()
+            try:
+                if not existing:
+                    self.service.handle(["grant", app, "owner", "-", "60"])
+                self.service.handle(["grant", app, "ai", "-", "60"])
+                report = self.service.handle(["call", row["tool"], row["pin"]])
+                self.results.append((row["tool"], display_result(report)))
+            finally:
+                self.service.handle(["revoke", app, "ai" if existing else "owner"])
+        self.complete = True
+        return "RESULT"
+
+    def prompt(self, key):
+        if key == "esc":
+            self.page, self.goal, self.steps, self.results = "home", "", [], []
+            self.offset = 0
+            self.invalid = False
+            return "BACK"
+        if self.page == "edit":
+            if self.invalid:
+                if key == "backspace":
+                    self.invalid = False
+                    self.goal = ""
+                    return "EDIT"
+                return "INVALID"
+            if key == "enter":
+                try:
+                    self.steps = self.propose()
+                except ValueError:
+                    return "INVALID"
+                self.page = "plan"
+                return "PLAN"
+            if key == "backspace":
+                self.goal = self.goal[:-1]
+            elif len(key) == 1 and key in "abcdefghijklmnopqrstuvwxyz ":
+                if len(self.goal) >= 48:
+                    self.invalid = True
+                    return "INVALID"
+                self.goal += key
+            else:
+                self.invalid = True
+                return "INVALID"
+            return "EDIT"
+        if self.page == "plan" and key == "y":
+            return self.execute_once()
+        return "IGNORED"
+
     def key(self, key):
+        if self.page != "home":
+            return self.prompt(key)
+        if key == "t":
+            self.page = "edit"
+            return "EDIT"
         app = self.app
         if key in ("1", "2"):
             self.index, self.offset = int(key) - 1, 0
@@ -85,11 +164,35 @@ class Seat:
             self.service.handle(["run", app])
             self.offset = 0
             return "DONE"
-        require(key == "q")
-        return "EXIT"
+        return "EXIT" if key == "q" else "IGNORED"
 
     def draw(self, screen, event):
         reports = self.reports()
+        if self.page != "home":
+            if self.page == "edit":
+                title = "Ask PAOS"
+                lines = ["OFFLINE   /   Read-only tasks", "", self.goal + "_", "",
+                         "Try:  show memory", "      count processes and show memory",
+                         "", "Enter  Review plan     Esc  Cancel"]
+                status = "Type a supported request" if event != "INVALID" else "Invalid request - edit or cancel"
+                if self.invalid:
+                    status = "Invalid input - Backspace clears the request"
+            elif self.page == "plan":
+                title = "Review task"
+                lines = [self.goal, ""]
+                for n, row in enumerate(self.steps, 1):
+                    lines.extend([f'{n}   {row["tool"]}   /   {row["cap"]}', "    SHA256 " + row["pin"][:16]])
+                lines += ["", "Y  Allow once and run     Esc  Cancel"]
+                status = "Owner + AI read for this task only. Reports are saved."
+            else:
+                title = "Task results"
+                lines = []
+                for tool, pair in self.results:
+                    lines.extend([tool, *pair, ""])
+                lines.append("Esc  Back to apps")
+                status = ("Completed   /   Delegation ended" if self.complete else "Stopped - check saved reports")
+            screen.draw(title, lines, status)
+            return len(reports)
         self.offset %= max(1, len(reports))
         result = display_result(reports[-1-self.offset] if reports else "")
         remaining = int(self.expires.get(self.app, 0) - time.monotonic() + 0.999)
@@ -103,7 +206,7 @@ class Seat:
             "Latest result" if not self.offset else "History  -%d" % self.offset,
             *result,
             "G  Grant 5 min    R  Run    V  Revoke",
-            "H  History        Q  Power off"], status)
+            "H  History        Q  Power off     T  Ask PAOS"], status)
         return len(reports)
 
 
@@ -124,11 +227,12 @@ def desktop(service, screen, keyboard, mode):
             raw = os.read(keyboard, record.size)
             require(len(raw) == record.size)
             sec, usec, kind, code, value = record.unpack(raw)
-            if sec * 1000000 + usec < armed:
+            if seat.page != "edit" and sec * 1000000 + usec < armed:
                 continue
-            if kind == 1 and value == 1 and code in KEYS:
+            if kind == 1 and value == 1 and (code in KEYS or
+                    (seat.page == "edit" and code not in (42, 54))):
                 try:
-                    event = seat.key(KEYS[code])
+                    event = seat.key(KEYS.get(code, "unsupported"))
                 except (ValueError, OSError):
                     event = "FAILED"
                 break

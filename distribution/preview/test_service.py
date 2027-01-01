@@ -330,6 +330,9 @@ class ExternalApplications(Volume):
     def test_dispatch_with_real_core(self):
         self.grant(DOC, "ai")
         tool = next(t for t in self.call("tools") if t["id"] == DOC)
+        with self.assertRaises(ValueError):
+            self.call("call", tool["tool"], "0"*64)
+        self.assertEqual(self.call("tasks"), [])
         n = self.call("dispatch", tool["tool"], tool["pin"])
         row = self.completed(n, "done")
         self.assertEqual((row["id"], row["pin"], row["actor"]), (DOC, tool["pin"], "ai"))

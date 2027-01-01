@@ -18,6 +18,12 @@
 
 [净机准备](distribution/preview/CLEAN.md) · [启动说明](distribution/preview/START.md) · [验收结果与限制](management/PLAN-441-450.md)。当前为 x86-64 UEFI 私有候选，已在 QEMU 验证。下方操作台是同一镜像的独立模式。
 
+### 在来宾桌面输入任务
+
+按 **T**，输入 `memory and processes` 后回车。核对两项读取操作，按一次 **Y** 执行，或按 **Esc** 取消。来宾查询已安装工具并复用 SDK 离线规则，无需模型或网络。Windows 查看器仅转发支持的按键，请输入最多 48 个英文字母和空格，并在确认前核对屏幕上的任务。
+
+[原生验收](management/PLAN-451.md) · [结果截图](assets/paos-task-451.png)
+
 ## 用图形控制台或命令行规划任务
 
 安装进程探针和资源监视器后，输入 `plan 查看进程数量和可用内存`。核对选中的工具，用 `next` 逐步执行已授权的操作。两个入口共用控制器，图形控制台运行在操作员电脑上，应用运行在 Full 内。

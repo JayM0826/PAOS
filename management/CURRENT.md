@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [451](PLAN-451.md) · [#511](https://github.com/JayM0826/PAOS/issues/511)
+
+Native offline goal entry and one-shot task review in Full. Stop at 451. / Full 原生离线任务输入与单次确认，停在 451。
+
 ## [441–450](PLAN-441-450.md) · [#509](https://github.com/JayM0826/PAOS/issues/509)
 
 Full private native keyboard desktop candidate. Review the release checklist and remaining gates before new work. / Full 原生键盘桌面私有候选，后续先核对发行检查表与未完成的验收。

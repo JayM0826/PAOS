@@ -25,6 +25,12 @@ python -IB sdk/view450.py --distribution PAOS-Lab
 
 1 and 2 switch applications. G grants five minutes of owner read access to the selected application. R runs it. V revokes access. H cycles the last eight reports. Q powers off. Grants expire at shutdown. The separate developer console below retains installation and planning features. / 1、2 切换应用，G 仅给当前应用授予五分钟所有者读取权限，R 执行，V 撤权，H 浏览最近八份报告，Q 关机。授权不跨启动。下方独立开发控制台保留安装和规划功能。
 
+### Ask PAOS in the guest / 来宾任务输入
+
+Press **T**, type `memory and processes`, then press **Enter**. Check the two installed tools, read scopes and digest prefixes. **Esc** cancels without running. **Y** authorizes the displayed reads once. On the results screen press **Esc** to return. Delegation ends after each read. Existing manual owner grants retain their original expiry. Completed reports remain if a later step fails. This synchronous keyboard path accepts up to 48 ASCII letters and spaces, uses offline rules and does not contact a model.
+
+按 **T**，输入 `memory and processes` 并回车。核对两款应用、读取范围和摘要前缀。**Esc** 取消，**Y** 单次授权并执行，结果页按 **Esc** 返回。每步结束即回收临时委托，已有手动授权按原期限保留。后续步骤失败不回滚已保存的报告。原生键盘入口接受最多 48 个英文字母及空格，按离线规则同步执行，不调用模型。
+
 ## First report / 第一次生成报告
 
 Use a fresh session with this bundle. After a restart, installed apps and saved reports remain, while grants expire. In interactive mode enter commands one at a time. **Piped input stops with exit code 1 on the first denied request.** The PowerShell launcher reports this as an error. To script the successful path, omit the deliberately denied commands below.
