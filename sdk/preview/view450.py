@@ -14,9 +14,15 @@ import tempfile
 from threading import Thread
 import time
 
-KEYS = "12grvhq"
+KEYS = "12grvhqt"
+TEXT = "abcdefghijklmnopqrstuvwxyz "
+SPECIAL = {"\b": "backspace", "\r": "ret", " ": "spc", "\x1b": "esc"}
+TK_KEYS = {"escape": "\x1b", "return": "\r", "kp_enter": "\r", "space": " ", "backspace": "\b"}
+EDIT = {"EDIT", "INVALID"}
 TEST = (("READY", "r"), ("DENIED", "g"), ("GRANTED", "r"), ("DONE", "v"),
-        ("REVOKED", "2"), ("SELECTED", "g"), ("GRANTED", "r"), ("DONE", "q"))
+        ("REVOKED", "2"), ("SELECTED", "g"), ("GRANTED", "r"), ("DONE", "t"),
+        *(("EDIT", key) for key in "memory\r"),
+        ("PLAN", "y"), ("RESULT", "\x1b"), ("BACK", "q"))
 
 
 def require(condition, message):
@@ -70,7 +76,7 @@ def run_qmp(proc, work, command):
             require("QMP" in json.loads(stream.readline(65536)), "no QMP")
             command(stream, "qmp_capabilities")
             while True:
-                time.sleep(.2)
+                time.sleep(.04 if state == b"EDIT" else .2)
                 command(stream, "screendump", filename=frame.name)
                 data = frame.read_bytes()
                 sys.stdout.buffer.write(state + b" " + str(len(data)).encode() + b"\n" + data)
@@ -80,10 +86,11 @@ def run_qmp(proc, work, command):
                     return
                 if key == b".":
                     continue
-                require(key.decode("ascii") in KEYS, "unknown key")
-                command(stream, "send-key", keys=[dict(type="qcode", data=key.decode())])
+                char = key.decode("ascii")
+                require(char in KEYS + TEXT or char in SPECIAL, "unknown key")
+                command(stream, "send-key", keys=[dict(type="qcode", data=SPECIAL.get(char, char))])
                 state = marker(30)
-                if key == b"q":
+                if state == b"EXIT":
                     require(state == b"EXIT" and proc.wait(timeout=60) == 0, "shutdown failed")
                     return
 
@@ -105,7 +112,10 @@ def view(distribution, check):
     frames = Queue()
     pending = True
     refreshing = False
-    queued = None
+    queued = []
+    mode = "BOOT"
+    editing = False
+    held = set()
     closing = False
     count = 0
     fingerprints = set()
@@ -123,19 +133,54 @@ def view(distribution, check):
                 frames.put(None)
 
         def send(key):
-            nonlocal pending, closing, refreshing, queued
-            if refreshing and queued is None and len(key) == 1 and key in KEYS:
-                queued = key
+            nonlocal pending, closing, refreshing, editing
+            if closing or len(key) != 1:
                 return
-            if not pending and not closing and len(key) == 1 and key in KEYS + ".":
-                pending = True
-                refreshing = key == '.'
-                closing = key == "q"
-                proc.stdin.write(key.encode())
-                proc.stdin.flush()
+            if pending:
+                # Buffer text only until Enter or Escape. Never queue consent.
+                # 输入缓存仅至回车或退出，不跨提示预存授权。
+                if editing and key in TEXT + "\b\r\x1b":
+                    if len(queued) >= 128:
+                        root.bell()
+                        return
+                    queued.append(key)
+                    if key in "\r\x1b":
+                        editing = False
+                elif refreshing and not queued and key != "." and key != "y":
+                    queued.append(key)
+                    editing = key == "t" and mode not in ("PLAN", "RESULT")
+                return
+            if key != ".":
+                if mode in EDIT:
+                    if key not in TEXT + "\b\r\x1b":
+                        return
+                    editing = key not in "\r\x1b" and (not queued or queued[-1] not in ("\r", "\x1b"))
+                elif mode == "PLAN":
+                    if key not in "y\x1b":
+                        return
+                elif mode in ("RESULT", "FAILED", "IGNORED"):
+                    if key != "\x1b":
+                        return
+                elif key in KEYS:
+                    editing = key == "t" and (not queued or queued[-1] not in ("\r", "\x1b"))
+                    closing = key == "q"
+                else:
+                    return
+            pending = True
+            refreshing = key == "."
+            proc.stdin.write(key.encode("ascii"))
+            proc.stdin.flush()
+
+        def press(event):
+            name = event.keysym.lower()
+            key = TK_KEYS.get(name, name)
+            if name in held and (mode not in EDIT or key in "\r\x1b"):
+                return
+            held.add(name)
+            send(key)
 
         def poll():
-            nonlocal pending, count, finished, refreshing, queued
+            nonlocal pending, count, finished, refreshing, mode, editing
             try:
                 message = frames.get_nowait()
             except Empty:
@@ -151,6 +196,13 @@ def view(distribution, check):
                 image = image.subsample(2)
             label.configure(image=image, padx=0, pady=0)
             label.image = image
+            if state not in EDIT:
+                if not refreshing:
+                    queued.clear()
+                editing = False
+            else:
+                editing = not queued or queued[-1] not in ("\r", "\x1b")
+            mode = "READY" if state == "IGNORED" and mode == "FAILED" else state
             pending = refreshing = False
             if check:
                 event, key = TEST[count]
@@ -159,20 +211,21 @@ def view(distribution, check):
                 count += 1
                 send(key)
             else:
-                if queued is not None:
-                    send(queued)
-                    queued = None
+                if queued:
+                    send(queued.pop(0))
                 else:
                     root.after(1000, refresh, count)
                 count += 1
             root.after(30, poll)
 
         def refresh(previous):
-            if count == previous + 1:
+            if count == previous + 1 and mode not in EDIT | {"PLAN", "RESULT"}:
                 send(".")
 
         root.report_callback_exception = lambda *err: root.quit()
-        root.bind("<KeyPress>", lambda e: send(e.keysym.lower()))
+        root.bind("<KeyPress>", press)
+        root.bind("<KeyRelease>", lambda e: held.discard(e.keysym.lower()))
+        root.bind("<FocusOut>", lambda e: held.clear())
         root.protocol("WM_DELETE_WINDOW", root.quit)
         Thread(target=receive, daemon=True).start()
         root.after(30, poll)

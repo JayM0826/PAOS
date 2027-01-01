@@ -180,7 +180,9 @@ PY
         for module in service packages broker documents system_views native screen; do
             install -m644 "distribution/preview/$module.py" "$root/distribution/preview/"
         done
-        inputs+=(distribution/preview/init.sh)
+        mkdir -p "$root/sdk/preview"
+        install -m644 sdk/preview/planner.py "$root/sdk/preview/planner.py"
+        inputs+=(distribution/preview/init.sh sdk/preview/planner.py)
     fi
     sources=()
     for module in "$root"/distribution/*/*.py; do sources+=("${module#"$root/"}"); done
