@@ -24,5 +24,5 @@ for app in inspector monitor; do
 done
 bash examples/developer430/build.sh "$PWD/sdk/preview" "$dest/probes"
 bash distribution/pc/build.sh "$dest/full" "$CARGO_TARGET_DIR/release/paos" \
-    --developer "$CARGO_TARGET_DIR/release/paos-runner"
+    --developer "$CARGO_TARGET_DIR/release/paos-runner" "$dest/packages/monitor.paos" "$dest/probes/process.paos"
 bash distribution/preview/bundle.sh "$dest/bundle" "$dest/full/paos-live-x86_64.img" "$dest/packages" "$dest/probes"

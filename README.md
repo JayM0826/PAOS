@@ -10,6 +10,14 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+## Boot the Full native desktop
+
+The guest draws its own screen and reads a USB keyboard. Press **G** to grant the selected app five minutes of read access, **R** to run it and **V** to revoke. Switch between the resource monitor and process count with **1** and **2**. The default RAM session works without a command bridge, network or writable disk.
+
+![Full desktop in QEMU after an authorized reading](assets/paos-full-450.png)
+
+[Clean setup](distribution/preview/CLEAN.md) · [Launch](distribution/preview/START.md) · [Evidence and limits](management/PLAN-441-450.md). Private x86-64 UEFI candidate, tested in QEMU. The operator console below is a separate mode of the same image.
+
 ## Plan a task from the desktop or CLI
 
 Try `plan Count processes and show memory` after installing the process probe and monitor. Review the selected tools and run one authorized step at a time with `next`. Both interfaces use the same controller. The graphical console runs on the operator computer. The applications run inside Full.

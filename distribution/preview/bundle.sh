@@ -46,8 +46,10 @@ include(Path("distribution/preview/Start-PAOS.ps1"), "Start-PAOS.ps1")
 for name in ("LICENSE", "NOTICE", "runtime/paos-runner/THIRD-PARTY.txt"):
     include(Path(name), Path(name).name)
 include(Path("distribution/preview/START.md"), "START.md")
+for doc in ("CLEAN.md", "RELEASE.md"):
+    include(Path("distribution/preview") / doc, doc)
 sdk = Path("sdk/preview")
-for name in ("paos.py", "live.py", "controller.py", "desktop.py", "planner.py", "winbridge.py", "paos.rs", "test_controller.py", "test_desktop.py", "test_planner.py", "test_preview_sdk.py"):
+for name in ("view450.py", "doctor.py", "test_doctor.py", "native_vm.py", "test_native_vm.py", "paos.py", "live.py", "controller.py", "desktop.py", "planner.py", "winbridge.py", "paos.rs", "test_controller.py", "test_desktop.py", "test_planner.py", "test_preview_sdk.py"):
     include(sdk / name, Path("sdk") / name)
 for doc in sdk.glob("*.md"):
     include(doc, Path("sdk") / doc.name)
