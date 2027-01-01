@@ -4,6 +4,27 @@ Private offline lab, x86-64 QEMU only. No physical installation, personal data, 
 
 私有离线实验包，仅限 x86-64 QEMU。不要写入实机、导入私人文件、配置网络或密钥。先独立核对交付归档摘要，解包后核验 SHA256SUMS 并审阅应用。摘要不能认证发布者。
 
+## Native desktop / 原生桌面
+
+[Environment check / 环境检查](CLEAN.md) · [Release limits / 发行边界](RELEASE.md)
+
+The guest now draws the screen and handles USB keyboard events directly. RAM mode needs no application disk, host command port, model or network. Closing the VM discards RAM reports. On a graphical Linux system run the following from this verified bundle. Add --persistent for a separate private virtual volume. Use --check with a fresh path to test headless.
+
+来宾直接绘制屏幕、处理 USB 键盘事件。内存模式无需应用盘、宿主命令通道、模型或网络。关闭后内存报告消失。在带图形环境的 Linux 中进入已核验的包目录运行。加 --persistent 使用独立私有虚拟卷。无显示测试使用新会话目录并加 --check。
+
+~~~sh
+python3 -IB sdk/doctor.py .
+python3 -IB sdk/native_vm.py . "$HOME/paos-seat"
+~~~
+
+For Windows with Python 3.11+, Tk and a prepared WSL distribution, use the RAM viewer. Replace PAOS-Lab with your distribution name. The viewer relays guest frames and keyboard input only. / Windows 安装 Python 3.11+、Tk 并备好 WSL 后，可通过内存模式查看器转发画面和按键。请换成实际发行版名称。
+
+~~~powershell
+python -IB sdk/view450.py --distribution PAOS-Lab
+~~~
+
+1 and 2 switch applications. G grants five minutes of owner read access to the selected application. R runs it. V revokes access. H cycles the last eight reports. Q powers off. Grants expire at shutdown. The separate developer console below retains installation and planning features. / 1、2 切换应用，G 仅给当前应用授予五分钟所有者读取权限，R 执行，V 撤权，H 浏览最近八份报告，Q 关机。授权不跨启动。下方独立开发控制台保留安装和规划功能。
+
 ## First report / 第一次生成报告
 
 Use a fresh session with this bundle. After a restart, installed apps and saved reports remain, while grants expire. In interactive mode enter commands one at a time. **Piped input stops with exit code 1 on the first denied request.** The PowerShell launcher reports this as an error. To script the successful path, omit the deliberately denied commands below.

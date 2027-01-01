@@ -82,12 +82,28 @@ select_mode() {
             0x0001) networks=$((networks + 1)) ;;
         esac
     done
-    if [ -f /preview.sh ] && [ -r /sys/class/dmi/id/product_serial ] &&
-        [ "$(/busybox cat /sys/class/dmi/id/product_serial)" = PAOS-DP420 ]; then
-        [ "$role" = desktop ] && [ "$blocks" = 1 ] && [ "$networks" = 0 ] &&
-            [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ] || fail preview
-        durable=yes
-        preview=yes
+    if [ -f /preview.sh ]; then
+        # Do not fall back to legacy disk or network profiles.
+        # 开发镜像不回退至旧版磁盘或网络路径。
+        [ "$role" = desktop ] && [ "$networks" = 0 ] || fail preview
+        serial=
+        if [ -r /sys/class/dmi/id/product_serial ]; then
+            serial=$(/busybox cat /sys/class/dmi/id/product_serial) || fail serial
+        fi
+        case "$serial" in
+            PAOS-DP420|PAOS-DP450)
+                [ "$blocks" = 1 ] &&
+                    [ "$(/busybox cat /sys/class/dmi/id/sys_vendor)" = QEMU ] || fail preview
+                durable=yes
+                preview=disk
+                [ "$serial" != PAOS-DP420 ] || preview=port
+                ;;
+            PAOS-DP*) fail preview ;;
+            *)
+                [ "$blocks" = 0 ] || fail disk-count
+                preview=ram
+                ;;
+        esac
         return 0
     fi
     # Only the resident document lab combines a local journal with the relay NIC.
@@ -299,15 +315,22 @@ esac
 [ -d /sys/firmware/efi ] || fail firmware
 select_mode
 /busybox umount /sys || fail sys
-if [ "$durable" = no ]; then
+if [ "$durable" = no ] && [ "${preview:-no}" != ram ]; then
     exec /standalone-init
 elif [ "$durable" = local ]; then
     exec /standalone-init local-disk
 fi
 /busybox mount -t devtmpfs -o nosuid,noexec devtmpfs /dev || fail dev
-exec </dev/null >/dev/ttyS0 2>&1
-/busybox mount -t proc -o nosuid,nodev,noexec proc /proc || fail proc
+exec </dev/null >/dev/null 2>&1
 /busybox mount -t sysfs -o nosuid,nodev,noexec sysfs /sys || fail sys
+# COM1 is optional. A local display must work without a serial console.
+# 串口为可选输出，本机显示不依赖串口控制台。
+if [ -c /dev/ttyS0 ] && [ -r /sys/class/tty/ttyS0/type ] &&
+    read -r uart < /sys/class/tty/ttyS0/type && [ "$uart" != 0 ] &&
+    ( : >/dev/ttyS0 ); then
+    exec >/dev/ttyS0 2>&1
+fi
+/busybox mount -t proc -o nosuid,nodev,noexec proc /proc || fail proc
 [ -d /sys/firmware/efi ] || fail firmware
 /busybox mount -t cgroup2 -o ro,nosuid,nodev,noexec cgroup2 /sys/fs/cgroup || fail cgroup
 /busybox mkdir -p /dev/shm || fail shm
@@ -315,12 +338,13 @@ private=mode=0700,uid=1101,gid=1101,nosuid,nodev,noexec
 /busybox mount -t tmpfs -o size=8m,nr_inodes=128,"$private" tmpfs /dev/shm || fail shm
 /busybox mount -t tmpfs -o size=64m,nr_inodes=1024,"$private" tmpfs /state || fail state
 for list in /durable-load /load; do
+    if [ "${preview:-no}" = ram ] && [ "$list" = /durable-load ]; then continue; fi
     while read -r module; do
         [ "$module" != /drivers/qemu_fw_cfg.ko ] || continue
         /busybox insmod "$module" || fail driver
     done < "$list" || fail list
 done
-if [ "${preview:-no}" = yes ]; then
+if [ "${preview:-no}" != no ]; then
     . /preview.sh
     fail preview-return
 fi

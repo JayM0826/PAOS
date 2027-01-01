@@ -65,7 +65,12 @@ if [[ $# == 1 && $1 == --self-test ]]; then
 fi
 
 preview=
-if [[ $# == 4 && $3 == --developer ]]; then
+if [[ $# == 6 && $3 == --developer ]]; then
+    monitor=$5
+    process=$6
+    for pkg in "$monitor" "$process"; do
+        [[ $pkg == /* && -f $pkg && ! -L $pkg ]] || fail 'need reviewed applications'
+    done
     preview=$4
     [[ $preview == /* && -x $preview && -f $preview && ! -L $preview ]] || fail 'need reviewed app runner'
     set -- "$1" "$2" --unified
@@ -169,7 +174,10 @@ PY
         install -m755 "$preview" "$root/bin/paos-runner"
         install -m644 distribution/preview/init.sh "$root/preview.sh"
         mkdir "$root/distribution/preview"
-        for module in service packages broker documents system_views; do
+        mkdir -p "$root/opt/preview"
+        install -m644 "$monitor" "$root/opt/preview/monitor.paos"
+        install -m644 "$process" "$root/opt/preview/process.paos"
+        for module in service packages broker documents system_views native screen; do
             install -m644 "distribution/preview/$module.py" "$root/distribution/preview/"
         done
         inputs+=(distribution/preview/init.sh)
@@ -290,7 +298,11 @@ record_input() {
 record_input "$kernel" "vmlinuz-$release"
 record_input "$config" "config-$release"
 record_input "$cli" paos
-if [[ -n $preview ]]; then record_input "$preview" paos-runner; fi
+if [[ -n $preview ]]; then
+    record_input "$preview" paos-runner
+    record_input "$monitor" monitor.paos
+    record_input "$process" process.paos
+fi
 record_input /bin/busybox busybox
 drivers=(xhci_pci hid_generic usbhid sd_mod usb_storage bochs ahci)
 lock=/usr/local/share/paos/container-build-lock.txt
