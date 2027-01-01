@@ -4,13 +4,21 @@ param(
     [string]$Distribution,
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]{0,31}\z')]
     [string]$Session = 'preview',
-    [switch]$Resume
+    [switch]$Resume,
+    [switch]$Desktop,
+    [switch]$Wire
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Distribution) { throw 'Specify -Distribution with a WSL distribution name.' }
 if ($PSScriptRoot -notmatch '^[A-Za-z]:\\') { throw 'Extract to a local Windows drive.' }
 $pin = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot SHA256SUMS) -Algorithm SHA256).Hash.ToLowerInvariant()
 
+if ($Desktop) {
+    if ($Wire -or $MyInvocation.ExpectingInput) { throw 'Use desktop interactively.' }
+    & python.exe -I -B (Join-Path $PSScriptRoot sdk/winbridge.py) $Distribution $Session $Resume.IsPresent.ToString()
+    if ($LASTEXITCODE -ne 0) { throw 'Desktop failed.' }
+    return
+}
 # Keep stdin for the operator. Pass paths as arguments without a shell.
 $bootstrap = @'
 import hashlib, os, re, shutil, stat, subprocess, sys
@@ -35,7 +43,7 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 def start():
-    windows, name, pin, resume = sys.argv[1:]
+    windows, name, pin, resume, wire = sys.argv[1:]
     check(sys.version_info >= (3,11) and shutil.which('qemu-system-x86_64'),
           'provide Python 3.11+ and qemu-system-x86_64 in WSL')
     home = Path.home()
@@ -83,6 +91,8 @@ def start():
     os.chdir(bundle)
     print('WSL directory:', root, file=sys.stderr, flush=True)
     cmd = [sys.executable, '-I', '-B', 'sdk/paos.py']
+    if wire == 'True':
+        os.execv(sys.executable, cmd + ['wire','.',str(session)])
     subprocess.run(cmd + ['inspect','examples/monitor.paos'], check=True)
     os.execv(sys.executable, cmd + ['console','.',str(session)])
 
@@ -92,7 +102,7 @@ except (ValueError, OSError, subprocess.CalledProcessError) as error:
     sys.exit(f'PAOS: {error}')
 '@
 $arguments = @('-d', $Distribution, '--exec', 'python3', '-I', '-B', '-c',
-               $bootstrap.Replace("`r", ''), $PSScriptRoot, $Session, $pin, $Resume.IsPresent.ToString())
+               $bootstrap.Replace("`r", ''), $PSScriptRoot, $Session, $pin, $Resume.IsPresent.ToString(), $Wire.IsPresent.ToString())
 $wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
 if ($MyInvocation.ExpectingInput) {
     $input | & $wsl @arguments

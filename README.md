@@ -10,6 +10,14 @@
 
 **v0.8 Alpha · Developer preview**　Explore in QEMU. Physical PC compatibility, whole-disk power-loss recovery and production security remain unverified.
 
+## Plan a task from the desktop or CLI
+
+Try `plan Count processes and show memory` after installing the process probe and monitor. Review the selected tools and run one authorized step at a time with `next`. Both interfaces use the same controller. The graphical console runs on the operator computer. The applications run inside Full.
+
+The default bilingual rules work offline. In a separate host-assisted online trial, Qwen3.7-Plus selected memory for one public question. The guest ran the installed monitor and retained the report across reboot. This trial covers one fixed intent.
+
+[Start](distribution/preview/START.md) · [Online controls](distribution/inference/PREVIEW_PLAN.md) · [Evidence](management/PLAN-431-440.md)
+
 ## Explore system resources in one Full VM
 
 Run `tools` to inspect installed capabilities. Grant one application access to a single document or an aggregate view of processes, network interfaces, block devices or write events. Use `call` to exercise a delegated tool, then revoke access and reboot. This offline preview uses an operator to request delegation. It has no external network connection or model planner.

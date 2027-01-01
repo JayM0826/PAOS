@@ -148,7 +148,7 @@ def new(folder, app_id):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] == "console":
+    if argv and argv[0] in ("console", "desktop", "wire"):
         # Resolve live.py from this SDK, even under python -I.
         # 兼容 python -I，从 SDK 本身加载来宾控制台。
         sys.path.insert(0, str(SDK))

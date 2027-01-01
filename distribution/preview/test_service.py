@@ -118,6 +118,44 @@ class SupervisorTests(Volume):
         self.call("uninstall", DOC)
         self.assertEqual(self.call("tools"), [])
 
+    def test_dispatch_requires_current_pin_and_dual_grants(self):
+        app, = self.call("tools")
+        args = ("dispatch", app["tool"], app["pin"])
+        with self.assertRaises(ValueError):
+            self.call(*args)
+        self.grant(DOC, "ai")
+        with patch.object(self.s.store, "list", return_value=[dict(app, pin="0"*64)]):
+            with self.assertRaises(ValueError):
+                self.call(*args)
+        for invalid in (args[:2], (*args, "extra"), ("dispatch", DOC, app["pin"])):
+            with self.assertRaises(ValueError):
+                self.call(*invalid)
+        self.core.app_snapshot.assert_not_called()
+        self.popen.assert_not_called()
+        gate, entered, _ = self.hold()
+        n = self.call(*args)
+        self.assertTrue(entered.wait(5))
+        row, = self.call("tasks")
+        self.assertEqual((row["n"], row["pin"], row["actor"], row["status"]),
+                         (n, app["pin"], "ai", "running"))
+        self.call("revoke", DOC, "ai")
+        gate.set()
+        self.completed(n, "failed")
+        with self.assertRaises(ValueError):
+            self.call(*args)
+        self.assertEqual(self.call("history", DOC), [])
+
+    def test_cancel_dispatch_never_publishes(self):
+        app, = self.call("tools")
+        self.grant(DOC, "ai")
+        _, entered, proc = self.hold()
+        n = self.call("dispatch", app["tool"], app["pin"])
+        self.assertTrue(entered.wait(5))
+        self.assertTrue(self.call("cancel", str(n)))
+        self.completed(n, "canceled")
+        proc.kill.assert_called_once()
+        self.assertEqual(self.call("logs", DOC), [])
+
     def test_only_changed_published_puts_are_counted(self):
         with patch.object(self.s.broker, "record_event") as record:
             self.edit(b"hello")
@@ -288,6 +326,15 @@ class ExternalApplications(Volume):
             self.call("run", MONITOR)
         self.assertEqual(self.edit(b"no replay"), [])
         self.assertFalse(self.call("tasks"))
+
+    def test_dispatch_with_real_core(self):
+        self.grant(DOC, "ai")
+        tool = next(t for t in self.call("tools") if t["id"] == DOC)
+        n = self.call("dispatch", tool["tool"], tool["pin"])
+        row = self.completed(n, "done")
+        self.assertEqual((row["id"], row["pin"], row["actor"]), (DOC, tool["pin"], "ai"))
+        self.assertGreater(row["bytes"], 0)
+        self.assertIn("files=1", self.call("logs", DOC)[0])
 
     def test_independent_processes_overlap(self):
         # Hold both workers at stdin until both real PIDs exist.

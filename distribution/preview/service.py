@@ -214,6 +214,11 @@ class Supervisor:
                     job, thread = self._launch(self.store.get(name), "owner")
                     if args[0] == "start":
                         return job["n"]
+                case ["dispatch", tool, pin]:
+                    # Check the selected package under the launch lock. / 在启动锁内核对所选包。
+                    catalog = self._catalog()
+                    require(tool in catalog and catalog[tool]["pin"] == pin)
+                    return self._launch(catalog[tool], "ai")[0]["n"]
                 case ["invoke" | "call", tool]:
                     catalog = self._catalog()
                     require(tool in catalog)
