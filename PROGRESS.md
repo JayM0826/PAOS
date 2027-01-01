@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## [451](management/PLAN-451.md) · [#511](https://github.com/JayM0826/PAOS/issues/511)
+
+Implementation 68457ba on 4ede688. Linux preview 61/61, guest two-step read and revocation, persistent two-boot and console mission passed. Windows viewer 18 frames. No external inference. / Linux 预览测试 61 项、原生双步骤读取与撤权、持久卷双启动和控制台回归通过，Windows 查看器验证 18 帧。无线上推理。
+
 ## [441–450](management/PLAN-441-450.md) · [#509](https://github.com/JayM0826/PAOS/issues/509)
 
 Implementation 6762186 on 23482db. Native RAM, serial-free RAM, two private disk boots, Windows viewer and developer console verified on image 0a5fcfd4. Preview 59/59, PC 169/169. SDK 40 cases on each platform with one Linux GUI skip and three Windows Linux-only skips. Console sampled 101 times over 300.314 seconds plus one after reboot. No physical hardware or public release. / 原生内存、无串口内存、私有卷双启动、Windows 查看器和开发控制台在同镜像通过。预览 59 项、PC 169 项通过。SDK 双平台各 40 项，Linux 跳过一项图形测试，Windows 跳过三项 Linux 专用测试。控制台采样 101 次，重启后另 1 次。未验收实机或公开发行。
