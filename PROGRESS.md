@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## [431–440](management/PLAN-431-440.md) · [#507](https://github.com/JayM0826/PAOS/issues/507)
+
+Implementation a271160 on edfc800. Windows SDK 29, Linux preview 48, inference 186 passed. Two boots and 101 scheduled samples over 300.181 s, one more after reboot. See plan for the live result, scope and eight gates. No retry. / Windows SDK 29 项、Linux 预览 48 项、推理 186 项通过。300.181 秒内采样 101 次，重启另 1 次。线上结果和八项验收见计划，不重试。
+
 ## [421–430](management/PLAN-421-450.md) · [#505](https://github.com/JayM0826/PAOS/issues/505)
 
 Implementation 199b8db on 1ed16a8. Full QEMU boot 207d3152. Linux 45 preview and 11 Core adapter tests passed. SDK 9 each on Windows and Linux. Joint test on the extracted package restored five tools and reports after reboot, dropped grants and event stream. A user file named network.json reported length and lines only. Two changed writes, two duplicate puts ignored. Existing inspector upgrade and rollback yielded 0 → 1 → 0. Stress rejected a damaged upgrade. / 同一 Full 镜像双启动恢复五个工具及报告，未恢复授权或事件流。同名文件仅报告长度和行数。两次有效写入，忽略两次重复。原有巡检器升级及回滚通过，拒绝损坏升级。

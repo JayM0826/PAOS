@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [431–440](PLAN-431-440.md) · [#507](https://github.com/JayM0826/PAOS/issues/507)
+
+Full CLI and Tk operator control share the same planner and guest. No new batch authorized. / Full 命令行和图形控制台共用规划器与来宾，未授权下一批。
+
 ## [421–430](PLAN-421-450.md) · [#505](https://github.com/JayM0826/PAOS/issues/505)
 
 Full offline candidate with a dynamic tool catalog and scoped reads. Next proposed work is model planning through this catalog. Stop at 430. / Full 离线候选已接入动态目录和限定读取，建议下一阶段对接模型规划。停在 430。
