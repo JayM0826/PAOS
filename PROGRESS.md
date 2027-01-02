@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## [452](management/PLAN-452.md) · [#513](https://github.com/JayM0826/PAOS/issues/513)
+
+Linux preview 62 passed. SDK 41 per platform, Windows skipped 3, Linux skipped 1. English and Chinese QEMU passed. Windows Tk 40 frames. Independent review checked 518 combinations. / Linux 预览测试 62 项通过。SDK 每平台 41 项，Windows 跳过 3 项，Linux 跳过 1 项。双语仿真通过，Windows Tk 检查 40 帧。独立审核验证 518 种组合。
+
 ## [451](management/PLAN-451.md) · [#511](https://github.com/JayM0826/PAOS/issues/511)
 
 Implementation 68457ba on 4ede688. Linux preview 61/61, guest two-step read and revocation, persistent two-boot and console mission passed. Windows viewer 18 frames. No external inference. / Linux 预览测试 61 项、原生双步骤读取与撤权、持久卷双启动和控制台回归通过，Windows 查看器验证 18 帧。无线上推理。
