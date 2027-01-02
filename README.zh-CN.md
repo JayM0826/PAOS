@@ -20,6 +20,8 @@
 
 ### 启动 Full 私有预览版
 
+[发行归档验收](management/PLAN-454.md)在空 Linux 用户目录下检查当前文件清单、无显示启动和独立项目创建。尚未公开分发。
+
 [核验归档及环境](distribution/preview/START.md) 后，Windows 双击 **Start.cmd**（需 Python 启动器、Tk 和已配置的 WSL），图形 Linux 运行 `python3 -IB sdk/launch453.py`。Windows 工具栏支持导航，授权另按键确认。关机后内存变更消失。
 
 在包内运行 `python -IB sdk/install453.py DEST`，即可将离线 SDK 和示例安装到包外新目录，无需克隆仓库。编译应用需 Rust 和 Wasm 目标。
