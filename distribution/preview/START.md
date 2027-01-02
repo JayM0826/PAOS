@@ -4,6 +4,31 @@ Private offline lab, x86-64 QEMU only. No physical installation, personal data, 
 
 私有离线实验包，仅限 x86-64 QEMU。不要写入实机、导入私人文件、配置网络或密钥。先独立核对交付归档摘要，解包后核验 SHA256SUMS 并审阅应用。摘要不能认证发布者。
 
+## Quick start / 快速启动
+
+After verifying the archive, extract it fully. On Windows with Python 3.11+, py launcher, Tk and a prepared WSL, double-click **Start.cmd**. Select your trusted Linux distribution if prompted. On graphical Linux run `python3 -IB sdk/launch453.py`. For automated testing use `Start.cmd --check` or append `--check` on Linux. See CLEAN.md for dependencies. RAM sessions discard changes on exit.
+
+核验后完整解包。Windows 需 Python 3.11+、py 启动器、Tk 和已备好的 WSL，双击 **Start.cmd**，如有提示请选择可信发行版。图形 Linux 运行 `python3 -IB sdk/launch453.py`。自动检查用 `Start.cmd --check` 或在 Linux 命令后加 `--check`。依赖见 CLEAN.md。关闭后内存会话不保留变更。
+
+Windows toolbar buttons relay guest keys for selection, tasks, history, revocation and shutdown. Check the displayed scope and press **G** or **Y** yourself when requested. **Esc** returns or cancels.
+Windows 工具栏可选应用、发起任务、查看历史、撤权与关机。核对范围后按提示亲自按 **G** 或 **Y**，**Esc** 返回或取消。
+
+## Independent SDK / 独立安装开发工具
+
+Use a new path outside the bundle under a trusted private directory. Use Python 3.11+ (python on Windows). This copies tools and examples only. Build needs Rust and the Wasm target per sdk/README.md. No checkout or admin rights needed.
+选取包外可信私有目录下的新路径，使用 Python 3.11+（Windows 用 python）。仅复制工具与示例，无需源码仓库或管理员权限。编译需要 sdk/README.md 所列 Rust 和 Wasm 目标。
+
+~~~sh
+python3 -IB sdk/install453.py "$HOME/paos-dev"
+cd "$HOME/paos-dev"
+python3 -IB sdk/paos.py inspect examples/monitor.paos
+python3 -IB sdk/paos.py new snapshot
+python3 -IB sdk/paos.py build snapshot snapshot.paos
+python3 -IB sdk/paos.py inspect snapshot.paos
+~~~
+
+Run SDK tests and console sessions from the original bundle. / SDK 测试及控制台会话请回到原包运行。
+
 ## Native desktop / 原生桌面
 
 [Environment check / 环境检查](CLEAN.md) · [Release limits / 发行边界](RELEASE.md)

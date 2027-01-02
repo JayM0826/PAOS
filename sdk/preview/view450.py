@@ -19,7 +19,30 @@ TEXT = "abcdefghijklmnopqrstuvwxyz "
 SPECIAL = {"\b": "backspace", "\r": "ret", " ": "spc", "\x1b": "esc"}
 TK_KEYS = {"escape": "\x1b", "return": "\r", "kp_enter": "\r", "space": " ", "backspace": "\b"}
 EDIT = {"EDIT", "INVALID"}
-TEST = (("READY", "r"), ("DENIED", "g"), ("GRANTED", "r"), ("DONE", "v"),
+HOME = {"READY", "BACK", "SELECTED", "DONE", "GRANTED", "DENIED", "REVOKED", "HISTORY"}
+BUTTONS = {"1": "资源 1", "2": "进程 2", "r": "运行 R", "h": "历史 H", "v": "撤权 V",
+           "t": "任务 T", "\r": "预览 ↵", "\x1b": "返回 Esc", "q": "关机 Q"}
+
+
+def display_mode(previous, state, refreshing):
+    # A refresh repeats the guest event, not a new key. / 刷新重复上一事件。
+    if state == "IGNORED" and (previous == "FAILED" or (refreshing and previous == "READY")):
+        return "READY"
+    return state
+
+
+def controls(mode):
+    # No mouse shortcuts for grants or delegation. / 手动授权及委托只接受键盘。
+    if mode in HOME:
+        return "12rhvtq"
+    if mode in EDIT:
+        return "\r\x1b"
+    if mode in ("PLAN", "RESULT", "FAILED", "IGNORED"):
+        return "\x1b"
+    return ""
+
+
+TEST = (("READY", "1"), ("SELECTED", "r"), ("DENIED", "g"), ("GRANTED", "r"), ("DONE", "h"), ("HISTORY", "v"),
         ("REVOKED", "2"), ("SELECTED", "g"), ("GRANTED", "r"), ("DONE", "t"),
         *(("EDIT", key) for key in "memory\r"),
         ("PLAN", "y"), ("RESULT", "\x1b"), ("BACK", "ime"))
@@ -115,6 +138,8 @@ def view(distribution, check):
     label = tk.Label(root, text="Starting PAOS…   正在启动", bg="#07121e", fg="#e7f3ff",
                      font=("Segoe UI", 17), padx=20, pady=20)
     label.pack()
+    toolbar = tk.Frame(root, bg="#12253a", padx=5, pady=3)
+    toolbar.pack(fill="x")
     bar = tk.Frame(root, bg="#12253a", padx=10, pady=8)
     bar.pack(fill="x")
     tk.Label(bar, text="中文任务", fg="#e7f3ff", bg="#12253a").pack(side="left")
@@ -122,6 +147,7 @@ def view(distribution, check):
     goal.pack(side="left", padx=8, fill="x", expand=True)
     hint = tk.StringVar(value="例：内存和进程")
     tk.Label(bar, textvariable=hint, width=22, fg="#9debd3", bg="#12253a").pack(side="right")
+    label.focus_set()
     label.bind("<Button-1>", lambda _: label.focus_set())
     bundle = Path(__file__).resolve().parents[1]
     args = [str(Path(os.environ["SystemRoot"]) / "System32/wsl.exe"), "-d", distribution,
@@ -164,7 +190,7 @@ def view(distribution, check):
                     queued.append(key)
                     if key in "\r\x1b":
                         editing = False
-                elif refreshing and not queued and key != "." and key != "y":
+                elif refreshing and not queued and key not in ".gy":
                     queued.append(key)
                     editing = key == "t" and mode not in ("PLAN", "RESULT")
                 return
@@ -184,6 +210,8 @@ def view(distribution, check):
                     closing = key == "q"
                 else:
                     return
+            if key != ".":
+                update_controls("")
             pending = True
             refreshing = key == "."
             proc.stdin.write(key.encode("ascii"))
@@ -194,8 +222,7 @@ def view(distribution, check):
             if (pending and not refreshing) or queued or composing or closing:
                 hint.set("请等待画面更新")
                 return
-            if mode not in ("READY", "BACK", "SELECTED", "DONE", "GRANTED", "DENIED",
-                            "REVOKED", "HISTORY"):
+            if mode not in HOME:
                 hint.set("请先按 Esc 返回应用")
                 return
             try:
@@ -217,14 +244,37 @@ def view(distribution, check):
                            fg="#081321", relief="flat", padx=10, pady=3)
         review.pack(side="left")
 
+        def click(key):
+            if closing or composing or queued or (pending and not refreshing) or key not in controls(mode):
+                return
+            label.focus_set()
+            send(key)
+
+        buttons = {}
+        for key, caption in BUTTONS.items():
+            button = tk.Button(toolbar, text=caption, command=lambda k=key: click(k),
+                               takefocus=False, relief="flat", bg="#213c56", fg="#ebf5ff",
+                               disabledforeground="#8fa6bd", padx=4, pady=4)
+            button.pack(side="left", padx=2, expand=True, fill="x")
+            buttons[key] = button
+
+        def update_controls(state):
+            active = controls(state)
+            for key, button in buttons.items():
+                button.configure(state="normal" if key in active else "disabled")
+            review.configure(state="normal" if state in HOME else "disabled")
+
+        update_controls("")
+
         def press(event):
             name = event.keysym.lower()
             key = TK_KEYS.get(name, name)
             if event.widget == goal:
+                held.add(name)
                 if key == "\x1b":
                     label.focus_set()
                 return
-            if composing:
+            if composing or (event.widget != label and key in ("g", "y")):
                 held.add(name)
                 return
             if name in held and (mode not in EDIT or key in "\r\x1b"):
@@ -245,7 +295,7 @@ def view(distribution, check):
                 return
             state, data = message
             image = tk.PhotoImage(data=data, format="PPM")
-            if image.width() > root.winfo_screenwidth() or image.height() + 130 > root.winfo_screenheight():
+            if image.width() > root.winfo_screenwidth() or image.height() + 180 > root.winfo_screenheight():
                 image = image.subsample(2)
             label.configure(image=image, padx=0, pady=0)
             label.image = image
@@ -255,7 +305,7 @@ def view(distribution, check):
                 editing = False
             else:
                 editing = not queued or queued[-1] not in ("\r", "\x1b")
-            mode = "READY" if state == "IGNORED" and mode == "FAILED" else state
+            mode = display_mode(mode, state, refreshing)
             if composing and not refreshing and state != "EDIT":
                 composing = False
                 queued.clear()
@@ -265,7 +315,14 @@ def view(distribution, check):
                 hint.set("例：内存和进程")
             elif state == "RESULT":
                 hint.set("按 Esc 返回应用")
+            elif mode == "DENIED":
+                hint.set("按 G 授权 5 分钟，再运行")
+            elif mode == "PLAN":
+                hint.set("核对后按 Y，Esc 取消")
+            elif mode in HOME and not refreshing:
+                hint.set("例：内存和进程")
             pending = refreshing = False
+            update_controls(mode if not composing and not queued else "")
             if check:
                 event, key = expected[count]
                 require(event == state and image.width() >= 320, "unexpected guest state")
@@ -278,6 +335,9 @@ def view(distribution, check):
                 elif key is None:
                     require(composing and queued, "incomplete IME draft")
                     send(queued.pop(0))
+                elif key in controls(mode):
+                    buttons[key].invoke()
+                    require(pending, "toolbar command not sent")
                 else:
                     send(key)
             else:
@@ -295,7 +355,9 @@ def view(distribution, check):
         root.report_callback_exception = lambda *err: root.quit()
         root.bind("<KeyPress>", press)
         root.bind("<KeyRelease>", lambda e: held.discard(e.keysym.lower()))
-        root.bind("<FocusOut>", lambda e: held.clear())
+        # Keep held grant keys blocked across focus changes until release.
+        # 跨焦点切换时仍需松开授权键，再重新按下。
+        root.bind("<FocusOut>", lambda e: held.intersection_update({"g", "y"}))
         root.protocol("WM_DELETE_WINDOW", root.quit)
         Thread(target=receive, daemon=True).start()
         root.after(30, poll)

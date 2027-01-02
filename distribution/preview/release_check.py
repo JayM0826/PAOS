@@ -24,7 +24,7 @@ for app in ("monitor", "inspector"):
     BASE.update(f"examples/developer420/{app}/{name}" for name in ("main.rs", "manifest.json"))
 BASE.update(f"examples/{app}.paos" for app in ("monitor", "inspector", "devices", "events",
                                                 "files", "network", "process"))
-EXTRA = {"sdk/pinyin.py", "sdk/view450.py", "CLEAN.md", "RELEASE.md", "sdk/native_vm.py", "sdk/test_native_vm.py",
+EXTRA = {"Start.cmd", "sdk/launch453.py", "sdk/install453.py", "sdk/pinyin.py", "sdk/view450.py", "CLEAN.md", "RELEASE.md", "sdk/native_vm.py", "sdk/test_native_vm.py",
          "sdk/doctor.py", "sdk/test_doctor.py"}
 
 
@@ -44,6 +44,9 @@ def inventory(root):
         if name != "SHA256SUMS":
             found.add(name)
     disk.require("sdk/view450.py" not in found or "sdk/pinyin.py" in found, "missing viewer vocabulary")
+    launch = {"Start.cmd", "sdk/launch453.py", "sdk/install453.py"}
+    disk.require(not launch & found or launch | {"sdk/doctor.py", "sdk/view450.py", "sdk/native_vm.py"} <= found,
+                 "incomplete launcher")
     disk.require(BASE <= found <= BASE | EXTRA, "unexpected bundle inventory")
     return found
 

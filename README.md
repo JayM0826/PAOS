@@ -18,6 +18,12 @@ The guest draws its own screen and reads a USB keyboard. Press **G** to grant th
 
 [Clean setup](distribution/preview/CLEAN.md) · [Launch](distribution/preview/START.md) · [Evidence and limits](management/PLAN-441-450.md). Private x86-64 UEFI candidate, tested in QEMU. The operator console below is a separate mode of the same image.
 
+### Launch the private Full preview
+
+After [checking the archive and prerequisites](distribution/preview/START.md), double-click **Start.cmd** on Windows (Python launcher, Tk and prepared WSL). On graphical Linux run `python3 -IB sdk/launch453.py`. The Windows toolbar navigates the guest. Authorize with a separate keypress. RAM changes disappear at shutdown.
+
+Install the offline SDK and examples outside the bundle with `python -IB sdk/install453.py DEST`. Use a fresh destination. Building requires Rust and a Wasm target. No repository checkout required.
+
 ### Chinese tasks in the Full preview
 
 In the Windows viewer, enter **查看内存和进程** and click **预览计划**. On a USB keyboard press **T**, type `neicun he jincheng` and press Enter. Review the two reads in the guest. Press **Y** to approve once or **Esc** to cancel. The offline vocabulary is limited to supported queries.
