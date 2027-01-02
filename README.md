@@ -20,6 +20,8 @@ The guest draws its own screen and reads a USB keyboard. Press **G** to grant th
 
 ### Launch the private Full preview
 
+[Isolated Debian validation and source inventory](management/PLAN-455.md) document the offline QEMU test and remaining release checks.
+
 [Archive acceptance](management/PLAN-454.md) checks the current file set, headless boot and project creation with a fresh Linux home directory. Public distribution remains pending.
 
 After [checking the archive and prerequisites](distribution/preview/START.md), double-click **Start.cmd** on Windows (Python launcher, Tk and prepared WSL). On graphical Linux run `python3 -IB sdk/launch453.py`. The Windows toolbar navigates the guest. Authorize with a separate keypress. RAM changes disappear at shutdown.
