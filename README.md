@@ -20,6 +20,8 @@ The guest draws its own screen and reads a USB keyboard. Press **G** to grant th
 
 ### Launch the private Full preview
 
+[Archive acceptance](management/PLAN-454.md) checks the current file set, headless boot and project creation with a fresh Linux home directory. Public distribution remains pending.
+
 After [checking the archive and prerequisites](distribution/preview/START.md), double-click **Start.cmd** on Windows (Python launcher, Tk and prepared WSL). On graphical Linux run `python3 -IB sdk/launch453.py`. The Windows toolbar navigates the guest. Authorize with a separate keypress. RAM changes disappear at shutdown.
 
 Install the offline SDK and examples outside the bundle with `python -IB sdk/install453.py DEST`. Use a fresh destination. Building requires Rust and a Wasm target. No repository checkout required.

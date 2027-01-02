@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## [454](management/PLAN-454.md) · [#517](https://github.com/JayM0826/PAOS/issues/517)
+
+Linux 68 passed. Windows archive tests 5 passed and launcher 42 frames. Fresh HOME covers creation only, no new Wasm compilation of the generated project. / Linux 68 项、Windows 归档 5 项与启动 42 帧通过。空用户目录验到创建项目，本轮未编译新生成项目。
+
 ## [453](management/PLAN-453.md) · [#515](https://github.com/JayM0826/PAOS/issues/515)
 
 Linux preview 63 passed. SDK 54 per platform, Windows skipped 4, Linux skipped 1. Windows launcher 42 frames, Linux RAM boot and external Wasm build passed. / Linux 预览测试 63 项通过。SDK 每端 54 项，Windows 跳过 4 项，Linux 跳过 1 项。Windows 启动器 42 帧、Linux 内存启动与独立 Wasm 构建通过。
