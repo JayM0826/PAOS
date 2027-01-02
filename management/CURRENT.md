@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [454](PLAN-454.md) · [#517](https://github.com/JayM0826/PAOS/issues/517)
+
+Private archive accepted in fresh Linux HOME. Release review pending. / 私有归档在空用户目录验收通过，待发行审核。
+
 ## [453](PLAN-453.md) · [#515](https://github.com/JayM0826/PAOS/issues/515)
 
 Full private launcher, viewer controls and standalone SDK. / Full 私有启动器、桌面操作栏与独立 SDK。
