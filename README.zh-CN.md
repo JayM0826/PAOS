@@ -20,6 +20,8 @@
 
 ### 启动 Full 私有预览版
 
+[DP1 RC1 体验指南](management/DP1-DRAFT.md) · [验收与发行状态](management/PLAN-456.md)。当前仅供内部验收，尚未开放下载。
+
 [隔离 Debian 验收与来源清单](management/PLAN-455.md)记录断网 QEMU 测试及尚未完成的发行检查。
 
 [发行归档验收](management/PLAN-454.md)在空 Linux 用户目录下检查当前文件清单、无显示启动和独立项目创建。尚未公开分发。

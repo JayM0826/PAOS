@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [456](PLAN-456.md) · [#521](https://github.com/JayM0826/PAOS/issues/521)
+
+DP1 RC1 draft only. No binary upload or signing. / DP1 RC1 仅草稿，未上传二进制或签名。
+
 ## [455](PLAN-455.md) · [#519](https://github.com/JayM0826/PAOS/issues/519)
 
 Full booted in an isolated Debian root. Release gates remain open. / Full 已在隔离 Debian 环境启动，发行审核仍待完成。

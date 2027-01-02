@@ -1,0 +1,13 @@
+{
+  "archive": "PAOS-Full-x86_64-dp1-rc.1.tar.gz",
+  "boot_sha256": "d592b2f7e7787b0bc50291386b4586e4d92d12be7efd966d4a7500f9cb955260",
+  "compared_boot_pin": true,
+  "files": 46,
+  "pristine_check": true,
+  "public_release": false,
+  "scope": "private-structure-only",
+  "sha256": "86342708c0d3eafa206734790f1f49ae93ab190d3deb4be00e36ee9ac650a52e",
+  "signed": false,
+  "source_commit": "657a9119b228f28daf4f920dc28c83868b163fee",
+  "version": "dp1-rc.1"
+}

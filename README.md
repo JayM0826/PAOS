@@ -20,6 +20,8 @@ The guest draws its own screen and reads a USB keyboard. Press **G** to grant th
 
 ### Launch the private Full preview
 
+[DP1 RC1 guide](management/DP1-DRAFT.md) · [Verification and release status](management/PLAN-456.md). Private candidate only. No public download yet.
+
 [Isolated Debian validation and source inventory](management/PLAN-455.md) document the offline QEMU test and remaining release checks.
 
 [Archive acceptance](management/PLAN-454.md) checks the current file set, headless boot and project creation with a fresh Linux home directory. Public distribution remains pending.
