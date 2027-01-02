@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## [456](management/PLAN-456.md) · [#521](https://github.com/JayM0826/PAOS/issues/521)
+
+Linux 76 passed. Windows 4 targeted checks and 42 frames passed. External SDK build with prepared Wasm sysroot and linker. / Linux 76 项、Windows 专项 4 项与启动 42 帧通过。用已备 Wasm 工具链完成仓库外编译。
+
 ## [455](management/PLAN-455.md) · [#519](https://github.com/JayM0826/PAOS/issues/519)
 
 Linux 72 passed. Windows 4 targeted checks passed after path fix. 117 packages, shared kernel, no physical tests. / Linux 72 项通过。路径修复后 Windows 专项 4 项通过。117 包隔离环境共享内核，未验实机。
