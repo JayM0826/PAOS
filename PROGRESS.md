@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## [453](management/PLAN-453.md) · [#515](https://github.com/JayM0826/PAOS/issues/515)
+
+Linux preview 63 passed. SDK 54 per platform, Windows skipped 4, Linux skipped 1. Windows launcher 42 frames, Linux RAM boot and external Wasm build passed. / Linux 预览测试 63 项通过。SDK 每端 54 项，Windows 跳过 4 项，Linux 跳过 1 项。Windows 启动器 42 帧、Linux 内存启动与独立 Wasm 构建通过。
+
 ## [452](management/PLAN-452.md) · [#513](https://github.com/JayM0826/PAOS/issues/513)
 
 Linux preview 62 passed. SDK 41 per platform, Windows skipped 3, Linux skipped 1. English and Chinese QEMU passed. Windows Tk 40 frames. Independent review checked 518 combinations. / Linux 预览测试 62 项通过。SDK 每平台 41 项，Windows 跳过 3 项，Linux 跳过 1 项。双语仿真通过，Windows Tk 检查 40 帧。独立审核验证 518 种组合。

@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [453](PLAN-453.md) · [#515](https://github.com/JayM0826/PAOS/issues/515)
+
+Full private launcher, viewer controls and standalone SDK. / Full 私有启动器、桌面操作栏与独立 SDK。
+
 ## [452](PLAN-452.md) · [#513](https://github.com/JayM0826/PAOS/issues/513)
 
 Full supports bounded Chinese queries with separate consent. Private VM only. / Full 支持限定中文查询与独立确认，仅私有虚拟机。
