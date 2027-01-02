@@ -22,7 +22,8 @@ EDIT = {"EDIT", "INVALID"}
 TEST = (("READY", "r"), ("DENIED", "g"), ("GRANTED", "r"), ("DONE", "v"),
         ("REVOKED", "2"), ("SELECTED", "g"), ("GRANTED", "r"), ("DONE", "t"),
         *(("EDIT", key) for key in "memory\r"),
-        ("PLAN", "y"), ("RESULT", "\x1b"), ("BACK", "q"))
+        ("PLAN", "y"), ("RESULT", "\x1b"), ("BACK", "ime"))
+SAMPLE = "内存和进程"
 
 
 def require(condition, message):
@@ -97,8 +98,16 @@ def run_qmp(proc, work, command):
 
 def view(distribution, check):
     import tkinter as tk
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        from pinyin import encode
+    finally:
+        sys.path.pop(0)
     require(os.name == "nt" and re.fullmatch("[A-Za-z0-9._-]+", distribution),
             "specify an installed WSL distribution")
+    if check:
+        expected = TEST + (("EDIT", None),) * (len(encode(SAMPLE)) + 1) + (
+            ("PLAN", "y"), ("RESULT", "\x1b"), ("BACK", "q"))
     root = tk.Tk()
     if check:
         root.withdraw()
@@ -106,6 +115,14 @@ def view(distribution, check):
     label = tk.Label(root, text="Starting PAOS…   正在启动", bg="#07121e", fg="#e7f3ff",
                      font=("Segoe UI", 17), padx=20, pady=20)
     label.pack()
+    bar = tk.Frame(root, bg="#12253a", padx=10, pady=8)
+    bar.pack(fill="x")
+    tk.Label(bar, text="中文任务", fg="#e7f3ff", bg="#12253a").pack(side="left")
+    goal = tk.Entry(bar, width=18, font=("Microsoft YaHei UI", 11))
+    goal.pack(side="left", padx=8, fill="x", expand=True)
+    hint = tk.StringVar(value="例：内存和进程")
+    tk.Label(bar, textvariable=hint, width=22, fg="#9debd3", bg="#12253a").pack(side="right")
+    label.bind("<Button-1>", lambda _: label.focus_set())
     bundle = Path(__file__).resolve().parents[1]
     args = [str(Path(os.environ["SystemRoot"]) / "System32/wsl.exe"), "-d", distribution,
             "--exec", "python3", "-IB", "sdk/view450.py", "--worker"]
@@ -115,6 +132,7 @@ def view(distribution, check):
     queued = []
     mode = "BOOT"
     editing = False
+    composing = False
     held = set()
     closing = False
     count = 0
@@ -171,16 +189,51 @@ def view(distribution, check):
             proc.stdin.write(key.encode("ascii"))
             proc.stdin.flush()
 
+        def submit():
+            nonlocal composing
+            if (pending and not refreshing) or queued or composing or closing:
+                hint.set("请等待画面更新")
+                return
+            if mode not in ("READY", "BACK", "SELECTED", "DONE", "GRANTED", "DENIED",
+                            "REVOKED", "HISTORY"):
+                hint.set("请先按 Esc 返回应用")
+                return
+            try:
+                phrase = encode(goal.get())
+            except ValueError:
+                hint.set("暂不支持，请试内存和进程")
+                return
+            require(1 <= len(phrase) <= 48 and all(c in TEXT for c in phrase), "invalid conversion")
+            # Submit a draft only. The guest must render PLAN before a fresh Y.
+            # 仅送审，来宾显示计划后才接收新的 Y 授权按键。
+            label.focus_set()
+            composing = True
+            goal.configure(state="disabled")
+            hint.set("正在输入，请稍候")
+            send("t")
+            queued.extend(phrase + "\r")
+
+        review = tk.Button(bar, text="预览计划", command=submit, bg="#74f2c6",
+                           fg="#081321", relief="flat", padx=10, pady=3)
+        review.pack(side="left")
+
         def press(event):
             name = event.keysym.lower()
             key = TK_KEYS.get(name, name)
+            if event.widget == goal:
+                if key == "\x1b":
+                    label.focus_set()
+                return
+            if composing:
+                held.add(name)
+                return
             if name in held and (mode not in EDIT or key in "\r\x1b"):
                 return
             held.add(name)
             send(key)
 
         def poll():
-            nonlocal pending, count, finished, refreshing, mode, editing
+            nonlocal pending, count, finished, refreshing, mode, editing, composing
             try:
                 message = frames.get_nowait()
             except Empty:
@@ -192,7 +245,7 @@ def view(distribution, check):
                 return
             state, data = message
             image = tk.PhotoImage(data=data, format="PPM")
-            if image.width() > root.winfo_screenwidth() or image.height() + 90 > root.winfo_screenheight():
+            if image.width() > root.winfo_screenwidth() or image.height() + 130 > root.winfo_screenheight():
                 image = image.subsample(2)
             label.configure(image=image, padx=0, pady=0)
             label.image = image
@@ -203,13 +256,30 @@ def view(distribution, check):
             else:
                 editing = not queued or queued[-1] not in ("\r", "\x1b")
             mode = "READY" if state == "IGNORED" and mode == "FAILED" else state
+            if composing and not refreshing and state != "EDIT":
+                composing = False
+                queued.clear()
+                goal.configure(state="normal")
+                hint.set("核对后按 Y，Esc 取消" if state == "PLAN" else "请核对输入并按 Esc 返回")
+            elif state == "BACK":
+                hint.set("例：内存和进程")
+            elif state == "RESULT":
+                hint.set("按 Esc 返回应用")
             pending = refreshing = False
             if check:
-                event, key = TEST[count]
+                event, key = expected[count]
                 require(event == state and image.width() >= 320, "unexpected guest state")
                 fingerprints.add(sha256(data).digest())
                 count += 1
-                send(key)
+                if key == "ime":
+                    goal.insert(0, SAMPLE)
+                    review.invoke()
+                    require(composing and queued[-1] == "\r", "IME review not started")
+                elif key is None:
+                    require(composing and queued, "incomplete IME draft")
+                    send(queued.pop(0))
+                else:
+                    send(key)
             else:
                 if queued:
                     send(queued.pop(0))
@@ -241,7 +311,7 @@ def view(distribution, check):
             except subprocess.TimeoutExpired:
                 proc.kill()
         if check:
-            require(finished and proc.returncode == 0 and count == len(TEST)
+            require(finished and proc.returncode == 0 and count == len(expected)
                     and len(fingerprints) >= 4, "viewer check failed")
             print("PASS Windows Tk + WSL native RAM desktop", count, "frames")
         elif proc.returncode:

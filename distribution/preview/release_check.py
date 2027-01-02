@@ -24,7 +24,7 @@ for app in ("monitor", "inspector"):
     BASE.update(f"examples/developer420/{app}/{name}" for name in ("main.rs", "manifest.json"))
 BASE.update(f"examples/{app}.paos" for app in ("monitor", "inspector", "devices", "events",
                                                 "files", "network", "process"))
-EXTRA = {"sdk/view450.py", "CLEAN.md", "RELEASE.md", "sdk/native_vm.py", "sdk/test_native_vm.py",
+EXTRA = {"sdk/pinyin.py", "sdk/view450.py", "CLEAN.md", "RELEASE.md", "sdk/native_vm.py", "sdk/test_native_vm.py",
          "sdk/doctor.py", "sdk/test_doctor.py"}
 
 
@@ -43,6 +43,7 @@ def inventory(root):
                      "non-regular, linked or empty entry")
         if name != "SHA256SUMS":
             found.add(name)
+    disk.require("sdk/view450.py" not in found or "sdk/pinyin.py" in found, "missing viewer vocabulary")
     disk.require(BASE <= found <= BASE | EXTRA, "unexpected bundle inventory")
     return found
 

@@ -12,7 +12,7 @@ import tempfile
 import time
 
 
-def exercise(vm, proc, scratch):
+def exercise(vm, proc, scratch, chinese=False):
     require = vm.live._require
     cursor = 0
     serial = scratch / "guest.log"
@@ -62,7 +62,7 @@ def exercise(vm, proc, scratch):
             request("memory", "PLAN")
             press("esc", "BACK", 0)
             press("r", "DENIED", 0)
-            request("memory and processes", "PLAN")
+            request("neicun he jincheng" if chinese else "memory and processes", "PLAN")
             plan = capture("plan.ppm")
             press("y", "RESULT")
             result = capture("result.ppm")
@@ -80,6 +80,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("bundle", type=Path)
     parser.add_argument("session", type=Path)
+    parser.add_argument("--chinese", action="store_true")
     args = parser.parse_args()
     if sys.platform != "linux" or os.geteuid() == 0:
         parser.error("use an ordinary Linux account")
@@ -99,7 +100,7 @@ def main():
         with subprocess.Popen(command, cwd=scratch, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=log) as proc:
             try:
-                evidence = exercise(vm, proc, scratch)
+                evidence = exercise(vm, proc, scratch, args.chinese)
                 vm.live._require(proc.wait(timeout=60) == 0, "QEMU failed")
                 vm.clean_exit(scratch)
             finally:

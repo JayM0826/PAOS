@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [452](PLAN-452.md) · [#513](https://github.com/JayM0826/PAOS/issues/513)
+
+Full supports bounded Chinese queries with separate consent. Private VM only. / Full 支持限定中文查询与独立确认，仅私有虚拟机。
+
 ## [451](PLAN-451.md) · [#511](https://github.com/JayM0826/PAOS/issues/511)
 
 Native offline goal entry and one-shot task review in Full. Stop at 451. / Full 原生离线任务输入与单次确认，停在 451。

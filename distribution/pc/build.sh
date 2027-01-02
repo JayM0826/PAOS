@@ -182,7 +182,10 @@ PY
         done
         mkdir -p "$root/sdk/preview"
         install -m644 sdk/preview/planner.py "$root/sdk/preview/planner.py"
-        inputs+=(distribution/preview/init.sh sdk/preview/planner.py)
+        install -m644 sdk/preview/pinyin.py "$root/sdk/preview/pinyin.py"
+        /usr/bin/python3 -B -m distribution.preview.glyphs "$root/distribution/preview"
+        inputs+=(distribution/preview/init.sh sdk/preview/planner.py sdk/preview/pinyin.py
+                 distribution/preview/glyphs.py)
     fi
     sources=()
     for module in "$root"/distribution/*/*.py; do sources+=("${module#"$root/"}"); done

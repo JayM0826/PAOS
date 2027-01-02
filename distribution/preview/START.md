@@ -31,6 +31,12 @@ Press **T**, type `memory and processes`, then press **Enter**. Check the two in
 
 按 **T**，输入 `memory and processes` 并回车。核对两款应用、读取范围和摘要前缀。**Esc** 取消，**Y** 单次授权并执行，结果页按 **Esc** 返回。每步结束即回收临时委托，已有手动授权按原期限保留。后续步骤失败不回滚已保存的报告。原生键盘入口接受最多 48 个英文字母及空格，按离线规则同步执行，不调用模型。
 
+### Chinese tasks / 中文任务
+
+In the Windows RAM viewer, click the input box, enter **查看内存和进程** with your system IME, then click **预览计划**. On a USB keyboard press **T**, type `neicun he jincheng` and press Enter. Both routes send keys to the guest. Check the Chinese goal and both read scopes before pressing **Y**. **Esc** cancels or returns. The offline vocabulary covers memory and process queries, not free-form dictation. The 48-key limit applies to the encoded draft.
+
+Windows 内存查看器中，点击输入框，用系统输入法输入 **查看内存和进程**，点击 **预览计划**。直接使用 USB 键盘时按 **T**，输入 `neicun he jincheng` 后回车。两种方式都由来宾处理按键。检查中文目标及两项读取范围后，再按 **Y**。**Esc** 取消或返回。离线词表限于内存、进程等查询，编码后最多 48 键，不提供通用输入法或自由问答。
+
 ## First report / 第一次生成报告
 
 Use a fresh session with this bundle. After a restart, installed apps and saved reports remain, while grants expire. In interactive mode enter commands one at a time. **Piped input stops with exit code 1 on the first denied request.** The PowerShell launcher reports this as an error. To script the successful path, omit the deliberately denied commands below.
