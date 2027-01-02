@@ -1,5 +1,9 @@
 # Current priorities / 当前优先级
 
+## [455](PLAN-455.md) · [#519](https://github.com/JayM0826/PAOS/issues/519)
+
+Full booted in an isolated Debian root. Release gates remain open. / Full 已在隔离 Debian 环境启动，发行审核仍待完成。
+
 ## [454](PLAN-454.md) · [#517](https://github.com/JayM0826/PAOS/issues/517)
 
 Private archive accepted in fresh Linux HOME. Release review pending. / 私有归档在空用户目录验收通过，待发行审核。

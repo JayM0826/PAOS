@@ -1,5 +1,9 @@
 # PAOS development evidence and remaining work
 
+## [455](management/PLAN-455.md) · [#519](https://github.com/JayM0826/PAOS/issues/519)
+
+Linux 72 passed. Windows 4 targeted checks passed after path fix. 117 packages, shared kernel, no physical tests. / Linux 72 项通过。路径修复后 Windows 专项 4 项通过。117 包隔离环境共享内核，未验实机。
+
 ## [454](management/PLAN-454.md) · [#517](https://github.com/JayM0826/PAOS/issues/517)
 
 Linux 68 passed. Windows archive tests 5 passed and launcher 42 frames. Fresh HOME covers creation only, no new Wasm compilation of the generated project. / Linux 68 项、Windows 归档 5 项与启动 42 帧通过。空用户目录验到创建项目，本轮未编译新生成项目。
