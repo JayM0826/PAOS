@@ -43,7 +43,7 @@ def verify(root):
         with path.open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() != digest:
                 raise ValueError("Checksum mismatch / 校验失败 " + name)
-    if not _REQUIRED <= listed:
+    if not _REQUIRED <= listed or ("sdk/view450.py" in listed and "sdk/pinyin.py" not in listed):
         raise ValueError("Incomplete bundle / 启动包不完整")
     # Check unlisted SDK imports even when the boot image matches.
     # 即使镜像校验通过，SDK 中也不能混入未登记的模块。

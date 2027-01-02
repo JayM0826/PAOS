@@ -1,6 +1,9 @@
 """Local Full workspace. No network or desktop server.
 Full 本地工作区，直接使用帧缓冲，不需要网络或桌面服务。
 """
+from functools import lru_cache
+from pathlib import Path
+
 from ..unified.raster import Canvas
 
 NIGHT, WHITE, MUTED = 0x081321, 0xEFF6FF, 0xADC1D9
@@ -13,6 +16,53 @@ def _label(text, limit):
     # 截断时显示省略号，控制字符不能直接用于字形索引。
     short = text[:limit - 3] + "..." if len(text) > limit else text
     return "".join(c if " " <= c <= "~" else "?" for c in short)
+
+
+@lru_cache(maxsize=1)
+def _atlas():
+    raw = Path(__file__).with_name("cjk.bin").read_bytes()
+    chars, body = raw.split(b"\n", 1)
+    chars = chars.decode("utf-8")
+    if not 1 <= len(chars) <= 512 or len(body) != len(chars) * (24**2 + 36**2 + 54**2):
+        raise ValueError("invalid task glyphs")
+    pos = 0
+    tables = {}
+    for width in (24, 36, 54):
+        table = tables[width] = {}
+        for char in chars:
+            table[char] = body[pos:pos + width**2]
+            pos += width**2
+    return tables
+
+
+def _row(c, x, y, text, ink, bg, columns=60, title=False):
+    # ASCII uses the original raster. Mixed rows use two cells per Han glyph.
+    # 纯英文保留原点阵，混排每个汉字占两格。
+    if text.isascii():
+        c.text(x, y, _label(text, columns), ink, (4 if len(text) <= 30 else 3) if title else 2)
+        return
+    size = 3 if title else 2
+    width = c.side * 12 * size // 800
+    glyphs = _atlas()[width]
+    fg, back = ink.to_bytes(3, "little"), bg.to_bytes(3, "little")
+    palette = [bytes((a * i + b * (255 - i)) // 255 for a, b in zip(fg, back)) + b"\xff"
+               for i in range(256)]
+    pos = 0
+    for char in text:
+        cells = 2 if not char.isascii() else 1
+        if pos + cells > columns:
+            break
+        if cells == 1:
+            c.text(x + pos * 6 * size, y, _label(char, 1), ink, size)
+        else:
+            bitmap = glyphs[char]
+            left = x * c.side // 800 + pos * width // 2
+            top = (y - 2 * size) * c.side // 800
+            for line in range(width):
+                offset = ((top + line) * c.side + left) * 4
+                alpha = bitmap[line * width:(line + 1) * width]
+                c.image[offset:offset + width * 4] = b"".join(palette[i] for i in alpha)
+        pos += cells
 
 
 def _workspace(c, title, lines):
@@ -58,7 +108,7 @@ def pixels(side, title, lines, status):
     c.text(77, 26, "PAOS", WHITE, 3)
     c.text(492, 31, "FULL  /  DEVELOPER  01", MUTED)
     c.rect(30, 71, 740, 1, RIM)
-    c.text(30, 92, _label(title, 35), WHITE, 4 if len(title) <= 30 else 3)
+    _row(c, 30, 92, title, WHITE, NIGHT, 35 if title.isascii() else 40, title=True)
     rows = [_label(line, 60) for line in lines[:10]]
     if (len(rows) >= 7 and "Resource monitor" in rows[0] and "2 " in rows[0]
             and "Process count" in rows[0]
@@ -66,13 +116,13 @@ def pixels(side, title, lines, status):
         _workspace(c, title, rows)
     else:
         c.rect(30, 139, 740, 400, CARD, 14)
-        for index, line in enumerate(rows):
-            c.text(40, 157 + 38 * index, line, MINT if index == 0 else WHITE)
+        for index, line in enumerate(lines[:10]):
+            _row(c, 40, 157 + 38 * index, line, MINT if index == 0 else WHITE, CARD)
     c.rect(30, 552, 740, 1, RIM)
     warning = any(word in status.lower() for word in ("denied", "failed", "error", "invalid"))
     color = AMBER if warning else MINT
     c.circle(37, 576, 5, color)
-    c.text(52, 569, _label(status, 60), color)
+    _row(c, 52, 569, status, color, NIGHT)
     return c.image
 
 

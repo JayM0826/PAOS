@@ -18,6 +18,12 @@
 
 [净机准备](distribution/preview/CLEAN.md) · [启动说明](distribution/preview/START.md) · [验收结果与限制](management/PLAN-441-450.md)。当前为 x86-64 UEFI 私有候选，已在 QEMU 验证。下方操作台是同一镜像的独立模式。
 
+### 在 Full 预览版中使用中文
+
+在 Windows 查看器输入 **查看内存和进程**，点击 **预览计划**。直接使用 USB 键盘时按 **T**，输入 `neicun he jincheng` 后回车。核对两项读取范围，按 **Y** 授权一次或按 **Esc** 取消。离线词表仅支持限定查询。
+
+![来宾桌面的内存与进程报告](assets/paos-chinese-452.png)
+
 ### 在来宾桌面输入任务
 
 按 **T**，输入 `memory and processes` 后回车。核对两项读取操作，按一次 **Y** 执行，或按 **Esc** 取消。来宾查询已安装工具并复用 SDK 离线规则，无需模型或网络。Windows 查看器仅转发支持的按键，请输入最多 48 个英文字母和空格，并在确认前核对屏幕上的任务。

@@ -47,3 +47,28 @@ class NativeCanvas(unittest.TestCase):
                 lines = LINES.copy()
                 lines[index] = text
                 self.assertTrue(before != pixels(800, "Resource monitor", lines, "Ready"))
+
+    def test_chinese_tasks(self):
+        from unittest.mock import patch
+        from . import screen
+        from .glyphs import charset
+        from sdk.preview.pinyin import _WORDS
+
+        chars = charset()
+        self.assertTrue(set("".join(_WORDS.values())).issubset(chars))
+        with patch.object(screen.Path, "read_bytes", return_value=b"x\n"):
+            screen._atlas.cache_clear()
+            with self.assertRaises(ValueError):
+                screen._atlas()
+        masks = {size: {char: b"\xff" * size**2 for char in chars}
+                 for size in (24, 36, 54)}
+        with patch.object(screen, "_atlas", return_value=masks):
+            for side in (800, 1200):
+                frame = pixels(side, "确认任务", ["内存和进程", "Y  单次授权并运行    Esc  取消"],
+                               "已完成   本次委托结束")
+                self.assertEqual(len(frame), 3 * side * side)
+                self.assertEqual(color(frame, 31, 92, side), screen.WHITE)
+                self.assertEqual(color(frame, 41, 157, side), screen.MINT)
+                self.assertEqual(color(frame, 53, 569, side), screen.MINT)
+                long_line = pixels(side, "", ["内" * 1000], "")
+                self.assertEqual(long_line, pixels(side, "", ["内" * 30], ""))

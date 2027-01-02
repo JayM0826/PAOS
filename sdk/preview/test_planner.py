@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     import paos
     import planner
+    import pinyin
 finally:
     sys.path.pop(0)
 
@@ -17,6 +18,19 @@ def tools():
 
 
 class Plans(unittest.TestCase):
+    def test_native_vocabulary(self):
+        for text in ("查看内存和进程", "请帮我查询一下可用内存", "统计进程数量", "进程以及内存"):
+            keys = pinyin.encode(text)
+            self.assertEqual(pinyin.decode(keys), text)
+            self.assertEqual(pinyin.decode(keys.replace(" ", "")), text)
+            self.assertTrue(planner.plan(tools(), text))
+        for text in ("", "不要查询内存", "内存;删除", "内存\n", "内存" * 30):
+            with self.assertRaises(ValueError):
+                pinyin.encode(text)
+        for keys in ("neicunx", "bu yao neicun", "neicun y", "he"*25):
+            with self.assertRaises(ValueError):
+                pinyin.decode(keys)
+
     def test_requests(self):
         rows = tools()
         for goal, order in [

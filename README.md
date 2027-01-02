@@ -18,6 +18,12 @@ The guest draws its own screen and reads a USB keyboard. Press **G** to grant th
 
 [Clean setup](distribution/preview/CLEAN.md) · [Launch](distribution/preview/START.md) · [Evidence and limits](management/PLAN-441-450.md). Private x86-64 UEFI candidate, tested in QEMU. The operator console below is a separate mode of the same image.
 
+### Chinese tasks in the Full preview
+
+In the Windows viewer, enter **查看内存和进程** and click **预览计划**. On a USB keyboard press **T**, type `neicun he jincheng` and press Enter. Review the two reads in the guest. Press **Y** to approve once or **Esc** to cancel. The offline vocabulary is limited to supported queries.
+
+![Guest memory and process reports](assets/paos-chinese-452.png)
+
 ### Ask PAOS inside the guest
 
 Press **T**, type `memory and processes`, and press **Enter**. Check the two proposed reads. Press **Y** once to run both, or **Esc** to cancel. The guest discovers installed tools and uses the SDK's offline rules. The Windows viewer forwards only supported keys. Use English letters and spaces (48 characters maximum) and check the displayed goal before confirming. No model or network is needed.

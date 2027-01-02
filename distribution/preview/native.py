@@ -10,6 +10,7 @@ import time
 
 from .service import Runtime, Supervisor, require
 from sdk.preview.planner import plan
+from sdk.preview.pinyin import decode
 
 APPS = (("monitor", "Resource monitor", "resources.read", "resource.monitor"),
         ("process", "Process count", "process.read", "probe.process"))
@@ -69,8 +70,14 @@ class Seat:
     def reports(self):
         return self.service.handle(["history", self.app])
 
+    def request(self):
+        try:
+            return decode(self.goal)
+        except ValueError:
+            return self.goal
+
     def propose(self):
-        rows = plan(self.service.handle(["tools"]), self.goal)
+        rows = plan(self.service.handle(["tools"]), self.request())
         allowed = {("org.example." + name, cap, tool) for name, _, cap, tool in APPS}
         require(all((r["id"], r["cap"], r["tool"]) in allowed for r in rows))
         return rows
@@ -169,28 +176,44 @@ class Seat:
     def draw(self, screen, event):
         reports = self.reports()
         if self.page != "home":
+            request = self.request()
+            zh = not request.isascii()
             if self.page == "edit":
                 title = "Ask PAOS"
-                lines = ["OFFLINE   /   Read-only tasks", "", self.goal + "_", "",
-                         "Try:  show memory", "      count processes and show memory",
-                         "", "Enter  Review plan     Esc  Cancel"]
+                lines = ["OFFLINE   /   Read-only tasks", "", self.goal + "_",
+                         request if zh else "", "Try:  show memory",
+                         "中文拼音   neicun he jincheng", "",
+                         "Enter  Review plan     Esc  Cancel"]
                 status = "Type a supported request" if event != "INVALID" else "Invalid request - edit or cancel"
+                if zh:
+                    status = "按回车预览计划" if event != "INVALID" else "无效输入   请修改或取消"
                 if self.invalid:
                     status = "Invalid input - Backspace clears the request"
             elif self.page == "plan":
-                title = "Review task"
-                lines = [self.goal, ""]
+                title = "确认任务" if zh else "Review task"
+                lines = [request, ""]
                 for n, row in enumerate(self.steps, 1):
                     lines.extend([f'{n}   {row["tool"]}   /   {row["cap"]}', "    SHA256 " + row["pin"][:16]])
                 lines += ["", "Y  Allow once and run     Esc  Cancel"]
                 status = "Owner + AI read for this task only. Reports are saved."
             else:
-                title = "Task results"
+                title = "任务结果" if zh else "Task results"
                 lines = []
                 for tool, pair in self.results:
+                    if zh:
+                        label = "系统资源" if tool == "resource.monitor" else "进程数量"
+                        pair = tuple(line.replace("Free memory", "可用内存")
+                                     .replace("App space", "应用空间")
+                                     .replace("visible processes", "个进程") for line in pair)
+                        tool = label + "   /   " + tool
                     lines.extend([tool, *pair, ""])
-                lines.append("Esc  Back to apps")
+                lines.append("Esc  返回应用" if zh else "Esc  Back to apps")
                 status = ("Completed   /   Delegation ended" if self.complete else "Stopped - check saved reports")
+            if zh and self.page == "plan":
+                lines[-1] = "Y  单次授权并运行    Esc  取消"
+                status = "Owner + AI   仅限本次只读   保存报告"
+            if zh and self.page == "result":
+                status = "已完成   本次委托结束" if self.complete else "任务停止   查看报告"
             screen.draw(title, lines, status)
             return len(reports)
         self.offset %= max(1, len(reports))
