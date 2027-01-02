@@ -21,6 +21,11 @@ class Release(TestCase):
         self.lines = [self.pin + "  " + name for name in sorted(rc.BASE)]
         self.manifest.write_text("\n".join(self.lines), encoding="ascii")
 
+    def test_partial_launcher(self):
+        (self.root / "Start.cmd").write_bytes(b"x")
+        with self.assertRaises(ValueError):
+            rc.inventory(self.root)
+
     def test_manifest(self):
         self.assertEqual(rc.inventory(self.root), rc.BASE)
         for lines in (self.lines[1:], self.lines * 2, self.lines + [self.pin + "  ../escape"]):

@@ -49,7 +49,8 @@ include(Path("distribution/preview/START.md"), "START.md")
 for doc in ("CLEAN.md", "RELEASE.md"):
     include(Path("distribution/preview") / doc, doc)
 sdk = Path("sdk/preview")
-for name in ("pinyin.py", "view450.py", "doctor.py", "test_doctor.py", "native_vm.py", "test_native_vm.py", "paos.py", "live.py", "controller.py", "desktop.py", "planner.py", "winbridge.py", "paos.rs", "test_controller.py", "test_desktop.py", "test_planner.py", "test_preview_sdk.py"):
+include(Path("distribution/preview/Start.cmd"), "Start.cmd")
+for name in ("launch453.py", "install453.py", "pinyin.py", "view450.py", "doctor.py", "test_doctor.py", "native_vm.py", "test_native_vm.py", "paos.py", "live.py", "controller.py", "desktop.py", "planner.py", "winbridge.py", "paos.rs", "test_controller.py", "test_desktop.py", "test_planner.py", "test_preview_sdk.py"):
     include(sdk / name, Path("sdk") / name)
 for doc in sdk.glob("*.md"):
     include(doc, Path("sdk") / doc.name)

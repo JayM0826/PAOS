@@ -18,6 +18,12 @@
 
 [净机准备](distribution/preview/CLEAN.md) · [启动说明](distribution/preview/START.md) · [验收结果与限制](management/PLAN-441-450.md)。当前为 x86-64 UEFI 私有候选，已在 QEMU 验证。下方操作台是同一镜像的独立模式。
 
+### 启动 Full 私有预览版
+
+[核验归档及环境](distribution/preview/START.md) 后，Windows 双击 **Start.cmd**（需 Python 启动器、Tk 和已配置的 WSL），图形 Linux 运行 `python3 -IB sdk/launch453.py`。Windows 工具栏支持导航，授权另按键确认。关机后内存变更消失。
+
+在包内运行 `python -IB sdk/install453.py DEST`，即可将离线 SDK 和示例安装到包外新目录，无需克隆仓库。编译应用需 Rust 和 Wasm 目标。
+
 ### 在 Full 预览版中使用中文
 
 在 Windows 查看器输入 **查看内存和进程**，点击 **预览计划**。直接使用 USB 键盘时按 **T**，输入 `neicun he jincheng` 后回车。核对两项读取范围，按 **Y** 授权一次或按 **Esc** 取消。离线词表仅支持限定查询。

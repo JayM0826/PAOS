@@ -1,16 +1,16 @@
 # Integration handover / 集成交接
 
 Date / 日期 · 2027-01-02
-Branch / 分支 · `native/chinese452`
-Baseline / 基线 · `59f8622e416372da66a1a64854727af4a9651698`
+Branch / 分支 · `native/start453`
+Baseline / 基线 · `79d66abc7e99553b117ea6479a17a1625e835190`
 
 ## Scope / 范围
 
-[452](PLAN-452.md) · [ADR-070](../spec/adr/ADR-070-full-preview.md) · [#513](https://github.com/JayM0826/PAOS/issues/513). Local coordination, six concurrent workers maximum. End at 452. / 本地统筹，最多六名并行子任务，止于 452。
+[453](PLAN-453.md) · [ADR-070](../spec/adr/ADR-070-full-preview.md) · [#515](https://github.com/JayM0826/PAOS/issues/515). Local coordination, six concurrent workers maximum. End at 453. / 本地统筹，最多六名并行子任务，止于 453。
 
 ## Evidence / 证据
 
-[Checks / 复验](../PROGRESS.md) · [Start / 启动](../distribution/preview/START.md) · [SDK](../sdk/preview/README.md). See #513 for review, final checksums and CI. Verify main independently. / 最终摘要、复审与 CI 见 #513。另核对主线。
+[Checks / 复验](../PROGRESS.md) · [Start / 启动](../distribution/preview/START.md) · [SDK](../sdk/preview/README.md). See #515 for review, final checksums and CI. Verify main independently. / 最终摘要、复审与 CI 见 #515。另核对主线。
 
 ## Pending and blockers / 遗留与阻塞
 
@@ -22,12 +22,12 @@ Reopen a stopped private session only with its verified bundle. Reconcile instal
 
 ## Next batch / 下一批
 
-- Batch / 批次 · 453
+- Batch / 批次 · 454
 - Agent limit / 子 Agent 上限 · 6
 - Milestone / 里程碑 · Developer release readiness / 开发者发行准备
 - Acceptance / 验收 · Review release gates and dedicated hardware availability / 复核发行条件与专用台架
 - Budget / 预算 · No inherited activation or spend / 不继承设备或付费授权
 - Architecture / 架构 · ADR-070 isolates app snapshots / ADR-070 隔离应用快照
-- Evidence / 证据 · #513 and exact main CI / 核对 #513 与主线 CI
-- Blockers / 阻塞 · No batch 453 authorization / 未授权第 453 批
+- Evidence / 证据 · #515 and exact main CI / 核对 #515 与主线 CI
+- Blockers / 阻塞 · No batch 454 authorization / 未授权第 454 批
 - First step / 第一步 · Verify main, CI, available disk and scope / 核对主线、CI、磁盘和范围
